@@ -11,7 +11,8 @@ from tools._base import BasePanel
 from tools.i18n import tr
 from tools.page_numbering import number_label, number_position
 from tools.pagebox import (_display_matrix, _mat_inv, _visible_box,
-                           _visible_size, _inherited_rotate, write_view_pages)
+                           _visible_size, _inherited_rotate, draw_over_page,
+                           write_view_pages)
 from tools.panels._shared import row
 
 
@@ -157,7 +158,7 @@ def _number_pages(src, out, settings, report):
                 packet.seek(0)
                 placed = _mat_inv(_display_matrix(box, _inherited_rotate(page)))
                 with PdfReader(packet) as stamp:
-                    page.merge_transformed_page(stamp.pages[0], placed, expand=False)
+                    draw_over_page(writer, page, stamp.pages[0], placed)
             report(tr("Seite {p0} / {p1}").format(p0=i + 1, p1=n))
 
         report.check()

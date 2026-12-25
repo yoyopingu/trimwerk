@@ -147,6 +147,61 @@ def test_page_numbers_land_on_the_page_that_is_shown():
         f"on a rotated page the number landed {_dark_side(img)}, not at the bottom")
 
 
+def _stamped_texts(src, name):
+    from tools.panels.page_numbers import _number_pages
+
+    out = os.path.join(_TMP, name + ".pdf")
+    _number_pages(src, out, (0, 1, 10, 20, 0, "No", "x"), null_progress())
+    # pdfium, not pypdf: an independent reader has to find the right number.
+    doc = pdfium.PdfDocument(out)
+    try:
+        return out, [page.get_textpage().get_text_range().split() for page in doc]
+    finally:
+        doc.close()
+
+
+def test_copied_pages_each_get_only_their_own_number():
+    """Copies of a page share its content stream. Stamping into that stream
+    printed the numbers of all copies on top of each other on every page."""
+    from contextlib import closing
+    from pypdf import PdfWriter
+    from tools.pagebox import write_view_pages
+
+    src = os.path.join(_TMP, "nums_copy_src.pdf")
+    c = canvas.Canvas(src, pagesize=A4)
+    c.drawString(100, 400, "BODY")
+    c.save()
+    view = os.path.join(_TMP, "nums_copy_view.pdf")
+    with closing(PdfWriter()) as writer:
+        write_view_pages(writer, [(src, 0)] * 3, [0, 90, 0])
+        writer.write(view)
+    out, texts = _stamped_texts(view, "nums_copy_out")
+    assert texts == [["BODY", f"No{i}x"] for i in (1, 2, 3)], texts
+    with pikepdf.open(out) as pdf:
+        bodies = {page.obj.Contents[1].objgen for page in pdf.pages}
+        assert len(bodies) == 1, "the artwork was duplicated for every copy"
+
+
+def test_page_numbers_keep_streams_shared_between_content_arrays():
+    """Pages with their own content arrays can still share a background part."""
+    src = os.path.join(_TMP, "nums_shared_part.pdf")
+    c = canvas.Canvas(src, pagesize=A4)
+    for _ in range(3):
+        c.drawString(100, 400, "BODY")
+        c.showPage()
+    c.save()
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        shared = pdf.pages[0].obj.Contents
+        for page in pdf.pages:
+            page.obj.Contents = pikepdf.Array([shared, pdf.make_stream(b"\n")])
+        # One array object used by two pages is the third way to share.
+        array = pdf.make_indirect(pdf.pages[1].obj.Contents)
+        pdf.pages[1].obj.Contents = pdf.pages[2].obj.Contents = array
+        pdf.save(src)
+    _out, texts = _stamped_texts(src, "nums_shared_part_out")
+    assert texts == [["BODY", f"No{i}x"] for i in (1, 2, 3)], texts
+
+
 def test_page_numbers_preserve_destination_if_write_fails():
     from unittest.mock import patch
     from pypdf import PdfWriter

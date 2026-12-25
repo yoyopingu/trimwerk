@@ -402,6 +402,67 @@ def write_view_pages(writer, sources, rotations=None, check=None, *, require_all
     return written
 
 
+def draw_over_page(writer, page, overlay, matrix):
+    """Draw a text-only pypdf page over one page of `writer`, and only that one.
+
+    Pages may share their /Contents and /Resources: a page copied in the page
+    manager is written that way, and so are many files with a common
+    background. pypdf's merge_page() writes the merged stream back into the
+    object the page points at, so every copy received every copy's page number;
+    where only parts are shared it blanks the parts the next page still needs.
+    Here the page gets its own content array and its own font table. The
+    original streams stay as they are and stay shared, so the file does not
+    grow by the artwork once per copy.
+
+    `matrix` maps the overlay to the page's user space. Only the overlay's
+    fonts are carried over, which is all that drawn text refers to.
+    """
+    from pypdf.generic import (ArrayObject, DecodedStreamObject,
+                               DictionaryObject, NameObject)
+
+    def table(owner, key):
+        value = owner.get(key)
+        value = value.get_object() if value is not None else None
+        return DictionaryObject(value) if isinstance(value, DictionaryObject) \
+            else DictionaryObject()
+
+    def stream(data):
+        part = DecodedStreamObject()
+        part.set_data(data)
+        return writer._add_object(part)
+
+    resources = table(page, "/Resources")
+    fonts = table(resources, "/Font")
+    names = {}
+    for name, font in table(table(overlay, "/Resources"), "/Font").items():
+        unique, suffix = name, 0
+        while unique in fonts:
+            unique, suffix = f"{name}-{suffix}", suffix + 1
+        names[name] = NameObject(unique)
+        fonts[names[name]] = font.clone(writer)
+    resources[NameObject("/Font")] = fonts
+
+    drawing = overlay.get_contents()
+    for operands, operator in drawing.operations:
+        if operator == b"Tf":
+            operands[0] = names[operands[0]]
+
+    parts = []
+    if "/Contents" in page:
+        original = page.raw_get("/Contents")
+        resolved = original.get_object()
+        if isinstance(resolved, ArrayObject):
+            parts = list(resolved)
+        elif isinstance(resolved, DictionaryObject):
+            parts = [original]
+    # The artwork's graphics state must not reach the overlay.
+    place = " ".join(f"{value:.6f}" for value in matrix).encode()
+    page[NameObject("/Contents")] = ArrayObject(
+        [stream(b"q\n"), *parts,
+         stream(b"\nQ\nq\n" + place + b" cm\n" + drawing.get_data() + b"\nQ\n")])
+    page[NameObject("/Resources")] = resources
+
+
 def _crop_hides_content(page) -> bool:
     """True when the visible page is smaller than the MediaBox.
 

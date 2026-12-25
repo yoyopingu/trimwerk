@@ -128,6 +128,10 @@ Imports only point downwards.
   could no longer be filled in. `write_view_pages` appends the pages of one
   file in a single call — one call per page would copy the reader's
   resources once per page and double the file's size.
+- Copies of a page share their content streams and resources in the written
+  view. Never draw on a page with pypdf's `merge_page()` family: it overwrites
+  the shared stream, and every copy got the page numbers of all copies. Use
+  `tools.pagebox.draw_over_page()`, which gives the page its own content list.
 - The print path is the one exception: `tools/printing/spool.py` writes its
   subset itself, because it rebuilds the form for the printer
   (`tools/printing/content.py`) instead of keeping the catalog's `/AcroForm`.
