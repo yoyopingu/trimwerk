@@ -1,15 +1,18 @@
 """
 Seitenzahlen — stamp page numbers onto the pages.
 """
-import io
 import os
 import tempfile
 from contextlib import closing
-from PyQt6.QtWidgets import QVBoxLayout, QLineEdit, QSpinBox, QComboBox, QGroupBox
+from PyQt6.QtWidgets import (QVBoxLayout, QHBoxLayout, QLineEdit, QSpinBox,
+                             QComboBox, QGroupBox, QCheckBox)
 from tools.app_state import AppState
 from tools._base import BasePanel
 from tools.i18n import tr
-from tools.page_numbering import number_label, number_position
+from tools import fonts
+from tools.font_picker import FontPicker
+from tools.page_numbering import number_label
+from tools.text_stamp import stamp_labels
 from tools.pagebox import (_display_matrix, _mat_inv, _visible_box,
                            _visible_size, _inherited_rotate, draw_over_page,
                            write_view_pages)
@@ -43,6 +46,9 @@ class PageNumbersPanel(BasePanel):
             "skip": self.skip_spin.value(),
             "font_size": self.font_spin.value(),
             "margin": self.margin_spin.value(),
+            "family": self.family.currentText(),
+            "bold": self.bold.isChecked(),
+            "italic": self.italic.isChecked(),
         }
 
     def _publish_preview(self):
@@ -89,6 +95,18 @@ class PageNumbersPanel(BasePanel):
         self.skip_spin = QSpinBox(); self.skip_spin.setRange(0,999); self.skip_spin.setValue(0)
         ol.addLayout(row(tr("Erste N Seiten ueberspringen:"), self.skip_spin))
 
+        self.family = FontPicker()
+        self.family.setAccessibleName(tr("Schriftart"))
+        self.family.addItems(fonts.families())
+        self.family.setCurrentText(fonts.DEFAULT_FAMILY)
+        ol.addLayout(row(tr("Schriftart:"), self.family))
+
+        styles = QHBoxLayout()
+        self.bold = QCheckBox(tr("Fett"))
+        self.italic = QCheckBox(tr("Kursiv"))
+        styles.addWidget(self.bold); styles.addWidget(self.italic); styles.addStretch()
+        ol.addLayout(styles)
+
         self.font_spin = QSpinBox(); self.font_spin.setRange(5,48); self.font_spin.setValue(10)
         ol.addLayout(row(tr("Schriftgroesse (pt):"), self.font_spin))
 
@@ -97,11 +115,24 @@ class PageNumbersPanel(BasePanel):
 
         layout.addWidget(ob)
         self.pos.currentIndexChanged.connect(self._settings_changed)
+        self.family.currentIndexChanged.connect(self._family_changed)
+        for box in (self.bold, self.italic):
+            box.toggled.connect(self._settings_changed)
         for field in (self.prefix, self.suffix):
             field.textChanged.connect(self._settings_changed)
         for field in (self.start_spin, self.skip_spin,
                       self.font_spin, self.margin_spin):
             field.valueChanged.connect(self._settings_changed)
+
+    def _family_changed(self, *_):
+        # Offer only the styles this family really has; nothing is synthesised.
+        faces, family = fonts.catalog()[0], self.family.currentText()
+        for box, index in ((self.bold, 1), (self.italic, 2)):
+            available = any(key[0] == family and key[index] for key in faces)
+            box.setEnabled(available)
+            if not available:
+                box.setChecked(False)
+        self._settings_changed()
 
     def _run_action(self):
         src = self.require_pdf()
@@ -110,7 +141,9 @@ class PageNumbersPanel(BasePanel):
             raise ValueError(tr("Kein Ausgabepfad."))
         settings = (self.skip_spin.value(), self.start_spin.value(),
                     self.font_spin.value(), self.margin_spin.value(),
-                    self.pos.currentIndex(), self.prefix.text(), self.suffix.text())
+                    self.pos.currentIndex(), self.prefix.text(), self.suffix.text(),
+                    (self.family.currentText(), self.bold.isChecked(),
+                     self.italic.isChecked()))
 
         def done(count):
             self._result_path = out
@@ -124,9 +157,8 @@ class PageNumbersPanel(BasePanel):
 def _number_pages(src, out, settings, report):
     """Stamp the captured view in a worker and publish only a complete file."""
     from pypdf import PdfReader, PdfWriter
-    from reportlab.pdfgen import canvas as rl_canvas
 
-    skip, start, fs, margin, pos_idx, prefix, suffix = settings
+    skip, start, fs, margin, pos_idx, prefix, suffix, face = settings
     report.check()
     with PdfReader(src, strict=False) as reader:
         n = len(reader.pages)
@@ -135,31 +167,32 @@ def _number_pages(src, out, settings, report):
     with closing(PdfWriter()) as writer:
         # Append preserves the document's form and stamps only the writer's copy.
         pages = write_view_pages(writer, [(src, i) for i in range(n)], check=report.check)
+        stamped = []
         for i, page in enumerate(pages):
             report.check()
             label = number_label(i, n, skip, start, prefix, suffix)
-            if label is None:
-                continue
-            # Place the number in displayed CropBox coordinates, then map it
-            # back: a MediaBox or unrotated coordinate puts it outside the view.
-            box = _visible_box(page)
-            pw, ph = _visible_size(page)
-            with io.BytesIO() as packet:
-                c = rl_canvas.Canvas(packet, pagesize=(pw, ph))
-                c.setFont("Helvetica", fs)
-                x, y, alignment = number_position(pw, ph, fs, margin, pos_idx)
-                if alignment == "center":
-                    c.drawCentredString(x, y, label)
-                elif alignment == "left":
-                    c.drawString(x, y, label)
-                else:
-                    c.drawRightString(x, y, label)
-                c.save()
-                packet.seek(0)
-                placed = _mat_inv(_display_matrix(box, _inherited_rotate(page)))
-                with PdfReader(packet) as stamp:
-                    draw_over_page(writer, page, stamp.pages[0], placed)
-            report(tr("Seite {p0} / {p1}").format(p0=i + 1, p1=n))
+            if label is not None:
+                stamped.append((i, page, label))
+
+        if stamped:
+            family, bold, italic = face
+            # One file for all labels, so they share one embedded font subset.
+            with tempfile.TemporaryDirectory(prefix="folio_numbers_") as work:
+                overlay = os.path.join(work, "labels.pdf")
+                stamp_labels(report,
+                             [(*_visible_size(page), label) for _, page, label in stamped],
+                             family=family, bold=bold, italic=italic, size=fs,
+                             margin=margin, position=pos_idx, dest=overlay)
+                with PdfReader(overlay) as labels:
+                    for (i, page, _), stamp in zip(stamped, labels.pages):
+                        report.check()
+                        # Labels are placed in displayed CropBox coordinates,
+                        # then mapped back: a MediaBox or unrotated coordinate
+                        # puts them outside the view.
+                        placed = _mat_inv(_display_matrix(
+                            _visible_box(page), _inherited_rotate(page)))
+                        draw_over_page(writer, page, stamp, placed)
+                        report(tr("Seite {p0} / {p1}").format(p0=i + 1, p1=n))
 
         report.check()
         # A failed or cancelled write must not truncate an existing destination.

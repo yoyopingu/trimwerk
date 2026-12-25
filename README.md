@@ -423,10 +423,18 @@ or **Esc** returns to the draft. Click **Apply** or press **Ctrl+Enter** in
 the field to commit the change. **Cancel** discards the draft. **Ctrl+Z** and
 **Ctrl+Y** undo and redo applied edits from the page. **Ctrl+S** saves the PDF.
 
-The picker includes the standard Helvetica, Times and Courier families,
-fonts used on the page and compatible installed fonts found by Fontconfig
-(`fc-list`). Some families lack a bold or italic face, and an embedded
-subset may only contain the characters already used in the document.
+The text editor and **Page Numbers** share one searchable font list, with
+each name drawn in its own face. It holds the standard Helvetica, Times and
+Courier families, the Liberation Sans, Serif and Mono families shipped with
+Folio (the same on every computer), and the installed fonts found by
+Fontconfig (`fc-list`), including collections (`.ttc`) and weights such as
+Light or Condensed. Fonts that do not permit embedding are left out. The text
+editor also lists the fonts used on the page. Some families lack a bold or
+italic face, and an embedded subset may only contain the characters already
+used in the document. Page numbers are always written with an embedded font.
+
+The Liberation fonts are licensed under the SIL Open Font License 1.1; see
+`tools/bundled_fonts/LICENSE`.
 
 Replacement text is shaped for its script and can wrap within the available
 area. The editor uses the original font when the embedded or installed

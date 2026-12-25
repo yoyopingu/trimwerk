@@ -41,6 +41,9 @@ folio = "tools.app:main"
 # by version.
 include = ["tools*"]
 
+[tool.setuptools.package-data]
+tools = ["bundled_fonts/*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # Eleven tests return a short string — "510 ms render, cancelled in 10 ms" —

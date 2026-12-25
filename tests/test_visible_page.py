@@ -147,11 +147,14 @@ def test_page_numbers_land_on_the_page_that_is_shown():
         f"on a rotated page the number landed {_dark_side(img)}, not at the bottom")
 
 
+_FACE = ("Helvetica", False, False)
+
+
 def _stamped_texts(src, name):
     from tools.panels.page_numbers import _number_pages
 
     out = os.path.join(_TMP, name + ".pdf")
-    _number_pages(src, out, (0, 1, 10, 20, 0, "No", "x"), null_progress())
+    _number_pages(src, out, (0, 1, 10, 20, 0, "No", "x", _FACE), null_progress())
     # pdfium, not pypdf: an independent reader has to find the right number.
     doc = pdfium.PdfDocument(out)
     try:
@@ -259,7 +262,7 @@ def test_page_numbering_cancelled_after_write_preserves_destination():
 
     with patch.object(PdfWriter, "write", cancel_after_write):
         try:
-            _number_pages(FX["normal"], out, (0, 1, 10, 20, 0, "", ""), progress)
+            _number_pages(FX["normal"], out, (0, 1, 10, 20, 0, "", "", _FACE), progress)
         except Cancelled:
             pass
         else:
@@ -291,7 +294,7 @@ def test_page_numbering_closes_writer_if_view_assembly_is_cancelled():
     with patch.object(PdfWriter, 'close', close):
         try:
             _number_pages(FX['normal'], os.path.join(_TMP, 'cancel_assembly.pdf'),
-                          (0, 1, 10, 20, 0, '', ''), Progress())
+                          (0, 1, 10, 20, 0, '', '', _FACE), Progress())
         except Cancelled:
             pass
         else:

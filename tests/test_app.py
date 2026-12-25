@@ -7,6 +7,7 @@ from tools.panels.crop_resize import CropResizePanel
 from tools.panels.grayscale import GrayscalePanel
 from tools.panels.impose import ImposePanel
 from tools.panels.page_numbers import PageNumbersPanel
+from tools.font_picker import FontPicker
 from tools.app_state import AppState
 import tools.app as MAIN
 import tools.shell.instance as INSTANCE
@@ -304,7 +305,8 @@ def test_dropdowns_show_all_their_options():
             if panel_cls is CropResizePanel:
                 p.nup.button.click()
             for cb in p.findChildren(QComboBox):
-                if cb.count() < 2: continue
+                # The font list is a searchable popup that scrolls by design.
+                if cb.count() < 2 or isinstance(cb, FontPicker): continue
                 visible = _popup_fully_visible(cb)
                 assert visible == cb.count(), \
                     (f"{panel_cls.__name__}: a {cb.count()}-option dropdown shows "

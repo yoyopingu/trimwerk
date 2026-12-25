@@ -7,7 +7,8 @@ the copy.
 """
 from PyQt6.QtWidgets import QWidget, QApplication, QMenu, QSizePolicy
 from PyQt6.QtCore import Qt, QRect, QRectF, QPointF, pyqtSignal
-from PyQt6.QtGui import QColor, QPainter, QPen, QKeySequence, QBrush, QCursor, QFont, QFontMetricsF
+from PyQt6.QtGui import QColor, QPainter, QPen, QKeySequence, QBrush, QCursor, QFontMetricsF
+from tools.font_picker import qt_font
 from tools.i18n import tr
 from tools.page_numbering import number_label, number_position
 from tools.theme import PAPER, _TV
@@ -322,7 +323,7 @@ class PdfPageCanvas(GuideSurface, QWidget):
             return
         x_pt, y_pt, alignment = number_position(
             pw, ph, spec["font_size"], spec["margin"], spec["position"])
-        font = QFont("Helvetica")
+        font = qt_font(spec["family"], spec["bold"], spec["italic"])
         font.setPixelSize(max(1, round(spec["font_size"] * rh / ph)))
         width = QFontMetricsF(font).horizontalAdvance(label)
         x = rx + x_pt * rw / pw

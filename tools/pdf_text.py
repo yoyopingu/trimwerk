@@ -8,14 +8,12 @@ import json
 import math
 import os
 import struct
-import subprocess
 import sys
 import tempfile
 import unicodedata
 from collections import Counter
 from contextlib import closing
 from difflib import SequenceMatcher
-from functools import lru_cache
 from html import escape
 from itertools import groupby
 from pathlib import Path
@@ -24,6 +22,7 @@ from uuid import uuid4
 import pikepdf
 from pypdf import PdfWriter
 
+from tools.fonts import Face, catalog, font_key as _font_key, read_face
 from tools.jobs import Progress
 from tools.pagebox import register_content_source, write_view_pages
 
@@ -189,7 +188,7 @@ def _display_box(fitz, page, rotation, box):
 def _describe(fitz, page, rotation):
     blocks = _spans(fitz, page)
     regions = _regions(fitz, page, blocks)
-    faces, _ = _font_catalog()
+    faces, _ = catalog()
     families = {key[0] for key in faces}
     families.update(_family(style[0]) for region in regions for _, style in region["runs"])
     return {"status": "ready", "families": sorted(families, key=str.casefold), "regions": [
@@ -249,10 +248,6 @@ def _style_replacement(region, replacement):
             for style, chunk in groupby(chunks, key=lambda pair: pair[1])]
 
 
-def _font_key(name):
-    return "".join(c for c in name.split("+", 1)[-1].lower() if c.isalnum())
-
-
 def _embeddable_font(data):
     # This editor subsets its replacement fonts. Do not copy installed fonts
     # whose OpenType flags prohibit embedding or subsetting.
@@ -268,42 +263,8 @@ def _embeddable_font(data):
     return True
 
 
-@lru_cache(maxsize=1)
-def _font_catalog():
-    # Keep the picker and the writer on the same set of real faces. Fontconfig
-    # matching alone silently substitutes another family or synthesizes bold.
-    faces = {}
-    names = {}
-    for family, regular in (("Helvetica", "helv"), ("Times", "tiro"), ("Courier", "cour")):
-        prefix = regular[:2]
-        faces[family, False, False] = regular
-        faces[family, True, False] = prefix + "bo"
-        faces[family, False, True] = prefix + "it"
-        faces[family, True, True] = prefix + "bi"
-    try:
-        result = subprocess.run(
-            ["fc-list", "-f", "%{family[0]}|%{postscriptname}|%{weight}|%{slant}|%{width}|%{index}|%{file}\n"],
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=4, check=True)
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return faces, names
-    for line in sorted(result.stdout.splitlines()):
-        fields = line.split("|")
-        if len(fields) != 7:
-            continue
-        family, name, weight, slant, width, index, path = fields
-        # A collection or named variable instance cannot be embedded by
-        # passing the entire file to Story as a single face.
-        if index != "0" or not path.lower().endswith((".ttf", ".otf")) or not family:
-            continue
-        if name:
-            names[_font_key(name)] = family, Path(path)
-        if width == "100" and weight in ("80", "200") and slant in ("0", "100", "110"):
-            faces.setdefault((family, weight == "200", slant != "0"), Path(path))
-    return faces, names
-
-
 def _family(name):
-    _, names = _font_catalog()
+    _, names = catalog()
     if match := names.get(_font_key(name)):
         return match[0]
     base = name.split("+", 1)[-1]
@@ -317,13 +278,6 @@ def _family(name):
             break
     return {"Nimbus Sans": "Helvetica", "Nimbus Roman": "Times",
             "Nimbus Mono PS": "Courier"}.get(base, base)
-
-
-def _read_face(path):
-    try:
-        return path.read_bytes(), path.suffix.lower().lstrip(".")
-    except OSError:
-        return b"", ""
 
 
 def _formatted_runs(region, formats):
@@ -353,17 +307,17 @@ def _matching_font(fitz, page, name, xref, required):
         _, ext, _, data = page.parent.extract_font(xref)
         if usable(data, ext):
             return data, ext
-    _, names = _font_catalog()
+    _, names = catalog()
     match = names.get(_font_key(name))
-    data, ext = _read_face(match[1]) if match else (b"", "")
+    data, ext = read_face(match[1]) if match else (b"", "")
     return (data, ext) if usable(data, ext) else (b"", "")
 
 
 def _selected_face(fitz, page, fonts, regions, key, required):
-    faces, _ = _font_catalog()
+    faces, _ = catalog()
     face = faces.get(key)
-    if isinstance(face, Path):
-        data, ext = _read_face(face)
+    if isinstance(face, Face):
+        data, ext = read_face(face)
         if _embeddable_font(data):
             return data, ext
     elif face:
