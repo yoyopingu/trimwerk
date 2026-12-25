@@ -436,6 +436,11 @@ used in the document. Page numbers are always written with an embedded font.
 The Liberation fonts are licensed under the SIL Open Font License 1.1; see
 `tools/bundled_fonts/LICENSE`.
 
+`install.sh` offers to install the Microsoft core fonts (Arial, Times New
+Roman and others, under Microsoft's licence) plus Carlito and Caladea, as far
+as your distribution packages them. They are downloaded to your computer and
+are not part of Folio.
+
 Replacement text is shaped for its script and can wrap within the available
 area. The editor uses the original font when the embedded or installed
 font has the needed glyphs. It uses a fallback font when necessary. It

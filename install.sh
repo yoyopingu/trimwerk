@@ -186,6 +186,61 @@ case "$DISTRO" in
         ;;
 esac
 
+# ── Optionale Schriften ──────────────────────────────────────────
+# Folio liest installierte Schriften über Fontconfig. Die Microsoft-Schriften
+# dürfen nicht mit Folio ausgeliefert werden; hier lädt sie jeder Rechner
+# selbst. Deshalb ist die Vorgabe "nein", und ohne Terminal passiert nichts.
+# Ein Fehlschlag bricht die Installation nicht ab.
+install_fonts() {
+    local pkg
+    case "$DISTRO" in
+        arch)
+            for pkg in ttf-carlito ttf-caladea; do
+                sudo pacman -S --needed --noconfirm "$pkg" || warn "$pkg nicht installiert"
+            done
+            # AUR: der Helfer läuft ohne sudo und fragt selbst nach.
+            if command -v paru &>/dev/null; then
+                paru -S --needed ttf-ms-fonts || warn "ttf-ms-fonts nicht installiert"
+            elif command -v yay &>/dev/null; then
+                yay -S --needed ttf-ms-fonts || warn "ttf-ms-fonts nicht installiert"
+            else
+                warn "ttf-ms-fonts liegt im AUR; ohne paru oder yay bitte manuell installieren."
+            fi
+            ;;
+        debian)
+            # Braucht "contrib" (Debian) bzw. "multiverse" (Ubuntu); zeigt die
+            # Lizenz von Microsoft zum Bestätigen an.
+            for pkg in fonts-crosextra-carlito fonts-crosextra-caladea ttf-mscorefonts-installer; do
+                sudo apt-get install -y "$pkg" || warn "$pkg nicht installiert"
+            done
+            ;;
+        fedora)
+            for pkg in google-carlito-fonts google-crosextra-caladea-fonts; do
+                sudo dnf install -y "$pkg" || warn "$pkg nicht installiert"
+            done
+            warn "Arial, Times New Roman usw. sind nicht in den Fedora-Paketquellen."
+            ;;
+        suse)
+            for pkg in google-carlito-fonts google-caladea-fonts fetchmsttfonts; do
+                sudo zypper install -y "$pkg" || warn "$pkg nicht installiert"
+            done
+            ;;
+        *)
+            warn "Unbekannte Distribution: Schriften bitte manuell installieren."
+            ;;
+    esac
+}
+
+echo ""
+echo "  Zusätzliche Schriften (optional):"
+echo "    Arial, Times New Roman, Courier New, Verdana, Georgia u. a. (Microsoft,"
+echo "    es gelten deren Lizenzbedingungen) sowie Carlito und Caladea"
+echo "    (gleiche Zeichenbreiten wie Calibri und Cambria)."
+read -rp "  Jetzt installieren? [j/N] " REPLY || REPLY="N"
+if [[ "$REPLY" =~ ^[JjYy]$ ]]; then
+    install_fonts
+fi
+
 # ================================================================
 #  [2/5]  Virtualenv & Python-Pakete
 # ================================================================
