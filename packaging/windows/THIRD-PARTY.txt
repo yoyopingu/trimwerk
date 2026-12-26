@@ -1,0 +1,28 @@
+Folio is free software under the GNU General Public License, version 3.
+Its source code: see README.md in the folder "app". The licence: app\LICENSE.
+
+The installer also contains these programs, unchanged. Each stays under its
+own licence, and its source code is available at the address given.
+
+Python 3.13            PSF License            https://www.python.org/downloads/source/
+Ghostscript 10.08.1    GNU AGPL 3             https://github.com/ArtifexSoftware/ghostpdl-downloads/releases/tag/gs10081
+Poppler 26.09.0        GNU GPL 2 or later     https://poppler.freedesktop.org/releases.html
+  built by             MIT                    https://github.com/oschwartz10612/poppler-windows
+Tesseract 5.5.6        Apache License 2.0     https://github.com/tesseract-ocr/tesseract/tree/5.5.6
+Tesseract languages    Apache License 2.0     https://github.com/tesseract-ocr/tessdata/tree/4.1.0
+Microsoft Visual C++ runtime                  redistributable part of Visual Studio
+
+Python packages (their licences: python\Lib\site-packages\*.dist-info):
+
+PyQt6                  GNU GPL 3              https://pypi.org/project/PyQt6/#files
+Qt 6                   GNU LGPL 3             https://download.qt.io/archive/qt/
+PyMuPDF, MuPDF         GNU AGPL 3             https://github.com/pymupdf/PyMuPDF
+pikepdf                MPL 2.0                https://github.com/pikepdf/pikepdf
+pypdfium2, PDFium      BSD 3-Clause, Apache   https://github.com/pypdfium2-team/pypdfium2
+pypdf                  BSD 3-Clause           https://github.com/py-pdf/pypdf
+Pillow                 MIT-CMU                https://github.com/python-pillow/Pillow
+img2pdf                GNU LGPL 3             https://gitlab.mister-muffin.de/josch/img2pdf
+reportlab              BSD 3-Clause           https://pypi.org/project/reportlab/#files
+cryptography           Apache 2.0 or BSD      https://github.com/pyca/cryptography
+lxml                   BSD 3-Clause           https://github.com/lxml/lxml
+cffi, pycparser, packaging, charset-normalizer   MIT, BSD, Apache   https://pypi.org

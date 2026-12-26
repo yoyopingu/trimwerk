@@ -1,0 +1,250 @@
+#!/usr/bin/env python3
+"""
+Builds the Windows installer: python3 packaging/windows/build.py
+
+The result is dist/Folio-Setup-<version>.exe. Works on Windows, and on Linux
+with Wine. Needs an internet connection the first time, 7-Zip (`7z`) and pip.
+
+What it installs is Folio's source with a Python of its own beside it, not one
+packed .exe. Folio starts its helpers as `python -m tools.…`, which a packed
+program cannot do, and virus scanners often take packed Python programs for
+malware.
+
+    Folio/app        main.py, tools, plugins
+    Folio/python     Python with the packages of requirements.txt
+    Folio/programs   Ghostscript, Poppler, Tesseract
+
+tools/system.py finds the programs by this layout.
+"""
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+import urllib.request
+import zipfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[1]
+WORK = REPO / "build" / "windows"
+DOWNLOADS = WORK / "downloads"
+FOLIO = WORK / "Folio"
+WINDOWS = sys.platform == "win32"
+
+_GITHUB = "https://github.com/"
+# The standard files, which Linux distributions install too. The small "fast" ones
+# read "4711" as "47/11" in tests/test_tools_misc.py.
+_TESSDATA = _GITHUB + "tesseract-ocr/tessdata/raw/4.1.0/"
+
+# Name, address and checksum. THIRD-PARTY.txt names the versions as well.
+SOURCES = {
+    "python.zip": (
+        "https://www.nuget.org/api/v2/package/python/3.13.17",
+        "dce409744b088f94c6e37ba41f8100c384c27e029e843237364c602d30d475e5"),
+    "ghostscript.exe": (
+        _GITHUB + "ArtifexSoftware/ghostpdl-downloads/releases/download/gs10081/gs10081w64.exe",
+        "e661bfbbbbbd3935a5b6f26dd5e5856e3b1434288178a1132be1cdd5fc28adb8"),
+    "poppler.zip": (
+        _GITHUB + "oschwartz10612/poppler-windows/releases/download/v26.09.0-0/"
+        "Release-26.09.0-0.zip",
+        "7a6f256a0ddf7536182246a5733331bf4677cbcc34f4663774947ad34556c8d0"),
+    "tesseract.exe": (
+        _GITHUB + "tesseract-ocr/tesseract/releases/download/5.5.6/"
+        "tesseract-ocr-w64-setup-5.5.6.20261219.exe",
+        "094084a2c183be3b2d834ae5e15a942ebb85695ea164b1364e50d650c931d7e8"),
+    "deu.traineddata": (
+        _TESSDATA + "deu.traineddata",
+        "896b3b4956503ab9daa10285db330881b2d74b70d889b79262cc534b9ec699a4"),
+    "eng.traineddata": (
+        _TESSDATA + "eng.traineddata",
+        "daa0c97d651c19fba3b25e81317cd697e9908c8208090c94c3905381c23fc047"),
+    "osd.traineddata": (
+        _TESSDATA + "osd.traineddata",
+        "e19f2ae860792fdf372cf48d8ce70ae5da3c4052962fe22e9de1f680c374bb0e"),
+    "innosetup.exe": (
+        _GITHUB + "jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe",
+        "8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0"),
+}
+
+# Qt is two thirds of the size, and most of it is for other kinds of programs.
+QT_LIBRARIES = {"Core", "Gui", "Widgets", "Network", "PrintSupport", "Svg"}
+QT_MODULES = {"QtCore", "QtGui", "QtWidgets", "QtNetwork", "QtPrintSupport", "QtSvg", "sip"}
+QT_PLUGINS = {"platforms", "styles", "imageformats", "iconengines"}
+# Of Python's own library: what only a developer uses.
+PYTHON_WITHOUT = ("ensurepip", "idlelib", "test", "tkinter", "turtledemo", "venv", "pydoc_data")
+RUNTIME = ("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")
+
+
+def fetch(name):
+    """The downloaded file, checked every time and not only on arrival."""
+    address, checksum = SOURCES[name]
+    path = DOWNLOADS / name
+    if not path.exists():
+        print("  downloading", name, flush=True)
+        DOWNLOADS.mkdir(parents=True, exist_ok=True)
+        part = path.with_suffix(".part")
+        request = urllib.request.Request(address, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(request) as answer, part.open("wb") as out:
+            shutil.copyfileobj(answer, out)
+        part.replace(path)
+    found = hashlib.sha256(path.read_bytes()).hexdigest()
+    if found != checksum:
+        sys.exit(f"{path} is not the file that was tested:\n  {found}\n  {checksum}")
+    return path
+
+
+def unpack(name, folder):
+    """Every kind of archive here, without running any of the installers."""
+    folder.mkdir(parents=True)
+    subprocess.run(["7z", "x", "-y", "-bso0", "-bsp0", f"-o{folder}", str(fetch(name))],
+                   check=True)
+    return folder
+
+
+def on_windows(command, **options):
+    """Run a Windows program; on Linux with Wine, in a prefix of our own."""
+    environment = dict(os.environ)
+    if not WINDOWS:
+        command = ["wine", *command]
+        environment.update(WINEPREFIX=str(WORK / "wine"), WINEDEBUG="-all",
+                           WINEDLLOVERRIDES="winemenubuilder.exe=d;mscoree=d;mshtml=d")
+    return subprocess.run([str(part) for part in command], env=environment,
+                          check=True, **options)
+
+
+def windows_path(path):
+    """How a Windows program running here is told about a file."""
+    return str(path) if WINDOWS else "Z:" + str(path).replace("/", "\\")
+
+
+def app():
+    target = FOLIO / "app"
+    unwanted = shutil.ignore_patterns("__pycache__", "*.pyc")
+    for name in ("tools", "plugins"):
+        shutil.copytree(REPO / name, target / name, ignore=unwanted)
+    for name in ("main.py", "LICENSE", "README.md"):
+        shutil.copy2(REPO / name, target)
+    shutil.copy2(HERE / "THIRD-PARTY.txt", FOLIO)
+    icon(FOLIO / "folio.ico")
+
+
+def icon(path):
+    """The window icon as a file. The programme draws it, so it is drawn here."""
+    code = ("import sys; from PyQt6.QtWidgets import QApplication; "
+            "from tools.shell.style import app_icon; a = QApplication([]); "
+            "[app_icon(n).pixmap(n, n).save(f'{sys.argv[1]}/{n}.png') "
+            "for n in (16, 24, 32, 48, 64, 256)]")
+    pictures = WORK / "icon"
+    pictures.mkdir()
+    subprocess.run([sys.executable, "-c", code, str(pictures)], cwd=REPO, check=True,
+                   env=dict(os.environ, QT_QPA_PLATFORM="offscreen"))
+    from PIL import Image
+    sizes = [Image.open(pictures / f"{n}.png") for n in (256, 64, 48, 32, 24, 16)]
+    sizes[0].save(path, sizes=[image.size for image in sizes], append_images=sizes[1:])
+
+
+def python():
+    target = FOLIO / "python"
+    shutil.move(unpack("python.zip", WORK / "python") / "tools", target)
+    for name in ("include", "libs", "Scripts", "Tools"):
+        shutil.rmtree(target / name, ignore_errors=True)
+    library = target / "Lib"
+    for name in PYTHON_WITHOUT:
+        shutil.rmtree(library / name, ignore_errors=True)
+    packages = library / "site-packages"
+    shutil.rmtree(packages)
+    subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--no-deps",
+                    "--disable-pip-version-check", "--no-compile",
+                    "--cache-dir", str(DOWNLOADS / "pip"),
+                    "--platform", "win_amd64", "--python-version", "3.13",
+                    "--only-binary", ":all:", "--target", str(packages),
+                    "-r", str(HERE / "requirements.txt")], check=True)
+    shutil.rmtree(packages / "bin", ignore_errors=True)
+    qt(packages / "PyQt6")
+    # Compiled now, or the first start would take several seconds longer. By
+    # content: the installer does not keep the time of a file exactly.
+    on_windows([target / "python.exe", "-E", "-s", "-m", "compileall", "-q", "-j", "0",
+                "--invalidation-mode", "unchecked-hash",
+                windows_path(library), windows_path(FOLIO / "app" / "tools")])
+
+
+def qt(folder):
+    for path in folder.iterdir():
+        if path.suffix in (".pyd", ".pyi") and path.name.split(".")[0] not in QT_MODULES:
+            path.unlink()
+        elif path.name in ("bindings", "lupdate", "uic"):
+            shutil.rmtree(path)
+    root = folder / "Qt6"
+    for name in ("qml", "qsci", "translations"):
+        shutil.rmtree(root / name, ignore_errors=True)
+    for path in (root / "bin").iterdir():
+        name = path.stem
+        if name.startswith("Qt6") and name[3:] not in QT_LIBRARIES or \
+                name.startswith(("av", "sw", "opengl32sw")):
+            path.unlink()
+    for path in (root / "plugins").iterdir():
+        if path.name not in QT_PLUGINS:
+            shutil.rmtree(path)
+
+
+def programs():
+    target = FOLIO / "programs"
+    target.mkdir()
+
+    poppler = next(unpack("poppler.zip", WORK / "poppler").iterdir())
+    shutil.copytree(poppler / "Library" / "bin", target / "poppler" / "Library" / "bin")
+    shutil.copytree(poppler / "share", target / "poppler" / "share")
+
+    source = unpack("ghostscript.exe", WORK / "ghostscript")
+    for name in ("bin", "lib", "Resource", "iccprofiles"):
+        shutil.copytree(source / name, target / "ghostscript" / name)
+    shutil.copy2(source / "doc" / "COPYING", target / "ghostscript")
+    # Its installer would put the C++ runtime into the system, for which it
+    # needs an administrator. Beside the program it needs nobody.
+    for name in RUNTIME:
+        shutil.copy2(poppler / "Library" / "bin" / name, target / "ghostscript" / "bin")
+
+    source = unpack("tesseract.exe", WORK / "tesseract")
+    tesseract = target / "tesseract"
+    shutil.copytree(source / "tessdata", tesseract / "tessdata",
+                    ignore=shutil.ignore_patterns("*.jar"))
+    for path in source.iterdir():
+        if path.suffix == ".dll" or path.name == "tesseract.exe":
+            shutil.copy2(path, tesseract)
+    shutil.copy2(source / "doc" / "LICENSE", tesseract)
+    for name in ("deu", "eng", "osd"):
+        shutil.copy2(fetch(name + ".traineddata"), tesseract / "tessdata")
+
+
+def installer(version):
+    compiler = WORK / "innosetup"
+    if not (compiler / "ISCC.exe").exists():
+        on_windows([fetch("innosetup.exe"), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART",
+                    "/PORTABLE=1", "/CURRENTUSER", "/DIR=" + windows_path(compiler)])
+    output = REPO / "dist"
+    on_windows([compiler / "ISCC.exe", "/Qp", f"/DVersion={version}",
+                "/DSource=" + windows_path(FOLIO), "/DOutput=" + windows_path(output),
+                windows_path(HERE / "folio.iss")])
+    return output / f"Folio-Setup-{version}.exe"
+
+
+def main():
+    if not shutil.which("7z") or not (WINDOWS or shutil.which("wine")):
+        sys.exit("Needs 7-Zip (7z) in the PATH, and on Linux also Wine.")
+    sys.path.insert(0, str(REPO))
+    from tools.version import VERSION
+
+    for name in ("Folio", "icon", "python", "poppler", "ghostscript", "tesseract"):
+        shutil.rmtree(WORK / name, ignore_errors=True)
+    FOLIO.mkdir(parents=True)
+    for step in (app, programs, python):
+        print(step.__name__, flush=True)
+        step()
+    print("installer", flush=True)
+    path = installer(VERSION)
+    print(f"{path}  ({path.stat().st_size / 1e6:.0f} MB)")
+
+
+if __name__ == "__main__":
+    main()
