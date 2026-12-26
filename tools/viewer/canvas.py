@@ -79,6 +79,7 @@ class PdfPageCanvas(GuideSurface, QWidget):
     text_frame_pressed = pyqtSignal(int, QPointF)
     text_menu_requested = pyqtSignal(int, QPointF, QPoint)
     text_field_toggled = pyqtSignal(QPointF)
+    text_place_chosen = pyqtSignal(QRectF)          # where to add something, same measure
     text_area_selected = pyqtSignal(QRectF, bool)   # in fractions of the page; added to the rest
 
     def __init__(self, parent=None):
@@ -102,6 +103,7 @@ class PdfPageCanvas(GuideSurface, QWidget):
         self._text_hovered = -1
         self.text_drag = None       # the open field or group, while it is dragged from here
         self.text_group = FieldGroup(self)
+        self.placing = False        # the next click or drag says where to add something
         self._text_area = None      # (corner, corner, add) of the selection rectangle
         self._crop_start  = None
         self._crop_end    = None
@@ -124,6 +126,7 @@ class PdfPageCanvas(GuideSurface, QWidget):
         self._sel_start = self._sel_end = -1
         self._dragging = False
         self._text_area = None
+        self.placing = False
         self._refresh_cursor()
         self.update()
 
@@ -210,7 +213,7 @@ class PdfPageCanvas(GuideSurface, QWidget):
                        (point.y() - sheet.y()) / sheet.height())
 
     def _begin_text_area(self, point, add):
-        if self._sheet_rect() is not None and self._text_regions:
+        if self._sheet_rect() is not None and (self._text_regions or self.placing):
             corner = self._page_fraction(point)
             self._text_area = corner, corner, add
 
@@ -238,7 +241,7 @@ class PdfPageCanvas(GuideSurface, QWidget):
         return found
 
     def _paint_text_regions(self, painter):
-        if not self._text_edit_mode or not self._text_regions:
+        if not self._text_edit_mode or not (self._text_regions or self._text_area):
             return
         sheet = self._sheet_rect()
         if sheet is None:
@@ -247,7 +250,7 @@ class PdfPageCanvas(GuideSurface, QWidget):
         painter.setClipRect(sheet)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         colour = QColor(_TV["acc"])
-        touched = self.text_regions_in(self._text_area_rect()) if self._text_area else ()
+        touched = self.text_regions_in(self._text_area_rect()) if self._text_area and not self.placing else ()
         for i, region in enumerate(self._text_regions):
             if i == self._text_selected or i in self.text_group.indices:
                 continue            # draws its own frame, and can be moving
@@ -451,6 +454,8 @@ class PdfPageCanvas(GuideSurface, QWidget):
     def _update_cursor(self, point):
         if self._crop_mode:
             shape = Qt.CursorShape.CrossCursor
+        elif self._text_edit_mode and self.placing:
+            shape = Qt.CursorShape.CrossCursor
         elif self._text_edit_mode:
             index = edge = shape_at = -1
             grouped = point is not None and self.text_group.contains(QPointF(point))
@@ -493,13 +498,17 @@ class PdfPageCanvas(GuideSurface, QWidget):
     def mousePressEvent(self, e):
         if self._text_edit_mode and e.button() == Qt.MouseButton.LeftButton:
             point = e.position()
+            if self.placing:
+                self._begin_text_area(point, False)
+                return
             index, found = self._text_region_at(point), self.element_at(point)
             backdrop = self._is_backdrop(found)
             adds = e.modifiers() & (Qt.KeyboardModifier.ShiftModifier
                                     | Qt.KeyboardModifier.ControlModifier)
-            # Shift on a corner stretches. Elsewhere it adds to the selection.
+            # Shift keeps a drag straight. Without one it is about the selection.
             if self.text_group.contains(point) and (
-                    not adds or self.text_group.corner_at(point) is not None):
+                    not adds or self.text_group.part_at(point) is not None
+                    or found in self.text_group.indices):
                 self.text_group.begin_drag(point)
                 self.text_drag = self.text_group
             elif adds:
@@ -573,11 +582,17 @@ class PdfPageCanvas(GuideSurface, QWidget):
             if self.text_drag is not None:
                 held, self.text_drag = self.text_drag, None
                 if not held.end_drag() and held is self.text_group:
-                    # A plain click picks one of them out.
-                    self.text_edit_clicked.emit(self.element_at(e.position()), e.position())
+                    if e.modifiers() & (Qt.KeyboardModifier.ShiftModifier
+                                        | Qt.KeyboardModifier.ControlModifier):
+                        self.text_field_toggled.emit(e.position())
+                    else:           # a plain click picks one of them out
+                        self.text_edit_clicked.emit(self.element_at(e.position()), e.position())
             elif self._text_area is not None:
                 area, add = self._text_area_rect(), self._text_area[2]
                 self.cancel_text_area()
+                if self.placing:
+                    self.text_place_chosen.emit(area)
+                    return
                 size = self._text_rect(area.getCoords(), self._sheet_rect() or QRectF())
                 if size.width() + size.height() >= QApplication.startDragDistance():
                     self.text_area_selected.emit(area, add)

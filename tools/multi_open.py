@@ -42,6 +42,10 @@ def file_dialog_filter():
             + tr("Alle Dateien") + " (*)")
 
 
+def image_dialog_filter():
+    return tr("Bilder") + f" ({_pattern(IMAGE_EXTS)})"
+
+
 def classify(path):
     ext = os.path.splitext(path)[1].lower()
     if ext in PDF_EXT:     return "pdf"

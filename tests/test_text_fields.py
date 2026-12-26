@@ -5,7 +5,8 @@ from unittest.mock import patch
 
 import pikepdf
 import pymupdf
-from PyQt6.QtCore import QPoint, Qt
+from PyQt6.QtCore import QEvent, QPoint, QPointF, Qt
+from PyQt6.QtGui import QMouseEvent
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication
 from pypdf import PdfReader
@@ -14,6 +15,7 @@ from reportlab.pdfgen.canvas import Canvas
 from tests.support import _TMP, _app, _open_single_view, _settle
 from tools.jobs import Job
 from tools.pdf_text import _keep_text, _spans, run_text_edit
+from tools.viewer.text_editor import NEW
 
 LEFT = Qt.MouseButton.LeftButton
 CTRL = Qt.KeyboardModifier.ControlModifier
@@ -41,6 +43,10 @@ def _step(path, *args, rotation=0, **kwargs):
     return result, str(page)
 
 
+def _moved(x, y):
+    return {"matrices": [(1, 0, 0, 1, x, y)]}
+
+
 def _region(scan, start, placed=None):
     return next(i for i, region in enumerate(scan["regions"]) if region["text"].startswith(start)
                 and (placed is None or bool(region["id"]) == placed))
@@ -50,7 +56,7 @@ def test_a_moved_field_keeps_its_glyphs_and_leaves_the_rest_alone():
     source = _source("field_move.pdf")
     before = _step(source)[0]
     index = _region(before, "The first")
-    result, page = _step(source, index, None, PARAGRAPH, place={"shift": (30, 100)})
+    result, page = _step(source, index, None, PARAGRAPH, place=_moved(30, 100))
     assert result["status"] == "edited"
     after = result["scan"]["regions"]
     moved, old = after[result["fields"][0]], before["regions"][index]
@@ -331,5 +337,133 @@ def test_a_full_page_is_taken_apart_line_by_line_not_letter_by_letter():
             _keep_text(pymupdf, page, _spans(pymupdf, page), [], inverse=False)
         assert added.call_count < 70
         assert not doc.reload_page(page).get_text().strip()
-    result, _ = _step(source, 0, None, regions[0]["text"], place={"shift": (3, 0)})
+    result, _ = _step(source, 0, None, regions[0]["text"], place=_moved(3, 0))
     assert result["status"] == "edited"
+
+
+def _pull(field, name, across, down, modifiers=Qt.KeyboardModifier.NoModifier):
+    """Drag a handle by points on the page."""
+    start = (field._handles()[name] - field.pos().toPointF()).toPoint()
+    by = QPointF(across, down) * field.pixels_per_point()
+    viewport = field.viewport()
+    QTest.mousePress(viewport, LEFT, modifiers, start)
+    origin = field.pos()
+    for part in (.4, 1):
+        # The frame moves along, so the place in it changes as well.
+        at = QPointF(origin + start) + by * part - QPointF(field.pos())
+        _app.sendEvent(viewport, QMouseEvent(QEvent.Type.MouseMove, at, viewport.mapToGlobal(at),
+                                             LEFT, LEFT, modifiers))
+    QTest.mouseRelease(viewport, LEFT, modifiers, at.toPoint())
+
+
+def test_a_corner_resizes_the_frame_and_not_the_letters():
+    editor = _Editor(_source("field_corner.pdf"))
+    try:
+        single, field, panel = editor.single, editor.field, editor.panel
+        edge = single._view.text_region_rect(1).topLeft().toPoint() - QPoint(5, 0)
+        QTest.mouseClick(single._view, LEFT, pos=edge)
+        editor.idle()
+        assert field.isVisible() and not field.editing
+        size, box = panel.size.value(), field.box()
+        _pull(field, "bottomRight", -box.width() / 2, 60)
+        editor.idle()
+        region = single._text_regions[panel.region]
+        assert panel.size.value() == size and all(abs(d[0] - size) < .01 for d in region["details"])
+        assert region["text"] == PARAGRAPH.replace("\n", " ") and len(region["lines"]) > 3
+        frame = region["frame"]
+        assert abs(frame["width"] - box.width() / 2) < 2, (frame, box)
+        assert abs(frame["origin"][0] - 40) < 1.5
+        # Back to its width: the lines run on again. The top edge takes the text along.
+        _pull(field, "right", box.width() / 2 + 6, 0)
+        editor.idle()
+        region = single._text_regions[panel.region]
+        assert len(region["lines"]) == 3
+        top = region["frame"]["origin"][1]
+        _pull(field, "top", 0, -25)
+        editor.idle()
+        region = single._text_regions[panel.region]
+        assert abs(region["frame"]["origin"][1] - top + 25) < 2 and panel.size.value() == size
+    finally:
+        editor.close()
+
+
+def test_a_turned_field_can_still_be_edited():
+    editor = _Editor(_source("field_angle.pdf"))
+    try:
+        single, field, panel = editor.single, editor.field, editor.panel
+        edge = single._view.text_region_rect(0).topLeft().toPoint() - QPoint(5, 0)
+        QTest.mouseClick(single._view, LEFT, pos=edge)
+        editor.idle()
+        turn, centre = field._handles()["turn"], field._to_canvas().map(field.box().center())
+        away = (turn - centre) / field.pixels_per_point()
+        cos, sin = .8660254, .5
+        goal = QPointF(away.x() * cos - away.y() * sin, away.x() * sin + away.y() * cos)
+        _pull(field, "turn", goal.x() - away.x(), goal.y() - away.y(), Qt.KeyboardModifier.ShiftModifier)
+        editor.idle()
+        region = single._text_regions[panel.region]
+        assert region["text"] == "Headline" and abs(region["frame"]["angle"] - 30) < .1, region
+        assert abs(region["frame"]["width"] - 100) < 15, region["frame"]
+        panel.command.emit("edit")
+        QTest.keyClick(field, Qt.Key.Key_End)
+        QTest.keyClicks(field, "s")
+        QTest.keyClick(field, Qt.Key.Key_Return, CTRL)
+        editor.idle()
+        (region,) = [region for region in single._text_regions if region["text"] == "Headlines"]
+        assert abs(region["frame"]["angle"] - 30) < .1
+    finally:
+        editor.close()
+
+
+def test_text_is_added_and_its_paragraphs_formatted():
+    editor = _Editor(_source("field_new.pdf"))
+    try:
+        single, field, panel, view = editor.single, editor.field, editor.panel, editor.single._view
+        panel.add_text.click()
+        QTest.mouseClick(view, LEFT, pos=editor.at(60, 250))
+        assert field.isVisible() and field.editing and panel.region == NEW
+        QTest.keyClicks(field, "one")
+        QTest.keyClick(field, Qt.Key.Key_Return)
+        QTest.keyClicks(field, "two")
+        field.selectAll()
+        panel.lists["number"].click()
+        cursor = field.textCursor()
+        cursor.movePosition(cursor.MoveOperation.End)
+        field.setTextCursor(cursor)
+        QTest.keyClick(field, Qt.Key.Key_Return)
+        QTest.keyClicks(field, "three")
+        assert field.toPlainText() == "1.  one\n2.  two\n3.  three"
+        panel.paragraph_gap.setValue(8)
+        panel.line_spacing.setValue(1.5)
+        field.selectAll()
+        panel.underline.click()
+        panel.aligns["center"].click()
+        QTest.keyClick(field, Qt.Key.Key_Return, CTRL)
+        editor.idle()
+        (index,) = [i for i, region in enumerate(single._text_regions) if "three" in region["text"]]
+        region = single._text_regions[index]
+        assert region["text"] == "1.  one\n2.  two\n3.  three"
+        style = region["style"]
+        assert (style["align"], style["leading"], style["gap"]) == ("center", 1.5, 8)
+        assert len(style["indents"]) == 3 and all(style["indents"])
+        underlined = "".join(run[0] for run, mark in zip(region["runs"], region["marks"]) if mark[0])
+        assert "".join(underlined.split()) == "onetwothree"
+        assert not any(region.get("object") and region["box"][1] > .45 for region in single._text_regions)
+        # A frame drawn first is the width of the field.
+        panel.add_text.click()
+        QTest.mousePress(view, LEFT, pos=editor.at(60, 420))
+        QTest.mouseMove(view, editor.at(200, 450))
+        QTest.mouseRelease(view, LEFT, pos=editor.at(200, 450))
+        QTest.keyClicks(field, "Some words that need more than one line here")
+        QTest.mouseClick(view, LEFT, pos=editor.at(390, 490))
+        editor.idle()
+        (region,) = [region for region in single._text_regions if region["text"].startswith("Some")]
+        assert len(region["lines"]) > 1 and abs(region["frame"]["width"] - 140) < 3
+        # An empty one leaves nothing behind.
+        count = single._quick_crop_undo.count()
+        panel.add_text.click()
+        QTest.mouseClick(view, LEFT, pos=editor.at(60, 350))
+        QTest.mouseClick(view, LEFT, pos=editor.at(390, 490))
+        editor.idle()
+        assert not field.isVisible() and single._quick_crop_undo.count() == count
+    finally:
+        editor.close()

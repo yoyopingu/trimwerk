@@ -1,20 +1,25 @@
 """Elements of a page, selected as objects: images, drawings and text fields.
 
 A single text field has TextFrame, which can also be typed into. What is held
-here can only be moved, scaled, copied and deleted, so it needs no widget: the
-canvas paints it and hands it the pointer.
+here can only be moved, turned, copied and deleted, and images and drawings
+resized and cropped. That needs no widget: the canvas paints it and hands it
+the pointer.
 """
+import math
+
 from PyQt6.QtCore import QObject, QPointF, QRectF, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QPen
+from PyQt6.QtGui import QColor, QPainterPath, QPen, QPolygonF, QTransform
 from PyQt6.QtWidgets import QApplication
 
 from tools.theme import _TV
-from tools.viewer.text_frame import EDGE, HANDLE
+from tools.viewer.text_frame import EDGE, HANDLE, STEM, snapped, turn_cursor
+
+_SIDES = [(x, y) for y in (-1, 0, 1) for x in (-1, 0, 1) if x or y]
 
 
 class FieldGroup(QObject):
     dragging = pyqtSignal()
-    placed = pyqtSignal(bool)       # moved or scaled; True once the drag has ended
+    placed = pyqtSignal(bool)       # changed; True once the drag has ended
 
     def __init__(self, canvas):
         super().__init__(canvas)
@@ -24,15 +29,20 @@ class FieldGroup(QObject):
     def clear(self):
         self.indices = ()
         self.boxes = []             # points on the displayed page
-        self.pictures = []          # (pixmap, box), to show while they move
+        self.pictures = []          # (pixmap, box, number of the element)
         self.page = (1., 1.)
-        self.shift = QPointF()      # after scaling about the page's corner
-        self.scale = (1., 1.)
-        self.free = False           # may be stretched, which text can not
-        self.text_shown = False     # the page has let go of the texts
+        self.reset()
+        self.resizable = False      # text keeps its size, so it has no handles for it
+        self.cropping = False
+        self.text_shown = False     # the page has let go of the elements
         self.lingers = False        # only the pictures are left, until the page is drawn
         self._press = self._drag = None
         self.canvas.update()
+
+    def reset(self):
+        self.matrix = QTransform()  # what was done to all of them, in points
+        self.own = [QTransform() for _ in self.indices]     # and before it, to each
+        self.crop = None            # what is to be left of the only one, in points
 
     @property
     def active(self):
@@ -42,22 +52,26 @@ class FieldGroup(QObject):
         return self.active and self._changed()
 
     def _changed(self):
-        return not self.shift.isNull() or self.scale != (1., 1.)
-
-    def reset(self):
-        self.shift, self.scale = QPointF(), (1., 1.)
+        return (not self.matrix.isIdentity() or self.crop is not None
+                or any(not own.isIdentity() for own in self.own))
 
     def place(self):
-        return {"shift": (self.shift.x(), self.shift.y()), "scale": self.scale}
+        place = {"matrices": [
+            [m.m11(), m.m12(), m.m21(), m.m22(), m.dx(), m.dy()]
+            for m in (own * self.matrix for own in self.own)]}
+        if self.crop is not None:
+            place["crop"] = list(self.crop.getCoords())
+        return place
 
-    def open(self, indices, boxes, page, free=False):
+    def open(self, indices, boxes, page, resizable=False):
         self.clear()
-        self.free = free
         self.indices, self.page = tuple(indices), page
         self.boxes = [QRectF(QPointF(*box[:2]), QPointF(*box[2:])) for box in boxes]
+        self.resizable = resizable
+        self.reset()
 
     def finish(self):
-        """Let go of the fields. Their pictures stay until the page shows them."""
+        """Let go of the elements. Their pictures stay until the page shows them."""
         self.indices = ()
         self.lingers = True
         self._press = self._drag = None
@@ -67,113 +81,166 @@ class FieldGroup(QObject):
         sheet = self.canvas._sheet_rect()
         return sheet.width() / self.page[0] if sheet is not None else 1.
 
-    def _placed(self, box):
-        sx, sy = self.scale
-        return QRectF(box.x() * sx + self.shift.x(), box.y() * sy + self.shift.y(),
-                      box.width() * sx, box.height() * sy)
+    def _to_canvas(self):
+        sheet, scale = self.canvas._sheet_rect(), self.pixels_per_point()
+        return QTransform(scale, 0, 0, scale, sheet.x(), sheet.y())
 
     def _around(self):
-        shape = QRectF(self.boxes[0])
-        for box in self.boxes[1:]:
-            shape = shape.united(box)
-        return self._placed(shape)
+        """The box of all of them, before `matrix`."""
+        if self.cropping:
+            return QRectF(self.crop or self.boxes[0])
+        shape = QRectF()
+        for box, own in zip(self.boxes, self.own):
+            shape = shape.united(own.mapRect(box))
+        return shape
 
-    def _on_canvas(self, box):
-        sheet, scale = self.canvas._sheet_rect(), self.pixels_per_point()
-        box = self._placed(box)
-        return QRectF(sheet.x() + box.x() * scale, sheet.y() + box.y() * scale,
-                      box.width() * scale, box.height() * scale)
+    def _outline(self, box, matrix):
+        to_canvas = self._to_canvas()
+        return to_canvas.map(matrix.map(QPolygonF(box)))
 
     def _handles(self):
-        """The corners of all of it together, as {(right, bottom): position}."""
-        sheet, scale, box = self.canvas._sheet_rect(), self.pixels_per_point(), self._around()
-        return {(right, bottom): QPointF(
-            sheet.x() + (box.right() if right else box.left()) * scale + (2 if right else -2),
-            sheet.y() + (box.bottom() if bottom else box.top()) * scale + (2 if bottom else -2))
-            for right in (False, True) for bottom in (False, True)}
+        """{part: position on the canvas}. A part is the side or corner as
+        (x, y) from -1 to 1, or "turn"."""
+        box, total = self._around(), self.matrix * self._to_canvas()
+        centre = total.map(box.center())
+        handles = {}
+        if self.resizable or self.cropping:
+            for x, y in _SIDES:
+                handles[x, y] = total.map(QPointF(box.center().x() + x * box.width() / 2,
+                                                  box.center().y() + y * box.height() / 2))
+        if not self.cropping:
+            top = total.map(QPointF(box.center().x(), box.top()))
+            away = top - centre
+            length = math.hypot(away.x(), away.y()) or 1.
+            handles["turn"] = top + away * (STEM / length)
+        return handles
 
-    def corner_at(self, point):
+    def part_at(self, point):
         if not self.active or self.canvas._sheet_rect() is None:
             return None
-        distance, corner = min(((point - handle).manhattanLength(), corner)
-                               for corner, handle in self._handles().items())
-        return corner if distance <= EDGE + 2 else None
+        found = [((point - handle).manhattanLength(), str(part), part)
+                 for part, handle in self._handles().items()]
+        distance, _, part = min(found, default=(1000, "", None))
+        return part if distance <= EDGE + 2 else None
 
     def contains(self, point):
-        return (self.active and self.canvas._sheet_rect() is not None
-                and (self.corner_at(point) is not None
-                     or any(self._on_canvas(box).adjusted(-EDGE, -EDGE, EDGE, EDGE).contains(point)
-                            for box in self.boxes)))
+        if not self.active or self.canvas._sheet_rect() is None:
+            return False
+        return self.part_at(point) is not None or any(
+            self._outline(box, own * self.matrix).boundingRect()
+            .adjusted(-EDGE, -EDGE, EDGE, EDGE).contains(point)
+            for box, own in zip(self.boxes, self.own))
 
     def cursor_at(self, point):
-        corner = self.corner_at(point)
-        if corner is None:
+        part = self.part_at(point)
+        if part is None:
             return Qt.CursorShape.SizeAllCursor
-        return (Qt.CursorShape.SizeFDiagCursor if corner[0] == corner[1]
-                else Qt.CursorShape.SizeBDiagCursor)
+        if part == "turn":
+            return turn_cursor()
+        out = self.matrix.map(QPointF(*part)) - self.matrix.map(QPointF())
+        return (Qt.CursorShape.SizeHorCursor, Qt.CursorShape.SizeFDiagCursor,
+                Qt.CursorShape.SizeVerCursor, Qt.CursorShape.SizeBDiagCursor)[
+                    round(math.degrees(math.atan2(out.y(), out.x())) / 45) % 4]
 
     def paint(self, painter):
         if not self.active and not self.lingers:
             return
-        if self.text_shown or self._changed():
-            # Until the page has let go of the texts there are two of each.
+        if self.pictures and (self.text_shown or self._changed()):
+            # Until the page has let go of them there are two of each.
+            painter.save()
+            painter.setRenderHint(painter.RenderHint.SmoothPixmapTransform)
             painter.setOpacity(1 if self.text_shown or self.lingers else .5)
-            for picture, box in self.pictures:
-                painter.drawPixmap(self._on_canvas(box), picture, QRectF(picture.rect()))
-            painter.setOpacity(1)
-        if self.active:
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.setPen(QPen(QColor(_TV["acc"]), 1.5))
-            for box in self.boxes:
-                painter.drawRect(self._on_canvas(box).adjusted(-2, -2, 2, 2))
-            painter.setPen(QPen(QColor(_TV["acc"]), 1))
-            painter.setBrush(QColor("white"))
-            for point in self._handles().values():
-                painter.drawRect(QRectF(point.x() - HANDLE, point.y() - HANDLE, 2 * HANDLE, 2 * HANDLE))
+            to_canvas = self._to_canvas()
+            for picture, box, number in self.pictures:
+                painter.setWorldTransform(self.own[number] * self.matrix * to_canvas)
+                if self.crop is not None and self.lingers:
+                    painter.setClipRect(self.crop, Qt.ClipOperation.IntersectClip)
+                painter.drawPixmap(box, picture, QRectF(picture.rect()))
+            painter.restore()
+        if not self.active:
+            return
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(QColor(_TV["acc"]), 1.5))
+        for box, own in zip(self.boxes, self.own):
+            painter.drawPolygon(self._outline(box, own * self.matrix))
+        if self.cropping:
+            shade = QPainterPath()
+            shade.addPolygon(self._outline(self.boxes[0], self.matrix))
+            kept = QPainterPath()
+            kept.addPolygon(self._outline(self._around(), self.matrix))
+            painter.fillPath(shade.subtracted(kept), QColor(0, 0, 0, 110))
+        handles = self._handles()
+        painter.setPen(QPen(QColor(_TV["acc"]), 1))
+        painter.setBrush(QColor("white"))
+        if "turn" in handles:
+            box = self._around()
+            painter.drawLine((self.matrix * self._to_canvas()).map(
+                QPointF(box.center().x(), box.top())), handles["turn"])
+            painter.drawEllipse(handles.pop("turn"), HANDLE + 1, HANDLE + 1)
+        for point in handles.values():
+            painter.drawRect(QRectF(point.x() - HANDLE, point.y() - HANDLE, 2 * HANDLE, 2 * HANDLE))
 
-    # ── moving and scaling ───────────────────────────────────────────────────────────────
+    # ── moving, turning and resizing ─────────────────────────────────────────
 
     def begin_drag(self, point):
-        self._press = point, QPointF(self.shift), self.scale, self.corner_at(point), self._around()
+        self._press = point, self.part_at(point), QTransform(self.matrix), self._around()
         self._drag = False
 
-    def drag_to(self, point, free=False):
-        """`free` lets width and height change independently of each other."""
+    def drag_to(self, point, straight=False):
+        """`straight` keeps to a straight line, or turns in steps."""
         if self._press is None:
             return
-        start, shift, scale, corner, box = self._press
+        start, part, matrix, box = self._press
         if not self._drag:
             if (point - start).manhattanLength() < QApplication.startDragDistance():
                 return
             self._drag = True
             self.dragging.emit()
         delta = (point - start) / max(self.pixels_per_point(), .01)
-        if corner is None:
-            self._move_to(shift + delta)
+        if part is None:
+            if self.cropping:
+                return
+            if straight:
+                delta = QPointF(delta.x(), 0) if abs(delta.x()) > abs(delta.y()) else QPointF(0, delta.y())
+            self._move(matrix, delta)
+        elif part == "turn":
+            centre = matrix.map(box.center())
+            back = self._to_canvas().inverted()[0]
+            before, now = (back.map(at) - centre for at in (start, point))
+            turn = math.degrees(math.atan2(now.y(), now.x()) - math.atan2(before.y(), before.x()))
+            standing = math.degrees(math.atan2(matrix.m12(), matrix.m11()))
+            self._turn(matrix, centre, snapped(standing + turn, straight) - standing)
         else:
-            self._stretch(box, shift, scale, corner, delta, free and self.free)
-
-    def _stretch(self, box, shift, scale, corner, delta, free):
-        right, bottom = corner
-        width, height = max(box.width(), .1), max(box.height(), .1)
-        # The opposite corner stays, and the dragged one stays on the page.
-        fixed = QPointF(box.left() if right else box.right(), box.top() if bottom else box.bottom())
-        room = (self.page[0] - fixed.x() if right else fixed.x(),
-                self.page[1] - fixed.y() if bottom else fixed.y())
-        x = (width + (delta.x() if right else -delta.x())) / width
-        y = (height + (delta.y() if bottom else -delta.y())) / height
-        most = max(1., room[0] / width), max(1., room[1] / height)
-        least = min(1., 4 / width), min(1., 4 / height)
-        if free:
-            x, y = (max(low, min(high, value)) for low, high, value in zip(least, most, (x, y)))
-        else:
-            # The nearest point on the diagonal, so that either direction counts.
-            along = (x * width ** 2 + y * height ** 2) / (width ** 2 + height ** 2)
-            x = y = max(min(1., 4 / max(width, height)), min(min(most), along))
-        self.scale = scale[0] * x, scale[1] * y
-        self.shift = QPointF(fixed.x() + (shift.x() - fixed.x()) * x,
-                             fixed.y() + (shift.y() - fixed.y()) * y)
+            inside = QTransform(matrix.m11(), matrix.m12(), matrix.m21(), matrix.m22(), 0, 0)
+            self._resize(matrix, box, part, inside.inverted()[0].map(delta))
         self.canvas.update()
+
+    def _turn(self, matrix, centre, angle):
+        self.matrix = (matrix * QTransform.fromTranslate(-centre.x(), -centre.y())
+                       * QTransform().rotate(angle) * QTransform.fromTranslate(centre.x(), centre.y()))
+
+    def _resize(self, matrix, box, part, delta):
+        x, y = part
+        width, height = max(box.width(), .1), max(box.height(), .1)
+        across, down = width + x * delta.x(), height + y * delta.y()
+        if self.cropping:
+            whole = self.boxes[0]
+            left = max(whole.left(), min(box.right() - 4, box.left() + delta.x())) if x < 0 else box.left()
+            right = min(whole.right(), max(box.left() + 4, box.right() + delta.x())) if x > 0 else box.right()
+            top = max(whole.top(), min(box.bottom() - 4, box.top() + delta.y())) if y < 0 else box.top()
+            bottom = min(whole.bottom(), max(box.top() + 4, box.bottom() + delta.y())) if y > 0 else box.bottom()
+            self.crop = QRectF(QPointF(left, top), QPointF(right, bottom))
+            return
+        if x and y:
+            # A corner keeps the proportions. The nearest point on the
+            # diagonal, so that either direction counts.
+            by_x = by_y = ((across * width + down * height) / (width ** 2 + height ** 2))
+        else:
+            by_x, by_y = across / width if x else 1., down / height if y else 1.
+        by_x, by_y = (max(min(1., 4 / size), by) for by, size in ((by_x, width), (by_y, height)))
+        fixed = QPointF(box.center().x() - x * width / 2, box.center().y() - y * height / 2)
+        self.matrix = (QTransform.fromTranslate(-fixed.x(), -fixed.y()) * QTransform.fromScale(by_x, by_y)
+                       * QTransform.fromTranslate(fixed.x(), fixed.y()) * matrix)
 
     def end_drag(self):
         press, self._press = self._press, None
@@ -184,16 +251,50 @@ class FieldGroup(QObject):
 
     def nudge(self, dx, dy):
         self.dragging.emit()
-        self._move_to(self.shift + QPointF(dx, dy))
+        self._move(QTransform(self.matrix), QPointF(dx, dy))
+        self.canvas.update()
         self.placed.emit(False)
 
-    def _move_to(self, shift):
+    def _move(self, matrix, delta):
         # Together they stay on the page, as a single field does.
-        shape = self._around().translated(-self.shift)
+        shape = matrix.mapRect(self._around())
         values = []
-        for low, high, size, value in ((shape.left(), shape.right(), self.page[0], shift.x()),
-                                       (shape.top(), shape.bottom(), self.page[1], shift.y())):
+        for low, high, size, value in ((shape.left(), shape.right(), self.page[0], delta.x()),
+                                       (shape.top(), shape.bottom(), self.page[1], delta.y())):
             least, most = sorted((-low, size - high))
             values.append(max(least, min(most, value)))
-        self.shift = QPointF(*values)
+        self.matrix = matrix * QTransform.fromTranslate(*values)
+
+    # ── by command ───────────────────────────────────────────────────────────
+
+    def turn(self, angle):
+        self._turn(QTransform(self.matrix), self.matrix.map(self._around().center()), angle)
+        self._done()
+
+    def flip(self, across, down):
+        centre = self.matrix.map(self._around().center())
+        self.matrix = (self.matrix * QTransform.fromTranslate(-centre.x(), -centre.y())
+                       * QTransform.fromScale(-1 if across else 1, -1 if down else 1)
+                       * QTransform.fromTranslate(centre.x(), centre.y()))
+        self._done()
+
+    def align(self, side):
+        """Line them up on the outermost of them, or on the middle."""
+        around = self._around()
+        for number, box in enumerate(self.boxes):
+            x, y = 0., 0.
+            if side in ("left", "right"):
+                x = getattr(around, side)() - getattr(box, side)()
+            elif side in ("top", "bottom"):
+                y = getattr(around, side)() - getattr(box, side)()
+            elif side == "center":
+                x = around.center().x() - box.center().x()
+            else:
+                y = around.center().y() - box.center().y()
+            self.own[number] = QTransform.fromTranslate(x, y)
+        self._done()
+
+    def _done(self):
+        self.dragging.emit()
         self.canvas.update()
+        self.placed.emit(True)

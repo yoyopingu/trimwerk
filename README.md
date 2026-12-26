@@ -428,7 +428,14 @@ Click the pen beside the ruler to outline the text fields of the page, then
 click into a text and type. The text is edited where it stands, in its own
 font and size, and a paragraph runs on as its lines get longer or shorter.
 Select words to change just those. The panel on the left sets font, size and
-color, **Bold** (**Ctrl+B**) and **Italic** (**Ctrl+I**). A ± marks mixed styles.
+color, **Bold** (**Ctrl+B**), **Italic** (**Ctrl+I**), underline, superscript
+and subscript. A ± marks mixed styles. Alignment, line spacing and paragraph
+gap apply to the whole field, bulleted and numbered lists to the paragraphs you
+select. **Enter** adds an item to a list, and on an empty item ends it.
+
+**+ Text** adds a text: click where it starts, or drag a frame of the width you
+want. It takes on the look of the text nearby. **+ Image** adds an image file
+the same way.
 
 A click beside the field applies the change, as do **Ctrl+Enter**, turning the
 page and saving. **Esc** discards it. **Ctrl+Z** and **Ctrl+Y** undo and redo,
@@ -438,10 +445,12 @@ Text fields, images and drawings can also be handled as objects. Take a text
 field by its edge, an image or a drawing anywhere, to:
 
 - move it with the mouse or the arrow keys (**Shift** for bigger steps);
-- change its size with the corners. Images and drawings can be stretched with
-  **Shift** held;
-- change the width of a text field with the handles on its left and right. The
-  text wraps anew;
+  Holding **Shift** while dragging keeps to a straight line;
+- resize a text field with any of its handles. The text wraps anew and keeps
+  its font size, which only changes in the panel;
+- resize images and drawings. The corners keep their proportions, the handles
+  at the sides change only the width or the height;
+- turn it with the round handle above it, with **Shift** in steps of 15°;
 - copy, cut and paste it with **Ctrl+C**, **Ctrl+X** and **Ctrl+V**, also onto
   another page or into another document;
 - delete it with **Del**.
@@ -454,8 +463,13 @@ background: a click selects it, and only then can it be dragged.
 An object stays in front of and behind the same things when it is moved. Lines
 and shapes that touch each other are one drawing.
 
-The panel and the right mouse button offer the same. Moving and copying keep
-the letters exactly as they are in the PDF.
+Images and drawings can also be flipped, rotated by 90°, brought forward or
+sent behind others, and a single image cropped or replaced. Several elements
+can be aligned with each other.
+
+The panel and the right mouse button offer the same. Moving, turning and
+copying keep the letters exactly as they are in the PDF. Letter spacing and the
+width of letters cannot be changed.
 
 The text editor and **Page Numbers** share one searchable font list, with
 each name drawn in its own face. It holds the standard Helvetica, Times and

@@ -87,20 +87,20 @@ def test_objects_are_found_as_they_look_and_come_back_unchanged():
     for rotation in (0, 90, 180, 270):
         scan = _step(source, rotation=rotation)[0]
         there, page = _step(source, objects=_chosen(scan, 1, 2, 3, 4), rotation=rotation,
-                            place={"shift": (9, 14)})
+                            place=_moved(9, 14, 4))
         assert _differ(_look(source, rotation), _look(page, rotation)) > 500
         for number in (1, 2, 3, 4):
             moved = [b - a for a, b in zip(_points(scan, number), _points(there["scan"], number))]
             assert all(abs(a - b) < .01 for a, b in zip(moved, (9, 14, 9, 14)))
         _, page = _step(page, objects=_chosen(there["scan"], 1, 2, 3, 4), rotation=rotation,
-                        place={"shift": (-9, -14)})
+                        place=_moved(-9, -14, 4))
         assert _differ(_look(source, rotation), _look(page, rotation)) == 0
 
 
 def test_an_object_keeps_its_place_between_the_others():
     source = _source("objects_order.pdf")
     scan = _step(source)[0]
-    result, page = _step(source, objects=_chosen(scan, PHOTO), place={"shift": (30, 200)})
+    result, page = _step(source, objects=_chosen(scan, PHOTO), place=_moved(30, 200))
     look = _look(page)
     before = _look(source)
     assert look.getpixel((100, 252)) != before.getpixel((100, 252))     # the photo, above the box
@@ -111,7 +111,7 @@ def test_an_object_keeps_its_place_between_the_others():
 def test_scaling_takes_clip_and_gradient_along():
     source = _source("objects_scale.pdf")
     scan = _step(source)[0]
-    place = {"shift": (0, 0), "anchor": (60, 460), "scale": (.5, .5)}
+    place = {"matrices": [(.5, 0, 0, .5, 30, 230)]}
     result, page = _step(source, objects=_chosen(scan, GRADIENT), place=place)
     assert all(abs(a - b) < .1 for a, b in
                zip(_points(result["scan"], GRADIENT), (60, 440, 200, 460)))
@@ -142,8 +142,10 @@ def test_text_and_objects_are_copied_and_moved_together():
     assert len(result["scan"]["regions"]) == 2 and len(result["scan"]["objects"]) == 7
     assert len(result["fields"]) == 3
     result, _ = _step(source, [0], None, ["On the box"], objects=_chosen(scan, BOX),
-                      place={"shift": (0, 0), "anchor": (60, 350), "scale": (.5, .5)})
-    assert abs(result["scan"]["regions"][0]["size"] - 12) < .1
+                      place=_moved(10, 20, 2))
+    (region,) = result["scan"]["regions"]
+    assert region["size"] == scan["regions"][0]["size"]
+    assert abs(region["frame"]["origin"][0] - scan["regions"][0]["frame"]["origin"][0] - 10) < .1
 
 
 def test_a_page_wrapped_in_a_form_is_taken_apart():
@@ -153,8 +155,12 @@ def test_a_page_wrapped_in_a_form_is_taken_apart():
         doc.save(wrapped)
     scan = _step(wrapped)[0]
     assert len(scan["objects"]) == 5
-    _, page = _step(wrapped, objects=_chosen(scan, *range(5)), place={"shift": (0, 0)})
+    _, page = _step(wrapped, objects=_chosen(scan, *range(5)), place=_moved(0, 0, 5))
     assert _differ(_look(wrapped), _look(page)) == 0
+
+
+def _moved(x, y, count=1):
+    return {"matrices": [(1, 0, 0, 1, x, y)] * count}
 
 
 def _drag(widget, start, end, modifiers=Qt.KeyboardModifier.NoModifier):
@@ -183,7 +189,7 @@ def test_objects_are_dragged_scaled_and_stretched_on_the_page():
         assert abs(start[0] - 70) < 2 and abs(start[1] - 160) < 2
         assert single._quick_crop_undo.count() == 1
 
-        corner = group._handles()[True, True].toPoint()
+        corner = group._handles()[1, 1].toPoint()
         _drag(view, corner, corner + editor.at(160, 100) - editor.at(100, 60))
         editor.idle()
         larger = box()
@@ -191,8 +197,8 @@ def test_objects_are_dragged_scaled_and_stretched_on_the_page():
         width, height = larger[2] - larger[0], larger[3] - larger[1]
         assert abs(width - 180) < 3 and abs(width / height - 1.5) < .01
 
-        corner = group._handles()[True, True].toPoint()
-        _drag(view, corner, corner + editor.at(100, 60) - editor.at(160, 60), SHIFT)
+        side = group._handles()[1, 0].toPoint()
+        _drag(view, side, side + editor.at(100, 60) - editor.at(160, 60))
         editor.idle()
         stretched = box()
         assert abs(stretched[2] - stretched[0] - 120) < 3
@@ -216,39 +222,94 @@ def test_objects_are_dragged_scaled_and_stretched_on_the_page():
         editor.close()
 
 
-def test_a_corner_scales_text_open_or_held():
-    editor = _Editor(_source("objects_text.pdf"))
+def test_objects_are_turned_mirrored_cropped_and_put_behind():
+    source = _source("objects_arrange.pdf")
+    scan = _step(source)[0]
+    before = _look(source)
+    x0, y0, x1, y1 = _points(scan, PHOTO)
+    # Mirrored about its own middle, twice: as it was.
+    mirror = {"matrices": [(1, 0, 0, -1, 0, y0 + y1)]}
+    result, page = _step(source, objects=_chosen(scan, PHOTO), place=mirror)
+    assert _differ(before, _look(page)) > 100
+    _, page = _step(page, objects=[(result["fields"][0] - 1, result["scan"]["objects"][
+        result["fields"][0] - 1]["key"])], place=mirror)
+    assert _differ(before, _look(page)) == 0
+    # Cropped, what is left stays where it was, and the rest shows the page.
+    crop = {"matrices": [(1, 0, 0, 1, 0, 0)], "crop": (x0, y0, (x0 + x1) / 2, y1)}
+    result, page = _step(source, objects=_chosen(scan, PHOTO), place=crop)
+    box = _points(result["scan"], result["fields"][0] - 1)
+    assert abs(box[2] - (x0 + x1) / 2) < .1 and abs(box[0] - x0) < .1
+    middle = (int(x0 + (x1 - x0) / 4), int((y0 + y1) / 2))
+    assert _look(page).getpixel(middle) == before.getpixel(middle)
+    # Behind the page's background it is out of sight, and in front it is back.
+    result, page = _step(source, objects=_chosen(scan, PHOTO), arrange="back")
+    assert result["fields"] == [1] and _look(page).getpixel(middle) != before.getpixel(middle)
+    result, page = _step(page, objects=_chosen(result["scan"], 0), arrange="front")
+    assert _look(page).getpixel(middle) == before.getpixel(middle)
+
+
+def test_an_image_is_added_and_replaced():
+    source, picture = _source("objects_picture.pdf"), os.path.join(_TMP, "objects_red.png")
+    Image.new("RGB", (40, 20), (255, 0, 0)).save(picture)
+    scan = _step(source)[0]
+    for rotation in (0, 90):
+        result, _ = _step(source, picture=picture, add={"at": (200, 100), "width": 80}, rotation=rotation)
+        assert result["status"] == "edited"
+        box = _points(result["scan"], result["fields"][0] - 1)
+        assert all(abs(a - b) < .1 for a, b in zip(box, (200, 100, 280, 140))), box
+    result, page = _step(source, objects=_chosen(scan, PHOTO), picture=picture)
+    x0, y0, x1, y1 = _points(scan, PHOTO)
+    red, _, blue = _look(page).getpixel((int(x0 + x1) // 2, int(y0 + y1) // 2))[:3]
+    assert red > 240 and blue < 20
+    # As large as fits where the photo was, and still in its clip.
+    box = _points(result["scan"], result["fields"][0] - 1)
+    assert all(abs(a - b) < .1 for a, b in zip(box, (x0, 45, x1, 115))), box
+
+
+def test_the_panel_turns_aligns_and_arranges():
+    editor = _Editor(_source("objects_panel.pdf"))
     try:
-        single, field, view = editor.single, editor.field, editor.single._view
-        QTest.mouseClick(view, LEFT, pos=editor.at(140, 310))
+        single, view, panel = editor.single, editor.single._view, editor.panel
+        group = view.text_group
+        QTest.mouseClick(view, LEFT, pos=editor.at(100, 80))
         editor.idle()
-        for typed in (True, False):
-            if typed:
-                QTest.keyClick(field, Qt.Key.Key_End)
-                QTest.keyClicks(field, "!")
-            size = single._text_regions[0]["size"]
-            corner = field._handles()["bottomRight"].toPoint() - field.pos()
-            reach = field.box().width() * field.pixels_per_point()
-            _drag(field.viewport(), corner,
-                  corner - _across(field, reach / 2))
-            assert abs(field.scale - .5) < .03
-            if typed:
-                QTest.keyClick(field, Qt.Key.Key_Return, CTRL)
+
+        def box(i=0):
+            return _shown_box(single, group.indices[i])
+        before = box()
+        panel.object_buttons["turn_right"].click()
+        editor.idle()
+        after = box()
+        assert abs(after[2] - after[0] - before[3] + before[1]) < .1
+        assert abs(after[0] + after[2] - before[0] - before[2]) < .1
+        # The round handle, with Shift in steps of 15 degrees.
+        handle, middle = group._handles()["turn"], group._around().center()
+        centre = group._to_canvas().map(middle)
+        away = handle - centre
+        _drag(view, handle.toPoint(), (centre + QPointF(-away.y(), away.x())).toPoint(), SHIFT)
+        editor.idle()
+        assert all(abs(a - b) < .1 for a, b in zip(box(), before))
+        panel.crop.click()
+        side = group._handles()[1, 0].toPoint()
+        _drag(view, side, side - QPoint(30, 0))
+        editor.idle()
+        assert group.cropping and box()[2] < before[2] - 5
+        panel.crop.click()
+        assert not group.cropping
+        # Two of them, with their left edges in one line.
+        QTest.mouseClick(view, LEFT, SHIFT, editor.at(70, 480))
+        editor.idle()
+        count = len(group.indices)
+        if count > 1:
+            left = min(box(i)[0] for i in range(count))
+            single._text_command("align_left")
             editor.idle()
-            (region,) = [region for region in single._text_regions if not region.get("object")]
-            assert region["text"] == "On the box!"
-            assert abs(region["size"] - size / 2) < size * .02
-            assert abs(region["frame"]["origin"][0] - 80) < 1
-            if typed:
-                edge = view.text_region_rect(0).topLeft().toPoint() - QPoint(5, 0)
-                QTest.mouseClick(view, LEFT, pos=edge)
-                editor.idle()
-                assert field.isVisible() and not field.editing
+            assert all(abs(box(i)[0] - left) < .1 for i in range(count))
+        assert single._quick_crop_undo.count() >= 3
     finally:
         editor.close()
 
 
-def _across(field, width):
-    """The diagonal of the field's frame that is `width` wide."""
-    box = field.box()
-    return QPointF(width, width * box.height() / box.width()).toPoint()
+def _shown_box(single, index):
+    return [value * size for value, size in
+            zip(single._text_regions[index]["box"], single._text_page * 2)]

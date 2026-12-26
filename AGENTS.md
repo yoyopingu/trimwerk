@@ -336,6 +336,18 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   The view shows the lifted page and `TextFrame` draws the text in the same
   place. Line breaks, baseline and wrap width come from the lift, so what is
   typed is laid out as `_replacement_art` will write it.
+- The editor follows Acrobat's Edit PDF mode. Resizing a text field, by a
+  corner too, changes the frame and lets the text wrap: never the font size.
+  It was scaled once, and the size in the panel was no longer true. Only groups
+  of nothing but images and drawings have handles to resize them
+  (`FieldGroup.resizable`). Shift keeps a drag straight.
+- A field that Folio wrote carries `/FolioStyle`: alignment, spacing, lists,
+  column width and the text as it was typed, none of which a PDF records. It is
+  trusted only while the letters on the page are still the same
+  (`_restore_style`). For other text the alignment is guessed from its lines.
+- What is moved, turned, flipped or resized goes to the child as one matrix
+  per element in points of the displayed page (`place["matrices"]`). Text that
+  is typeset anew takes `shift`, `turn` and `width` instead.
 - Moving, cutting and pasting a field takes its glyphs along unchanged
   (`_isolate`). Only a change of text, style or width is typeset again. Every
   field written gets a form XObject of its own, marked `/FolioField`: that is

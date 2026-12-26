@@ -20,7 +20,7 @@ import logging
 import math
 import os
 import weakref
-from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
+from PyQt6.QtWidgets import (QFileDialog, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
                              QCheckBox, QDialog, QInputDialog, QLabel, QMenu,
                              QPushButton, QSizePolicy)
 from PyQt6.QtCore import Qt, pyqtSignal, QTimer, QPointF, QRect, QRectF, QEvent
@@ -32,6 +32,7 @@ from tools.colorspace import (cached_page_colorspaces, describe,
 from tools.i18n import tr
 from tools.app_state import AppState
 from tools.jobs import Progress, submit
+from tools.multi_open import image_dialog_filter
 from tools.pagebox import crop_page_file, read_display_boxes
 from tools.page_numbering import number_label
 from tools.pdf_access import submit_with_unlocked_sources
@@ -48,7 +49,7 @@ from tools.viewer.navigation import DocumentNavigation, physical_dpi
 from tools.viewer.rulers import GuideHost, RulerBar, RulerCorner
 from tools.viewer.scrollbar import SlimScrollBar
 from tools.viewer.tab_base import owning_tab
-from tools.viewer.text_editor import PageTextEditor, copied_field, copy_field
+from tools.viewer.text_editor import NEW, PageTextEditor, copied_field, copy_field
 from tools.viewer.text_frame import ARROWS
 from tools.viewer.viewport import (ScreenWatcher, anchored_scroll,
                                    clamp_scroll, clamp_zoom, document_track_position,
@@ -78,6 +79,12 @@ class _QuickCropDialog(QDialog):
         buttons.addWidget(self.cancel_btn)
         buttons.addWidget(self.ok_btn)
         layout.addLayout(buttons)
+
+
+def _distance(point, box, page):
+    """From a point to a box in fractions of the page, in points."""
+    x0, y0, x1, y1 = (value * size for value, size in zip(box, page * 2))
+    return (max(x0 - point.x(), 0, point.x() - x1) ** 2 + max(y0 - point.y(), 0, point.y() - y1) ** 2)
 
 
 class _PageSourceCommand(QUndoCommand):
@@ -237,6 +244,7 @@ class SinglePageView(GuideHost, QWidget):
         self._text_editor.applied.connect(self._apply_text)
         self._text_editor.command.connect(self._text_command)
         self._text_editor.cancelled.connect(self._discard_text_field)
+        self._text_editor.adding.connect(self._start_adding)
         frame = self._text_editor.input
         frame.dragging.connect(self._show_text_lift)
         frame.placed.connect(self._field_dragged)
@@ -290,6 +298,7 @@ class SinglePageView(GuideHost, QWidget):
         self._view.text_menu_requested.connect(self._text_menu)
         self._view.text_field_toggled.connect(self._toggle_text)
         self._view.text_area_selected.connect(self._select_text_area)
+        self._view.text_place_chosen.connect(self._add_at)
         self._text_group = self._view.text_group
         self._text_group.dragging.connect(self._show_text_lift)
         self._text_group.placed.connect(self._group_dragged)
@@ -1763,6 +1772,7 @@ class SinglePageView(GuideHost, QWidget):
             self._clear_editable_text()
 
     def _clear_editable_text(self):
+        self._stop_adding()
         self._text_editor.close_field()
         self._clear_text_group()
         self._view.cancel_text_area()
@@ -1787,7 +1797,7 @@ class SinglePageView(GuideHost, QWidget):
         return checked
 
     def escape_text_edit(self):
-        if self._view.cancel_text_area():
+        if self._view.cancel_text_area() | self._stop_adding():
             return True
         if self._text_group.active:
             if not self._text_editor.input.isReadOnly():
@@ -1976,10 +1986,13 @@ class SinglePageView(GuideHost, QWidget):
         self._text_lingers = False
         self._clear_text_group()
         self._text_group.open(indices, [self._text_points(i) for i in indices], self._text_page,
-                              free=len(objects) == len(indices))
-        self._text_group.pictures = [ghost for i in indices if (ghost := self._ghost_text(i))[0]]
+                              resizable=len(objects) == len(indices))
+        self._text_group.pictures = [(*ghost, number) for number, i in enumerate(indices)
+                                     if (ghost := self._ghost_text(i))[0]]
         self._text_editor.input.close_field()
-        self._text_editor.set_group(len(indices), bool(objects))
+        image = len(objects) == len(indices) == 1 and self._text_regions[indices[0]]["image"]
+        self._text_editor.set_group(len(indices), len(objects), image)
+        self._text_group.cropping = self._text_editor.crop.isChecked()
         self._view.setFocus()
         self._text_wishes = []
         self._request_text("lift", index=indices,
@@ -2026,6 +2039,7 @@ class SinglePageView(GuideHost, QWidget):
         if not self._text_group.active:
             return
         self._move_timer.stop()
+        self._text_editor.crop.setChecked(False)
         shown = self._text_lift_shown
         self._text_group.reset()
         if shown:
@@ -2103,7 +2117,7 @@ class SinglePageView(GuideHost, QWidget):
 
     def _open_text_menu(self, where, spot=None):
         editor, menu = self._text_editor, QMenu(self)
-        opened, names = bool(self._selected_text_fields()), editor.names()
+        opened, names = bool(self._selected_text_fields()) and editor.region != NEW, editor.names()
         if editor.region is not None and editor.input.editing:
             for label, name in ((tr("Ausschneiden"), "cut_text"), (tr("Kopieren"), "copy_text"),
                                 (tr("Einfügen"), "paste_text")):
@@ -2116,6 +2130,17 @@ class SinglePageView(GuideHost, QWidget):
             action = menu.addAction(names[name])
             action.setEnabled(opened)
             action.triggered.connect(lambda _checked, name=name: self._text_command(name))
+        if self._text_group.active:
+            menu.addSeparator()
+            for title, button in [(button.toolTip(), button) for button in editor.object_buttons.values()]:
+                if not button.isHidden():
+                    action = menu.addAction(title)
+                    action.setEnabled(button.isEnabled())
+                    action.triggered.connect(lambda _checked, button=button: button.click())
+            for button in editor.menus.values():
+                if not button.isHidden():
+                    menu.addAction(button.text()).setMenu(button.menu())
+            menu.addSeparator()
         paste = menu.addAction(tr("Einfügen"))
         paste.setEnabled(copied_field() is not None)
         paste.triggered.connect(lambda: self._paste_text(spot))
@@ -2134,6 +2159,10 @@ class SinglePageView(GuideHost, QWidget):
             self._paste_text()
         elif not chosen:
             return
+        elif editor.region == NEW and (name == "delete" or name == "hold" and not editor.has_draft()):
+            self._discard_text_field()
+        elif self._text_group.active and self._object_command(name):
+            pass
         elif name == "edit":
             editor.set_editing(True)
             self._show_text_lift()
@@ -2154,6 +2183,107 @@ class SinglePageView(GuideHost, QWidget):
                                  if self._text_regions[i]["text"]), self._text_key[0])
             if name == "cut":
                 self._text_command("delete")
+
+    def _object_command(self, name):
+        """What the panel can do to images, drawings and several elements."""
+        group, editor = self._text_group, self._text_editor
+        what, _, how = name.partition("_")
+        if what == "turn":
+            group.turn(-90 if how == "left" else 90)
+        elif what == "flip":
+            group.flip(how == "across", how == "down")
+        elif what == "align":
+            if self.finish_text(lambda: (self._hold_written_text(), group.align(how))):
+                return True
+            group.align(how)
+        elif name == "crop":
+            if self.finish_text(self._hold_written_text):
+                return True
+            group.cropping = editor.crop.isChecked()
+            self._view.update()
+        elif what == "arrange" or name == "replace":
+            if self.finish_text(lambda: (self._hold_written_text(), self._object_command(name))):
+                return True
+            change = {"arrange": how}
+            if name == "replace":
+                change = {"picture": self._choose_picture(tr("Bild ersetzen"))}
+                if not change["picture"]:
+                    return True
+            editor.crop.setChecked(False)
+            editor.set_busy(True)
+            self._text_then = self._hold_written_text
+            self._request_text("edit", index=list(group.indices), **change)
+        else:
+            return False
+        return True
+
+    # ── adding text and images ───────────────────────────────────────────────
+
+    def _choose_picture(self, title):
+        return QFileDialog.getOpenFileName(self, title, "", image_dialog_filter())[0]
+
+    def _stop_adding(self):
+        self._add_picture = None
+        was, self._view.placing = self._view.placing, False
+        for button in (self._text_editor.add_text, self._text_editor.add_image):
+            button.setChecked(False)
+        return was
+
+    def _start_adding(self, kind):
+        """The next click or drag on the page says where it goes."""
+        editor = self._text_editor
+        self._stop_adding()
+        if (not kind or self._text_key is None or editor.input.isReadOnly()
+                or self.finish_text(lambda: self._start_adding(kind))):
+            return
+        picture = self._choose_picture(tr("Bild hinzufügen")) if kind == "image" else None
+        if kind == "image" and not picture:
+            return
+        self._close_text_field()
+        self._close_text_group()
+        self._add_picture = picture
+        self._view.placing = True
+        (editor.add_image if picture else editor.add_text).setChecked(True)
+        editor.message(tr("Auf die Seite klicken oder einen Rahmen in der gewünschten Breite aufziehen."))
+
+    def _add_at(self, area):
+        picture = self._add_picture
+        self._stop_adding()
+        if self._text_key is None:
+            return
+        page_width, page_height = self._text_page
+        area = QRectF(area.x() * page_width, area.y() * page_height,
+                      area.width() * page_width, area.height() * page_height)
+        drawn = area.width() * self._text_editor.input.canvas._sheet_rect().width() / page_width > 8
+        if picture:
+            self._text_editor.message(tr("Wird eingefügt …"))
+            self._text_editor.input.setReadOnly(True)
+            self._text_then = self._hold_written_text
+            self._request_text("edit", picture=picture, add={
+                "at": (area.x(), area.y()), "width": area.width() if drawn else None})
+            return
+        # As the text nearby looks, for it to belong to the page.
+        near = min((region for region in self._text_regions if not region.get("object")),
+                   default=None, key=lambda region: _distance(area.topLeft(), region["box"], self._text_page))
+        if near is not None:
+            _, family, bold, italic = near["runs"][0]
+            size, ink = near["details"][0]
+        else:
+            family = next((name for name in ("Helvetica", "Arial", "Liberation Sans", "DejaVu Sans")
+                           if name in self._text_families), self._text_families[0])
+            size, ink, bold, italic = 12., 0, False, False
+        top = area.y() if drawn else area.y() - size * .6
+        top = max(0., min(top, page_height - size * 1.3))
+        width = area.width() if drawn else page_width - area.x() - 4
+        width = max(size, min(width, page_width - area.x()))
+        self._text_lingers = False
+        self._text_editor.open_field(NEW, {
+            "text": "", "runs": [("", family, bold, italic)], "details": [(size, ink)],
+            "style": {"align": "left", "leading": 1.15, "gap": 0., "indents": [], "fixed": drawn},
+            "frame": {"origin": (area.x(), top), "angle": 0., "width": width if drawn else size * .5,
+                      "height": max(size * 1.2, area.height() if drawn else 0),
+                      "wrap": width, "baseline": size}},
+            self._text_families, self._text_page)
 
     def _paste_text(self, spot=None):
         field = copied_field()
@@ -2305,10 +2435,9 @@ class SinglePageView(GuideHost, QWidget):
             self._request_text("edit", index=list(self._text_group.indices),
                                place=self._text_group.place())
             return
-        replacement, formats, place = editor.request()
+        changes = editor.request()
         editor.set_busy(True)
-        self._request_text("edit", index=editor.region, replacement=replacement,
-                           formats=formats, place=place)
+        self._request_text("edit", index=None if editor.region == NEW else editor.region, **changes)
 
     def _commit_text(self, result):
         uid, source, _ = self._text_key
@@ -2428,7 +2557,8 @@ class SinglePageView(GuideHost, QWidget):
                 task, source, fields, request.get("replacement"), expected,
                 size=request.get("scale"), formats=request.get("formats"),
                 place=request.get("place"), lift=kind == "lift", paste=request.get("paste"),
-                objects=objects)
+                objects=objects, style=request.get("style"), add=request.get("add"),
+                arrange=request.get("arrange"), picture=request.get("picture"))
 
         self._text_kind = kind
         self._text_job = submit_with_unlocked_sources(
@@ -2441,10 +2571,13 @@ class SinglePageView(GuideHost, QWidget):
             self._text_lift = result
             if result["art"] is not None:
                 folder = result["pending"].name
+                # The child draws objects first, for the text to lie on them.
+                isolated = [bool(self._text_regions[i].get("object")) for i in group.indices]
+                numbers = sorted(range(len(isolated)), key=lambda number: not isolated[number])
                 group.pictures = [
                     (QPixmap(os.path.join(folder, field["picture"])),
-                     QRectF(QPointF(*field["box"][:2]), QPointF(*field["box"][2:])))
-                    for field in result["art"]["fields"]]
+                     QRectF(QPointF(*field["box"][:2]), QPointF(*field["box"][2:])), number)
+                    for number, field in zip(numbers, result["art"]["fields"])]
             if group.moved() or self._view.text_drag is group:
                 self._show_text_lift()
             return
@@ -2458,7 +2591,7 @@ class SinglePageView(GuideHost, QWidget):
             if (not cursor.hasSelection() and cursor.position() == position
                     and not editor.input.document().isUndoAvailable()):
                 editor.input.caret_at(self._text_point(spot))
-        if editor.input.editing or editor.input.shift != QPointF() or self._view.text_drag:
+        if editor.input.editing or editor.moved() or self._view.text_drag:
             self._show_text_lift()
 
     def _turn_to(self, page, *, scroll_y=0.0, at_bottom=False):
@@ -2540,6 +2673,9 @@ class SinglePageView(GuideHost, QWidget):
             if field.isReadOnly():
                 return
             document = field.document()
+            if self._text_editor.region == NEW and not self._text_editor.has_draft():
+                self._discard_text_field()
+                return
             if document.isRedoAvailable() if redo else document.isUndoAvailable():
                 (field.redo if redo else field.undo)()
                 return

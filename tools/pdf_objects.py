@@ -444,6 +444,7 @@ class PageContent:
             boxes = [part.box for part in group]
             elements.append({
                 "parts": group, "id": group[0].ident,
+                "image": len(group) == 1 and group[0].kind in ("image", "form"),
                 "box": _around([box[:2] for box in boxes] + [box[2:] for box in boxes]),
                 "key": f"{group[0].start}-{group[-1].end}-{len(group)}"})
         return elements
@@ -477,19 +478,74 @@ class PageContent:
 
     # ── writing ──────────────────────────────────────────────────────────────
 
-    def change(self, chosen, matrix=None, idents=()):
-        """Move elements by a matrix in page space, or without one take them out."""
+    def change(self, chosen, matrices=(), idents=(), crop=None, picture=None):
+        """Transform elements in page space, or without matrices take them out.
+
+        `crop` leaves of the first one what is in that box of the page as it
+        was. `picture` is a form to show in place of it.
+        """
         members = {part.start: k for k, index in enumerate(chosen)
                    for part in self.elements[index]["parts"]}
-        old = {self.elements[index]["id"] for index in chosen} - {None}
+        instead = {}
+        if picture is not None:
+            first, *rest = self.elements[chosen[0]]["parts"]
+            instead[first.start] = first
+            for part in rest:
+                del members[part.start]
+        gone = {part.start for index in chosen for part in self.elements[index]["parts"]}
 
         def where(part):
-            if part.kind == "mark" and part.ident in old:
+            if self._is_mark_of(chosen, part):
                 return "drop"
-            if part.start in members and part.kind not in ("text", "mark"):
-                return members[part.start] if matrix else "drop"
+            if part.start in gone and part.kind not in ("text", "mark"):
+                return members.get(part.start, "drop") if matrices else "drop"
             return None
-        self._write(self._rewritten(where, matrix, idents))
+        self._write(self._rewritten(where, matrices, idents, crop, instead, picture))
+
+    def _is_mark_of(self, chosen, part):
+        return part.kind == "mark" and part.ident is not None and part.ident in {
+            self.elements[index]["id"] for index in chosen}
+
+    def arrange(self, chosen, how, idents):
+        """Put elements in front of or behind others: "front", "back", or past
+        the next one they overlap with "forward" and "backward"."""
+        mine = [self.elements[index] for index in chosen]
+        others = [element for index, element in enumerate(self.elements) if index not in chosen
+                  and any(_touch(element["box"], own["box"]) for own in mine)]
+        first = min(own["parts"][0].start for own in mine)
+        last = max(own["parts"][-1].start for own in mine)
+        at = None if how in ("front", "forward") else -1
+        if how == "forward":
+            at = min((other["parts"][-1].end for other in others
+                      if other["parts"][-1].start > last), default=None)
+        elif how == "backward":
+            at = max((other["parts"][0].start for other in others
+                      if other["parts"][0].start < first), default=-1)
+        order = sorted(range(len(chosen)), key=lambda k: mine[k]["parts"][0].start)
+        codes = self._codes(chosen)
+        pieces = [step for k in order for step in (
+            _step("BDC", Name.FolioObject, Dictionary(ID=String(idents[k]))), *codes[k], _step("EMC"))]
+        gone = {part.start for own in mine for part in own["parts"]}
+        self._write(self._rewritten(
+            lambda part: "drop" if self._is_mark_of(chosen, part) or part.start in gone
+            and part.kind not in ("text", "mark") else None, splice=(at, pieces)))
+
+    def _fitted(self, part, picture):
+        """A form drawn where an image was, as large as fits, in its middle."""
+        name, operands = self.code[part.start]
+        ctm, before, box = self.levels[-1].ctm, [], (0., 0., 1., 1.)
+        if part.kind == "form":
+            form = self._resource("XObject", operands[0])
+            matrix, box = _numbers(form.get("/Matrix", IDENTITY)), _numbers(form.BBox)
+            ctm, before = multiply(matrix, ctm), [_step("cm", *matrix)]
+        x0, y0, x1, y1 = _placed(_numbers(picture.get("/Matrix", IDENTITY)), _numbers(picture.BBox))
+        across, up = math.hypot(ctm[0], ctm[1]), math.hypot(ctm[2], ctm[3])
+        size = min((box[2] - box[0]) * across / (x1 - x0), (box[3] - box[1]) * up / (y1 - y0))
+        sx, sy = size / across, size / up
+        return [_step("q"), *before,
+                _step("cm", sx, 0., 0., sy, (box[0] + box[2] - (x0 + x1) * sx) / 2,
+                      (box[1] + box[3] - (y0 + y1) * sy) / 2),
+                _step("Do", self._add_resource("XObject", picture)), _step("Q")]
 
     def keep_text(self):
         """Take off everything painted that can not hold text."""
@@ -498,6 +554,10 @@ class PageContent:
 
     def alone(self, chosen):
         """For each of the elements a page of its own, to add to a new document."""
+        return [self._page(code) for code in self._codes(chosen)]
+
+    def _codes(self, chosen):
+        """The instructions that draw each of the elements from nothing."""
         owner = {part.start: k for k, index in enumerate(chosen)
                  for part in self.elements[index]["parts"]}
         codes, last = [[] for _ in chosen], [None] * len(chosen)
@@ -516,7 +576,7 @@ class PageContent:
                 last[k] = state
             steps = self.code[part.start:part.end]
             codes[k] += [step for step in steps if step[0] not in _CLIP]
-        return [self._page(code + [_step("Q")]) for code in codes]
+        return [code + [_step("Q")] for code in codes]
 
     def _page(self, code):
         used = _used(code)
@@ -543,9 +603,11 @@ class PageContent:
         self.page.Resources = self.resources
         self.code = code
 
-    def _rewritten(self, where, matrix=None, idents=()):
+    def _rewritten(self, where, matrices=(), idents=(), crop=None, instead=(), picture=None,
+                   splice=None):
         """The instructions again. `where` says for each that paints: None to
-        leave it, "drop", or the number of the moved element it belongs to."""
+        leave it, "drop", or the number of the moved element it belongs to.
+        `splice` puts others in between: (before which place or None, those)."""
         out, at, inside, patterns = [_step("q")], 0, None, {}
 
         def copy(steps):
@@ -555,12 +617,13 @@ class PageContent:
             for step in steps:
                 if step[0] in ("scn", "SCN") and isinstance(step[1][-1], Name):
                     name = str(step[1][-1])
-                    if name not in patterns:
+                    if (inside, name) not in patterns:
                         pattern = self._resource("Pattern", name)
-                        patterns[name] = (step[1][-1] if pattern is None else
+                        patterns[inside, name] = (step[1][-1] if pattern is None else
                                           self._add_resource("Pattern",
-                                                             self._moved_pattern(pattern, matrix)))
-                    step = step[0], [*list(step[1])[:-1], patterns[name]]
+                                                             self._moved_pattern(
+                                                                 pattern, matrices[inside])))
+                    step = step[0], [*list(step[1])[:-1], patterns[inside, name]]
                 out.append(step)
 
         def enter(target):
@@ -576,14 +639,30 @@ class PageContent:
             for depth, level in enumerate(self.levels):
                 out.append(_step("q"))
                 if inside is not None and not depth:
-                    out.append(_step("cm", *matrix))
+                    out.append(_step("cm", *matrices[inside]))
+                    if crop is not None and not inside:
+                        x0, y0, x1, y1 = crop
+                        out.extend((_step("re", x0, y0, x1 - x0, y1 - y0), _step("W"), _step("n")))
                 for steps in level.state.values():
                     copy(steps)
+
+        def put_in():
+            nonlocal splice
+            enter(None)
+            out.extend(_step("Q") for _ in self.levels)
+            out.extend(splice[1])
+            for level in self.levels:
+                out.append(_step("q"))
+                for steps in level.state.values():
+                    copy(steps)
+            splice = None
 
         extra = _surplus(self.code)
         for part in self._walk():
             between = [step for i, step in enumerate(self.code[at:part.start], at) if i not in extra]
             copy(between)
+            if splice is not None and splice[0] is not None and part.start >= splice[0]:
+                put_in()
             steps = self.code[part.start:part.end]
             target = where(part)
             if target == "drop":
@@ -596,10 +675,12 @@ class PageContent:
                     copy([*steps[:-1], _step("n")])
             else:
                 enter(target)
-                copy(steps)
+                copy(self._fitted(part, picture) if part.start in instead else steps)
             at = part.end
         copy(step for i, step in enumerate(self.code[at:], at) if i not in extra)
         enter(None)
+        if splice is not None:
+            put_in()
         out.extend(_step("Q") for _ in self.levels)
         return _pruned(out)
 

@@ -5,6 +5,7 @@ from threading import Event
 from unittest.mock import patch
 
 import pikepdf
+import pymupdf
 from PIL import Image
 from PyQt6.QtCore import QPoint, Qt
 from PyQt6.QtTest import QTest
@@ -510,3 +511,20 @@ def test_failed_page_box_read_can_be_retried():
         viewer.close()
         viewer.deleteLater()
         _app.processEvents()
+
+
+def test_letters_are_not_joined_into_glyphs_the_page_font_lacks():
+    """Word leaves the places for "fi" and "fl" in a font but empties them."""
+    source = os.path.join(_TMP, "text_ligatures.pdf")
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=300, height=200)
+        page.insert_font("F0", fontfile=str(
+            Path(__file__).parents[1] / "tools/bundled_fonts/LiberationSans-Regular.ttf"))
+        page.insert_text((30, 100), "of life, i.e. a float", fontname="F0", fontsize=14)
+        doc.save(source)
+    old, new = "of life, i.e. a float", "life of a float, office"
+    result = run_text_edit(Job(lambda _job: None), (source, 0, 0), 0, new, old)
+    assert result["status"] == "edited"
+    with result["pending"] as directory, pymupdf.open(Path(directory) / "page.pdf") as doc:
+        drawn = "".join(chr(char[0]) for run in doc[0].get_texttrace() for char in run["chars"])
+        assert drawn == new

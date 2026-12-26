@@ -4,8 +4,10 @@ MuPDF runs in a child process because its Python API does not support threads.
 Only the edited content and its resources come back from MuPDF. The view-page
 writer supplies the page boxes, annotations and AcroForm used by save and print.
 """
+import io
 import json
 import math
+import re
 import os
 import struct
 import sys
@@ -33,16 +35,19 @@ _sources = None
 
 
 def run_text_edit(job, source, region=None, replacement=None, expected=None, size=None, formats=None,
-                  *, place=None, lift=False, paste=None, objects=()):
+                  *, place=None, lift=False, paste=None, objects=(), style=None, add=None,
+                  arrange=None, picture=None):
     """Run one step of a text edit on a page, in a child process.
 
     Without a region: list the text fields. `region` is the number of one, or
     a list with their texts in `expected` to lift, move or delete several.
     `lift` takes them off the page and returns what the editor needs to show
-    them in place. `place` scales them about an `anchor` and moves them by a
-    `shift`, in displayed points, and can give a single one a `width`. `paste`
-    adds what an earlier lift wrote. `objects` are the numbers and keys of
-    images and drawings to treat along with the fields.
+    them in place. `place` has a matrix for each of them, in displayed points,
+    or for text that is typeset anew a `shift`, a `turn` and a `width`. `paste`
+    adds what an earlier lift wrote, and `add` a new field `at` a place.
+    `objects` are the numbers and keys of images and drawings to treat along
+    with the fields. `arrange` changes what those are in front of, and `picture`
+    is an image file to replace one with, or with a place in `add` to insert.
     """
     path, index, rotation = source
     if isinstance(region, int):
@@ -54,6 +59,8 @@ def run_text_edit(job, source, region=None, replacement=None, expected=None, siz
             "region": region, "replacement": replacement,
             "expected": expected, "size": size, "formats": formats,
             "place": place, "lift": lift, "paste": paste, "objects": list(objects),
+            "style": style, "add": add, "arrange": arrange,
+            "picture": picture and os.path.abspath(picture),
         }), encoding="utf-8")
         report = Progress(job)
         result = report.run([sys.executable, "-m", "tools.pdf_text", directory],
@@ -149,11 +156,28 @@ def _text_lines(fitz, block, painted):
                 continue
             opacity = run["opacity"] if run else span.get("alpha", 255) / 255
             spans.append({**span, "text": text, "opacity": opacity,
-                          "local": fitz.Rect(span["bbox"]) * matrix})
+                          "local": _along(fitz, span, line["dir"], matrix)})
         if any(span["text"].strip() for span in spans):
             yield {"box": _union(fitz, (span["bbox"] for span in spans)),
                    "local": _union(fitz, (span["local"] for span in spans)),
                    "dir": line["dir"], "spans": spans, "matrix": matrix}
+
+
+def _along(fitz, span, direction, matrix):
+    """The box of a span along its line."""
+    across, down = (abs(value) for value in direction)
+    if min(across, down) < 1e-3:
+        return fitz.Rect(span["bbox"]) * matrix
+    # The boxes of slanted glyphs are upright and too large. Work the width
+    # out of them.
+    box = fitz.Rect()
+    top, bottom = -span["ascender"] * span["size"], -span["descender"] * span["size"]
+    for char in span["chars"]:
+        bounds, at = fitz.Rect(char["bbox"]), fitz.Point(char["origin"]) * matrix
+        width = ((bounds.width - (bottom - top) * down) / across if across > down
+                 else (bounds.height - (bottom - top) * across) / down)
+        box |= fitz.Rect(at.x, at.y + top, at.x + max(width, .1), at.y + bottom)
+    return box
 
 
 def _regions(fitz, page, blocks, skip=(), only=None):
@@ -220,6 +244,70 @@ def _shown(page, rotation, point):
     return x * width, y * height
 
 
+def _alignment(region):
+    """How the lines of a text stand, as far as they show it."""
+    right_to_left = _reading_direction(region["text"])
+    boxes = [line["local"] for line in region["lines"]]
+    em = region["runs"][0][1][1]
+
+    def even(values):
+        return max(values) - min(values) < em * .12
+    lefts, rights = [box.x0 for box in boxes], [box.x1 for box in boxes]
+    if len(boxes) > 1:
+        if len(boxes) > 2 and even(lefts) and even(rights[:-1]) and rights[-1] < rights[0] + 1:
+            return "justify"
+        if not even(lefts):
+            if even([box.x0 + box.x1 for box in boxes]):
+                return "center"
+            if even(rights):
+                return "right"
+    return "right" if right_to_left else "left"
+
+
+def _frame_box(fitz, region):
+    """The box the text is set in, which can be wider than its lines."""
+    local = region["local"]
+    style = region["style"]
+    if not style.get("fixed"):
+        return local
+    column = _column(fitz, region)
+    return fitz.Rect(column.x0, local.y0, column.x1,
+                     local.y0 + max(local.height, style.get("height") or 0))
+
+
+def _column(fitz, region):
+    """Where the lines of a field that this editor wrote were wrapped."""
+    local, style = region["local"], region["style"]
+    left = local.x0 + style["inset"]
+    return fitz.Rect(left, local.y0, left + style["width"], local.y1)
+
+
+def _restore_style(doc, region):
+    """What was stored when this editor wrote the field, if it is still true."""
+    region["style"] = {"align": _alignment(region), "leading": None, "gap": 0, "indents": []}
+    kind, stored = doc.xref_get_key(region["form"], "FolioStyle") if "form" in region else ("", "")
+    if kind != "string":
+        return
+    try:
+        style = json.loads(stored)
+        runs = style.pop("runs")
+    except (ValueError, KeyError):
+        return
+    looks = [look for text, look in region["runs"] for char in text if not char.isspace()]
+    letters = "".join("".join(text for text, _ in region["runs"]).split())
+    if letters != "".join(_normalized("".join(run[0] for run in runs)).split()):
+        return
+    result, marks, at = [], [], 0
+    for text, size, underlined, raised in runs:
+        look = looks[min(at, len(looks) - 1)]
+        at += len("".join(_normalized(text).split()))
+        # A raised letter is drawn smaller than the size it was given.
+        result.append((text, (look[0], size, *look[2:])))
+        marks.append((underlined, raised))
+    region |= {"runs": result, "text": "".join(text for text, _ in result), "marks": marks,
+               "style": style, "stored": stored}
+
+
 def _shown_frame(fitz, page, rotation, region, local):
     """Where a rectangle along the text starts on the displayed page, and its turn."""
     back = ~region["matrix"]
@@ -244,7 +332,8 @@ def _describe(fitz, page, rotation, path, index=0):
          "details": [(style[1], style[3]) for _, style in region["runs"]],
          "font": region["runs"][0][1][0], "size": region["runs"][0][1][1],
          "id": region.get("id"),
-         "frame": _shown_frame(fitz, page, rotation, region, region["local"])}
+         "marks": region.get("marks"), "style": region["style"],
+         "frame": _shown_frame(fitz, page, rotation, region, _frame_box(fitz, region))}
         for region in regions]}
 
 
@@ -256,9 +345,49 @@ def _describe_objects(fitz, page, rotation, path, index):
     except _UNREADABLE:
         return []
     return [{"key": element["key"], "id": element["id"],
+             "image": element["image"],
              "box": _display_box(fitz, page, rotation,
                                  fitz.Rect(element["box"]) * page.transformation_matrix)}
             for element in elements]
+
+
+def _picture_page(work, path):
+    """An image file as a PDF page that is not turned, and its size."""
+    from tools.multi_open import images_to_pdf_bytes
+    result = work / "picture.pdf"
+    with pikepdf.open(io.BytesIO(images_to_pdf_bytes([path]))) as source, pikepdf.new() as pdf:
+        form = pdf.copy_foreign(source.pages[0].as_form_xobject())
+        box = pikepdf.Rectangle(form.BBox)
+        corners = [box.lower_left, box.upper_right]
+        matrix = [float(value) for value in form.get("/Matrix", (1, 0, 0, 1, 0, 0))]
+        xs, ys = zip(*[(float(x) * matrix[0] + float(y) * matrix[2] + matrix[4],
+                        float(x) * matrix[1] + float(y) * matrix[3] + matrix[5]) for x, y in corners])
+        size = max(xs) - min(xs), max(ys) - min(ys)
+        pdf.add_blank_page(page_size=size)
+        page = pdf.pages[0]
+        page.Resources = pikepdf.Dictionary(XObject=pikepdf.Dictionary(Picture=form))
+        page.Contents = pdf.make_stream(f"q 1 0 0 1 {-min(xs)} {-min(ys)} cm /Picture Do Q".encode())
+        pdf.save(result)
+    return str(result), size
+
+
+def _picture_paste(fitz, work, snapshot, rotation, request):
+    """An image file as something to paste, no larger than fits the page."""
+    path, (width, height) = _picture_page(work, request["picture"])
+    with fitz.open(snapshot) as doc:
+        page = doc[0]
+        rotation += page.rotation
+        page.set_rotation(0)
+        page_width, page_height = _shown_size(page, rotation)
+    x, y = request["add"]["at"]
+    wanted = request["add"].get("width")
+    scale = (wanted / width if wanted else
+             min(1, page_width * .6 / width, page_height * .6 / height))
+    scale = min(scale, page_width / width, page_height / height)
+    size = width * scale, height * scale
+    x, y = max(0, min(x, page_width - size[0])), max(0, min(y, page_height - size[1]))
+    return {"path": path, "rotation": 0, "at": (x, y), "fields": [
+        {"box": (0, 0, *size), "clip": (0, 0, width, height), "object": True}]}
 
 
 def _edit_objects(fitz, work, snapshot, rotation, request):
@@ -288,11 +417,25 @@ def _edit_objects(fitz, work, snapshot, rotation, request):
                     box = fitz.Rect(elements[number]["box"]) * fitz.Matrix(*to_page)
                     clips.append((box + (-1, -1, 1, 1)) & limits)
                 alone.save(work / "objects.pdf")
-        place, matrix = request["place"], None
-        if place and not request["lift"]:
-            shown = displayed(size, rotation, to_page)
-            matrix = multiply(multiply(shown, _place_matrix(place)), inverted(shown))
-        content.change(numbers, matrix, idents)
+        place, shown = request["place"], displayed(size, rotation, to_page)
+        if request["arrange"]:
+            content.arrange(numbers, request["arrange"], idents)
+        elif request["lift"] or not (place or request["picture"]):
+            content.change(numbers)
+        else:
+            place = place or {"matrices": [(1, 0, 0, 1, 0, 0)] * len(numbers)}
+            matrices = [multiply(multiply(shown, matrix), inverted(shown))
+                        for matrix in place["matrices"][-len(numbers):]]
+            crop = place.get("crop")
+            if crop is not None:
+                crop = tuple(fitz.Rect(crop) * fitz.Matrix(*inverted(shown)))
+            if request["picture"]:
+                path, _ = _picture_page(work, request["picture"])
+                with pikepdf.open(path) as source:
+                    picture = pdf.copy_foreign(source.pages[0].as_form_xobject())
+                    content.change(numbers, matrices, idents, picture=picture)
+            else:
+                content.change(numbers, matrices, idents, crop)
         pdf.save(changed)
     return changed, idents, clips
 
@@ -340,6 +483,15 @@ def _hidden(doc, fields):
 
 def _scan(fitz, page):
     """The page (reloaded), all its text, and the fields it can be edited in."""
+    page, blocks, regions = _find_fields(fitz, page)
+    for region in regions:
+        _restore_style(page.parent, region)
+        if region["style"]["leading"] is None:
+            region["style"]["leading"] = _line_spacing(fitz, region)
+    return page, blocks, regions
+
+
+def _find_fields(fitz, page):
     doc = page.parent
     blocks = _spans(fitz, page)
     fields = _placed_fields(page)
@@ -455,14 +607,34 @@ def _family(name):
 def _formatted_runs(region, formats):
     for text, index, family, bold, italic, *details in formats:
         name, size, flags, color, opacity = region["runs"][index][1]
+        marks = ()
         if details:
-            size, color = details
+            size, color, *marks = details
         new_flags = (flags & ~18) | (16 if bold else 0) | (2 if italic else 0)
         if new_flags != flags or family != _family(name):
             # A requested face must never reuse the old embedded font merely
             # because it has the right glyphs.
             name = (family, bold, italic)
-        yield text, (name, size, new_flags, color, opacity)
+        yield text, (name, size, new_flags, color, opacity, *marks)
+
+
+def _without_ligatures(data, required):
+    """A font from the document, with its glyph substitutions switched off.
+
+    It was cut down to the letters the page used. The joined shapes for "fi"
+    or "fl" are still in its tables but empty, and those letters would be
+    missing from the page. Scripts that cannot be written without keep them.
+    """
+    if (data[:4] not in (b"\x00\x01\x00\x00", b"OTTO", b"true")
+            or any(0x0590 <= char < 0x1100 or 0x1780 <= char < 0x1C80 or 0xA800 <= char < 0xAC00
+                   or 0xFB1D <= char < 0xFF00 for char in required)):
+        return data
+    count = struct.unpack_from(">H", data, 4)[0]
+    for entry in range(12, 12 + count * 16, 16):
+        if data[entry:entry + 4] == b"GSUB":
+            # Its length, in the directory of the font's tables.
+            return data[:entry + 12] + b"\0\0\0\0" + data[entry + 16:]
+    return data
 
 
 def _matching_font(fitz, page, name, xref, required):
@@ -478,7 +650,7 @@ def _matching_font(fitz, page, name, xref, required):
     if xref:
         _, ext, _, data = page.parent.extract_font(xref)
         if usable(data, ext):
-            return data, ext
+            return _without_ligatures(data, required), ext
     _, names = catalog()
     match = names.get(_font_key(name))
     data, ext = read_face(match[1]) if match else (b"", "")
@@ -506,14 +678,15 @@ def _selected_face(fitz, page, fonts, regions, key, required):
     return b"", ""
 
 
-def _css_text(fitz, page, regions, styled, scale):
+def _css_text(fitz, page, regions, styled, scale, paragraphs):
     archive = fitz.Archive()
     fonts = {_font_key(entry[3]): entry[0] for entry in page.get_fonts()}
     css = ["body, div { margin:0; padding:0; white-space:pre-wrap; }"]
     html = []
     families = {}
     for text, style in styled:
-        name, size, flags, color, _opacity = style
+        name, size, flags, color, _opacity, *marks = style
+        underlined, raised = marks or (False, 0)
         if style not in families:
             families[style] = ("monospace" if flags & 8 else "serif" if flags & 4 else "sans-serif")
             required = {ord(char) for run, key in styled if key == style for char in run
@@ -543,9 +716,31 @@ def _css_text(fitz, page, regions, styled, scale):
         face = families[style]
         # Indicate formatting in markup, escaping all user-supplied content.
         fragment = escape(text).replace("\n", "<br>").replace("\t", "    ")
-        html.append(f'<span style="font-family:{face};font-size:{size * scale}pt;'
-                    f'font-weight:{weight};font-style:{slant};color:#{color:06x}">{fragment}</span>')
-    return "<div dir=\"auto\">" + "".join(html) + "</div>", " ".join(css), archive
+        look = (f"font-family:{face};font-size:{size * scale * (2 / 3 if raised else 1)}pt;"
+                f"font-weight:{weight};font-style:{slant};color:#{color:06x}")
+        if underlined:
+            look += ";text-decoration:underline"
+        if raised:
+            look += ";vertical-align:" + ("super" if raised > 0 else "sub")
+        # MuPDF joins "fi" and "fl" into one glyph if the font has a place for
+        # it. In a font cut down to the letters of a page that place is empty.
+        html.append((look, re.sub("f(?=[fil])", "f<span></span>", fragment)))
+    def spans(parts):
+        return "".join(f'<span style="{look}">{text}</span>' for look, text in parts if text)
+    if not paragraphs["gap"] and not any(paragraphs["indents"]):
+        return '<div dir="auto">' + spans(html) + "</div>", " ".join(css), archive
+    lines = [[]]
+    for look, fragment in html:
+        first, *rest = fragment.split("<br>")
+        lines[-1].append((look, first))
+        lines.extend([(look, text)] for text in rest)
+    blocks = []
+    for number, line in enumerate(lines):
+        indent = paragraphs["indents"][number] if number < len(paragraphs["indents"]) else 0
+        gap = paragraphs["gap"] if number < len(lines) - 1 else 0
+        blocks.append(f'<p dir="auto" style="margin:0 0 {gap}pt {indent}pt;text-indent:{-indent}pt">'
+                      + (spans(line) or f'<span style="{line[0][0]}">&#160;</span>') + "</p>")
+    return "<div>" + "".join(blocks) + "</div>", " ".join(css), archive
 
 
 def _reading_direction(text):
@@ -559,6 +754,10 @@ def _reading_direction(text):
 def _layout_area(fitz, page, region, regions, obstacles):
     matrix = region["matrix"]
     box = region["local"]
+    if "width" in region["style"]:
+        box = _column(fitz, region)
+        return fitz.Rect(box.x0, box.y0, box.x1, ((page.rect * page.derotation_matrix)
+                                                  * region["matrix"]).y1)
     visible = (page.rect * page.derotation_matrix) * matrix
     font_size = region["runs"][0][1][1]
     widest = max(line["local"].width for line in region["lines"])
@@ -571,6 +770,10 @@ def _layout_area(fitz, page, region, regions, obstacles):
     if right_to_left:
         left = visible.x0 if len(region["lines"]) == 1 else max(visible.x0, box.x0 - 2)
         right = box.x1
+    if len(region["lines"]) > 1 and region["style"]["align"] in ("center", "right") and not right_to_left:
+        slack = max(1, widest * .0125)
+        left, right = ((box.x0 - slack, box.x1 + slack) if region["style"]["align"] == "center"
+                       else (box.x0 - 2 * slack, box.x1))
     neighbours = [other["box"] * matrix for other in regions if other is not region]
     neighbours.extend(bounds * matrix for bounds in obstacles if not bounds.intersects(region["box"]))
     for rect in neighbours:
@@ -600,7 +803,7 @@ def _page_vector(fitz, rotation, vector):
 
 
 def _replacement_art(fitz, page, region, regions, replacement, art, obstacles, size, formats,
-                     move=None, width=None, scale=1.):
+                     move=None, width=None, turn=0, style=None):
     if not replacement.strip():
         return None, "edited"
     area = _layout_area(fitz, page, region, regions, obstacles)
@@ -610,10 +813,15 @@ def _replacement_art(fitz, page, region, regions, replacement, art, obstacles, s
     placed_by_hand = move is not None
     if placed_by_hand:
         # The operator chose the place, so only the page itself limits it.
-        delta = move * region["matrix"]
-        origin.y = area.y0 + (origin.y - area.y0) * scale
-        origin += delta
-        left, top = area.x0 + delta.x, area.y0 + delta.y
+        corner = fitz.Point(area.x0, area.y0) * ~region["matrix"] + move
+        if turn:
+            x, y = region["direction"]
+            cos, sin = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+            x, y = x * cos - y * sin, x * sin + y * cos
+            region = {**region, "direction": (x, y), "matrix": _transform(fitz, (x, y))}
+        corner *= region["matrix"]
+        left, top = corner.x, corner.y
+        origin = fitz.Point(left, top + origin.y - area.y0)
         extent = (page.rect * page.derotation_matrix) * region["matrix"]
         area = fitz.Rect(left, top, left + (width or area.width), max(extent.y1, top + 1))
     styled = (list(_formatted_runs(region, formats)) if formats is not None
@@ -631,13 +839,13 @@ def _replacement_art(fitz, page, region, regions, replacement, art, obstacles, s
     # before the output is placed at the original baseline.
     padding = max(em * 2, 10)
     scratch = art.new_page(width=area.width + padding * 2, height=area.height + padding * 2)
-    markup = _css_text(fitz, page, regions, styled, font_scale)
+    style = {**region["style"], **(style or {})}
+    markup = _css_text(fitz, page, regions, styled, font_scale, style)
     if markup is None:
         return None, "face"
     html, css, archive = markup
-    leading = _line_spacing(fitz, region)
-    align = "right" if _reading_direction(region["text"]) else "left"
-    css += f" body {{line-height:{leading};font-size:{em}pt;}} div {{text-align:{align};}}"
+    leading, align = style["leading"], style["align"]
+    css += f" body {{line-height:{leading};font-size:{em}pt;}} div, p {{text-align:{align};}}"
     spare, _ = scratch.insert_htmlbox(
         (padding, padding, padding + area.width, padding + area.height),
         html, css=css, archive=archive, scale_low=1, opacity=opacities.pop())
@@ -654,6 +862,15 @@ def _replacement_art(fitz, page, region, regions, replacement, art, obstacles, s
         # A change of writing direction changes shaping and alignment in
         # Story. Keep the original box's anchored edge on the page.
         left = area.x1 - glyph_box.x1 if was_rtl else area.x0 - glyph_box.x0
+    # What the page does not tell once it is written: where lines end by
+    # choice, how they are aligned, and in which width.
+    inset = padding - min(run["chars"][0][2][0] for run in traces)
+    if was_rtl == _reading_direction(replacement):
+        style |= {"inset": inset, "width": area.width}
+    else:       # the text did not stay in that column
+        style = {key: value for key, value in style.items() if key not in ("fixed", "inset", "width")}
+    stored = json.dumps({**style, "runs": [
+        [text, key[1] * font_scale, *(key[5:] or (False, 0))] for text, key in styled]})
     offset = fitz.Point(left, origin.y - baseline)
     placed = glyph_box + (offset.x, offset.y, offset.x, offset.y)
     on_page = placed * ~region["matrix"]
@@ -678,7 +895,25 @@ def _replacement_art(fitz, page, region, regions, replacement, art, obstacles, s
     destination = (clip + (offset.x, offset.y, offset.x, offset.y)) * ~region["matrix"]
     angle = -math.degrees(math.atan2(region["direction"][1], region["direction"][0]))
     _mark_shaped_text(scratch, replacement)
-    return (destination, angle, clip), "edited"
+    return (destination, angle, clip, stored), "edited"
+
+
+def _new_region(fitz, page, rotation, request):
+    """A field without text yet, whose frame starts `at` a place on the page."""
+    size, first = request["formats"][0][5], request["add"]["baseline"]
+    x, y = (value / full for value, full in zip(request["add"]["at"], _shown_size(page, rotation)))
+    x, y = _turned((x, y), -rotation)
+    corner = fitz.Point(x * page.rect.width, y * page.rect.height)
+    direction = tuple(_page_vector(fitz, rotation, (1, 0)))
+    matrix = _transform(fitz, direction)
+    at = corner * matrix
+    local = fitz.Rect(at.x, at.y, at.x + 1, at.y + size * 1.2)
+    look = "", size, 0, 0, 1.
+    line = {"local": local, "box": local * ~matrix, "dir": direction, "matrix": matrix,
+            "spans": [{"origin": tuple(fitz.Point(at.x, at.y + first) * ~matrix), "size": size}]}
+    return {"text": "", "runs": [("", look)], "lines": [line], "matrix": matrix,
+            "direction": direction, "box": line["box"], "local": local,
+            "style": {"align": "left", "leading": 1.15, "gap": 0, "indents": []}}
 
 
 def _mark_shaped_text(scratch, text):
@@ -803,6 +1038,8 @@ def _isolate(fitz, page, regions):
             doc.xref_set_key(alone.xref, "Resources",
                              f"<</XObject<</{region['name']} {region['form']} 0 R>>>>")
             _show_only(alone, region["name"])
+    # A form of ours holds the text and what belongs to it, such as underlines.
+    ours = ["form" in region for region in regions]
     plain = [i for i, region in enumerate(regions) if "form" not in region]
     if plain:
         page = doc[0]
@@ -823,11 +1060,15 @@ def _isolate(fitz, page, regions):
                 alone = doc[numbers[i]]
                 _keep_text(fitz, alone, _spans(fitz, alone), [regions[i]])
     doc.select(numbers)
-    for alone, region in zip(doc, regions):
+    for alone, region, own in zip(doc, regions, ours):
         if (_glyphs(_spans(fitz, alone)) != _glyphs([{"lines": region["lines"]}])
-                or any(not kind.endswith("-text") for kind, _ in alone.get_bboxlog())):
+                or not own and any(not kind.endswith("-text") for kind, _ in alone.get_bboxlog())):
             return None
     return doc
+
+
+def _read_matrix(text):
+    return tuple(float(value) for value in text.strip("[] ").split())
 
 
 def _text_alone(fitz, work, snapshot, chosen):
@@ -849,7 +1090,8 @@ def _text_alone(fitz, work, snapshot, chosen):
     return isolated(stripped)
 
 
-def _place(page, rect, art, clip, angle, ident, number=0, key="FolioField"):
+def _place(page, rect, art, clip, angle, ident, number=0, key="FolioField",
+           matrix=None, style=None):
     """Show part of another document's page here, as a field of its own."""
     before = {name for _, name, parent, _ in page.get_xobjects() if not parent}
     page.show_pdf_page(rect, art, number, rotate=angle, clip=clip, keep_proportion=False)
@@ -857,6 +1099,13 @@ def _place(page, rect, art, clip, angle, ident, number=0, key="FolioField"):
     (xref,) = [xref for xref, name, parent, _ in page.get_xobjects()
                if not parent and name not in before]
     doc.xref_set_key(xref, key, f"({ident})")
+    if style:
+        doc.xref_set_key(xref, "FolioStyle", "<FEFF" + style.encode("utf-16-be").hex() + ">")
+    if matrix is not None:
+        kind, own = doc.xref_get_key(xref, "Matrix")
+        own = _read_matrix(own) if kind == "array" else (1, 0, 0, 1, 0, 0)
+        doc.xref_set_key(xref, "Matrix", "[" + " ".join(
+            f"{value:.6f}" for value in multiply(own, tuple(matrix))) + "]")
 
 
 def _field_bounds(fitz, page, region):
@@ -881,31 +1130,23 @@ def _from_shown(fitz, page, rotation, box):
     return rect
 
 
-def _place_matrix(place):
-    """Scaling and moving, as a matrix on the displayed page."""
-    (sx, sy), (x, y), (dx, dy) = (place.get(key, default) for key, default in
-                                  (("scale", (1, 1)), ("anchor", (0, 0)), ("shift", (0, 0))))
-    return sx, 0, 0, sy, x - x * sx + dx, y - y * sy + dy
-
-
-def _placed_rect(fitz, page, rotation, rect, place):
-    sx, _, _, sy, dx, dy = _place_matrix(place)
-    x0, y0, x1, y1 = _shown_box(page, rotation, rect)
-    return _from_shown(fitz, page, rotation,
-                       (x0 * sx + dx, y0 * sy + dy, x1 * sx + dx, y1 * sy + dy))
+def _page_matrix(fitz, page, rotation, matrix):
+    """A matrix on the displayed page, in the space of the PDF's own page."""
+    shown = displayed((page.rect.width, page.rect.height), rotation, tuple(page.transformation_matrix))
+    return fitz.Matrix(*multiply(multiply(shown, matrix), inverted(shown)))
 
 
 def _save_fields(fitz, work, page, fields, clips, rotation, scale):
     """The fields on their own: a page each to paste, and pictures to drag."""
     art, files = [], ["field.pdf"]
-    for i, (field, (clip, is_object)) in enumerate(zip(fields, clips)):
+    for i, (field, (clip, is_object, style)) in enumerate(zip(fields, clips)):
         name = f"field{i}.png"
         zoom = min(scale or 2, 3000 / max(clip.width, clip.height, 1))
         field.get_pixmap(matrix=fitz.Matrix(zoom, zoom).prerotate(rotation), clip=clip,
                          alpha=True).save(work / name)
         files.append(name)
         art.append({"box": _shown_box(page, rotation, clip), "clip": tuple(clip), "picture": name,
-                    "object": is_object})
+                    "object": is_object, "style": style})
     fields.save(work / "field.pdf", garbage=3, deflate=True)
     return {"rotation": rotation % 360, "fields": art}, files
 
@@ -917,7 +1158,7 @@ def _save_layout(fitz, work, page, region, regions, obstacles, rotation):
                           _layout_area(fitz, page, region, regions, obstacles))
     local = region["local"]
     origin = fitz.Point(region["lines"][0]["spans"][0]["origin"]) * region["matrix"]
-    layout |= {"baseline": origin.y - local.y0, "leading": _line_spacing(fitz, region),
+    layout |= {"baseline": origin.y - local.y0, "leading": region["style"]["leading"],
                "rtl": _reading_direction(region["text"])}
     xrefs = {_font_key(entry[3]): entry[0] for entry in page.get_fonts()}
     names = {}
@@ -945,7 +1186,7 @@ def _paste(fitz, page, rotation, paste, idents):
             rect = _from_shown(fitz, page, rotation, (x0 + dx, y0 + dy, x1 + dx, y1 + dy))
             _place(page, rect, art, fitz.Rect(field["clip"]),
                    (rotation - paste["rotation"]) % 360, ident, number,
-                   "FolioObject" if field["object"] else "FolioField")
+                   "FolioObject" if field["object"] else "FolioField", style=field.get("style"))
 
 
 def _edit_text(fitz, work, request, snapshot, rotation, response, files, idents, object_clips):
@@ -966,7 +1207,19 @@ def _edit_text(fitz, work, request, snapshot, rotation, response, files, idents,
         # Work on content only. Applying redactions otherwise also acts on
         # existing redaction annotations and intersecting links.
         page = _without_annotations(page)
-        if paste is not None:
+        if request["add"] and paste is None:
+            idents.append(uuid4().hex)
+            page, _, regions = _scan(fitz, page)
+            shape, status = _replacement_art(
+                fitz, page, _new_region(fitz, page, rotation, request), regions, replacement, art,
+                [], None, request["formats"], fitz.Point(0, 0), request["add"]["width"],
+                request["add"].get("turn", 0), request["style"])
+            if status != "edited" or shape is None:
+                return status if status != "edited" else "unsupported", rotation
+            destination, angle, clip, stored = shape
+            art.subset_fonts()
+            _place(page, destination, art, clip, angle, idents[0], style=stored)
+        elif paste is not None:
             idents += [uuid4().hex for _ in paste["fields"]]
             _paste(fitz, page, rotation, paste, idents)
         else:
@@ -978,7 +1231,7 @@ def _edit_text(fitz, work, request, snapshot, rotation, response, files, idents,
             chosen = [regions[i] for i in wanted]
             fresh = [uuid4().hex for _ in chosen]
             idents += fresh
-            move = _page_vector(fitz, rotation, place["shift"]) if place else None
+            move = _page_vector(fitz, rotation, place["shift"]) if place and "shift" in place else None
             # Moving or copying takes the glyphs along as they are.
             whole = replacement is None or request["lift"]
             fields = None
@@ -990,8 +1243,9 @@ def _edit_text(fitz, work, request, snapshot, rotation, response, files, idents,
             if request["lift"]:
                 response |= {"status": "lifted", "art": None}
                 if fields is not None or not chosen:
-                    clips = [(clip, True) for clip in object_clips]
-                    clips += [(_field_bounds(fitz, page, region), False) for region in chosen]
+                    clips = [(clip, True, None) for clip in object_clips]
+                    clips += [(_field_bounds(fitz, page, region), False, region.get("stored"))
+                              for region in chosen]
                     # Objects first, for the text on them to stay on them.
                     copies = fitz.open(work / "objects.pdf") if object_clips else fields
                     if object_clips and fields is not None:
@@ -1007,7 +1261,8 @@ def _edit_text(fitz, work, request, snapshot, rotation, response, files, idents,
             elif not whole and replacement:
                 shape, status = _replacement_art(
                     fitz, page, chosen[0], regions, replacement, art, obstacles, request["size"],
-                    request["formats"], move, place and place.get("width"), place["scale"][0] if place and "scale" in place else 1.)
+                    request["formats"], move, place and place.get("width"), place.get("turn", 0) if place else 0,
+                    request["style"])
                 if status != "edited":
                     return status, rotation
             if chosen:
@@ -1015,14 +1270,14 @@ def _edit_text(fitz, work, request, snapshot, rotation, response, files, idents,
             if page is None:
                 return "unsupported", rotation
             if shape is not None:
-                destination, angle, clip = shape
+                destination, angle, clip, stored = shape
                 art.subset_fonts()
-                _place(page, destination, art, clip, angle, fresh[0])
+                _place(page, destination, art, clip, angle, fresh[0], style=stored)
             elif whole and not request["lift"]:
                 for number, (region, ident) in enumerate(zip(chosen, fresh)):
                     clip = _field_bounds(fitz, page, region)
-                    _place(page, _placed_rect(fitz, page, rotation, clip, place), fields, clip, 0,
-                           ident, number)
+                    _place(page, clip, fields, clip, 0, ident, number, style=region.get("stored"),
+                           matrix=_page_matrix(fitz, page, rotation, place["matrices"][number]))
         doc.save(content)
     with pikepdf.open(snapshot) as target, pikepdf.open(content) as edited:
         source_page = edited.pages[0]
@@ -1050,7 +1305,8 @@ def _edit_text(fitz, work, request, snapshot, rotation, response, files, idents,
 
 def _edit(fitz, work, request):
     path, index, rotation = request["source"]
-    if request["region"] is None and request["paste"] is None and not request["objects"]:
+    if (request["region"] is None and request["paste"] is None and not request["objects"]
+            and not request["add"]):
         with fitz.open(path) as doc:
             page = doc[index]
             rotation += page.rotation
@@ -1072,6 +1328,8 @@ def _edit(fitz, work, request):
         if edited is None:
             return {"status": "unsupported"}
         snapshot, idents, object_clips = edited
+    if request["add"] and request["picture"]:
+        request["paste"] = paste = _picture_paste(fitz, work, snapshot, rotation, request)
     if request["objects"] and not request["region"] and not request["lift"] and paste is None:
         # Nothing for MuPDF to do.
         os.replace(snapshot, work / "page.pdf")
