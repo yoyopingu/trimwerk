@@ -202,6 +202,8 @@ def test_stopping_kills_every_child_not_just_one():
     elapsed = time.time() - started
     assert elapsed < 8, f"took {elapsed:.1f}s to stop four children"
 
+    # On Windows a second program, taskkill, does the stopping.
+    children = [child for child in children if child.args[0] != "taskkill"]
     assert len(children) == 4 and not survivors(children), "children survived the cancel"
     return f"all four stopped and reaped in {elapsed:.1f}s"
 

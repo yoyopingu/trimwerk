@@ -7,9 +7,11 @@ tools/printing/printers.py and the modules it names.
 
 Imported before anything else, by the logging: standard library only.
 """
+import importlib.util
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 WINDOWS = sys.platform == "win32"
@@ -22,6 +24,21 @@ def data_dir():
         return os.path.join(base, "Folio")
     return os.path.join(
         os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "folio")
+
+
+def plain_temp_dir():
+    """Where to put temporary files for a program that takes plain letters only.
+
+    Tesseract on Windows cannot open a file below C:\\Users\\Łukasz, and below
+    C:\\Users\\Müller it writes the path into its result in a way that ocrmypdf
+    cannot read. Every user may create folders in ProgramData, and Python makes
+    them private. None: the usual place will do.
+    """
+    if WINDOWS and not tempfile.gettempdir().isascii():
+        shared = os.environ.get("ProgramData", "")
+        if shared.isascii() and os.path.isdir(shared):
+            return shared
+    return None
 
 
 def memory_kb():
@@ -103,6 +120,9 @@ def prepare():
         return
     _hide_consoles()
     _own_taskbar_button()
+    # LibreOffice tries to compute on the graphics card, and with some drivers it
+    # crashes or never ends. For converting one file there is nothing to gain.
+    os.environ.setdefault("SAL_DISABLE_OPENCL", "1")
     if _installation() is not None:
         # The helpers Folio starts run on the Python that came with it. They
         # must not pick up packages of another Python on the same computer.
@@ -150,12 +170,38 @@ def _installation():
 def _shipped_programs():
     """Folders of the programs that come with the installer.
 
-    First in the search: these versions are the tested ones.
+    First in the search: these versions are the tested ones. Named rather than
+    searched for: LibreOffice alone is thousands of files. It comes last, since
+    its folder holds libraries that other programs have under the same name.
     """
     root = _installation()
     if root is None:
         return []
-    return sorted({str(exe.parent) for exe in (root / "programs").rglob("*.exe")})
+    return [str(folder) for folder in (root / "programs" / name for name in (
+        "ghostscript/bin", "poppler/Library/bin", "tesseract", "libreoffice/program"))
+        if folder.is_dir()]
+
+
+def shipped_package_command(name):
+    """How to run a Python program that came with the installer, or None.
+
+    pip makes an .exe for such a program, but with the path of one particular
+    Python inside. The installer's Python is somewhere else on every computer.
+    """
+    if _installation() is None or importlib.util.find_spec(name) is None:
+        return None
+    return [sys.executable, "-E", "-s", "-m", name]
+
+
+def stop_children(pid):
+    """End a program with everything it has started, on Windows.
+
+    There a program that is ended leaves its children running. LibreOffice does
+    its work in one, so a stopped conversion went on and kept its files open.
+    """
+    if WINDOWS:
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)],
+                       capture_output=True, timeout=10)
 
 
 def _installed_programs():

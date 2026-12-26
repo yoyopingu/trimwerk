@@ -32,6 +32,7 @@ import threading
 
 from PyQt6.QtCore import QObject, QRunnable, QThreadPool, pyqtSignal
 
+from tools import system
 from tools.gui_release import give_back
 
 
@@ -341,6 +342,11 @@ def _watch(proc, cmd, timeout, should_stop, poll_interval=0.2):
 def _stop_process(proc):
     """Ask a child to stop, then insist. Ghostscript ignores nothing, but a
     wedged one would otherwise keep a core busy after the panel says idle."""
+    try:
+        # First: once the parent is gone nobody knows whose children they were.
+        system.stop_children(proc.pid)
+    except Exception:
+        logging.debug("could not stop the child's children", exc_info=True)
     try:
         proc.terminate()
         try:

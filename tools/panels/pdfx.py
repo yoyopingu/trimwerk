@@ -573,7 +573,9 @@ def _export_pdfx_staged(src, out, icc, oci, condition, dpi, standard, report):
         fd, defs = tempfile.mkstemp(suffix=".ps"); os.close(fd)
         fd, tmp = tempfile.mkstemp(suffix=".pdf"); os.close(fd)
         fd, staged = tempfile.mkstemp(suffix=".pdf"); os.close(fd)
-        with open(defs, "w") as f:
+        # Ghostscript reads file names in it as UTF-8, on Windows too. In the
+        # system's encoding it did not find a profile below C:\Users\Müller.
+        with open(defs, "w", encoding="utf-8") as f:
             f.write(_pdfx_defs(icc, oci, condition, version))
 
         # Separate the images before Ghostscript sees them. Converting RGB to

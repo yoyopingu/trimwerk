@@ -74,6 +74,8 @@ def test_stopping_kills_the_child_process():
     assert elapsed < 5, f"took {elapsed:.1f}s to stop a cancelled child"
 
     # And it is gone, not merely abandoned to keep a core busy.
+    # On Windows a second program, taskkill, does the stopping.
+    children = [child for child in children if child.args[0] != "taskkill"]
     assert len(children) == 1 and not survivors(children), "the child survived the cancel"
     return f"child stopped and reaped in {elapsed:.1f}s"
 

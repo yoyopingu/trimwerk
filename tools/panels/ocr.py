@@ -2,7 +2,7 @@
 OCR — make a scanned PDF searchable: ocrmypdf where it is installed, and
 tesseract's own PDF renderer where it is not.
 """
-import os, subprocess, shutil
+import os, subprocess, shutil, tempfile
 from contextlib import closing
 from tools.render.document_cache import PDFIUM_LOCK as _pdfium_lock
 from PyQt6.QtWidgets import QVBoxLayout, QComboBox, QGroupBox, QCheckBox
@@ -10,7 +10,8 @@ from tools._base import BasePanel, make_label
 from tools.i18n import get_language, tr
 from tools.panels._shared import row
 from tools.publish import replace_file
-from tools.system import WINDOWS, how_to_install
+from tools.system import (
+    WINDOWS, how_to_install, plain_temp_dir, shipped_package_command)
 from tools.render.document_cache import open_document as _open_pdf
 
 
@@ -20,7 +21,6 @@ from tools.render.document_cache import open_document as _open_pdf
 def _run_ocr(src, out, lang, deskew, skip, report):
     """Run OCR on a worker thread (via BasePanel.run_async). Returns
     (out_path, summary); raises on failure."""
-    import tempfile
     from pypdf import PdfReader
     from tools.pagebox import materialize_visible
     # ocrmypdf renders through Ghostscript, which sizes the page from the
@@ -59,14 +59,25 @@ def _run_ocr(src, out, lang, deskew, skip, report):
                 pass
 
 
-def _run_ocr_on(src, out, lang, deskew, skip, report):
+def _ocrmypdf():
+    """The command that runs ocrmypdf, or None where there is none."""
     if shutil.which("ocrmypdf"):
+        return ["ocrmypdf"]
+    return shipped_package_command("ocrmypdf")
+
+
+def _run_ocr_on(src, out, lang, deskew, skip, report):
+    ocrmypdf = _ocrmypdf()
+    if ocrmypdf:
         report(tr("Starte ocrmypdf …"))
-        cmd = ["ocrmypdf", "--language", lang, "--output-type", "pdfa"]
+        cmd = [*ocrmypdf, "--language", lang, "--output-type", "pdfa"]
         if deskew: cmd.append("--deskew")
         if skip:   cmd.append("--skip-text")
         cmd += [src, out]
-        r = report.run(cmd, text=True, errors="replace", timeout=600)
+        with tempfile.TemporaryDirectory(prefix="folio_ocr_", dir=plain_temp_dir()) as tmp:
+            folders = dict.fromkeys(("TMPDIR", "TEMP", "TMP"), tmp)
+            r = report.run(cmd, text=True, errors="replace", timeout=600,
+                           env={**os.environ, **folders})
         if r.returncode not in (0, 6):
             # A silent non-zero exit used to raise RuntimeError("") — an error
             # dialog with nothing in it.
@@ -152,7 +163,6 @@ def _ocr_with_tesseract(src, out, lang, deskew, skip, report):
     are rendered, OCR'd and stitched back together here.
     """
     from pypdf import PdfReader, PdfWriter
-    import tempfile
 
     available = tesseract_langs()
     missing = [p for p in lang.split("+") if available and p not in available]
@@ -167,7 +177,7 @@ def _ocr_with_tesseract(src, out, lang, deskew, skip, report):
         raise RuntimeError(tr('Benötigtes Programm nicht gefunden: {p0}').format(p0='pdftoppm'))
     done = skipped = 0
     with open(src, 'rb') as stream, \
-            tempfile.TemporaryDirectory(prefix="folio_ocr_") as tmp, \
+            tempfile.TemporaryDirectory(prefix="folio_ocr_", dir=plain_temp_dir()) as tmp, \
             closing(PdfWriter()) as writer:
         reader = PdfReader(stream, strict=False)
         count = len(reader.pages)
@@ -270,7 +280,7 @@ class OcrPanel(BasePanel):
         return en if get_language() == "en" else de
 
     def build_ui(self, layout):
-        has_ocr  = shutil.which("ocrmypdf") is not None
+        has_ocr  = _ocrmypdf() is not None
         has_tess = shutil.which("tesseract") is not None
         langs    = tesseract_langs()
         if has_ocr:

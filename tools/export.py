@@ -128,8 +128,8 @@ def _program(name):
     return path
 
 
-def _run(report, command, timeout=300):
-    result = report.run(command, timeout=timeout)
+def _run(report, command, timeout=300, **options):
+    result = report.run(command, timeout=timeout, **options)
     if result.returncode:
         detail = result.stderr
         if isinstance(detail, bytes):
@@ -138,16 +138,26 @@ def _run(report, command, timeout=300):
     report.check()
 
 
+def _poppler(report, command, *files):
+    """Run a Poppler program in the folder of `files`, told their names only.
+
+    On Windows pdftocairo and pdftohtml cannot write to a path with an umlaut,
+    such as C:\\Users\\Müller. The names are Folio's own and have none.
+    """
+    folder, = {os.path.dirname(file) for file in files}
+    _run(report, [*command, *map(os.path.basename, files)], cwd=folder)
+
+
 def _html(src, target, report):
     """One HTML file with its pictures inside."""
     command = [_program('pdftohtml'), '-s', '-noframes', '-enc', 'UTF-8']
     if not WINDOWS:
-        _run(report, command + ['-dataurls', src, target])
+        _poppler(report, command + ['-dataurls'], src, target)
         return
     # The Poppler for Windows is built without -dataurls. It puts the pictures
     # beside the page, and they are moved into it here.
     folder = Path(target).parent
-    _run(report, command + [src, target])
+    _poppler(report, command, src, target)
     pictures = [path for path in folder.iterdir()
                 if path.suffix.lower() in ('.png', '.jpg')]
     text = Path(target).read_text(encoding='utf-8', errors='replace')
@@ -195,8 +205,8 @@ def _images(src, targets, fmt, dpi, stage, report, count, quality, compression):
             # A converter can exit successfully without creating a file. A
             # unique prefix prevents a previous page's PNG being reused.
             prefix = os.path.join(stage, f'render-{i}')
-            _run(report, [program, '-f', str(i + 1), '-l', str(i + 1),
-                          '-singlefile', '-cropbox', '-r', str(dpi), '-png', src, prefix])
+            _poppler(report, [program, '-f', str(i + 1), '-l', str(i + 1),
+                              '-singlefile', '-cropbox', '-r', str(dpi), '-png'], src, prefix)
             try:
                 with Image.open(prefix + '.png') as raw:
                     with raw.convert(fmt.image_mode) as image:
@@ -252,19 +262,19 @@ def _convert(src, targets, fmt, dpi, stage, report, count, quality, compression)
                 command += ['-origpagesizes']
             if fmt.per_page:
                 command += ['-f', str(i + 1), '-l', str(i + 1)]
-            _run(report, command + [src, target])
+            _poppler(report, command, src, target)
             if fmt.key == 'svg':
                 _svg_points(target)
     elif fmt.backend == 'text':
-        _run(report, [_program('pdftotext'), '-layout', '-enc', 'UTF-8', src, targets[0]])
+        _poppler(report, [_program('pdftotext'), '-layout', '-enc', 'UTF-8'], src, targets[0])
     elif fmt.backend in ('html', 'xml'):
         if fmt.backend == 'html':
             _html(src, targets[0], report)
         else:
             # Positioned text XML is a single file, not a half-export with
             # untracked image sidecars in the user's directory.
-            _run(report, [_program('pdftohtml'), '-enc', 'UTF-8', '-xml', '-i',
-                          src, targets[0]])
+            _poppler(report, [_program('pdftohtml'), '-enc', 'UTF-8', '-xml', '-i'],
+                     src, targets[0])
     elif fmt.backend == 'epub':
         _epub(src, targets[0], stage, report)
     elif fmt.backend == 'office':
@@ -312,7 +322,7 @@ def _epub(src, target, stage, report):
             report.check()
             report(tr('Seite {i} / {total}…').format(i=i, total=len(reader.pages)))
             svg = os.path.join(stage, f'page-{i}.svg')
-            _run(report, [program, '-svg', '-origpagesizes', '-f', str(i), '-l', str(i), src, svg])
+            _poppler(report, [program, '-svg', '-origpagesizes', '-f', str(i), '-l', str(i)], src, svg)
             _svg_points(svg)
             # The page as it is displayed: the CropBox clipped to the
             # MediaBox, and the file's own /Rotate — which may sit on a

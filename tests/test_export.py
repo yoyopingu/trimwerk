@@ -202,10 +202,10 @@ def test_image_export_does_not_reuse_a_previous_page_render():
         report = null_progress()
         calls = []
 
-        def fake_converter(command, **_kwargs):
+        def fake_converter(command, cwd=None, **_kwargs):
             calls.append(command)
             if len(calls) == 1:
-                Image.new('RGB', (10, 10), 'red').save(command[-1] + '.png')
+                Image.new('RGB', (10, 10), 'red').save(os.path.join(cwd, command[-1] + '.png'))
             return CompletedProcess(command, 0, b'', b'')
 
         with patch('tools.export._program', return_value='pdftoppm'), \
@@ -540,6 +540,29 @@ def test_office_success_exit_without_output_is_still_a_failure():
             else:
                 raise AssertionError('LibreOffice zero exit without output was accepted')
         assert Path(out).read_bytes() == b'original'
+
+
+def test_poppler_is_told_file_names_without_a_path():
+    """On Windows it cannot write below a folder with an umlaut in its name."""
+    with tempfile.TemporaryDirectory(dir=_TMP, prefix='Jörg Müller ') as folder:
+        source = _fixture(folder)
+        report = null_progress()
+        real_run, seen = report.run, []
+
+        def run(command, **kwargs):
+            seen.append([Path(command[0]).stem, *command[1:]])
+            return real_run(command, **kwargs)
+
+        with patch.object(report, 'run', side_effect=run):
+            for key in ('png', 'svg', 'eps', 'ps', 'txt', 'html', 'xml', 'epub'):
+                fmt = next(f for f in export_formats() if f.key == key)
+                out = os.path.join(folder, 'Größe.' + fmt.extensions[0])
+                export_document(((source, 0, 0),), out, fmt, report, dpi=72)
+                assert os.path.getsize(out)
+        assert {command[0] for command in seen} >= {
+            'pdftoppm', 'pdftocairo', 'pdftotext', 'pdftohtml'}, seen
+        told = [argument for command in seen for argument in command[1:]]
+        assert not any(os.path.dirname(argument) for argument in told), told
 
 
 def test_replacing_an_export_on_filesystems_without_hardlinks():
