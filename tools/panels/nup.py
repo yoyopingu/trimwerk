@@ -13,7 +13,8 @@ from tools.panels._cropmarks import (DEFAULT_TRIM_MARK_PATTERN, _crop_mark_segme
 from tools.panels._imposition import (_slot_placement, _flatten_annots,
                                       form_factory, full_scale_problem,
                                       require_source_page)
-from tools.panels._press_boxes import PagePreparation, _intersection, declared_piece_boxes
+from tools.panels._press_boxes import (PagePreparation, _intersection, artwork_passes,
+                                       declared_piece_boxes)
 from tools.render.document_cache import _stat_key
 
 
@@ -119,6 +120,7 @@ class NUpPage:
     clip: tuple
     bleed: tuple
     trim: tuple
+    ink: tuple = None       # see PressLayout
 
 
 @dataclass(frozen=True)
@@ -128,6 +130,7 @@ class PlacedPiece:
     clip: tuple
     bleed: tuple
     trim: tuple
+    ink: tuple = None
 
 
 @dataclass(frozen=True)
@@ -165,7 +168,9 @@ class NUpLayout:
             _mat_mul(page.artwork, matrix),
             _intersection(transform_rect(page.clip, matrix), slot),
             _intersection(transform_rect(page.bleed, matrix), slot),
-            _intersection(transform_rect(page.trim, matrix), slot))
+            _intersection(transform_rect(page.trim, matrix), slot),
+            # Not cut to the slot: its edges are where the artwork is mirrored.
+            transform_rect(page.ink, matrix) if page.ink is not None else None)
 
     def marks(self, pieces):
         if not self.page_marks:
@@ -223,9 +228,9 @@ class NUpSettings:
 
     def source_page(self, width, height, declared=None):
         if self.preparation is not None:
-            size, _, (bleed, trim, artwork, _) = self.preparation.geometry(
+            size, _, (bleed, trim, artwork, _, ink) = self.preparation.geometry(
                 width, height, declared)
-            return NUpPage(size, artwork, bleed, bleed, trim)
+            return NUpPage(size, artwork, bleed, bleed, trim, ink)
         visible = (0, 0, width, height)
         bleed, trim = declared or (visible, visible)
         return NUpPage((width, height), (1, 0, 0, 1, 0, 0), visible, bleed, trim)
@@ -359,10 +364,9 @@ def _write_nup_sheets(src_doc, out_doc, src_pages, params, n_slot, report,
             require_source_page(src_pi, len(src_doc.pages))
             fx, box, rot = _form_for(src_pi)
             slot = rects[slot_i]
-            clip = ""
             if layout is None:
                 s, tx, ty = _slot_placement(box, rot, slot, fixed_scale=fixed_scale)
-                matrix = (s, 0, 0, s, tx, ty)
+                passes = [((s, 0, 0, s, tx, ty), None)]
                 if crop_marks:
                     mark_rects.append(_nup_page_rect(*_visible_size(src_doc.pages[src_pi]),
                                                      slot, fixed_scale))
@@ -373,15 +377,18 @@ def _write_nup_sheets(src_doc, out_doc, src_pages, params, n_slot, report,
                     placed += 1
                     continue
                 _, _, _, _, dx, dy = _display_matrix(box, rot)
-                matrix = _mat_mul((1, 0, 0, 1, dx, dy), piece.artwork)
-                x0, y0, x1, y1 = piece.clip
-                clip = f"{x0:.6f} {y0:.6f} {x1-x0:.6f} {y1-y0:.6f} re W n "
+                passes = [(_mat_mul((1, 0, 0, 1, dx, dy), matrix), area) for matrix, area
+                          in artwork_passes(piece.artwork, piece.clip, piece.ink)]
             if src_pi not in names:
                 names[src_pi] = sheet.add_resource(fx, pikepdf.Name.XObject, prefix="NUp")
             name = names[src_pi]
-            a, b, c, d, e, f = matrix
-            sheet.contents_add(out_doc.make_stream(
-                f"q {clip}{a:.6f} {b:g} {c:g} {d:.6f} {e:.6f} {f:.6f} cm {name} Do Q\n".encode("latin-1")))
+            for (a, b, c, d, e, f), area in passes:
+                clip = ""
+                if area is not None:
+                    x0, y0, x1, y1 = area
+                    clip = f"{x0:.6f} {y0:.6f} {x1-x0:.6f} {y1-y0:.6f} re W n "
+                sheet.contents_add(out_doc.make_stream(
+                    f"q {clip}{a:.6f} {b:g} {c:g} {d:.6f} {e:.6f} {f:.6f} cm {name} Do Q\n".encode("latin-1")))
             if border:
                 x0, y0, x1, y1 = rects[slot_i]
                 sheet.contents_add(out_doc.make_stream(

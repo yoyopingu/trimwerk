@@ -5,8 +5,8 @@ preview pane, the paper sizes and the page geometry.
 from PyQt6.QtWidgets import (QVBoxLayout, QHBoxLayout, QLabel,
                              QSizePolicy, QWidget, QComboBox, QDoubleSpinBox,
                              QCheckBox, QGridLayout)
-from PyQt6.QtCore import Qt, QTimer, QEvent, QLocale, QRect, QSignalBlocker, pyqtSignal
-from PyQt6.QtGui import QPainter
+from PyQt6.QtCore import Qt, QTimer, QEvent, QLocale, QRect, QRectF, QSignalBlocker, pyqtSignal
+from PyQt6.QtGui import QPainter, QTransform
 from tools.app_state import AppState
 from tools.i18n      import tr
 from tools.scrollbar import SlimScrollBar
@@ -28,7 +28,7 @@ from tools.viewer.viewport import (ScreenWatcher, anchored_scroll, clamp_scroll,
 # tool already imports them from this module.
 from tools.pagebox import (  # noqa: E402
     MM_TO_PT, _display_matrix, _inherited_rotate, _mat_mul, _visible_box,
-    _visible_size,
+    _visible_size, transform_rect,
 )
 
 
@@ -386,17 +386,19 @@ class PreviewPane(GuideHost, QWidget):
         return covers(self._window, *self._sheet_px, self.label.width(),
                       self.label.height(), self._scroll_x, self._scroll_y)
 
-    def draw_page(self, painter, source, target, image):
+    def draw_page(self, painter, source, target, image, window=None):
         """Draw a source page at `target` (sheet pixels) from `image`, and over
         it the visible part rendered at exactly this size if `image` is too
-        coarse to be shown that large."""
+        coarse to be shown that large. `window` replaces the visible part for
+        a painter that mirrors, whose coordinates are not the sheet's."""
         painter.drawImage(target, image)
         width, height = round(target.width()), round(target.height())
         if (self._window is None or (image.width() >= width * (1 - _SCALE_EPS)
                                      and image.height() >= height * (1 - _SCALE_EPS))):
             return
         left, top = round(target.x()), round(target.y())
-        visible = QRect(*self._window).intersected(QRect(left, top, width, height))
+        window = QRect(*self._window) if window is None else window
+        visible = window.intersected(QRect(left, top, width, height))
         if visible.isEmpty():
             return
         box = (visible.x() - left, visible.y() - top, visible.width(), visible.height())
@@ -410,6 +412,29 @@ class PreviewPane(GuideHost, QWidget):
             _render_queue.submit(task, 0)
         elif entry[1] is not None:
             painter.drawImage(visible.topLeft(), entry[1])
+
+    def draw_artwork(self, painter, source, size, passes, image, screen):
+        """Draw a page of `size` points once for every (matrix, clip) in
+        `passes` (see _press_boxes.artwork_passes). `screen` maps a box in
+        points to sheet pixels."""
+        for matrix, clip in passes:
+            target = screen(transform_rect((0, 0, *size), matrix))
+            painter.save()
+            painter.setClipRect(screen(clip))
+            window = None
+            flip_x, flip_y = matrix[0] < 0, matrix[3] < 0
+            if flip_x or flip_y:
+                centre = target.center()
+                flip = QTransform().translate(centre.x(), centre.y())
+                flip.scale(-1 if flip_x else 1, -1 if flip_y else 1)
+                flip.translate(-centre.x(), -centre.y())
+                painter.setTransform(flip, True)
+                if self._window is not None:
+                    # The strip alone, where it lies on the unmirrored page.
+                    shown = QRectF(QRect(*self._window)).intersected(screen(clip))
+                    window = flip.mapRect(shown).toAlignedRect()
+            self.draw_page(painter, source, target, image, window)
+            painter.restore()
 
     def _detail_ready(self, key, image):
         if key in self._details:

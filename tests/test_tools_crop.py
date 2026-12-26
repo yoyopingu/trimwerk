@@ -253,7 +253,7 @@ def test_press_layout_validates_stock_and_can_position_artwork_off_center():
     for mode, scales in (("fit", (0.8, 0.8)), ("fill", (1.3, 1.3)),
                          ("stretch", (0.8, 1.3)), ("actual", (1, 1))):
         boxes = PressBoxes((10, 15, 10, 5), (3, 3, 3, 3), mode, (9, -6), None)
-        bleed, _, placement, marks = boxes.layout(100, 150, 100, 100)
+        bleed, _, placement, marks, _ = boxes.layout(100, 150, 100, 100)
         sx, _, _, sy, dx, dy = placement
         assert (sx, sy) == scales and not marks
         assert abs(dx + 50 * sx - (bleed[0] + bleed[2]) / 2 - 9) < 0.001
@@ -261,7 +261,7 @@ def test_press_layout_validates_stock_and_can_position_artwork_off_center():
 
     fixed_trim = PressBoxes((10, 15, 10, 5), (0, 0, 0, 0), "actual",
                             (0, 0), None, (60, 100))
-    _, trim, placement, _ = fixed_trim.layout(100, 150, 140, 180, (20, 10, 30, 10))
+    _, trim, placement, _, _ = fixed_trim.layout(100, 150, 140, 180, (20, 10, 30, 10))
     assert trim == (20, 20, 80, 120)
     assert placement[4:] == (-30, -15)
 
@@ -853,7 +853,7 @@ def test_bleedbox_size_fields_adjust_the_declared_bleedbox_when_unchanged():
                 pm, info = panel._render_preview(400, 500, 1)
             assert pm is not None and "BleedBox" in info
             assert size in panel.sheet.size_label.text()
-            guide, _, placement, _ = draw.call_args.args[-2]
+            guide, _, placement, _, _ = draw.call_args.args[-2]
             artwork = transform_rect(tuple(v * MM for v in (2.5, 3, 93.5, 64)), placement)
             assert all(abs(a - b) < .001 for a, b in zip(guide, artwork))
             bleed = tuple(v + 10 for v in bleed)
@@ -888,7 +888,7 @@ def test_bleedbox_size_fields_stay_in_sync_with_the_format_selector():
         assert width.text() == "148 mm" and not panel._crop_format.is_custom()
         width.setValue(147)
         assert width.text() == "147 mm" and panel._crop_format.is_custom()
-        assert panel.sheet.body.findChildren(QDoubleSpinBox) == list(panel._bleed_size)
+        assert panel._crop_format.findChildren(QDoubleSpinBox) == list(panel._bleed_size)
         panel._crop_format.landscape.setChecked(True)
         assert tuple(field.value() for field in panel._bleed_size) == (210, 147)
         width.setValue(205)
@@ -989,7 +989,7 @@ def test_bleedbox_size_fields_scale_content_into_resized_box():
     from tools.panels._press_boxes import PressBoxes
     boxes = PressBoxes((10, 10, 10, 10), (0, 0, 0, 0), "actual", (0, 0), None,
                        crop_scale="fit")
-    bleed, _trim, matrix, _marks = boxes.layout(
+    bleed, _trim, matrix, _marks, _ink = boxes.layout(
         100, 100, 200, 400, origin=(0, 0), source_offset=(0, 0))
     assert bleed == (10, 10, 90, 90)
     assert abs(matrix[0] - .2) < 1e-9 and abs(matrix[3] - .2) < 1e-9
@@ -1007,7 +1007,7 @@ def test_cropbox_content_scaling_modes():
     for mode, (scales, offset) in cases.items():
         boxes = PressBoxes((0, 0, 0, 0), (0, 0, 0, 0), "actual", (0, 0), None,
                            crop_scale=mode)
-        _bleed, _trim, matrix, _marks = boxes.layout(
+        _bleed, _trim, matrix, _marks, _ink = boxes.layout(
             100, 100, 200, 400, origin=(0, 0), source_offset=(0, 0))
         assert (matrix[0], matrix[3]) == scales, (mode, matrix)
         assert (matrix[4], matrix[5]) == offset, (mode, matrix)

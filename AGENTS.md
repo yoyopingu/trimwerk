@@ -304,6 +304,17 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   fields from the 3 mm inset geometry; editing either field selects Custom and
   centres the absolute size inside BleedBox. There are no per-edge TrimBox
   editors and no add-bleed-to-finished-size option.
+- "Fehlenden Beschnitt spiegeln" in the BleedBox selector is the bleed target
+  `("mirror", points)`; `PressBoxes.mirrored()` owns its geometry. The finished
+  size is the declared TrimBox (or the visible page, or the chosen TrimBox
+  format, which scales the page) and bleed grows outwards from it. With the
+  sheet on "Wie Vorlage" the sheet wraps the bleed, positive Ränder cut the
+  page first, negative ones add paper, and cut marks get 5 mm of their own.
+  Only bleed the artwork does not reach is mirrored, at the declared BleedBox,
+  so real bleed survives and slug marks are never repeated. Page preview, N-Up
+  preview and both exports draw `artwork_passes()`; do not add a second list.
+  Reflections stay vector. qpdf reads a page form's content lazily: copy it
+  before the page draws that form, or the form contains itself and PDFium hangs.
 - The viewer's rough-crop tool is the icon in `DocumentNavigation` (hidden in
   shared `PreviewPane`s). `PdfPageCanvas` turns the drag into fractions of the
   displayed page; `SinglePageView` asks whether to apply the crop to the

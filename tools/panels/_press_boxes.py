@@ -1,5 +1,6 @@
 """Shared geometry for prepared pages in Scale/Crop and imposition."""
 from collections import defaultdict
+from copy import copy
 from dataclasses import dataclass, replace
 import os
 import shutil
@@ -17,6 +18,11 @@ from tools.paper import MM_TO_PT
 
 
 DEFAULT_TRIM_MM = 3
+# Paper left around a mirrored bleed when cut marks need somewhere to go.
+MARK_ROOM_MM = 5
+# Mirrored strips reach this far (points) under the artwork, so that no white
+# hairline shows where a viewer or a RIP antialiases the two clip edges.
+_SEAM_PT = .25
 
 
 def resolve_sheet(pw, ph, media_margins, media_target):
@@ -41,6 +47,37 @@ def resolve_sheet(pw, ph, media_margins, media_target):
 def _intersection(a, b):
     x0, y0, x1, y1 = max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])
     return (x0, y0, x1, y1) if x0 < x1 and y0 < y1 else None
+
+
+def artwork_passes(artwork, clip, ink=None):
+    """(matrix, clip) for every time the source page is drawn, bottom first.
+
+    Without `ink` that is once. With it, the part of `clip` outside `ink` is
+    covered by the page reflected at the edges and corners of `ink`, below the
+    page itself. An edge the ink already reaches past gets no reflection.
+    Preview, export and N-Up all draw this list.
+    """
+    if ink is None:
+        return [(artwork, clip)]
+
+    def axis(low, high, first, last):
+        # (reflection scale, shift, clip) along one axis
+        spans = [(1, 0, max(low, first), min(high, last))]
+        # One reflection holds no more than the artwork's own extent.
+        start, end = max(low, 2 * first - last), min(high, 2 * last - first)
+        if start < first - .001:
+            spans.append((-1, 2 * first, start, first + _SEAM_PT))
+        if end > last + .001:
+            spans.append((-1, 2 * last, last - _SEAM_PT, end))
+        return spans
+
+    passes = []
+    for sx, dx, x0, x1 in axis(clip[0], clip[2], ink[0], ink[2]):
+        for sy, dy, y0, y1 in axis(clip[1], clip[3], ink[1], ink[3]):
+            if x0 < x1 and y0 < y1:
+                passes.append((_mat_mul(artwork, (sx, 0, 0, sy, dx, dy)), (x0, y0, x1, y1)))
+    # Corners lie under the sides, and the sides under the page.
+    return sorted(passes, key=lambda item: (item[0][0] > 0) + (item[0][3] > 0))
 
 
 def declared_piece_boxes(page, extra_rotation=0):
@@ -79,6 +116,7 @@ class PressLayout(NamedTuple):
     trim: tuple
     artwork: tuple          # matrix from the source page to the sheet
     marks: tuple            # line segments
+    ink: Optional[tuple] = None     # artwork edges to mirror into the bleed
 
 
 @dataclass(frozen=True)
@@ -133,6 +171,53 @@ class PressBoxes:
         bw, bh, origin = self.bleed_frame(width, height, bleed_target)
         return self.layout(bw, bh, source_width, source_height, margins,
                            origin=origin, source_offset=(dx, dy), outer_sheet=outer)
+
+    def mirrored(self, source_width, source_height, margins, media_target, amount, declared):
+        """Grow a bleed of `amount` outwards from the finished page.
+
+        The finished size is the declared TrimBox, or the visible page. The
+        declared BleedBox limits the artwork: bleed the file really has is
+        used, and marks or notes in its slug are never mirrored.
+        Returns the sheet size and the layout.
+        """
+        page = (0.0, 0.0, source_width, source_height)
+        ink, finished = declared or (page, page)
+        top, bottom, left, right = margins
+        if media_target is None:
+            # Positive Ränder still cut the page, before its bleed is made.
+            cut = (max(left, 0), max(bottom, 0),
+                   source_width - max(right, 0), source_height - max(top, 0))
+            ink, finished = _intersection(ink, cut), _intersection(finished, cut)
+            if ink is None or finished is None or min(
+                    finished[2] - finished[0], finished[3] - finished[1]) < 1:
+                raise ValueError(tr("Ränder zu groß — von der Seite bleibt nichts übrig."))
+        fw, fh = finished[2] - finished[0], finished[3] - finished[1]
+        tw, th = self.trim_size or (fw, fh)
+        sx, sy = tw / fw, th / fh
+        if self.crop_scale == "cut":
+            sx = sy = max(sx, sy)
+        elif self.crop_scale != "stretch":
+            sx = sy = min(sx, sy)
+        bw, bh = tw + 2 * amount, th + 2 * amount
+        if media_target is None:
+            # The sheet wraps the bleed. Negative Ränder add paper around it.
+            room = MARK_ROOM_MM * MM_TO_PT if self.marks else 0
+            top, bottom, left, right = (max(-edge, room) for edge in margins)
+            width, height = bw + left + right, bh + top + bottom
+        else:
+            width, height, _ = resolve_sheet(source_width, source_height, margins, media_target)
+            if bw > width + .001 or bh > height + .001:
+                raise ValueError(tr("Die BleedBox passt nicht in die Blattgröße."))
+            left, bottom = max(0, (width - bw) / 2), max(0, (height - bh) / 2)
+        outer = (0.0, 0.0, width, height)
+        bleed = _intersection((left, bottom, left + bw, bottom + bh), outer)
+        trim = _inset(bleed, (amount,) * 4)
+        artwork = (sx, 0, 0, sy,
+                   (trim[0] + trim[2]) / 2 - (finished[0] + finished[2]) / 2 * sx,
+                   (trim[1] + trim[3]) / 2 - (finished[1] + finished[3]) / 2 * sy)
+        marks = _trim_mark_segments(trim, bleed, outer, self.marks) if self.marks else ()
+        return (width, height), PressLayout(bleed, trim, artwork, marks,
+                                            transform_rect(ink, artwork))
 
     def box_geometry(self, width, height, origin, outer_sheet=None):
         sheet = (origin[0], origin[1], origin[0] + width, origin[1] + height)
@@ -260,9 +345,14 @@ class PagePreparation:
 
     @property
     def needs_declared_boxes(self):
-        return self.bleed_target is None
+        return self.bleed_target is None or self.bleed_target[0] == "mirror"
 
     def geometry(self, source_width, source_height, declared=None):
+        if self.bleed_target is not None and self.bleed_target[0] == "mirror":
+            size, press = self.boxes.mirrored(
+                source_width, source_height, self.margins, self.media_target,
+                self.bleed_target[1], declared)
+            return size, self.margins, press
         width, height, edges = resolve_sheet(
             source_width, source_height, self.margins, self.media_target)
         press = self.boxes.on_sheet(width, height, source_width, source_height,
@@ -328,6 +418,42 @@ def _bake_print_appearances(pdf, selected):
         pdf.Root["/AcroForm"] = acroform
 
 
+def _mirror_under(pdf, page, form, passes):
+    """Draw the reflections of `form` below what is already on the page."""
+    # The form was given the page's own resources. Adding the form to that
+    # same dictionary would make it contain itself, so the page gets a copy.
+    resources = copy(form.get("/Resources", pikepdf.Dictionary()))
+    xobjects = copy(resources.get("/XObject", pikepdf.Dictionary()))
+    number = 0
+    while f"/Mirror{number}" in xobjects:
+        number += 1
+    name = f"/Mirror{number}"
+    xobjects[name] = form
+    resources["/XObject"] = xobjects
+    page.obj["/Resources"] = resources
+    # An artifact: assistive technology and text export should not read the
+    # page again for every edge.
+    ops = ["/Artifact BMC"]
+    for matrix, (x0, y0, x1, y1) in passes:
+        numbers = " ".join(f"{value:.6f}" for value in matrix)
+        ops.append(f"q {x0:.4f} {y0:.4f} {x1 - x0:.4f} {y1 - y0:.4f} re W n "
+                   f"{numbers} cm {name} Do Q")
+    ops.append("EMC\n")
+    page.contents_add(pdf.make_stream("\n".join(ops).encode("latin-1")), prepend=True)
+
+
+def _page_form(page, visible):
+    """The page's drawing as a reusable form in its own user space."""
+    # qpdf takes the form's BBox from TrimBox before CropBox, which would cut
+    # real bleed off the reflection.
+    page.obj["/CropBox"] = page.obj["/TrimBox"] = pikepdf.Array(visible)
+    form = page.as_form_xobject(handle_transformations=False)
+    # qpdf reads the form's content from the page only when it is needed. By
+    # then the page draws this form, and it would contain itself.
+    form.write(form.read_bytes())
+    return form
+
+
 def write_press_boxes(src, out, positions, margins, media_target, crop_target, settings, report):
     changed = 0
     preparation = PagePreparation(margins, media_target, crop_target, settings)
@@ -361,21 +487,26 @@ def write_press_boxes(src, out, positions, margins, media_target, crop_target, s
                             if preparation.needs_declared_boxes
                             else None)
                 (width, height), _, press = preparation.geometry(*_visible_size(page), declared=declared)
-                bleed, trim, placement, marks = press
+                bleed, trim, placement, marks, ink = press
                 visible = _visible_box(page)
                 display = _display_matrix(visible, _inherited_rotate(page))
                 if default_trim_only:
                     page.obj["/TrimBox"] = pikepdf.Array(transform_rect(trim, _mat_inv(display)))
                     changed += 1
                     continue
+                *mirrors, (_, drawn) = artwork_passes(placement, bleed, ink)
+                form = _page_form(page, visible) if mirrors else None
                 matrix = _mat_mul(display, placement)
-                source_bleed = transform_rect(bleed, _mat_inv(matrix))
+                source_bleed = transform_rect(drawn, _mat_inv(matrix))
                 # Clip in original page coordinates, before the move/scale,
                 # to both the source CropBox and the new BleedBox.
                 clip = (max(visible[0], source_bleed[0]), max(visible[1], source_bleed[1]),
                         min(visible[2], source_bleed[2]), min(visible[3], source_bleed[3]))
                 clip = (clip[0], clip[1], max(clip[0], clip[2]), max(clip[1], clip[3]))
                 apply_visible_transform(page, pdf, matrix, clip, width, height)
+                if mirrors:
+                    _mirror_under(pdf, page, form, [
+                        (_mat_mul(display, reflected), area) for reflected, area in mirrors])
                 # The new sheet is measured in points, regardless of the
                 # original page's user-space unit. CropBox stays the sheet
                 # (MediaBox); the BleedBox section defines /BleedBox inside it.
