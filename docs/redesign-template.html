@@ -91,7 +91,7 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .win svg.i{width:14px;height:14px}
 .win button:hover{background:var(--fr-hover);color:var(--fr-ink)}
 .win button:last-child:hover{background:#c0392b;color:#fff}
-.tab{height:36px;width:252px;display:flex;align-items:center;gap:9px;padding:0 6px 0 12px;border-radius:var(--R) var(--R) 0 0;cursor:pointer;position:relative}
+.tab{height:36px;width:268px;display:flex;align-items:center;gap:9px;padding:0 6px 0 12px;border-radius:var(--R) var(--R) 0 0;cursor:pointer;position:relative}
 .tab svg.p{height:20px;width:14px;flex:none;border-radius:1px}
 .tab span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tab:hover{background:var(--fr-hover);color:var(--fr-ink)}
@@ -314,10 +314,11 @@ svg.p{display:block;background:#fff}
 .act{width:calc(100% + 16px);height:30px;padding:0 8px;margin:0 -8px;display:flex;align-items:center;gap:11px;border-radius:var(--r);text-align:left}
 .act svg.i{color:var(--mid)}.act:hover:not(:disabled){background:var(--hover)}.act kbd{margin-left:auto;font:inherit;font-size:12px;color:var(--low)}
 .act.dng:hover:not(:disabled),.act.dng:hover:not(:disabled) svg.i{color:var(--bad)}
-.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:5px}
-.trio .btn{height:46px;flex-direction:column;gap:3px;font-size:12px;padding:0}
+.turn{display:flex;gap:6px;margin:0 -7px 2px}.turn .ib{width:38px;height:34px;color:var(--ink)}.turn .ib svg.i{width:24px;height:24px}.turn .ib:hover{color:var(--acc)}
 .ask{padding:12px 14px;width:270px}.ask b{font-weight:600;display:block;margin-bottom:10px}.ask .r{grid-template-columns:1fr 104px}.ask p{color:var(--mid);font-size:12px;margin:2px 0 12px}
-#status div{align-items:center}.zoomer{gap:2px!important}.zoomer .ib{width:26px;height:24px}.zoomer svg.i{width:14px;height:14px}.zoomer .t{height:24px;padding:0 6px;border-radius:var(--r)}.zoomer .t:hover{background:var(--hover)}
+#status div{align-items:center}#status span{flex:none}#status>div:first-child{overflow:hidden}#status>div:last-child{flex:none}
+@media(max-width:1100px){#status>div:last-child>span{display:none}}
+.zoomer{gap:2px!important}.zoomer .ib{width:26px;height:24px}.zoomer svg.i{width:14px;height:14px}.zoomer .t{height:24px;padding:0 6px;border-radius:var(--r)}.zoomer .t:hover{background:var(--hover)}
 </style>
 </head>
 <body>
@@ -343,7 +344,7 @@ const I={
  text:'M4 20l1-4L16.500 4.500l3 3L8 19zM14 7l3 3', ruler:'M2.500 8h19v8h-19zM6.500 8v3M10.200 8v4M13.900 8v3M17.600 8v4',
  undo:'M8 5 4 9l4 4M4 9h10a5.500 5.500 0 0 1 0 11h-3', redo:'M16 5l4 4-4 4M20 9H10a5.500 5.500 0 0 0 0 11h3', save:'M5 4h11l4 4v12H4V5a1 1 0 0 1 1-1zM8 4v5h7V4M7.500 20v-6h9v6',
  print:'M7 8V3.500h10V8M7 17H3.500V8h17v9H17M7 14h10v6.500H7z', x:'M6 6l12 12M18 6 6 18', plus:'M12 5v14M5 12h14', minus:'M5 12h14', max:'M6 6h12v12H6z',
- cutt:'M6 4l9.500 12M18 4 8.500 16M6.500 20a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM17.500 20a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5Z', paste:'M8 5H5v16h14V5h-3M8.500 3h7v4h-7zM9 12h6M9 16h6', folder:'M3 5.500h6l2 2.500h10v11H3zM12 10.500v6M9 13.500h6', tabn:'M3 19V6h7l1.500 3H21v10z', each:'M3 4h5.500v7H3zM15.500 4H21v7h-5.500zM3 14h5.500v7H3zM15.500 14H21v7h-5.500zM12 4v17', every:'M5 3h14v6H5zM5 15h14v6H5zM2 12h3M8 12h3M14 12h3M20 12h2', half2:'M20 12a8 8 0 1 1-8-8M12 1.500 15 4l-3 2.500', lines:'M4 6.500h16M4 12h16M4 17.500h16', up:'M5.500 14.500 12 8l6.500 6.500', down:'M5.500 9.500 12 16l6.500-6.500', left:'M14.500 5.500 8 12l6.500 6.500', right:'M9.500 5.500 16 12l-6.500 6.500', back:'M11 5.500 4.500 12l6.500 6.500M4.500 12H20',
+ cutt:'M6 4l9.500 12M18 4 8.500 16M6.500 20a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM17.500 20a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5Z', paste:'M8 5H5v16h14V5h-3M8.500 3h7v4h-7zM9 12h6M9 16h6', folder:'M3 5.500h6l2 2.500h10v11H3zM12 10.500v6M9 13.500h6', tabn:'M3 19V6h7l1.500 3H21v10z', each:'M3 4h5.500v7H3zM15.500 4H21v7h-5.500zM3 14h5.500v7H3zM15.500 14H21v7h-5.500zM12 4v17', every:'M5 3h14v6H5zM5 15h14v6H5zM2 12h3M8 12h3M14 12h3M20 12h2', lines:'M4 6.500h16M4 12h16M4 17.500h16', up:'M5.500 14.500 12 8l6.500 6.500', down:'M5.500 9.500 12 16l6.500-6.500', left:'M14.500 5.500 8 12l6.500 6.500', right:'M9.500 5.500 16 12l-6.500 6.500', back:'M11 5.500 4.500 12l6.500 6.500M4.500 12H20',
  rl:'M4 5v5h5M4.600 10A8 8 0 1 1 4 13.500', rr:'M20 5v5h-5M19.400 10A8 8 0 1 0 20 13.500', bin:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', copy:'M8 8h12v12H8zM16 8V4H4v12h4', page:'M6 3h8l4 4v14H6zM12 10.500v6M9 13.500h6',
  tick:'M5 12.500l4.500 4.500L19 7.500', warn:'M12 4 21 19.500H3zM12 10v4.500M12 17v.1', port:'M7 3.500h10v17H7z', land:'M3.500 7h17v10h-17z', auto:'M4 9V4h9v11H9M20 9v11H9v-9M15 9h5'};
 const ic=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${I[n]}"/></svg>`;
@@ -427,7 +428,7 @@ function chrome(){
  const seg3=[['view','eye','Vorschau'],['manage','grid','Seiten verwalten'],['layout','crop','Layout']].map(([k,i,t])=>`<button data-a="mode:${k}" class="${S.mode==k||e&&k=='view'?'on':''}" aria-pressed="${S.mode==k}" ${e&&k!='view'?'disabled':''}>${ic(i)}${t}</button>`).join('');
  /* As in the app, the arrows are not there until there is something to undo. */
  const h=S.undo.length||S.redo.length;
- $('#bar').innerHTML=`<div class="seg">${seg3}</div><span class="grow"></span>${h?btn('undo','undo','Rückgängig (Strg+Z)',0,!S.undo.length)+btn('redo','redo','Wiederholen (Strg+Y)',0,!S.redo.length):''}<button class="btn ${S.tool||S.mode=='layout'?'quiet':'pri'}" data-a="print" title="Drucken (Strg+P)" ${e?'disabled':''}>${ic('print')}Drucken</button>`;
+ $('#bar').innerHTML=`<div class="seg">${seg3}</div><span class="grow"></span>${h?btn('undo','undo','Rückgängig (Strg+Z)',0,!S.undo.length)+btn('redo','redo','Wiederholen (Strg+Y)',0,!S.redo.length):''}<button class="btn" data-a="save" title="Speichern (Strg+S)" ${e||!S.dirty?'disabled':''}>${ic('save')}Speichern</button><button class="btn ${S.tool||S.mode=='layout'?'quiet':'pri'}" data-a="print" title="Drucken (Strg+P)" ${e?'disabled':''}>${ic('print')}Drucken</button>`;
  $('#docs').innerHTML=(e?'':['Stadtgarten_Programm.pdf','Visitenkarten_Bogen.pdf'].map((n,i)=>`<div class="tab${S.tab==i?' on':''}" data-a="tab:${i}" title="${n}">${pg({src:i?7:0,rot:0})}${i==0&&S.dirty?'<em title="Nicht gespeichert"></em>':''}<span>${n}</span><button class="x" data-a="demo" aria-label="Tab schließen">${ic('x')}</button></div>`).join(''))+`<button class="plus" data-a="demo" title="Datei öffnen (Strg+O)" aria-label="Datei öffnen">${ic('plus')}</button>`;
 }
 const inset=(k,c,t,s,u,html)=>`<div class="box${S.box==k?' open':''}"><button data-a="box:${k}" aria-expanded="${S.box==k}"><i class="key" style="background:${c}"></i><b>${t}<small>${s}</small></b><u>${u}</u><span class="chev">${ic('right')}</span></button>${S.box==k?`<div class="in">${html}</div>`:''}</div>`;
@@ -459,7 +460,7 @@ const picked=()=>{const o=[];S.pages.forEach((p,i)=>{if(!S.sel.has(p.id))return;
 function manage(){
  F.pick=picked();
  return `<div class="head flat"><h2>Seiten verwalten</h2></div><div class="scroll">${grp('Auswahl',`<div class="pickf">${txt('pick','z. B. 1, 3, 5-8')}${S.sel.size?btn('pick:none','x','Auswahl aufheben (Strg+D)'):''}</div><button class="btn dd" data-a="menu:Auswählen">Auswählen${ic('right')}</button>`+(S.nth?`<div class="nthrow">Jede <input class="f" id="f-nth" data-f="nth" value="${S.nth}" aria-label="Seitenabstand"> . Seite<button class="btn" data-a="pick:nth">Anwenden</button></div>`:''))}`+
- (S.sel.size?grp('Bearbeiten',`<div class="trio">${[[270,'rl','Links'],[180,'half2','180°'],[90,'rr','Rechts']].map(([d,i,t])=>`<button class="btn" data-a="rot:${d}" title="Auswahl drehen">${ic(i)}${t}</button>`).join('')}</div>`+act('copy','copy','Kopieren','Strg+C')+act('cutp','cutt','Ausschneiden','Strg+X')+act('del','bin','Löschen','Entf'))
+ (S.sel.size?grp('Bearbeiten',`<div class="turn">${btn('rot:270','rl','90° nach links drehen')}${btn('rot:90','rr','90° nach rechts drehen')}</div>`+act('copy','copy','Kopieren','Strg+C')+act('cutp','cutt','Ausschneiden','Strg+X')+act('del','bin','Löschen','Entf'))
   +grp('Nach der Auswahl einfügen',act('blank','page','Leere Seite')+act('demo','folder','Aus Datei(en) …')+act('paste','paste','Kopierte Seiten','Strg+V','c'))
   +grp('Auswahl ausgeben',act('demo','out','Als PDF speichern …')+act('demo','tabn','In neuem Tab öffnen …')+act('split','each','In einzelne Dateien …'))
  :grp('Am Ende einfügen',act('blank','page','Leere Seite')+act('demo','folder','Aus Datei(en) …')+act('paste','paste','Kopierte Seiten','Strg+V','c'))
