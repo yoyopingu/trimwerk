@@ -345,6 +345,10 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   column width and the text as it was typed, none of which a PDF records. It is
   trusted only while the letters on the page are still the same
   (`_restore_style`). For other text the alignment is guessed from its lines.
+- MuPDF's Story knows no letter spacing or letter width. A text that has them is
+  set without wrapping, then `_wrapped` breaks its lines and `_spread` places
+  every glyph anew, with its underlines. Text without them must not take that
+  path: it relies on glyphs and characters being one to one.
 - What is moved, turned, flipped or resized goes to the child as one matrix
   per element in points of the displayed page (`place["matrices"]`). Text that
   is typeset anew takes `shift`, `turn` and `width` instead.

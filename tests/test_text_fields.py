@@ -467,3 +467,78 @@ def test_text_is_added_and_its_paragraphs_formatted():
         assert not field.isVisible() and single._quick_crop_undo.count() == count
     finally:
         editor.close()
+
+
+def test_letters_are_spaced_and_stretched_as_measured():
+    source = _source("field_letters.pdf")
+    words = "AV wide words that wrap in here"
+
+    def written(align="left", *looks, width=150):
+        style = {"align": align, "leading": 1.2, "gap": 4, "indents": [], "fixed": True, "height": None}
+        formats = [(text, 0, "Helvetica", False, False, 12, 0, *look) for text, look in looks]
+        result, page = _step(source, None, "".join(part[0] for part in formats), formats=formats, style=style,
+                             add={"at": (60, 250), "width": width, "baseline": 12, "turn": 0})
+        assert result["status"] == "edited", result["status"]
+        with pymupdf.open(page) as doc:
+            glyphs = [char for run in doc[0].get_texttrace() for char in run["chars"] if char[2][1] > 255]
+            lines = [box for kind, box in doc[0].get_bboxlog() if kind == "stroke-path" and box[1] > 240]
+        rows = {}
+        for char in glyphs:
+            rows.setdefault(round(char[2][1]), []).append(char)
+        return result["scan"]["regions"][result["fields"][0]], list(rows.values()), lines
+
+    plain = written("left", (words, (False, 0, 0, 100)), width=300)[1][0]
+    for spacing, stretch in ((3, 100), (0, 60), (-1, 150)):
+        region, rows, _ = written("left", (words, (False, 0, spacing, stretch)), width=600)
+        for number, (before, after) in enumerate(zip(plain, rows[0])):
+            wanted = 60 + (before[2][0] - 60 + number * spacing) * stretch / 100
+            assert abs(after[2][0] - wanted) < .05, (spacing, stretch, number)
+        assert region["text"] == words and region["marks"] == [[False, 0, spacing, stretch]]
+        assert abs(region["details"][0][0] - 12) < .01
+    # Only a part of it, underlined, wrapped in every alignment.
+    looks = ("AV wide ", (False, 0, 0, 100)), ("words that wrap", (True, 0, 2, 120)), (" in here", (False, 0, 0, 100))
+    edges = {}
+    for align in ("left", "center", "right", "justify"):
+        region, rows, lines = written(align, *looks)
+        assert region["text"] == words and len(rows) > 1
+        inked = [[char for char in row if char[0] not in (32, 160)] for row in rows]
+        edges[align] = [(row[0][2][0], row[-1][3][2]) for row in inked]
+        assert all(left > 59.5 and right < 212.5 for left, right in edges[align]), edges
+        (line,) = lines         # around all of the underlined words, half its width beyond
+        assert line[0] > 59 and line[2] < 213
+        if align == "right":
+            assert abs(line[2] - 210) < 3
+    assert all(abs(left - 60) < .5 for left, _ in edges["left"] + edges["justify"])
+    assert all(abs(right - 210) < 3 for _, right in edges["right"] + edges["justify"][:-1])
+    assert all(abs(left + right - 270) < 3 for left, right in edges["center"])
+
+
+def test_letter_spacing_is_set_for_the_selected_words():
+    editor = _Editor(_source("field_letter_panel.pdf"))
+    try:
+        single, field, panel = editor.single, editor.field, editor.panel
+        QTest.mouseClick(single._view, LEFT, pos=single._view.text_region_rect(0).center().toPoint())
+        editor.idle()
+        field.selectAll()
+        panel.letter_spacing.setValue(4)
+        panel.letter_width.setValue(80)
+        assert panel.size.value() == 24
+        shown = field.box().width()
+        QTest.keyClick(field, Qt.Key.Key_Return, CTRL)
+        editor.idle()
+        (index,) = [i for i, region in enumerate(single._text_regions) if region["text"] == "Headline"]
+        region = single._text_regions[index]
+        assert region["marks"] == [[False, 0, 4, 80]] and abs(region["frame"]["width"] - shown) < 5
+        single._select_text([index])
+        editor.idle()
+        assert (panel.letter_spacing.value(), panel.letter_width.value(), panel.size.value()) == (4, 80, 24)
+        cursor = field.textCursor()
+        panel.command.emit("edit")
+        cursor.setPosition(0)
+        cursor.setPosition(4, cursor.MoveMode.KeepAnchor)
+        field.setTextCursor(cursor)
+        panel.letter_spacing.setValue(0)
+        field.selectAll()
+        assert panel.letter_spacing.text() == "—" and panel.letter_width.value() == 80
+    finally:
+        editor.close()

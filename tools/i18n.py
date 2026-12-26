@@ -1870,6 +1870,8 @@ _EN: dict[str, str] = {
     "Nummerierte Liste": "Numbered list",
     "Zeilenabstand": "Line spacing",
     "Absatzabstand": "Paragraph gap",
+    "Zeichenabstand": "Letter spacing",
+    "Zeichenbreite": "Letter width",
     "Vertikal spiegeln": "Flip vertical",
     "Horizontal spiegeln": "Flip horizontal",
     "Nach links drehen": "Rotate left",

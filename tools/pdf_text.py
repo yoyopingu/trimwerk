@@ -298,12 +298,12 @@ def _restore_style(doc, region):
     if letters != "".join(_normalized("".join(run[0] for run in runs)).split()):
         return
     result, marks, at = [], [], 0
-    for text, size, underlined, raised in runs:
+    for text, size, *look_of_run in runs:
         look = looks[min(at, len(looks) - 1)]
         at += len("".join(_normalized(text).split()))
         # A raised letter is drawn smaller than the size it was given.
         result.append((text, (look[0], size, *look[2:])))
-        marks.append((underlined, raised))
+        marks.append(look_of_run)
     region |= {"runs": result, "text": "".join(text for text, _ in result), "marks": marks,
                "style": style, "stored": stored}
 
@@ -618,6 +618,12 @@ def _formatted_runs(region, formats):
         yield text, (name, size, new_flags, color, opacity, *marks)
 
 
+def _is_shaped(char):
+    """Whether it belongs to a script whose letters change with their neighbours."""
+    return (0x0590 <= char < 0x1100 or 0x1780 <= char < 0x1C80 or 0xA800 <= char < 0xAC00
+            or 0xFB1D <= char < 0xFE00 or 0xFE70 <= char < 0xFF00)
+
+
 def _without_ligatures(data, required):
     """A font from the document, with its glyph substitutions switched off.
 
@@ -626,8 +632,7 @@ def _without_ligatures(data, required):
     missing from the page. Scripts that cannot be written without keep them.
     """
     if (data[:4] not in (b"\x00\x01\x00\x00", b"OTTO", b"true")
-            or any(0x0590 <= char < 0x1100 or 0x1780 <= char < 0x1C80 or 0xA800 <= char < 0xAC00
-                   or 0xFB1D <= char < 0xFF00 for char in required)):
+            or any(map(_is_shaped, required))):
         return data
     count = struct.unpack_from(">H", data, 4)[0]
     for entry in range(12, 12 + count * 16, 16):
@@ -678,6 +683,149 @@ def _selected_face(fitz, page, fonts, regions, key, required):
     return b"", ""
 
 
+_WRAP = "\u2028"
+
+
+def _is_spread(marks):
+    return tuple(marks) not in ((), (0, 100))
+
+
+def _advances(page, styled):
+    """[(character, its style, its origin, its right edge, its new advance)] for
+    each line.
+    None if letters and glyphs are not one to one."""
+    glyphs = [(char[2], char[3][2]) for run in page.get_texttrace() for char in run["chars"]]
+    lines, at = [[]], 0
+    for text, style in styled:
+        for char in text.replace("\t", "    "):
+            if char in ("\n", _WRAP):
+                lines.append([])
+            elif at == len(glyphs):
+                return None
+            else:
+                lines[-1].append((char, style, *glyphs[at]))
+                at += 1
+    if at != len(glyphs):
+        return None
+    result = []
+    for line in lines:
+        row = []
+        for number, (char, style, origin, right) in enumerate(line):
+            following = line[number + 1] if number + 1 < len(line) else None
+            right = following[2][0] if following else right
+            spacing, stretch = (style[7:] or (0, 100))
+            if following and unicodedata.combining(following[0]):
+                spacing = 0             # an accent stays over its letter
+            row.append((char, style, origin, right, (right - origin[0] + spacing) * stretch / 100))
+        result.append(row)
+    return result
+
+
+def _wrapped(lines, styled, width, indents):
+    """The text with a _WRAP where a line gets wider than `width`."""
+    wraps, at = set(), 0
+    for number, line in enumerate(lines):
+        used, last, since = 0., None, 0.
+        for place, (char, *_, advance) in enumerate(line):
+            ideograph = "\u2e80" <= char < "\ua000" or "\uac00" <= char < "\ud7a4" or char >= "\uff00"
+            if ideograph and place:
+                last, since = place, used
+            if used + advance > width + .05 and not char.isspace() and last is not None:
+                wraps.add(at + last)
+                # Lines after the first start at the indent of the paragraph.
+                used += (indents[number] if number < len(indents) else 0) - since
+                last = None
+            used += advance
+            if char.isspace() and char != "\u00a0":
+                last, since = place + 1, used
+        at += len(line)
+    result, at = [], 0
+    for text, style in styled:
+        parts = []
+        for char in text.replace("\t", "    "):
+            if char != "\n":
+                if at in wraps:
+                    parts.append(_WRAP)
+                at += 1
+            parts.append(char)
+        result.append(("".join(parts), style))
+    return result
+
+
+def _spread(page, styled, width, corner, align):
+    """Give the letters of a composed page their spacing and width.
+
+    Story knows neither. It has set every line from the left, with nothing to
+    wrap. The letters are placed anew one by one, each line in its alignment
+    in `width`, from the `corner` of the composed box. Returns whether that was
+    possible.
+    """
+    lines = _advances(page, styled)
+    children = [xref for xref, _, parent, _ in page.get_xobjects() if parent]
+    if lines is None or len(children) != 1:
+        return False
+    glyphs, rows = [], []
+    ends = [char for text, _ in styled for char in text if char in ("\n", _WRAP)]
+    for number, line in enumerate(lines):
+        if not line:
+            continue
+        start = line[0][2][0]
+        inked = max((i + 1 for i, entry in enumerate(line) if not entry[0].isspace()), default=0)
+        spare = corner + width - start - sum(entry[-1] for entry in line[:inked])
+        gaps = [i for i, entry in enumerate(line[:inked]) if entry[0] == " "
+                and any(not other[0].isspace() for other in line[:i])]
+        stretch = (spare / len(gaps) if align == "justify" and gaps and spare > 0
+                   and number < len(ends) and ends[number] == _WRAP else 0)
+        x, edges = start + {"center": spare / 2, "right": spare}.get(align, 0), []
+        for i, (_, style, origin, right, advance) in enumerate(line):
+            glyphs.append((x - corner, origin[1] - corner, (style[7:] or (0, 100))[1]))
+            edges.append((origin[0] - corner, x - corner))
+            # No line goes on under the space at which the text wraps.
+            x += (advance + (stretch if i in gaps else 0)) * (i < inked or not inked)
+            edges.append((right - corner, x - corner))
+        rows.append((line[0][2][1] - corner, edges))
+    (xref,), doc = children, page.parent
+
+    def moved(x, y):
+        """An end of a line drawn under letters."""
+        _, edges = min(rows, key=lambda row: abs(row[0] - y))
+        return min(edges, key=lambda edge: abs(edge[0] - x))[1]
+
+    out, at, font, matrix = [], 0, None, None
+    with pikepdf.new() as pdf:
+        for operands, operator in pikepdf.parse_content_stream(
+                pdf.make_stream(doc.xref_stream(xref))):
+            name = str(operator)
+            if name == "Tf":
+                font = operands
+            elif name == "Tm":
+                matrix = list(operands)[:4]
+            elif name in ("Tj", "TJ"):
+                parts = operands[0] if name == "TJ" else operands
+                codes = b"".join(bytes(part) for part in parts if isinstance(part, pikepdf.String))
+                for start in range(0, len(codes), 2):
+                    if at == len(glyphs):
+                        return False
+                    x, y, stretch = glyphs[at]
+                    at += 1
+                    out += [_operation("BT"), _operation("Tf", *font), _operation("Tz", stretch),
+                            _operation("Tm", *matrix, round(x, 4), round(y, 4)),
+                            _operation("Tj", pikepdf.String(codes[start:start + 2])), _operation("ET")]
+            elif name in ("m", "l"):
+                x, y = (float(value) for value in operands)
+                out.append(_operation(name, round(moved(x, y), 4), operands[1]))
+            elif name not in ("BT", "ET", "Td"):
+                out.append((operands, operator))
+        if at != len(glyphs):
+            return False
+        doc.update_stream(xref, pikepdf.unparse_content_stream(out))
+    return True
+
+
+def _operation(name, *operands):
+    return list(operands), pikepdf.Operator(name)
+
+
 def _css_text(fitz, page, regions, styled, scale, paragraphs):
     archive = fitz.Archive()
     fonts = {_font_key(entry[3]): entry[0] for entry in page.get_fonts()}
@@ -686,7 +834,7 @@ def _css_text(fitz, page, regions, styled, scale, paragraphs):
     families = {}
     for text, style in styled:
         name, size, flags, color, _opacity, *marks = style
-        underlined, raised = marks or (False, 0)
+        underlined, raised, *spread = marks or (False, 0)
         if style not in families:
             families[style] = ("monospace" if flags & 8 else "serif" if flags & 4 else "sans-serif")
             required = {ord(char) for run, key in styled if key == style for char in run
@@ -704,6 +852,8 @@ def _css_text(fitz, page, regions, styled, scale, paragraphs):
                     key = (_family(name), bool(flags & 16), bool(flags & 2))
                     data, ext = _selected_face(fitz, page, fonts, regions, key, required)
             if data:
+                if _is_spread(spread):
+                    data = _without_ligatures(data, required)
                 family = f"copyfont{len(families)}"
                 filename = f"{family}.{ext}"
                 archive.add((data, filename))
@@ -715,7 +865,8 @@ def _css_text(fitz, page, regions, styled, scale, paragraphs):
         slant = "italic" if flags & 2 else "normal"
         face = families[style]
         # Indicate formatting in markup, escaping all user-supplied content.
-        fragment = escape(text).replace("\n", "<br>").replace("\t", "    ")
+        fragment = escape(text).replace("\n", "<br>").replace("\t", "    ").replace(
+            _WRAP, "<br/>")         # not a new paragraph
         look = (f"font-family:{face};font-size:{size * scale * (2 / 3 if raised else 1)}pt;"
                 f"font-weight:{weight};font-style:{slant};color:#{color:06x}")
         if underlined:
@@ -838,19 +989,42 @@ def _replacement_art(fitz, page, region, regions, replacement, art, obstacles, s
     # Pad the scratch sheet so descenders, swashes and marks can be measured
     # before the output is placed at the original baseline.
     padding = max(em * 2, 10)
-    scratch = art.new_page(width=area.width + padding * 2, height=area.height + padding * 2)
     style = {**region["style"], **(style or {})}
-    markup = _css_text(fitz, page, regions, styled, font_scale, style)
-    if markup is None:
+    leading, align, opacity = style["leading"], style["align"], opacities.pop()
+    spread = any(_is_spread(key[7:]) for _, key in styled)
+
+    def compose(doc, styled, width):
+        """(The page, the height left on it), or None without the fonts."""
+        markup = _css_text(fitz, page, regions, styled, font_scale, style)
+        if markup is None:
+            return None
+        html, css, archive = markup
+        css += (f" body {{line-height:{leading};font-size:{em}pt;}} "
+                f"div, p {{text-align:{'left' if spread else align};}}")
+        sheet = doc.new_page(width=width + padding * 2, height=area.height + padding * 2)
+        return sheet, sheet.insert_htmlbox(
+            (padding, padding, padding + width, padding + area.height),
+            html, css=css, archive=archive, scale_low=1, opacity=opacity)[0]
+
+    text, width = styled, area.width
+    if spread:
+        if any(_is_shaped(ord(char)) for char in replacement):
+            return None, "unsupported"      # its letters are joined to each other
+        text = [(unicodedata.normalize("NFC", part), key) for part, key in styled]
+        width += 2 * em * font_scale + sum(len(part) * key[1] * font_scale * 2 for part, key in text)
+        with fitz.open() as draft:
+            composed = compose(draft, text, width)
+            lines = composed and composed[1] >= 0 and _advances(composed[0], text)
+        if lines:
+            text = _wrapped(lines, text, area.width, style["indents"])
+    composed = compose(art, text, width)
+    if composed is None:
         return None, "face"
-    html, css, archive = markup
-    leading, align = style["leading"], style["align"]
-    css += f" body {{line-height:{leading};font-size:{em}pt;}} div, p {{text-align:{align};}}"
-    spare, _ = scratch.insert_htmlbox(
-        (padding, padding, padding + area.width, padding + area.height),
-        html, css=css, archive=archive, scale_low=1, opacity=opacities.pop())
+    scratch, spare = composed
     if spare < 0:
         return None, "too-long"
+    if spread and not _spread(scratch, text, area.width, padding, align):
+        return None, "unsupported"
     traces = scratch.get_texttrace()
     if not traces or any(gid == 0 for run in traces for _, gid, _, _ in run["chars"]):
         return None, "characters"

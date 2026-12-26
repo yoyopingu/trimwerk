@@ -31,6 +31,8 @@ _BOLD = _SOURCE_RUN + 4
 _ITALIC = _SOURCE_RUN + 5
 _UNDERLINED = _SOURCE_RUN + 6
 _RAISED = _SOURCE_RUN + 7
+_SPACING = _SOURCE_RUN + 8      # between letters, in points
+_STRETCH = _SOURCE_RUN + 9      # the width of the letters, in percent
 # Of the paragraphs. Clear of SOFT_BREAK, which is also one of theirs.
 _LEADING = _SOURCE_RUN + 30
 _GAP = _SOURCE_RUN + 31
@@ -104,7 +106,7 @@ class PageTextEditor(QWidget):
         scroll.setWidget(content)
         outer.addWidget(scroll)
         layout = QVBoxLayout(content)
-        self.setFixedWidth(216)
+        self.setFixedWidth(232)
         layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(10)
         title = QLabel(tr("Seite bearbeiten"))
@@ -226,6 +228,23 @@ class PageTextEditor(QWidget):
             spacing.addWidget(box, 1, column)
         self.line_spacing.valueChanged.connect(lambda value: self._change_paragraphs(leading=value))
         self.paragraph_gap.valueChanged.connect(lambda value: self._change_paragraphs(gap=value))
+        self.letter_spacing, self.letter_width = QDoubleSpinBox(), QDoubleSpinBox()
+        for column, (box, label, low, high, step, suffix) in enumerate((
+                (self.letter_spacing, tr("Zeichenabstand"), -50, 200, .1, " pt"),
+                (self.letter_width, tr("Zeichenbreite"), 10, 500, 1, " %"))):
+            caption = QLabel(label)
+            caption.setBuddy(box)
+            box.setAccessibleName(label)
+            box.setRange(low - 1, high)
+            box.setSpecialValueText("—")        # the lowest value: they differ
+            box.setSingleStep(step)
+            box.setDecimals(2 if box is self.letter_spacing else 0)
+            box.setSuffix(suffix)
+            box.setKeyboardTracking(False)
+            spacing.addWidget(caption, 2, column)
+            spacing.addWidget(box, 3, column)
+        self.letter_spacing.valueChanged.connect(lambda value: self._change_letters(spacing=value))
+        self.letter_width.valueChanged.connect(lambda value: self._change_letters(stretch=round(value)))
         self.color.clicked.connect(self._choose_color)
         self.actions = QWidget()
         self.actions.setObjectName("textActions")
@@ -501,27 +520,38 @@ class PageTextEditor(QWidget):
         font.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
         return font
 
-    def _format(self, source, family, bold, italic, size, ink, underlined=False, raised=0):
+    def _format(self, source, family, bold, italic, size, ink, underlined=False, raised=0,
+                spacing=0., stretch=100):
         fmt = QTextCharFormat()
-        fmt.setFont(self._font(source, family, bold, italic, size))
+        font = self._font(source, family, bold, italic, size)
+        if stretch != 100:
+            font.setStretch(stretch)
+        if spacing:
+            # The width of the letters goes for the space between them as well.
+            font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing,
+                                  spacing * stretch / 100 * self.input.units)
+        fmt.setFont(font)
         fmt.setForeground(QColor.fromRgb(ink))
         fmt.setFontUnderline(bool(underlined))
         fmt.setVerticalAlignment((QTextCharFormat.VerticalAlignment.AlignNormal,
                                   QTextCharFormat.VerticalAlignment.AlignSuperScript,
                                   QTextCharFormat.VerticalAlignment.AlignSubScript)[raised])
         for key, value in ((_UNDERLINED, bool(underlined)), (_RAISED, int(raised)),
+                           (_SPACING, float(spacing)), (_STRETCH, int(stretch)),
                            (_SOURCE_RUN, source), (_POINT_SIZE, float(size)), (_INK, ink),
                            (_FAMILY, family), (_BOLD, bool(bold)), (_ITALIC, bool(italic))):
             fmt.setProperty(key, value)
         return fmt
 
     def _style(self, fmt):
-        """(source run, family, bold, italic, size, colour, underlined, raised)."""
+        """(source run, family, bold, italic, size, colour, underlined, raised,
+        letter spacing, letter width)."""
         if not fmt.hasProperty(_FAMILY):
             # Typed into an emptied field, where Qt has no format left.
-            return (0, *self.runs[0][1:], *self.details[0], False, 0)
+            return (0, *self.runs[0][1:], *self.details[0], False, 0, 0., 100)
         return tuple(fmt.property(key) for key in
-                     (_SOURCE_RUN, _FAMILY, _BOLD, _ITALIC, _POINT_SIZE, _INK, _UNDERLINED, _RAISED))
+                     (_SOURCE_RUN, _FAMILY, _BOLD, _ITALIC, _POINT_SIZE, _INK, _UNDERLINED, _RAISED,
+                      _SPACING, _STRETCH))
 
     def _restyle(self, cursor, start, end, **changes):
         """Change the style of a range, keeping what each part has of its own."""
@@ -545,7 +575,7 @@ class PageTextEditor(QWidget):
             cursor.setCharFormat(self._changed(fmt, changes))
 
     def _changed(self, fmt, changes):
-        names = "source", "family", "bold", "italic", "size", "ink", "underlined", "raised"
+        names = "source", "family", "bold", "italic", "size", "ink", "underlined", "raised", "spacing", "stretch"
         return self._format(**{**dict(zip(names, self._style(fmt))), **changes})
 
     def _space_lines(self, cursor=None):
@@ -812,6 +842,14 @@ class PageTextEditor(QWidget):
         else:
             self._sync_format()
 
+    def _change_letters(self, **change):
+        ((name, value),) = change.items()
+        box = self.letter_spacing if name == "spacing" else self.letter_width
+        if value > box.minimum():
+            self._change(focus=False, **change)
+        else:
+            self._sync_format()
+
     def _choose_color(self):
         color = QColorDialog.getColor(QColor.fromRgb(self.ink or 0), self, tr("Textfarbe"))
         if color.isValid():
@@ -842,6 +880,11 @@ class PageTextEditor(QWidget):
         sizes = {round(run[5], 2) for run in runs}
         with QSignalBlocker(self.size):
             self.size.setValue(sizes.pop() if len(sizes) == 1 else 0)
+        for box, column in ((self.letter_spacing, 9), (self.letter_width, 10)):
+            values = {round(run[column], 2) for run in runs}
+            with QSignalBlocker(box):
+                box.setValue(values.pop() if len(values) == 1 else box.minimum())
+            box.setEnabled(not self.input.rtl)      # letters that are joined
         inks = {run[6] for run in runs}
         self._show_ink(inks.pop() if len(inks) == 1 else None)
         shown = self.paragraphs()

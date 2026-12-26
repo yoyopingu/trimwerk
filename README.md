@@ -432,6 +432,9 @@ color, **Bold** (**Ctrl+B**), **Italic** (**Ctrl+I**), underline, superscript
 and subscript. A ± marks mixed styles. Alignment, line spacing and paragraph
 gap apply to the whole field, bulleted and numbered lists to the paragraphs you
 select. **Enter** adds an item to a list, and on an empty item ends it.
+Letter spacing and letter width apply to the selected words. They are not
+available for scripts with joined letters, such as Arabic. A spacing that
+another program gave a text is not read, and is lost when the text is changed.
 
 **+ Text** adds a text: click where it starts, or drag a frame of the width you
 want. It takes on the look of the text nearby. **+ Image** adds an image file
@@ -468,8 +471,7 @@ sent behind others, and a single image cropped or replaced. Several elements
 can be aligned with each other.
 
 The panel and the right mouse button offer the same. Moving, turning and
-copying keep the letters exactly as they are in the PDF. Letter spacing and the
-width of letters cannot be changed.
+copying keep the letters exactly as they are in the PDF.
 
 The text editor and **Page Numbers** share one searchable font list, with
 each name drawn in its own face. It holds the standard Helvetica, Times and
