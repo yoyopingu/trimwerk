@@ -308,6 +308,22 @@ def _restore_style(doc, region):
                "style": style, "stored": stored}
 
 
+def _scaled_style(stored, matrix):
+    """The stored style of a field whose letters were made larger or smaller."""
+    by = math.sqrt(abs(matrix[0] * matrix[3] - matrix[1] * matrix[2]))
+    if not stored or abs(by - 1) < 1e-6:
+        return stored
+    style = json.loads(stored)
+    for key in style.keys() & {"gap", "inset", "width"}:
+        style[key] *= by
+    style["indents"] = [indent * by for indent in style.get("indents", ())]
+    for run in style["runs"]:
+        run[1] *= by
+        if len(run) > 4:                # the letter spacing
+            run[4] *= by
+    return json.dumps(style)
+
+
 def _shown_frame(fitz, page, rotation, region, local):
     """Where a rectangle along the text starts on the displayed page, and its turn."""
     back = ~region["matrix"]
@@ -1520,7 +1536,8 @@ def _edit_text(fitz, work, request, snapshot, rotation, response, files, idents,
             elif whole and not request["lift"]:
                 for number, (region, ident) in enumerate(zip(chosen, fresh)):
                     clip = _field_bounds(fitz, page, region)
-                    _place(page, clip, fields, clip, 0, ident, number, style=region.get("stored"),
+                    _place(page, clip, fields, clip, 0, ident, number,
+                           style=_scaled_style(region.get("stored"), place["matrices"][number]),
                            matrix=_page_matrix(fitz, page, rotation, place["matrices"][number]))
         doc.save(content)
     with pikepdf.open(snapshot) as target, pikepdf.open(content) as edited:

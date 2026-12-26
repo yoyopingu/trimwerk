@@ -470,7 +470,7 @@ class PageTextEditor(QWidget):
                             "Griff dreht es."))
         elif count:
             self.message(tr("{n} Elemente ausgewählt. Ziehen oder Pfeiltasten verschieben sie "
-                            "zusammen, der runde Griff dreht sie.").format(n=count))
+                            "zusammen, die Ecken ändern die Größe, der runde Griff dreht sie.").format(n=count))
         self._sync_controls()
         AppState.get().history_changed.emit()
 

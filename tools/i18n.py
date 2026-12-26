@@ -1850,8 +1850,8 @@ _EN: dict[str, str] = {
     "Diese Auswahl kann nicht sicher geändert werden.": "This selection cannot be changed safely.",
     "Ziehen oder Pfeiltasten verschieben das Objekt, die Ecken ändern die Größe, die Griffe an den Seiten nur Breite oder Höhe. Der runde Griff dreht es.":
         "Drag or use the arrow keys to move the object, the corners to change its size, and the handles at the sides to change only its width or height. The round handle turns it.",
-    "{n} Elemente ausgewählt. Ziehen oder Pfeiltasten verschieben sie zusammen, der runde Griff dreht sie.":
-        "{n} elements selected. Drag them or use the arrow keys to move them together, and the round handle to turn them.",
+    "{n} Elemente ausgewählt. Ziehen oder Pfeiltasten verschieben sie zusammen, die Ecken ändern die Größe, der runde Griff dreht sie.":
+        "{n} elements selected. Drag them or use the arrow keys to move them together, the corners to change their size, and the round handle to turn them.",
     "+ Text": "+ Text",
     "+ Bild": "+ Image",
     "Text hinzufügen": "Add text",

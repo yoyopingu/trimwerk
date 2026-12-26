@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pikepdf
 import pymupdf
-from PyQt6.QtCore import QEvent, QPoint, QPointF, Qt
+from PyQt6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt
 from PyQt6.QtGui import QMouseEvent
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication
@@ -540,5 +540,25 @@ def test_letter_spacing_is_set_for_the_selected_words():
         panel.letter_spacing.setValue(0)
         field.selectAll()
         assert panel.letter_spacing.text() == "—" and panel.letter_width.value() == 80
+    finally:
+        editor.close()
+
+
+def test_a_field_at_the_top_of_the_page_can_be_turned():
+    editor = _Editor(_source("field_edge.pdf"))
+    try:
+        single, field = editor.single, editor.field
+        edge = single._view.text_region_rect(0).topLeft().toPoint() - QPoint(5, 0)
+        QTest.mouseClick(single._view, LEFT, pos=edge)
+        editor.idle()
+        _pull(field, "top", 0, 0)
+        field.begin_drag(QPointF(100, 100))
+        field.drag_to(QPointF(100, -900))
+        field.end_drag()
+        editor.idle()
+        knob = field._handles()["turn"]
+        assert QRectF(single._view.rect()).contains(knob)
+        assert field._part_at(knob) == "turn"
+        assert QRectF(field.geometry()).contains(knob)
     finally:
         editor.close()

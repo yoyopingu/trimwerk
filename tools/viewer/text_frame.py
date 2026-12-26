@@ -40,6 +40,27 @@ def snapped(angle, steps):
     return nearest if steps or abs(angle - nearest) < 3 else angle
 
 
+def turn_handle(box, to_canvas, view, side=None):
+    """(Where its line starts, the handle that turns a box, its side).
+
+    Above the box, or where the view has room for it: a box at the top of the
+    page would otherwise have it out of reach. Inside if all sides are taken.
+    """
+    centre, room = to_canvas.map(box.center()), QRectF(view).adjusted(6, 6, -6, -6)
+    first = None
+    for place in [side] if side else [(*at, reach) for reach in (STEM, -STEM)
+                                      for at in ((0, -1), (0, 1), (1, 0), (-1, 0))]:
+        x, y, reach = place
+        foot = to_canvas.map(QPointF(box.center().x() + x * box.width() / 2,
+                                     box.center().y() + y * box.height() / 2))
+        away = foot - centre
+        knob = foot + away * (reach / (math.hypot(away.x(), away.y()) or 1.))
+        first = first or (foot, knob, place)
+        if room.contains(knob):
+            return foot, knob, place
+    return first
+
+
 def turn_cursor():
     pixmap = QPixmap(22, 22)
     pixmap.fill(QColor(0, 0, 0, 0))
@@ -419,6 +440,11 @@ class TextFrame(QGraphicsView):
         painter.drawPixmap(self.picture_box, self.picture, QRectF(self.picture.rect()))
         painter.restore()
 
+    def _turn_handle(self):
+        # While it is dragged it stays on its side.
+        return turn_handle(self.box(), self._to_canvas(), self.canvas.rect(),
+                           self._turn_side if self._press is not None else None)
+
     def _handles(self):
         box = self.box()
         middle, centre = box.center().y(), box.center().x()
@@ -427,8 +453,7 @@ class TextFrame(QGraphicsView):
                 "right": to_canvas.map(QPointF(box.right(), middle)),
                 "top": to_canvas.map(QPointF(centre, box.top())),
                 "bottom": to_canvas.map(QPointF(centre, box.bottom())),
-                "turn": to_canvas.map(QPointF(box.center().x(), box.top()
-                                              - STEM / max(self.pixels_per_point(), .01))),
+                "turn": self._turn_handle()[1],
                 **{corner: to_canvas.map(getattr(box, corner)()) for corner in CORNERS}}
 
     def _part_at(self, point):
@@ -472,7 +497,7 @@ class TextFrame(QGraphicsView):
         painter.setBrush(QColor("white"))
         handles = self._handles()
         turn = handles.pop("turn")
-        painter.drawLine((handles["topLeft"] + handles["topRight"]) / 2, turn)
+        painter.drawLine(self._turn_handle()[0], turn)
         painter.drawEllipse(turn, HANDLE + 1, HANDLE + 1)
         for point in handles.values():
             painter.drawRect(QRectF(point.x() - HANDLE, point.y() - HANDLE, 2 * HANDLE, 2 * HANDLE))
@@ -500,6 +525,8 @@ class TextFrame(QGraphicsView):
     def begin_drag(self, point, part="frame"):
         """Take hold at a canvas position. The canvas also calls this, for a
         field that is not open yet."""
+        self._press = None
+        self._turn_side = self._turn_handle()[2]
         self._press = point, part, QPointF(self.shift), self.box(), self.wrap, self.angle
         self._drag = False
 

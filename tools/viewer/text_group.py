@@ -12,7 +12,7 @@ from PyQt6.QtGui import QColor, QPainterPath, QPen, QPolygonF, QTransform
 from PyQt6.QtWidgets import QApplication
 
 from tools.theme import _TV
-from tools.viewer.text_frame import EDGE, HANDLE, STEM, snapped, turn_cursor
+from tools.viewer.text_frame import EDGE, HANDLE, snapped, turn_cursor, turn_handle
 
 _SIDES = [(x, y) for y in (-1, 0, 1) for x in (-1, 0, 1) if x or y]
 
@@ -33,7 +33,9 @@ class FieldGroup(QObject):
         self.pictures = []          # (pixmap, box, number of the element)
         self.page = (1., 1.)
         self.reset()
-        self.resizable = False      # text keeps its size, so it has no handles for it
+        self.resizable = False
+        self.texts = ()             # the numbers of those that are text
+        self._turn_side = None
         self.cropping = False
         self.text_shown = False     # the page has let go of the elements
         self.lingers = False        # only the pictures are left, until the page is drawn
@@ -75,12 +77,13 @@ class FieldGroup(QObject):
     def full(self, value):
         self.matrix = self.base.inverted()[0] * value
 
-    def open(self, indices, boxes, page, resizable=False, frame=None):
+    def open(self, indices, boxes, page, resizable=False, frame=None,
+             texts=()):
         """`frame`: of a single one, the matrix that puts the unit square there."""
         self.clear()
         self.indices, self.page = tuple(indices), page
         self.boxes = [QRectF(QPointF(*box[:2]), QPointF(*box[2:])) for box in boxes]
-        self.resizable = resizable
+        self.resizable, self.texts = resizable, tuple(texts)
         if frame is not None:
             a, b, c, d, x, y = frame
             width, height = max(math.hypot(a, b), .01), max(math.hypot(c, d), .01)
@@ -120,18 +123,21 @@ class FieldGroup(QObject):
         """{part: position on the canvas}. A part is the side or corner as
         (x, y) from -1 to 1, or "turn"."""
         box, total = self._around(), self.full * self._to_canvas()
-        centre = total.map(box.center())
         handles = {}
         if self.resizable or self.cropping:
             for x, y in _SIDES:
+                if self.texts and not (x and y):
+                    continue            # it would squeeze the letters
                 handles[x, y] = total.map(QPointF(box.center().x() + x * box.width() / 2,
                                                   box.center().y() + y * box.height() / 2))
         if not self.cropping:
-            top = total.map(QPointF(box.center().x(), box.top()))
-            away = top - centre
-            length = math.hypot(away.x(), away.y()) or 1.
-            handles["turn"] = top + away * (STEM / length)
+            handles["turn"] = self._turn_handle()[1]
         return handles
+
+    def _turn_handle(self):
+        # While it is dragged it stays on its side.
+        return turn_handle(self._around(), self.full * self._to_canvas(), self.canvas.rect(),
+                           self._turn_side if self._press is not None else None)
 
     def part_at(self, point):
         if not self.active or self.canvas._sheet_rect() is None:
@@ -179,6 +185,8 @@ class FieldGroup(QObject):
             painter.restore()
         if not self.active:
             return
+        # What is moved shows on the page only, its handles also beside it.
+        painter.setClipping(False)
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.setPen(QPen(QColor(_TV["acc"]), 1.5))
         for box, own in zip(self.boxes, self.own):
@@ -193,9 +201,7 @@ class FieldGroup(QObject):
         painter.setPen(QPen(QColor(_TV["acc"]), 1))
         painter.setBrush(QColor("white"))
         if "turn" in handles:
-            box = self._around()
-            painter.drawLine((self.full * self._to_canvas()).map(
-                QPointF(box.center().x(), box.top())), handles["turn"])
+            painter.drawLine(self._turn_handle()[0], handles["turn"])
             painter.drawEllipse(handles.pop("turn"), HANDLE + 1, HANDLE + 1)
         for point in handles.values():
             painter.drawRect(QRectF(point.x() - HANDLE, point.y() - HANDLE, 2 * HANDLE, 2 * HANDLE))
@@ -203,6 +209,8 @@ class FieldGroup(QObject):
     # ── moving, turning and resizing ─────────────────────────────────────────
 
     def begin_drag(self, point):
+        self._press = None
+        self._turn_side = self._turn_handle()[2]
         self._press = point, self.part_at(point), self.full, self._around()
         self._drag = False
 
@@ -259,8 +267,23 @@ class FieldGroup(QObject):
             by_x, by_y = across / width if x else 1., down / height if y else 1.
         by_x, by_y = (max(min(1., 4 / size), by) for by, size in ((by_x, width), (by_y, height)))
         fixed = QPointF(box.center().x() - x * width / 2, box.center().y() - y * height / 2)
+        if self.texts:
+            by_x = by_y = min(by_x, self._room_for_text(matrix, fixed))
         self.full = (QTransform.fromTranslate(-fixed.x(), -fixed.y()) * QTransform.fromScale(by_x, by_y)
                        * QTransform.fromTranslate(fixed.x(), fixed.y()) * matrix)
+
+    def _room_for_text(self, matrix, fixed):
+        """How many times larger the text can get. Letters beyond the edge of
+        the page are not found again, and the next change would lose them."""
+        start, most = matrix.map(fixed), math.inf
+        for number in self.texts:
+            shape = matrix.map(QPolygonF(self.own[number].mapRect(self.boxes[number])))
+            for corner in shape:
+                for size, at, to in ((self.page[0], start.x(), corner.x()),
+                                     (self.page[1], start.y(), corner.y())):
+                    if abs(to - at) > .01:
+                        most = min(most, ((size if to > at else 0) - at) / (to - at))
+        return max(1., most)
 
     def end_drag(self):
         press, self._press = self._press, None

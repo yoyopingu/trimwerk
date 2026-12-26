@@ -6,7 +6,7 @@ from pathlib import Path
 import pikepdf
 import pymupdf
 from PIL import Image, ImageChops
-from PyQt6.QtCore import QEvent, QPoint, QPointF, Qt
+from PyQt6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt
 from PyQt6.QtGui import QMouseEvent, QTransform
 from PyQt6.QtTest import QTest
 from reportlab.pdfgen.canvas import Canvas
@@ -389,3 +389,81 @@ def test_a_turned_object_keeps_its_frame_through_every_change():
         paste = {**lift["art"], "path": str(Path(lift["pending"].name) / "field.pdf"), "at": (50, 60)}
         for other in (rotation, (rotation + 90) % 360):
             assert abs(angle(_step(source, paste=paste, rotation=other)[0]) - 30) < .01
+
+
+def test_an_object_at_the_edge_of_the_page_can_be_turned():
+    editor = _Editor(_source("objects_edge.pdf"))
+    try:
+        single, view = editor.single, editor.single._view
+        group = view.text_group
+        room = QRectF(view.rect())
+
+        def reachable():
+            knob = group._handles()["turn"]
+            shown = view.grab().toImage().pixelColor(knob.toPoint())
+            return room.contains(knob) and shown.name() == "#ffffff"
+
+        # Up to the top edge: the handle goes below it.
+        _drag(view, editor.at(100, 80), editor.at(100, 5))
+        editor.idle()
+        box = single._text_regions[group.indices[0]]["box"]
+        assert abs(box[1]) < .001 and reachable()
+        assert group._handles()["turn"].y() > group._handles()[0, 1].y()
+        _swing(group, view, 30)
+        editor.idle()
+        frame = single._text_regions[group.indices[0]]["matrix"]
+        assert abs(math.degrees(math.atan2(frame[1], frame[0])) - 30) < 3
+        # The background fills the page, and there may be no room around it.
+        QTest.mouseClick(view, LEFT, pos=editor.at(390, 490))
+        editor.idle()
+        assert reachable()
+    finally:
+        editor.close()
+
+
+def test_text_grows_with_what_is_selected_with_it():
+    editor = _Editor(_source("objects_grow.pdf"))
+    try:
+        single, view = editor.single, editor.single._view
+        group = view.text_group
+        for size in (24, 30):           # as found, and as written by this editor
+            _drag(view, editor.at(385, 290), editor.at(150, 360))
+            editor.idle()
+            assert len(group.indices) == 2 and set(group._handles()) == {
+                (-1, -1), (1, -1), (-1, 1), (1, 1), "turn"}
+            before = group._around()
+            corner = group._handles()[1, 1].toPoint()
+            wanted = QPointF(before.width() * .1, before.height() * .1) * group.pixels_per_point()
+            _drag(view, corner, corner + wanted.toPoint())
+            editor.idle()
+            after = group._around()
+            by = after.width() / before.width()
+            assert abs(by - 1.1) < .02 and abs(after.height() / before.height() - by) < .01
+            text = next(region for region in single._text_regions if region["text"])
+            assert text["text"] == "On the box" and abs(text["size"] - size * by) < .5, text["size"]
+            if size == 30:
+                assert abs(text["marks"][0][2] - 2 * by) < .02, text["marks"]
+            for _ in range(2 if size == 30 else 1):
+                QTest.keyClick(view, Qt.Key.Key_Z, CTRL)
+            editor.idle()
+            if size == 24:
+                editor.idle()
+                QTest.mouseClick(view, LEFT, pos=editor.at(120, 308))
+                editor.idle()
+                editor.panel.input.selectAll()
+                editor.panel.size.setValue(30)
+                editor.panel.letter_spacing.setValue(2)
+                QTest.keyClick(editor.panel.input, Qt.Key.Key_Return, CTRL)
+                editor.idle()
+                text = next(region for region in single._text_regions if region["text"])
+                assert abs(text["size"] - 30) < .1 and text["marks"][0][2] == 2
+        # Text stops at the edge of the page. Beyond it, letters would be lost.
+        _drag(view, editor.at(385, 290), editor.at(150, 360))
+        editor.idle()
+        corner = group._handles()[1, 1].toPoint()
+        _drag(view, corner, corner + QPoint(900, 300))
+        editor.idle()
+        text = next(region for region in single._text_regions if region["text"])
+        assert text["text"] == "On the box" and .98 < text["box"][2] < 1.001, text["box"]
+    finally:
+        editor.close()

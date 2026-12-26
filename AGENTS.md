@@ -338,9 +338,10 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   typed is laid out as `_replacement_art` will write it.
 - The editor follows Acrobat's Edit PDF mode. Resizing a text field, by a
   corner too, changes the frame and lets the text wrap: never the font size.
-  It was scaled once, and the size in the panel was no longer true. Only groups
-  of nothing but images and drawings have handles to resize them
-  (`FieldGroup.resizable`). Shift keeps a drag straight.
+  It was scaled once, and the size in the panel was no longer true. Several
+  elements are scaled together, text among them only by the corners
+  (`FieldGroup.texts`) and not past the edge of the page, and `_scaled_style` keeps the stored font size true.
+  Shift keeps a drag straight.
 - A field that Folio wrote carries `/FolioStyle`: alignment, spacing, lists,
   column width and the text as it was typed, none of which a PDF records. It is
   trusted only while the letters on the page are still the same

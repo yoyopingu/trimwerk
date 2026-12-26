@@ -453,14 +453,15 @@ field by its edge, an image or a drawing anywhere, to:
   its font size, which only changes in the panel;
 - resize images and drawings. The corners keep their proportions, the handles
   at the sides change only the width or the height;
-- turn it with the round handle above it, with **Shift** in steps of 15°;
+- turn it with the round handle, which is above it or where there is room, with **Shift** in steps of 15°;
 - copy, cut and paste it with **Ctrl+C**, **Ctrl+X** and **Ctrl+V**, also onto
   another page or into another document;
 - delete it with **Del**.
 
 To handle several together, start beside them and draw a rectangle over them.
 **Shift** or **Ctrl** and a click adds one or takes it out, and **Ctrl+A**
-selects all. Something that fills more than a quarter of the page counts as
+selects all. The corners resize them together. Text among them grows and shrinks
+with the rest, and its font size with it. Something that fills more than a quarter of the page counts as
 background: a click selects it, and only then can it be dragged.
 
 An object stays in front of and behind the same things when it is moved. Lines

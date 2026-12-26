@@ -1986,7 +1986,7 @@ class SinglePageView(GuideHost, QWidget):
         self._text_lingers = False
         self._clear_text_group()
         self._text_group.open(indices, [self._text_points(i) for i in indices], self._text_page,
-                              resizable=len(objects) == len(indices),
+                              resizable=True, texts=[number for number, i in enumerate(indices) if i not in objects],
                               frame=self._text_regions[indices[0]]["matrix"] if len(indices) == 1 else None)
         self._text_group.pictures = [(*ghost, number) for number, i in enumerate(indices)
                                      if (ghost := self._ghost_text(i))[0]]
