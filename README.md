@@ -424,17 +424,26 @@ Saving the document keeps the rough crop. For precise crop margins use
 
 ### Edit existing text
 
-Click the pen beside the ruler to open the text panel to the left of the
-page and outline the editable text areas. Click an outline to select its
-text. Select individual words to change just those words. Use the search
-field at the top of the font list, set the point size, pick a text color
-or toggle **Bold** (**Ctrl+B**) and **Italic** (**Ctrl+I**).
-A ± marks mixed styles. Clear the field to remove the text.
+Click the pen beside the ruler to outline the text fields of the page, then
+click into a text and type. The text is edited where it stands, in its own
+font and size, and a paragraph runs on as its lines get longer or shorter.
+Select words to change just those. The panel on the left sets font, size and
+color, **Bold** (**Ctrl+B**) and **Italic** (**Ctrl+I**). A ± marks mixed styles.
 
-**Preview** renders the edited PDF page at the current zoom. **Resume editing**
-or **Esc** returns to the draft. Click **Apply** or press **Ctrl+Enter** in
-the field to commit the change. **Cancel** discards the draft. **Ctrl+Z** and
-**Ctrl+Y** undo and redo applied edits from the page. **Ctrl+S** saves the PDF.
+A click beside the field applies the change, as do **Ctrl+Enter**, turning the
+page and saving. **Esc** discards it. **Ctrl+Z** and **Ctrl+Y** undo and redo,
+first within the open field and then field by field.
+
+A text field can also be handled as an object. Take it by its edge to:
+
+- move it with the mouse or the arrow keys (**Shift** for bigger steps);
+- change its width with the handles on its left and right. The text wraps anew;
+- copy, cut and paste it with **Ctrl+C**, **Ctrl+X** and **Ctrl+V**, also onto
+  another page or into another document;
+- delete it with **Del**.
+
+The panel and the right mouse button offer the same. Moving and copying keep
+the letters exactly as they are in the PDF.
 
 The text editor and **Page Numbers** share one searchable font list, with
 each name drawn in its own face. It holds the standard Helvetica, Times and
@@ -454,7 +463,7 @@ Roman and others, under Microsoft's licence) plus Carlito and Caladea, as far
 as your distribution packages them. They are downloaded to your computer and
 are not part of Folio.
 
-Replacement text is shaped for its script and can wrap within the available
+Changed text is shaped for its script and can wrap within the available
 area. The editor uses the original font when the embedded or installed
 font has the needed glyphs. It uses a fallback font when necessary. It
 preserves the rest of the page and refuses edits that would remove neighboring

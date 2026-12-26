@@ -21,9 +21,9 @@ import math
 import os
 import weakref
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
-                             QCheckBox, QDialog, QInputDialog, QLabel,
+                             QCheckBox, QDialog, QInputDialog, QLabel, QMenu,
                              QPushButton, QSizePolicy)
-from PyQt6.QtCore import Qt, pyqtSignal, QTimer, QRect, QEvent
+from PyQt6.QtCore import Qt, pyqtSignal, QTimer, QPointF, QRect, QRectF, QEvent
 from PyQt6.QtGui import QPixmap, QUndoCommand, QUndoStack
 from PyQt6 import sip
 from tools.colorspace import (cached_page_colorspaces, describe,
@@ -48,7 +48,7 @@ from tools.viewer.navigation import DocumentNavigation, physical_dpi
 from tools.viewer.rulers import GuideHost, RulerBar, RulerCorner
 from tools.viewer.scrollbar import SlimScrollBar
 from tools.viewer.tab_base import owning_tab
-from tools.viewer.text_editor import PageTextEditor
+from tools.viewer.text_editor import PageTextEditor, copied_field, copy_field
 from tools.viewer.viewport import (ScreenWatcher, anchored_scroll,
                                    clamp_scroll, clamp_zoom, document_track_position,
                                    sheet_offset, sync_document_track, wheel_step)
@@ -106,6 +106,8 @@ class _PageSourceCommand(QUndoCommand):
             tab = owning_tab(view)
             if tab is not None:
                 tab.update_page_history_sources(mapping)
+            if self.text_edit:
+                view._keep_picture()
             view.refresh()
 
     def undo(self):
@@ -195,7 +197,22 @@ class SinglePageView(GuideHost, QWidget):
         self._crop_job = None
         self._text_job = None
         self._text_generation = 0
-        self._text_preview = None
+        self._text_kind = ""
+        self._text_queue = None         # the next request, while one is running
+        self._text_lift = None          # the open field, taken off the page
+        self._text_lift_shown = False
+        self._text_lingers = False      # a closed field waits for the page to show it
+        self._text_then = None          # what to do once the change is on the page
+        self._text_wishes = []          # copy, cut or paste, asked for before the lift is in
+        self._text_caret = None
+        self._text_field = None         # index of the field written last
+        self._text_page = (1., 1.)
+        self._linger_timer = QTimer(self, singleShot=True, timeout=self._end_linger)
+        self._move_timer = QTimer(self, singleShot=True,
+                                  timeout=lambda: self._apply_text(self._hold_text_field))
+        self._swap_uid = None
+        self._swap_key = None           # the page _last_pm may stand in for, see _keep_picture
+        self._region_stale = False
         self._text_key = None
         self._text_regions = ()
         self._setup()
@@ -217,8 +234,14 @@ class SinglePageView(GuideHost, QWidget):
         self._view.installEventFilter(self)
         self._text_editor = PageTextEditor(self._view, self)
         self._text_editor.applied.connect(self._apply_text)
-        self._text_editor.resume.connect(self._resume_text)
+        self._text_editor.command.connect(self._text_command)
         self._text_editor.cancelled.connect(self._discard_text_field)
+        frame = self._text_editor.input
+        frame.dragging.connect(self._show_text_lift)
+        frame.placed.connect(self._field_dragged)
+        frame.released.connect(lambda: self._text_command("hold"))
+        frame.menu.connect(self._open_text_menu)
+        self._view.repainted.connect(self._text_repainted)
         self.page_changed.connect(self._sync_editable_text)
         main.addWidget(self._text_editor)
         self._view.setSizePolicy(
@@ -261,7 +284,9 @@ class SinglePageView(GuideHost, QWidget):
         main.addWidget(self._navigation)
         self._pen_btn = self._navigation.pen
         self._pen_btn.toggled.connect(self._set_text_edit_mode)
-        self._view.text_edit_clicked.connect(self._pick_text)
+        self._view.text_edit_clicked.connect(self._click_text)
+        self._view.text_frame_pressed.connect(self._grab_text)
+        self._view.text_menu_requested.connect(self._text_menu)
         self._crop_btn = self._navigation.crop
         self._crop_btn.toggled.connect(self._set_quick_crop_mode)
         self._view.crop_selected.connect(self._apply_quick_crop)
@@ -604,8 +629,9 @@ class SinglePageView(GuideHost, QWidget):
         elif self._dims_key != key or self._page_w_pt <= 0 or self._page_h_pt <= 0:
             # A different page: whatever window is rendered belongs to the old
             # one, and blitting it here would show the wrong page at the right
-            # scroll position.
-            self._leave_region_mode()
+            # scroll position. A text change is the same page in a new file.
+            if not (self._region_stale and self._swap_uid == self._current_uid()):
+                self._leave_region_mode()
             w_pt, h_pt = self._known_page_size(src_path, orig, rot)
             if w_pt > 0 and h_pt > 0:
                 self._page_w_pt, self._page_h_pt = w_pt, h_pt
@@ -614,8 +640,8 @@ class SinglePageView(GuideHost, QWidget):
 
     def _current_page_key(self):
         """(path, page index, rotation) of the page on screen, or None."""
-        if self._text_preview is not None:
-            return self._preview_source()
+        if self._text_lift_shown:
+            return self._lift_source(self._text_lift)
         return self._model_page_key()
 
     def _model_page_key(self):
@@ -641,6 +667,17 @@ class SinglePageView(GuideHost, QWidget):
         return (self._last_pm is not None and self._last_zoom > 0
                 and self._last_pm_key is not None
                 and self._last_pm_key == self._current_page_key())
+
+    def _has_stand_in(self):
+        """Also a picture of the page as it was before a text change."""
+        return (self._stand_in_is_current()
+                or self._last_pm is not None and self._last_zoom > 0
+                and self._swap_key is not None and self._last_pm_key == self._swap_key
+                and self._swap_uid == self._current_uid())
+
+    def _current_uid(self):
+        order = self.model.order if self.model else ()
+        return order[self._current] if 0 <= self._current < len(order) else None
 
     def _show_empty_sheet(self, src_path, orig, rot, avail_w, avail_h):
         """Blank paper the size this page will be, while it renders.
@@ -789,7 +826,7 @@ class SinglePageView(GuideHost, QWidget):
         max_sy = float(max(0, slot - avail_h))
         page, offset = document_track_position(self._vbar, value, slot, n, avail_h)
         if page != self._current:
-            if self.has_unapplied_text():
+            if self.finish_text(lambda: self._turn_to(page, scroll_y=offset)):
                 self._sync_scrollbars(self._hbar.maximum(), max_sy)
                 return
             self._turn_to(page, scroll_y=offset)
@@ -812,6 +849,7 @@ class SinglePageView(GuideHost, QWidget):
         self._region_img   = None
         self._region_rect  = None
         self._region_scale = 0.0
+        self._region_stale = False
 
     def _schedule_settle(self, ms=120):
         """Render exactly, once the gesture stops. Zooming and scrolling both
@@ -859,7 +897,7 @@ class SinglePageView(GuideHost, QWidget):
         # cannot actually be at.
         self._place_scroll(page_px_w, page_px_h, avail_w, avail_h)
 
-        same_scale = abs(self._region_scale - scale) <= scale * 1e-6
+        same_scale = not self._region_stale and abs(self._region_scale - scale) <= scale * 1e-6
         if same_scale and covers(self._region_rect, page_px_w, page_px_h,
                                  avail_w, avail_h, self._scroll_x, self._scroll_y):
             self._blit_region()          # already have these pixels
@@ -896,7 +934,7 @@ class SinglePageView(GuideHost, QWidget):
         if self._region_img is not None and self._region_scale > 0:
             src_pm, src_rect, src_scale = (self._region_img, self._region_rect,
                                            self._region_scale)
-        elif self._stand_in_is_current() and self._page_w_pt > 0:
+        elif self._has_stand_in() and self._page_w_pt > 0:
             src_pm = self._last_pm
             src_rect = (0, 0, self._last_pm.width(), self._last_pm.height())
             src_scale = self._last_pm.width() / self._page_w_pt
@@ -949,6 +987,7 @@ class SinglePageView(GuideHost, QWidget):
         self._region_scale  = scale
         self._region_chars  = chars
         self._region_task   = None
+        self._region_stale  = False
         self._showing_provisional = False
         self._blit_region()
         QTimer.singleShot(0, self._update_color_label)
@@ -981,7 +1020,7 @@ class SinglePageView(GuideHost, QWidget):
             # which one screenful is kept.
             page_px_w, page_px_h = self._page_px(scale)
             self._place_scroll(page_px_w, page_px_h, avail_w, avail_h)
-            if (self._region_scale > 0
+            if (self._region_scale > 0 and not self._region_stale
                     and abs(self._region_scale - scale) <= scale * 1e-6
                     and covers(self._region_rect, page_px_w, page_px_h,
                                avail_w, avail_h, self._scroll_x, self._scroll_y)):
@@ -1153,7 +1192,7 @@ class SinglePageView(GuideHost, QWidget):
         if n == 0:
             return
         self._current = max(0, min(self._current, n-1))
-        if self._text_preview is not None and self._editable_text_key() != self._text_key:
+        if self._text_lift is not None and self._editable_text_key() != self._text_key:
             self._clear_editable_text()
         src_path, orig, rot = self._current_page_key()
         if self._show_page_boxes:
@@ -1346,7 +1385,7 @@ class SinglePageView(GuideHost, QWidget):
         self._render_gen += 1
         gen = self._render_gen
 
-        if self._stand_in_is_current():
+        if self._has_stand_in():
             # No settle timer: the exact render is submitted below, and _render()
             # *is* the settle. See _render_preview.
             self._render_preview(schedule_settle=False)
@@ -1606,7 +1645,7 @@ class SinglePageView(GuideHost, QWidget):
         self._cs_scanned.add(revision)
 
     def _set_quick_crop_mode(self, checked):
-        if checked and self.has_unapplied_text():
+        if checked and self.finish_text(lambda: self._crop_btn.setChecked(True)):
             self._crop_btn.setChecked(False)
             return
         self._view.set_crop_mode(checked)
@@ -1696,8 +1735,14 @@ class SinglePageView(GuideHost, QWidget):
             owner=owning_tab(self) or self, name="quick-crop",
             on_done=done, on_error=failed, on_finished=finished)
 
+    # ── text editing ─────────────────────────────────────────────────────────
+    #
+    # An open field is lifted off the page: the view shows a copy of the page
+    # without it and TextFrame draws the text on top. One child process works
+    # at a time. A request made meanwhile waits in _text_queue.
+
     def _set_text_edit_mode(self, checked):
-        if not checked and self.has_unapplied_text():
+        if not checked and self.finish_text(lambda: self._pen_btn.setChecked(False)):
             self._pen_btn.blockSignals(True)
             self._pen_btn.setChecked(True)
             self._pen_btn.blockSignals(False)
@@ -1712,28 +1757,28 @@ class SinglePageView(GuideHost, QWidget):
             self._clear_editable_text()
 
     def _clear_editable_text(self):
-        self._drop_text_preview()
+        self._text_editor.close_field()
+        self._drop_text_lift()
         self._text_generation += 1
+        self._text_queue = self._text_then = None
+        self._text_lingers = False
+        self._move_timer.stop()
         if self._text_job is not None:
             # Keep the slot occupied until the child has exited. A run of page
             # turns can arrive faster than cancellation stops the subprocess.
             self._text_job.cancel()
         self._text_key = None
         self._text_regions = ()
-        self._text_editor.close_field()
         self._view.set_text_regions()
 
     def cancel_text_edit(self):
         checked = self._pen_btn.isChecked()
         if checked:
-            self._text_editor.close_field()
+            self._clear_editable_text()
             self._pen_btn.setChecked(False)
         return checked
 
     def escape_text_edit(self):
-        if self._text_preview is not None:
-            self._resume_text()
-            return True
         if self._text_editor.region is not None:
             if not self._text_editor.input.isReadOnly():
                 self._discard_text_field()
@@ -1745,6 +1790,19 @@ class SinglePageView(GuideHost, QWidget):
             self._text_editor.message(tr("Textänderung übernehmen oder abbrechen."))
             return True
         return False
+
+    def finish_text(self, then=None):
+        """Apply an open text change before something else happens.
+
+        Returns True if there is one. `then` runs once it is on the page, and
+        not at all if it could not be applied.
+        """
+        if not self._text_editor.has_draft():
+            return False
+        self._text_then = then
+        if not self._text_editor.input.isReadOnly():
+            self._apply_text(then)
+        return True
 
     def history_source_files(self):
         """What Undo and Redo here can put back on a page."""
@@ -1780,86 +1838,368 @@ class SinglePageView(GuideHost, QWidget):
         self._text_editor.message(tr("Textbereiche werden gesucht …"))
         if self._text_job is None:
             self._text_key = key
-            self._run_text_edit()
+            self._run_text_job("scan")
 
-    def _pick_text(self, index):
-        if self._text_job is not None or not 0 <= index < len(self._text_regions):
-            return
-        if index == self._text_editor.region:
-            self._text_editor.input.setFocus()
-            return
-        if self.has_unapplied_text():
-            return
-        self._view.select_text_region(index)
-        region = self._text_regions[index]
-        self._text_editor.open_field(index, region, self._text_families)
+    def _show_text_regions(self, scan):
+        self._text_regions = scan["regions"]
+        self._text_families = scan["families"]
+        self._text_page = scan["page"]
+        self._view.set_text_regions(self._text_regions)
+        self._text_hint()
 
-    def _discard_text_field(self):
-        if self._text_preview is not None:
-            self._resume_text()
-        self._text_editor.close_field()
-        self._view.select_text_region(-1)
-        self._view.setFocus()
-        self._text_editor.message(tr("Einen umrandeten Textbereich anklicken."))
+    def _text_hint(self):
+        hint = (tr("In einen Text klicken, um ihn zu bearbeiten. Am Rand anfassen, um das "
+                   "Textfeld zu verschieben.") if self._text_regions
+                else tr("Keine bearbeitbaren Textbereiche auf dieser Seite."))
+        if self.has_unsaved_text():
+            hint = tr("Text geändert. Mit Strg+S speichern.") + "  " + hint
+        self._text_editor.message(hint)
 
-    def _preview_source(self):
-        return os.path.join(self._text_preview.name, "page.pdf"), 0, self._text_key[1][2]
+    # ── picking a field ──────────────────────────────────────────────────────
 
-    def _drop_text_preview(self):
-        if self._text_preview is None:
+    def _text_spot(self, point):
+        sheet = self._view._sheet_rect()
+        return ((point.x() - sheet.x()) / sheet.width(), (point.y() - sheet.y()) / sheet.height())
+
+    def _text_point(self, spot):
+        sheet = self._view._sheet_rect()
+        return QPointF(sheet.x() + spot[0] * sheet.width(), sheet.y() + spot[1] * sheet.height())
+
+    def _click_text(self, index, point):
+        spot = self._text_spot(point)
+        if self._text_editor.region is not None:
+            if self._text_editor.input.isReadOnly():
+                return
+            # The regions are read again once the change is in.
+            if self.finish_text(lambda: self._click_text_at(spot)):
+                return
+            if index != self._text_editor.region:
+                self._close_text_field()
+        self._pick_text(index, point)
+
+    def _click_text_at(self, spot):
+        point = self._text_point(spot)
+        self._pick_text(self._view._text_region_at(point), point)
+
+    def _pick_text(self, index, point=None, hold=False):
+        """Open a field for typing, or `hold` it as an object."""
+        editor = self._text_editor
+        if not 0 <= index < len(self._text_regions) or editor.input.isReadOnly():
             return
-        path, _, _ = self._preview_source()
+        if index != editor.region:
+            if self.has_unapplied_text():
+                return
+            self._text_lingers = False
+            self._drop_text_lift()
+            self._view.select_text_region(index)
+            editor.open_field(index, self._text_regions[index], self._text_families,
+                              self._text_page, hold)
+            self._text_wishes = []
+            if hold:
+                self._ghost_text(index)
+            self._request_text("lift", index=index,
+                               scale=editor.input.pixels_per_point() * self.devicePixelRatioF())
+        elif not hold:
+            self._text_command("edit")
+        self._text_caret = None
+        if not hold and point is None:
+            editor.input.selectAll()
+        elif not hold:
+            editor.input.caret_at(point)
+            # Placed again once the page's own font is there.
+            self._text_caret = self._text_spot(point), editor.input.textCursor().position()
+
+    def _ghost_text(self, index):
+        """Something to drag until the field's own picture is there."""
+        view, frame = self._view, self._text_editor.input
+        rect = view.text_region_rect(index)
+        if view._pixmap is None or rect is None:
+            return
+        frame.picture = view._pixmap.copy(
+            rect.translated(-view._offset_x, -view._offset_y).toAlignedRect())
+        x0, y0, x1, y1 = self._text_regions[index]["box"]
+        width, height = self._text_page
+        frame.picture_box = QRectF(x0 * width, y0 * height, (x1 - x0) * width, (y1 - y0) * height)
+
+    def _grab_text(self, index, point):
+        """The pointer took hold of a field's edge, open or not."""
+        editor = self._text_editor
+        if editor.input.isReadOnly():
+            return
+        if index != editor.region:
+            spot = self._text_spot(point)
+
+            def again():
+                at = self._text_point(spot)
+                self._pick_text(self._view._text_frame_at(at), hold=True)
+            if self.finish_text(again):
+                return
+            if editor.region is not None:
+                self._close_text_field()
+            self._pick_text(index, hold=True)
+        if editor.region == index:
+            editor.input.begin_drag(point)
+            self._view.text_drag = editor.input
+
+    def _text_menu(self, index, point, where):
+        if self._text_editor.input.isReadOnly():
+            return
+        if index >= 0 and index != self._text_editor.region and not self.has_unapplied_text():
+            self._close_text_field()
+            self._pick_text(index, hold=True)
+        self._open_text_menu(where, self._text_spot(point))
+
+    def _open_text_menu(self, where, spot=None):
+        editor, menu = self._text_editor, QMenu(self)
+        opened = editor.region is not None
+        if opened and editor.input.editing:
+            for label, name in ((tr("Ausschneiden"), "cut_text"), (tr("Kopieren"), "copy_text"),
+                                (tr("Einfügen"), "paste_text")):
+                action = menu.addAction(label)
+                action.setEnabled(name == "paste_text" or editor.input.textCursor().hasSelection())
+                action.triggered.connect(getattr(editor.input, name))
+            menu.addAction(tr("Alles auswählen")).triggered.connect(editor.input.selectAll)
+            menu.addSeparator()
+        for label, name in ((tr("Textfeld ausschneiden"), "cut"), (tr("Textfeld kopieren"), "copy"),
+                            (tr("Textfeld löschen"), "delete")):
+            action = menu.addAction(label)
+            action.setEnabled(opened)
+            action.triggered.connect(lambda _checked, name=name: self._text_command(name))
+        paste = menu.addAction(tr("Textfeld einfügen"))
+        paste.setEnabled(copied_field() is not None)
+        paste.triggered.connect(lambda: self._paste_text(spot))
+        menu.exec(where)
+        menu.deleteLater()
+
+    def _text_command(self, name):
+        editor = self._text_editor
+        if name in ("undo", "redo"):
+            self.history(redo=name == "redo")
+        elif editor.input.isReadOnly():
+            return
+        elif name in ("copy", "cut", "paste") and self._text_job is not None and editor.region is not None:
+            self._text_wishes.append(name)      # the child is still taking the field off
+        elif name == "paste":
+            self._paste_text()
+        elif editor.region is None:
+            return
+        elif name == "edit":
+            editor.set_editing(True)
+            self._show_text_lift()
+        elif name == "hold":
+            if not self.finish_text(self._hold_text_field):
+                editor.set_editing(False)
+        elif name == "delete":
+            self._move_timer.stop()
+            editor.set_busy(True)
+            self._request_text("edit", index=editor.region, replacement="")
+        elif self._text_lift is not None:
+            art = self._text_lift["art"]
+            if art is None:
+                editor.message(tr("Dieses Textfeld kann nicht kopiert werden."))
+                return
+            copy_field(os.path.join(self._text_lift["pending"].name, "field.pdf"), art,
+                       editor.original, self._text_key[0])
+            if name == "cut":
+                self._text_command("delete")
+
+    def _paste_text(self, spot=None):
+        field = copied_field()
+        if (field is None or not self._pen_btn.isChecked() or self._text_key is None
+                or self._text_job is not None and self._text_kind != "lift"):
+            return
+        if self.finish_text(lambda: self._paste_text(spot)):
+            return
+        x0, y0, x1, y1 = field.art["box"]
+        width, height = self._text_page
+        if spot is not None:
+            x, y = spot[0] * width, spot[1] * height
+        else:
+            # Beside what it was copied from, and beside earlier copies.
+            taken = {tuple(round(v) for v in region["frame"]["origin"]) for region in self._text_regions}
+            step = 0
+            while step < 20:
+                x, y = x0 + 12 * step, y0 + 12 * step
+                if not any(abs(a - x) < 8 and abs(b - y) < 8 for a, b in taken):
+                    break
+                step += 1
+        x = max(0, min(x, width - (x1 - x0)))
+        y = max(0, min(y, height - (y1 - y0)))
+        self._text_editor.message(tr("Textfeld wird eingefügt …"))
+        self._close_text_field()
+        self._text_editor.input.setReadOnly(True)
+        self._text_then = self._hold_text_field
+        self._request_text("edit", paste={"path": field.path, "clip": field.art["clip"],
+                                          "rotation": field.art["rotation"], "at": (x, y)},
+                           keep=field)
+
+    # ── what the view shows meanwhile ────────────────────────────────────────
+
+    def _keep_picture(self):
+        """Let the page on screen stand in until its changed version is drawn."""
+        self._swap_key = self._last_pm_key
+        self._swap_uid = self._text_key[0] if self._text_key else self._current_uid()
+        self._region_stale = self._region_img is not None
         self._render_gen += 1
-        self._leave_region_mode()
-        if self._render_task is not None:
-            self._render_task.cancel()
-            self._render_task = None
+        for name in ("_render_task", "_region_task"):
+            task = getattr(self, name)
+            if task is not None:
+                task.cancel()
+                setattr(self, name, None)
+
+    def _picture_is_current(self):
+        if self._region_img is not None:
+            return not self._region_stale
+        return self._stand_in_is_current()
+
+    def _show_text_lift(self):
+        """Show the page without the open field, if that is ready."""
+        if self._text_lift is not None and not self._text_lift_shown:
+            self._keep_picture()
+            self._text_lift_shown = True
+            self._render()
+
+    def _drop_text_lift(self):
+        lift, self._text_lift = self._text_lift, None
+        if lift is None:
+            return
+        path = self._lift_source(lift)[0]
+        if self._text_lift_shown:
+            self._keep_picture()
+            self._text_lift_shown = False
         release(path)
         _FullPageCache.evict_tab(path)
-        self._text_preview = None
 
-    def _resume_text(self):
-        self._drop_text_preview()
-        self._view.set_text_regions(self._text_regions)
-        self._view.select_text_region(self._text_editor.region)
-        self._text_editor.show_preview(False)
-        self._render()
+    def _lift_source(self, lift):
+        return os.path.join(lift["pending"].name, "page.pdf"), 0, self._text_key[1][2]
 
-    def _commit_text(self, pending):
-        uid, source, _ = self._text_key
-        self._drop_text_preview()
-        try:
-            path = keep_edited_page(pending, source)
-        except OSError:
-            self._resume_text()
-            self._text_editor.message(tr("Textbearbeitung fehlgeschlagen."))
+    def _text_repainted(self):
+        if not self._picture_is_current():
             return
-        self._text_editor.close_field()
+        if self._text_lingers:
+            self._end_linger()
+        elif self._text_lift_shown and not self._text_editor.input.text_shown:
+            self._text_editor.input.text_shown = True
+            self._text_editor.input.place()
+
+    def _linger(self):
+        """Keep the text in view until the page itself shows it."""
+        self._text_lingers = True
+        self._linger_timer.start(1500)      # a page that cannot be drawn
+        if self._picture_is_current():
+            self._end_linger()
+
+    def _end_linger(self):
+        self._linger_timer.stop()
+        if not self._text_lingers:
+            return
+        self._text_lingers = False
+        if self._text_editor.region is None:
+            self._text_editor.input.close_field()
+        then, self._text_then = self._text_then, None
+        if then is not None:
+            QTimer.singleShot(0, lambda: None if sip.isdeleted(self) else then())
+
+    def _close_text_field(self):
+        if self._text_editor.region is None:
+            return
+        self._move_timer.stop()
+        shown = self._text_lift_shown
+        self._text_editor.close_field(linger=shown)
+        self._view.select_text_region(-1)
         self._view.setFocus()
+        self._drop_text_lift()
+        self._text_hint()
+        if shown:
+            self._render()
+            self._linger()
+
+    def _discard_text_field(self):
+        self._close_text_field()
+        self._text_editor.input.close_field()
+
+    def _hold_text_field(self):
+        """Keep hold of the field just written, to go on moving it."""
+        index, self._text_field = self._text_field, None
+        if index is not None:
+            self._pick_text(index, hold=True)
+
+    # ── the child process ────────────────────────────────────────────────────
+
+    def _field_dragged(self, finished):
+        editor = self._text_editor
+        if editor.input.editing:
+            return                  # part of the draft
+        if finished:
+            self._apply_text(self._hold_text_field)
+        elif self._view.text_drag is None and editor.input._press is None:
+            self._move_timer.start(600)     # arrow keys: one change for a run of them
+
+    def _apply_text(self, then=None):
+        editor = self._text_editor
+        self._move_timer.stop()
+        if not editor.has_draft() or editor.input.isReadOnly():
+            return
+        self._text_then = then
+        replacement, formats, place = editor.request()
+        editor.set_busy(True)
+        self._request_text("edit", index=editor.region, replacement=replacement,
+                           formats=formats, place=place)
+
+    def _commit_text(self, result):
+        uid, source, _ = self._text_key
+        try:
+            path = keep_edited_page(result["pending"], source)
+        except OSError:
+            self._text_failed(tr("Textbearbeitung fehlgeschlagen."))
+            return
+        self._text_editor.close_field(linger=True)
+        self._view.setFocus()
+        self._drop_text_lift()
+        self._keep_picture()
+        # The child has read the new page already, so it is not scanned again.
+        source = path, 0, source[2]
+        self._text_key = uid, source, document_revision(path)
+        self._text_field = result["field"]
+        # Undo and Redo report through the tab's state. The regions have to
+        # belong to the new page by then.
         self._quick_crop_undo.push(_PageSourceCommand(
             self, self.model, {uid: self.model.foreign_src.get(uid)}, {uid: (path, 0)},
             tr("Text bearbeiten"), tr("Text geändert. Mit Strg+S speichern."), text_edit=True))
+        if self._text_key == self._editable_text_key():
+            self._show_text_regions(result["scan"])
+            self._linger()
 
-    def _apply_text(self, replacement, formats, preview):
+    def _text_failed(self, message, lifting=False):
+        self._text_then = None
         editor = self._text_editor
-        if self._text_job is not None or editor.region is None:
-            return
-        if self._text_key != self._editable_text_key():
-            editor.message(tr("Dieser PDF-Text kann nicht sicher ersetzt werden."))
-            return
-        if self._text_preview is not None:
-            self._commit_text(self._text_preview)
-            return
-        editor.set_busy(True)
-        editor.message(tr("Textvorschau wird erstellt …") if preview
-                       else tr("Textänderung wird angewendet …"))
-        self._run_text_edit(editor.region, replacement, editor.original, formats, preview)
+        if lifting:
+            self._discard_text_field()
+        elif editor.region is not None:
+            editor.set_busy(False)
+        else:
+            editor.input.setReadOnly(False)
+        if editor.region is not None and not editor.input.editing:
+            # The field goes back to where it is in the document.
+            self._discard_text_field()
+        editor.message(message)
 
-    def _run_text_edit(self, index=None, replacement=None, expected=None, formats=None, preview=False):
+    def _request_text(self, kind, **request):
+        if self._text_job is None:
+            self._run_text_job(kind, **request)
+            return
+        self._text_queue = kind, request
+        if self._text_kind == "lift":
+            self._text_generation += 1      # its result is no longer wanted
+            self._text_job.cancel()
+
+    def _run_text_job(self, kind, **request):
         source = self._text_key[1]
         model = self.model
         generation = self._text_generation
         key = self._text_key
+        index = request.get("index")
+        expected = self._text_regions[index]["text"] if index is not None else None
 
         def current():
             return (not sip.isdeleted(self) and self._text_generation == generation
@@ -1867,59 +2207,68 @@ class SinglePageView(GuideHost, QWidget):
                     and self._editable_text_key() == key)
 
         def finish():
-            if not sip.isdeleted(self):
-                self._text_job = None
+            if sip.isdeleted(self):
+                return
+            self._text_job = None
+            wishes, self._text_wishes = self._text_wishes, []
+            for name in wishes:
+                self._text_command(name)
+            if self._text_job is not None:
+                return
+            queued, self._text_queue = self._text_queue, None
+            if queued is not None and self._editable_text_key() == key:
+                self._run_text_job(queued[0], **queued[1])
+            else:
                 self._sync_editable_text()
 
         def failed(_exc):
             if current():
-                self._text_editor.set_busy(False)
-                self._text_editor.message(tr("Textbearbeitung fehlgeschlagen."))
+                self._text_failed(tr("Textbearbeitung fehlgeschlagen."), kind == "lift")
 
         def done(result):
             if not current():
                 return
             status = result["status"]
             if status == "ready":
-                self._text_regions = result["regions"]
-                self._text_families = result["families"]
-                self._view.set_text_regions(self._text_regions)
-                if self._text_regions:
-                    hint = tr("Einen umrandeten Textbereich anklicken.")
-                else:
-                    hint = tr("Keine bearbeitbaren Textbereiche auf dieser Seite.")
-                if self.has_unsaved_text():
-                    hint = tr("Text geändert. Mit Strg+S speichern.") + "  " + hint
-                self._text_editor.message(hint)
-                return
-            if status == "edited":
-                if preview:
-                    # Only the screen sees the staged page. Keep the model,
-                    # undo history and draft intact until Apply.
-                    self._text_preview = result["pending"]
-                    self._leave_region_mode()
-                    self._view.set_text_regions()
-                    self._text_editor.show_preview(True)
-                    self._render()
-                else:
-                    self._commit_text(result["pending"])
-                return
-            message = {
-                "unsupported": tr("Dieser PDF-Text kann nicht sicher ersetzt werden."),
-                "face": tr("Schriftschnitt nicht verfügbar oder nicht einbettbar. Andere Schriftart wählen."),
-                "characters": tr("Für einige Zeichen fehlt eine passende Schrift."),
-                "too-long": tr("Der Ersatztext passt nicht in den verfügbaren Platz."),
-                "missing": tr("Für die Textbearbeitung fehlt PyMuPDF."),
-            }[status]
-            self._text_editor.set_busy(False)
-            self._text_editor.message(message)
+                self._show_text_regions(result)
+            elif status == "lifted":
+                self._text_lifted(result)
+            elif status == "edited":
+                self._commit_text(result)
+            else:
+                self._text_failed({
+                    "unsupported": tr("Dieser PDF-Text kann nicht sicher ersetzt werden."),
+                    "face": tr("Schriftschnitt nicht verfügbar oder nicht einbettbar. Andere Schriftart wählen."),
+                    "characters": tr("Für einige Zeichen fehlt eine passende Schrift."),
+                    "too-long": tr("Der Ersatztext passt nicht in den verfügbaren Platz."),
+                    "missing": tr("Für die Textbearbeitung fehlt PyMuPDF."),
+                }[status], kind == "lift")
 
         def work(task):
-            return run_text_edit(task, source, index, replacement, expected, formats=formats)
+            return run_text_edit(
+                task, source, index, request.get("replacement"), expected,
+                size=request.get("scale"), formats=request.get("formats"),
+                place=request.get("place"), lift=kind == "lift", paste=request.get("paste"))
 
+        self._text_kind = kind
         self._text_job = submit_with_unlocked_sources(
             submit, work, [source[0]], owner=owning_tab(self) or self, name="edit-pdf-text",
             on_done=done, on_error=failed, on_finished=finish)
+
+    def _text_lifted(self, result):
+        editor = self._text_editor
+        if editor.region is None:
+            return
+        self._text_lift = result
+        editor.lifted(result["layout"], result["fonts"], result["art"], result["pending"].name)
+        if self._text_caret is not None:
+            spot, position = self._text_caret
+            cursor = editor.input.textCursor()
+            if (not cursor.hasSelection() and cursor.position() == position
+                    and not editor.input.document().isUndoAvailable()):
+                editor.input.caret_at(self._text_point(spot))
+        if editor.input.editing or editor.input.shift != QPointF() or self._view.text_drag:
+            self._show_text_lift()
 
     def _turn_to(self, page, *, scroll_y=0.0, at_bottom=False):
         """Show another page, whichever control asked for it."""
@@ -1937,7 +2286,7 @@ class SinglePageView(GuideHost, QWidget):
         self._render()
 
     def next_page(self):
-        if self.has_unapplied_text():
+        if self.finish_text(self.next_page):
             return
         if self.model and self._current < len(self.model.order) - 1:
             self._turn_to(self._current + 1)
@@ -1945,7 +2294,7 @@ class SinglePageView(GuideHost, QWidget):
             self._cancel_quick_crop()
 
     def prev_page(self, start_at_bottom=False):
-        if self.has_unapplied_text():
+        if self.finish_text(lambda: self.prev_page(start_at_bottom)):
             return
         if self._current > 0:
             self._turn_to(self._current - 1, at_bottom=bool(start_at_bottom))
@@ -1953,7 +2302,7 @@ class SinglePageView(GuideHost, QWidget):
             self._cancel_quick_crop()
 
     def go_to(self, page_1based):
-        if self.has_unapplied_text():
+        if self.finish_text(lambda: self.go_to(page_1based)):
             return
         self._turn_to(max(0, min(self._page_count() - 1, page_1based - 1)))
 
@@ -1985,11 +2334,18 @@ class SinglePageView(GuideHost, QWidget):
 
     def history(self, redo=False):
         """Undo or redo in the open text field, else the last page change."""
+        field = self._text_editor.input
         if self._text_editor.region is not None:
-            if not self._text_editor.input.isReadOnly() and self._text_preview is None:
-                (self._text_editor.input.redo if redo
-                 else self._text_editor.input.undo)()
-        elif redo:
+            if field.isReadOnly():
+                return
+            document = field.document()
+            if document.isRedoAvailable() if redo else document.isUndoAvailable():
+                (field.redo if redo else field.undo)()
+                return
+            if self._text_editor.has_draft():
+                return
+            self._discard_text_field()
+        if redo:
             self._quick_crop_undo.redo()
         else:
             self._quick_crop_undo.undo()
@@ -1997,10 +2353,12 @@ class SinglePageView(GuideHost, QWidget):
     def history_state(self):
         """(can undo, can redo), for what history() would act on."""
         if self._text_editor.region is not None:
-            if self._text_editor.input.isReadOnly() or self._text_preview is not None:
+            if self._text_editor.input.isReadOnly():
                 return False, False
             draft = self._text_editor.input.document()
-            return draft.isUndoAvailable(), draft.isRedoAvailable()
+            if (draft.isUndoAvailable() or draft.isRedoAvailable()
+                    or self._text_editor.has_draft()):
+                return draft.isUndoAvailable(), draft.isRedoAvailable()
         return self._quick_crop_undo.canUndo(), self._quick_crop_undo.canRedo()
 
     def _guide_stack(self):
@@ -2016,6 +2374,8 @@ class SinglePageView(GuideHost, QWidget):
             if k in (Qt.Key.Key_Z, Qt.Key.Key_Y):
                 self.history(redo=k == Qt.Key.Key_Y or shift)
                 return
+            if k == Qt.Key.Key_V and self._pen_btn.isChecked():
+                self._paste_text(); return
             # ── Zoom (Acrobat: Ctrl++/Ctrl+-, Ctrl+0=fit, Ctrl+1=100%) ──────
             if k in (Qt.Key.Key_Plus, Qt.Key.Key_Equal):
                 self._zoom_in(); return

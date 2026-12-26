@@ -200,7 +200,7 @@ class PageViewerPanel(QWidget):
 
     def _toggle_manage_impl(self):
         tab = self._current()
-        if tab is not None and tab.single.has_unapplied_text():
+        if tab is not None and tab.single.finish_text(self._toggle_manage):
             return
         # Wenn wir noch nicht im Viewer sind, müssen wir erst prüfen ob wir
         # gerade schon im Manage-Modus sind (Stack-Index 0 aber Manage aktiv)
@@ -1015,7 +1015,7 @@ class PageViewerPanel(QWidget):
     def _save_current(self):
         """Ctrl+S — aktuellen Tab am Originalpfad speichern."""
         tab = self._current()
-        if not tab or tab.single.has_unapplied_text(): return
+        if not tab or tab.single.finish_text(self._save_current): return
         if is_temporary_document(tab.pdf_path):
             # A converted, unlocked or merged document, or a tool's result, is
             # a file only this application knows, and it is deleted. Saving
@@ -1048,7 +1048,7 @@ class PageViewerPanel(QWidget):
         selection left behind from an earlier visit cannot silently truncate an
         ordinary Save As."""
         tab = self._current()
-        if not tab or tab.single.has_unapplied_text(): return
+        if not tab or tab.single.finish_text(self._save_as_current): return
         uids = tab.selected_uids() if tab.in_manage_mode() else []
         self._save_as(tab, uids if 0 < len(uids) < len(tab.model.order) else None)
 

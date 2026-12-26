@@ -330,6 +330,22 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   no more than that rounding (`ROUNDING_PT`) is clamped to it, not refused: a
   595 x 842 pt page reads 210 x 297 mm and has to accept a 210 x 297 trim.
   A TrimBox within that rounding of the BleedBox or mirrored edge is that edge.
+- Page text is edited in place (`tools/viewer/text_frame.py`), never in a box
+  over the page. Opening a field asks the child process for a "lift": the page
+  without that text, the fonts, and the field alone as a PDF and a picture.
+  The view shows the lifted page and `TextFrame` draws the text in the same
+  place. Line breaks, baseline and wrap width come from the lift, so what is
+  typed is laid out as `_replacement_art` will write it.
+- Moving, cutting and pasting a field takes its glyphs along unchanged
+  (`_isolate`). Only a change of text, style or width is typeset again. Every
+  field written gets a form XObject of its own, marked `/FolioField`: that is
+  what keeps a copy lying on other text a separate field. Find fields with
+  `_scan`, not with `_regions` alone.
+- A text change waits for nobody to press a button: a click elsewhere, a page
+  turn, Ctrl+S or leaving the mode applies it first. Such a path calls
+  `SinglePageView.finish_text(then)` and returns if it is True. Escape discards.
+  `_keep_picture()` and `_linger()` hold the old picture until the new page is
+  drawn. Without them the text blinks at every step.
 - The viewer's rough-crop tool is the icon in `DocumentNavigation` (hidden in
   shared `PreviewPane`s). `PdfPageCanvas` turns the drag into fractions of the
   displayed page; `SinglePageView` asks whether to apply the crop to the

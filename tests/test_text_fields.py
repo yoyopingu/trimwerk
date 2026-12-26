@@ -1,0 +1,243 @@
+"""Text fields as objects: edit in place, move, resize, copy, paste and delete."""
+import os
+from pathlib import Path
+
+import pikepdf
+from PyQt6.QtCore import QPoint, Qt
+from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QApplication
+from pypdf import PdfReader
+from reportlab.pdfgen.canvas import Canvas
+
+from tests.support import _TMP, _app, _open_single_view, _settle
+from tools.jobs import Job
+from tools.pdf_text import run_text_edit
+
+LEFT = Qt.MouseButton.LeftButton
+CTRL = Qt.KeyboardModifier.ControlModifier
+PARAGRAPH = "The first line of it is quite long\nand so is the second line here\nthe end."
+
+
+def _source(name):
+    path = os.path.join(_TMP, name)
+    canvas = Canvas(path, pagesize=(400, 500))
+    canvas.setFillColorRGB(.8, .9, 1)
+    canvas.rect(0, 300, 400, 200, fill=1, stroke=0)
+    canvas.setFillColorRGB(0, 0, 0)
+    canvas.setFont("Times-Bold", 24)
+    canvas.drawString(40, 440, "Headline")
+    canvas.setFont("Helvetica", 12)
+    for i, line in enumerate(PARAGRAPH.split("\n")):
+        canvas.drawString(40, 390 - 15 * i, line)
+    canvas.save()
+    return path
+
+
+def _step(path, *args, rotation=0, **kwargs):
+    result = run_text_edit(Job(lambda _job: None), (path, 0, rotation), *args, **kwargs)
+    page = Path(result["pending"].name) / "page.pdf" if "pending" in result else None
+    return result, str(page)
+
+
+def _region(scan, start, placed=None):
+    return next(i for i, region in enumerate(scan["regions"]) if region["text"].startswith(start)
+                and (placed is None or bool(region["id"]) == placed))
+
+
+def test_a_moved_field_keeps_its_glyphs_and_leaves_the_rest_alone():
+    source = _source("field_move.pdf")
+    before = _step(source)[0]
+    index = _region(before, "The first")
+    result, page = _step(source, index, None, PARAGRAPH, place={"shift": (30, 100)})
+    assert result["status"] == "edited"
+    after = result["scan"]["regions"]
+    moved, old = after[result["field"]], before["regions"][index]
+    assert moved["text"] == PARAGRAPH and moved["runs"] == old["runs"]
+    for a, b, by in zip(moved["frame"]["origin"], old["frame"]["origin"], (30, 100)):
+        assert abs(a - b - by) < .1
+    headline = _region(result["scan"], "Headline")
+    assert after[headline]["box"] == before["regions"][_region(before, "Headline")]["box"]
+    # Deleted text must not remain in the file, out of sight.
+    result, page = _step(page, result["field"], "", PARAGRAPH)
+    assert [region["text"] for region in result["scan"]["regions"]] == ["Headline"]
+    with pikepdf.open(page) as pdf:
+        assert not any(b"The first line" in obj.read_bytes()
+                       for obj in pdf.objects if isinstance(obj, pikepdf.Stream))
+
+
+def test_a_copy_on_top_of_its_original_stays_a_field_of_its_own():
+    source = _source("field_overlap.pdf")
+    index = _region(_step(source)[0], "The first")
+    lift, page = _step(source, index, None, PARAGRAPH, lift=True)
+    assert "first" not in PdfReader(page).pages[0].extract_text()
+    art = lift["art"]
+    paste = {"path": str(Path(lift["pending"].name) / "field.pdf"), "clip": art["clip"],
+             "rotation": art["rotation"], "at": [art["box"][0] + 5, art["box"][1] + 5]}
+    result, page = _step(source, paste=paste)
+    assert [region["text"] for region in result["scan"]["regions"]].count(PARAGRAPH) == 2
+    # Either can go without taking letters of the other along.
+    for placed in (True, False):
+        gone, _ = _step(page, _region(result["scan"], "The first", placed), "", PARAGRAPH)
+        assert gone["status"] == "edited"
+        assert sorted(region["text"] for region in gone["scan"]["regions"]) == ["Headline", PARAGRAPH]
+
+
+def test_a_field_is_pasted_upright_on_a_turned_page():
+    source = _source("field_turned.pdf")
+    lift, _ = _step(source, _region(_step(source)[0], "Head"), None, "Headline", lift=True)
+    paste = {"path": str(Path(lift["pending"].name) / "field.pdf"), "clip": lift["art"]["clip"],
+             "rotation": 0, "at": (20, 30)}
+    for rotation in (0, 90, 180, 270):
+        result, _ = _step(source, paste=paste, rotation=rotation)
+        frame = result["scan"]["regions"][result["field"]]["frame"]
+        assert abs(frame["angle"]) < .01, (rotation, frame)
+        assert 20 < frame["origin"][0] < 40 and 30 < frame["origin"][1] < 50, (rotation, frame)
+
+
+class _Editor:
+    def __init__(self, source):
+        self.viewer, self.single = _open_single_view(source, w=900, h=800)
+        self.panel = self.single._text_editor
+        self.field = self.panel.input
+        self.single._navigation.pen.click()
+        self.idle()
+
+    def idle(self):
+        single = self.single
+        assert _settle(self.viewer, lambda: single._text_job is None and not single._text_lingers
+                       and not single._move_timer.isActive() and single._picture_is_current())
+        _app.processEvents()
+
+    def at(self, x, y):
+        sheet = self.single._view._sheet_rect()
+        return QPoint(round(sheet.x() + x / 400 * sheet.width()),
+                      round(sheet.y() + y / 500 * sheet.height()))
+
+    def drag(self, widget, start, end):
+        QTest.mousePress(widget, LEFT, pos=start)
+        for part in (.4, 1):
+            QTest.mouseMove(widget, start + (end - start) * part)
+        QTest.mouseRelease(widget, LEFT, pos=end)
+        self.idle()
+
+    def texts(self):
+        return sorted(region["text"] for region in self.single._text_regions)
+
+    def close(self):
+        self.viewer.close()
+        self.viewer.deleteLater()
+        _app.processEvents()
+
+
+def test_typing_happens_on_the_page_and_a_click_beside_it_applies():
+    editor = _Editor(_source("field_typing.pdf"))
+    try:
+        single, field = editor.single, editor.field
+        QTest.mouseClick(single._view, LEFT, pos=editor.at(42, 105))
+        assert field.isVisible() and field.editing
+        editor.idle()
+        # The text stands where the page had it, on nothing but the page.
+        region = single._text_regions[_region({"regions": single._text_regions}, "The first")]
+        box = field._to_canvas().mapRect(field.box())
+        printed = single._view._text_rect(region["box"], single._view._sheet_rect())
+        assert abs(box.left() - printed.left()) < 1 and abs(box.top() - printed.top()) < 1
+        assert abs(box.width() - printed.width()) < 6
+        corner = editor.at(395, 5)
+        blue = single._view.grab().toImage().pixelColor(corner)
+        inside = box.center().toPoint()
+        inside.setX(round(box.right()) - 3)
+        assert single._view.grab().toImage().pixelColor(inside + QPoint(0, round(box.height() / 2) - 5)) == blue
+        # A longer line runs on into the paragraph, and the short last line too.
+        cursor = field.textCursor()
+        cursor.setPosition(0)
+        field.setTextCursor(cursor)
+        QTest.keyClicks(field, "Well then ")
+        assert "\n" not in field.toPlainText().split("the end")[0]
+        assert field.document().begin().layout().lineCount() >= 3
+        QTest.keyClick(field, Qt.Key.Key_Z, CTRL)
+        assert field.toPlainText() != PARAGRAPH and field.document().isRedoAvailable()
+        QTest.keyClick(field, Qt.Key.Key_Y, CTRL)
+        QTest.mouseClick(single._view, LEFT, pos=editor.at(300, 400))
+        editor.idle()
+        assert not field.isVisible()
+        text = next(text for text in editor.texts() if text != "Headline")
+        assert " ".join(text.split()) == "Well then " + " ".join(PARAGRAPH.split())
+        assert single._quick_crop_undo.count() == 1
+        # Esc gives a change up.
+        QTest.mouseClick(single._view, LEFT, pos=editor.at(60, 50))
+        editor.idle()
+        QTest.keyClicks(field, "x")
+        QTest.keyClick(field, Qt.Key.Key_Escape)
+        editor.idle()
+        assert "Headline" in editor.texts() and single._quick_crop_undo.count() == 1
+        assert single._navigation.pen.isChecked()
+    finally:
+        editor.close()
+
+
+def test_a_line_that_ends_early_keeps_its_break():
+    source = os.path.join(_TMP, "field_breaks.pdf")
+    canvas = Canvas(source, pagesize=(400, 500))
+    canvas.setFont("Helvetica", 12)
+    for i, line in enumerate(("Folio Print", "Long Street Number 12", "Berlin")):
+        canvas.drawString(40, 390 - 15 * i, line)
+    canvas.save()
+    editor = _Editor(source)
+    try:
+        QTest.mouseClick(editor.single._view, LEFT, pos=editor.at(42, 105))
+        editor.idle()
+        cursor = editor.field.textCursor()
+        cursor.setPosition(len("Folio"))
+        editor.field.setTextCursor(cursor)
+        QTest.keyClicks(editor.field, "s Copy and")
+        assert editor.field.toPlainText().startswith("Folios Copy and Print\nLong Street")
+    finally:
+        editor.close()
+
+
+def test_fields_are_moved_copied_pasted_resized_and_deleted_like_objects():
+    editor = _Editor(_source("field_objects.pdf"))
+    try:
+        single, field, view = editor.single, editor.field, editor.single._view
+        editor.drag(view, editor.at(36, 100), editor.at(76, 350))
+        assert field.isVisible() and not field.editing      # still held
+        origin = single._text_regions[editor.panel.region]["frame"]["origin"]
+        assert abs(origin[0] - 80) < 2 and origin[1] > 340
+        assert single._quick_crop_undo.count() == 1
+
+        # Asked for before the field is off the page: nothing is lost.
+        QTest.keyClick(field, Qt.Key.Key_C, CTRL)
+        QTest.keyClick(field, Qt.Key.Key_V, CTRL)
+        editor.idle()
+        assert editor.texts().count(PARAGRAPH) == 2
+        assert QApplication.clipboard().text() == PARAGRAPH
+
+        handle = field._handles()["right"].toPoint() - field.pos()
+        editor.drag(field.viewport(), handle, handle - QPoint(80, 0))
+        narrow = single._text_regions[editor.panel.region]
+        assert len(narrow["lines"]) > 3 and narrow["frame"]["width"] < 150
+        assert " ".join(narrow["text"].split()) == " ".join(PARAGRAPH.split())
+
+        before, count = narrow["frame"]["origin"], single._quick_crop_undo.count()
+        for _ in range(3):
+            QTest.keyClick(field, Qt.Key.Key_Up)
+        editor.idle()
+        after = single._text_regions[editor.panel.region]["frame"]["origin"]
+        assert abs(before[1] - after[1] - 3) < .1
+        assert single._quick_crop_undo.count() == count + 1      # one step for the run
+
+        QTest.keyClick(field, Qt.Key.Key_Delete)
+        editor.idle()
+        assert editor.texts() == ["Headline", PARAGRAPH]
+        QTest.keyClick(view, Qt.Key.Key_Z, CTRL)
+        editor.idle()
+        assert len(editor.texts()) == 3
+        QTest.keyClick(view, Qt.Key.Key_Y, CTRL)
+        editor.idle()
+
+        # What is on the page is what gets saved.
+        output = os.path.join(_TMP, "field_objects_saved.pdf")
+        editor.viewer.tabs.currentWidget().save_to(output)
+        assert [region["text"] for region in _step(output)[0]["regions"]].count(PARAGRAPH) == 1
+    finally:
+        editor.close()

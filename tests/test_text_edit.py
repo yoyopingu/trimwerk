@@ -97,8 +97,10 @@ def test_pen_edits_the_displayed_copy_and_saves_it_with_its_form():
         assert editor.input.toPlainText() == "Muller"
         editor.input.setPlainText("Müller")
         single.go_to(1)
+        # The page turn waits until the change is in.
         assert single._current == 1 and editor.input.toPlainText() == "Müller"
-        QTest.mouseClick(editor.apply, Qt.MouseButton.LeftButton)
+        assert _settle(viewer, lambda: single._current == 0)
+        single.go_to(2)
         assert _settle(viewer, lambda: single._text_job is None)
         assert uid in model.foreign_src, editor.status.text()
         assert original_uid not in model.foreign_src
@@ -345,7 +347,7 @@ def test_pen_changes_selected_word_style_and_reopens_saved_fonts():
         _app.processEvents()
 
 
-def test_preview_preserves_draft_and_applies_the_staged_color_and_size():
+def test_draft_on_the_page_survives_closing_and_applies_color_and_size():
     source = os.path.join(_TMP, "text_review.pdf")
     canvas = Canvas(source, pagesize=(360, 240))
     canvas.setFont("Times-Roman", 14)
@@ -364,31 +366,23 @@ def test_preview_preserves_draft_and_applies_the_staged_color_and_size():
         editor.input.setTextCursor(cursor)
         editor.size.setValue(18)
         editor._change_color(0x009966)
-        assert editor.preview.isEnabled()
+        assert editor.apply.isEnabled()
         viewer._close_tab(0)
         assert viewer.tabs.currentWidget() is tab
         assert editor.input.textCursor().selectedText() == "Check"
-        for attempt in range(2):
-            editor.preview.click()
-            assert _settle(viewer, lambda: single._text_job is None and
-                           single._stand_in_is_current() and single._render_task is None)
-            assert editor.previewing and not editor.input.isVisible(), editor.status.text()
-            assert not tab.model.foreign_src
-            assert not single._quick_crop_undo.canUndo()
-            preview_path = Path(single._last_pm_key[0])
-            assert preview_path != Path(source)
-            if attempt == 0:
-                QTest.keyClick(single._view, Qt.Key.Key_Escape)
-                assert _settle(viewer, single._stand_in_is_current)
-                assert not preview_path.exists()
-                assert editor.input.textCursor().selectedText() == "Check"
-                assert editor.size.value() == 18 and editor.ink == 0x009966
-                assert single._last_pm_key[0] == source
-        staged = preview_path.read_bytes()
+        assert _settle(viewer, lambda: single._text_job is None and editor.input.text_shown)
+        # The page on screen has let go of the text; the document has not.
+        assert not tab.model.foreign_src
+        assert not single._quick_crop_undo.canUndo()
+        lifted = Path(single._last_pm_key[0])
+        assert lifted != Path(source)
+        assert not PdfReader(lifted).pages[0].extract_text().strip()
+        assert editor.input.textCursor().selectedText() == "Check"
+        assert editor.size.value() == 18 and editor.ink == 0x009966
         editor.apply.click()
-        assert _settle(viewer, lambda: single._text_job is None)
-        path, _ = tab.model.foreign_src[tab.model.order[0]]
-        assert Path(path).read_bytes() == staged
+        assert _settle(viewer, lambda: single._text_job is None and not single._text_lingers)
+        assert not lifted.exists() and not editor.input.isVisible()
+        assert tab.model.foreign_src
         assert single._quick_crop_undo.count() == 1
         assert single.has_unsaved_text()
         with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Cancel):
