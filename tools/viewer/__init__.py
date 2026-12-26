@@ -4,6 +4,8 @@ The viewer, one module per part.
     model        page order, rotation, selection
     canvas       draws a page, selects text on it
     single_page  the one-page view and its zoom
+    page_editing the pen mode: text fields, images and drawings of that page
+    page_colour  the colour spaces of that page
     page_grid    the thumbnails of "Seiten verwalten"
     manage       the toolbar over that grid
     merge        the file-level grid, for several files at once

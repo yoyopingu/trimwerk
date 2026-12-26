@@ -182,7 +182,7 @@ def test_objects_are_dragged_scaled_and_stretched_on_the_page():
 
         def box(i=0):
             return [value * size for value, size in
-                    zip(single._text_regions[group.indices[i]]["box"], (400, 500, 400, 500))]
+                    zip(single.editing.regions[group.indices[i]]["box"], (400, 500, 400, 500))]
 
         _drag(view, editor.at(100, 80), editor.at(130, 200))
         editor.idle()
@@ -208,13 +208,13 @@ def test_objects_are_dragged_scaled_and_stretched_on_the_page():
         # A drag on the background draws a rectangle, a click selects it.
         _drag(view, editor.at(385, 290), editor.at(150, 360))
         editor.idle()
-        assert [single._text_regions[i]["text"] for i in group.indices] == ["On the box", ""]
+        assert [single.editing.regions[i]["text"] for i in group.indices] == ["On the box", ""]
         QTest.mouseClick(view, LEFT, pos=editor.at(390, 490))
         editor.idle()
         assert box() == [0, 0, 400, 500]
         QTest.keyClick(view, Qt.Key.Key_Delete)
         editor.idle()
-        assert sum(bool(region.get("object")) for region in single._text_regions) == 4
+        assert sum(bool(region.get("object")) for region in single.editing.regions) == 4
         for _ in range(4):
             QTest.keyClick(view, Qt.Key.Key_Z, CTRL)
         editor.idle()
@@ -303,7 +303,7 @@ def test_the_panel_turns_aligns_and_arranges():
         count = len(group.indices)
         if count > 1:
             left = min(box(i)[0] for i in range(count))
-            single._text_command("align_left")
+            single.editing.command("align_left")
             editor.idle()
             assert all(abs(box(i)[0] - left) < .1 for i in range(count))
         assert single._quick_crop_undo.count() >= 3
@@ -313,7 +313,7 @@ def test_the_panel_turns_aligns_and_arranges():
 
 def _shown_box(single, index):
     return [value * size for value, size in
-            zip(single._text_regions[index]["box"], single._text_page * 2)]
+            zip(single.editing.regions[index]["box"], single.editing.page_size * 2)]
 
 
 def _corners(group):
@@ -352,7 +352,7 @@ def test_the_frame_turns_with_the_object_and_finds_its_way_back():
             assert all((a - b).manhattanLength() < .15 for a, b in zip(before, _corners(group))), at
         with pymupdf.open(source) as doc:
             old = doc[0].get_pixmap().samples
-        with pymupdf.open(single.model.foreign_src[single._text_key[0]][0]) as doc:
+        with pymupdf.open(single.model.foreign_src[single.editing.key[0]][0]) as doc:
             new = doc[0].get_pixmap().samples
         # Only the edge of the gradient is smoothed now: up to a row of pixels.
         assert sum(abs(a - b) > 60 for a, b in zip(old, new)) < 280 * 3
@@ -406,12 +406,12 @@ def test_an_object_at_the_edge_of_the_page_can_be_turned():
         # Up to the top edge: the handle goes below it.
         _drag(view, editor.at(100, 80), editor.at(100, 5))
         editor.idle()
-        box = single._text_regions[group.indices[0]]["box"]
+        box = single.editing.regions[group.indices[0]]["box"]
         assert abs(box[1]) < .001 and reachable()
         assert group._handles()["turn"].y() > group._handles()[0, 1].y()
         _swing(group, view, 30)
         editor.idle()
-        frame = single._text_regions[group.indices[0]]["matrix"]
+        frame = single.editing.regions[group.indices[0]]["matrix"]
         assert abs(math.degrees(math.atan2(frame[1], frame[0])) - 30) < 3
         # The background fills the page, and there may be no room around it.
         QTest.mouseClick(view, LEFT, pos=editor.at(390, 490))
@@ -439,7 +439,7 @@ def test_text_grows_with_what_is_selected_with_it():
             after = group._around()
             by = after.width() / before.width()
             assert abs(by - 1.1) < .02 and abs(after.height() / before.height() - by) < .01
-            text = next(region for region in single._text_regions if region["text"])
+            text = next(region for region in single.editing.regions if region["text"])
             assert text["text"] == "On the box" and abs(text["size"] - size * by) < .5, text["size"]
             if size == 30:
                 assert abs(text["marks"][0][2] - 2 * by) < .02, text["marks"]
@@ -455,7 +455,7 @@ def test_text_grows_with_what_is_selected_with_it():
                 editor.panel.letter_spacing.setValue(2)
                 QTest.keyClick(editor.panel.input, Qt.Key.Key_Return, CTRL)
                 editor.idle()
-                text = next(region for region in single._text_regions if region["text"])
+                text = next(region for region in single.editing.regions if region["text"])
                 assert abs(text["size"] - 30) < .1 and text["marks"][0][2] == 2
         # Text stops at the edge of the page. Beyond it, letters would be lost.
         _drag(view, editor.at(385, 290), editor.at(150, 360))
@@ -463,7 +463,7 @@ def test_text_grows_with_what_is_selected_with_it():
         corner = group._handles()[1, 1].toPoint()
         _drag(view, corner, corner + QPoint(900, 300))
         editor.idle()
-        text = next(region for region in single._text_regions if region["text"])
+        text = next(region for region in single.editing.regions if region["text"])
         assert text["text"] == "On the box" and .98 < text["box"][2] < 1.001, text["box"]
     finally:
         editor.close()
@@ -488,7 +488,7 @@ def test_turning_does_not_push_text_off_the_page():
         group.refused.connect(lambda: refused.append(1))
 
         def texts():
-            return [region["text"] for region in single._text_regions if region["text"]]
+            return [region["text"] for region in single.editing.regions if region["text"]]
         everything = texts()
         _drag(view, editor.at(5, 20), editor.at(395, 110))
         editor.idle()
@@ -496,7 +496,7 @@ def test_turning_does_not_push_text_off_the_page():
         group.turn(90)
         editor.idle()
         assert sorted(texts()) == sorted(everything) and not refused
-        boxes = [region["box"] for region in single._text_regions if region["text"]]
+        boxes = [region["box"] for region in single.editing.regions if region["text"]]
         assert all(min(box) > -.001 and max(box) < 1.001 for box in boxes), boxes
         QTest.keyClick(view, Qt.Key.Key_Z, CTRL)
         editor.idle()

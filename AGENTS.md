@@ -41,7 +41,8 @@ Imports only point downwards.
    `document_cache` (pooled documents + the process-wide pdfium lock),
    `raster`, `region`, `images`, `caches`, `queue` (one worker; a page turn
    preempts thumbnails).
-2. **`tools/viewer/`** — `model`, `canvas`, `single_page`, `page_grid`,
+2. **`tools/viewer/`** — `model`, `canvas`, `single_page`,
+   `page_editing` (the pen mode of that page), `page_colour`, `page_grid`,
    `manage` (in-memory page-manager edits), `merge`, `tab`, `tab_base`,
    `panel`, `rulers`, `shortcuts`.
 3. **`tools/printing/`** — `dialog` (what / on what / how), `preview` (draws
@@ -330,6 +331,10 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   no more than that rounding (`ROUNDING_PT`) is clamped to it, not refused: a
   595 x 842 pt page reads 210 x 297 mm and has to accept a 210 x 297 trim.
   A TrimBox within that rounding of the BleedBox or mirrored edge is that edge.
+- `SinglePageView` shows a page: rendering, zoom, scrolling and the undo stack.
+  `PageEditing` (`single.editing`) owns the state of the pen mode and its child
+  process, and hands a changed page back through `put_changed_page()`. Keep
+  editing state out of the view and drawing out of the editor.
 - Page text is edited in place (`tools/viewer/text_frame.py`), never in a box
   over the page. Opening a field asks the child process for a "lift": the page
   without that text, the fonts, and the field alone as a PDF and a picture.
@@ -373,19 +378,19 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   not move them by drawing a copy on top. What was moved is marked
   `/FolioObject` and stays one element. A pattern lies on the page, not on what
   it fills, so its matrix has to be changed as well.
-- In the viewer, objects follow the text fields in `_text_regions` and are
+- In the viewer, objects follow the text fields in `PageEditing.regions` and are
   told apart by `region.get("object")`.
 - Several fields, or any object, are a `FieldGroup` (`tools/viewer/text_group.py`), painted by the
   canvas. One child process handles all of them (`region` is a list): one undo
   step, one page file. The field numbers are new after every change, so go on
-  with `_text_written`, never with the old ones.
+  with `PageEditing._written`, never with the old ones.
 - Text is taken off a page in areas as large as possible (`_keep_text`). MuPDF
   compares every glyph with every area: with one area per letter, moving a field
   on a full page took 20 seconds.
 - A text change waits for nobody to press a button: a click elsewhere, a page
   turn, Ctrl+S or leaving the mode applies it first. Such a path calls
-  `SinglePageView.finish_text(then)` and returns if it is True. Escape discards.
-  `_keep_picture()` and `_linger()` hold the old picture until the new page is
+  `single.editing.finish(then)` and returns if it is True. Escape discards.
+  `keep_picture()` and `PageEditing._linger()` hold the old picture until the new page is
   drawn. Without them the text blinks at every step.
 - The viewer's rough-crop tool is the icon in `DocumentNavigation` (hidden in
   shared `PreviewPane`s). `PdfPageCanvas` turns the drag into fractions of the

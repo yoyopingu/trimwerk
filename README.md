@@ -249,7 +249,8 @@ Four layers, and imports only ever point downwards.
 | `queue.py` | One worker, a priority heap, and the render tasks. A page turn preempts the thumbnail in flight. |
 
 **`tools/viewer/` — showing it.** One module per part: `model`, `canvas`,
-`single_page`, `page_grid`, `manage`, `merge`, `tab`, `panel`.
+`single_page`, `page_editing`, `page_colour`, `page_grid`, `manage`, `merge`,
+`tab`, `panel`.
 
 **`tools/printing/` — putting it on paper.** `dialog` decides what to print, on
 what, and how; `preview` draws the sheet as the printer will produce it; `spool`

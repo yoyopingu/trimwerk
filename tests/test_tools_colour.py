@@ -1430,7 +1430,7 @@ def test_a_page_turn_stops_the_read_started_for_the_page_before_it():
     page passed on the way to it. The renders queued behind them too.
     """
     import threading
-    import tools.viewer.single_page as SP
+    import tools.viewer.page_colour as PC
     from tests.support import _open_single_view, _settle
     from tools.colorspace import _cache
     from tools.jobs import active_jobs
@@ -1441,18 +1441,18 @@ def test_a_page_turn_stops_the_read_started_for_the_page_before_it():
     # still there to be counted, and record which ones were called off.
     release = threading.Event()
     started = []
-    real = SP.page_colorspaces
+    real = PC.page_colorspaces
 
     def slow(path, index):
         started.append(index)
         release.wait(10)
         return real(path, index)
 
-    SP.page_colorspaces = slow
+    PC.page_colorspaces = slow
     # …and keep the whole-document pass out of it: this is about the per-page
     # reads, and that pass would answer from the cache before they ran.
-    real_scan = SP.scan_document
-    SP.scan_document = lambda *a, **k: (frozenset(), False)
+    real_scan = PC.scan_document
+    PC.scan_document = lambda *a, **k: (frozenset(), False)
     try:
         vp, sv = _open_single_view(src)
         for _ in range(2):
@@ -1467,8 +1467,8 @@ def test_a_page_turn_stops_the_read_started_for_the_page_before_it():
             f"for one page on screen")
     finally:
         release.set()
-        SP.page_colorspaces = real
-        SP.scan_document = real_scan
+        PC.page_colorspaces = real
+        PC.scan_document = real_scan
         _settle(vp, lambda: not [j for j in active_jobs() if j.name == "colorspace"],
                 tries=100)
         vp.close()

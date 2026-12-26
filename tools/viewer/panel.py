@@ -153,7 +153,7 @@ class _ViewerKeyFilter(QObject):
 
     def _escape(self):
         tab = self._vp._current()
-        if tab is not None and tab.single.escape_text_edit():
+        if tab is not None and tab.single.editing.escape():
             return
         if tab is not None and tab.single._crop_btn.isChecked():
             tab.single._cancel_quick_crop()
@@ -200,7 +200,7 @@ class PageViewerPanel(QWidget):
 
     def _toggle_manage_impl(self):
         tab = self._current()
-        if tab is not None and tab.single.finish_text(self._toggle_manage):
+        if tab is not None and tab.single.editing.finish(self._toggle_manage):
             return
         # Wenn wir noch nicht im Viewer sind, müssen wir erst prüfen ob wir
         # gerade schon im Manage-Modus sind (Stack-Index 0 aber Manage aktiv)
@@ -729,7 +729,7 @@ class PageViewerPanel(QWidget):
         tab = self.tabs.widget(idx)
         if not isinstance(tab, PdfTab) or not tab.model or not tab.model.order:
             return True
-        draft = tab.single.has_unapplied_text()
+        draft = tab.single.editing.has_unapplied()
         if not draft and not tab.model.is_modified():
             return True
         self.tabs.setCurrentIndex(idx)
@@ -1015,7 +1015,7 @@ class PageViewerPanel(QWidget):
     def _save_current(self):
         """Ctrl+S — aktuellen Tab am Originalpfad speichern."""
         tab = self._current()
-        if not tab or tab.single.finish_text(self._save_current): return
+        if not tab or tab.single.editing.finish(self._save_current): return
         if is_temporary_document(tab.pdf_path):
             # A converted, unlocked or merged document, or a tool's result, is
             # a file only this application knows, and it is deleted. Saving
@@ -1048,7 +1048,7 @@ class PageViewerPanel(QWidget):
         selection left behind from an earlier visit cannot silently truncate an
         ordinary Save As."""
         tab = self._current()
-        if not tab or tab.single.finish_text(self._save_as_current): return
+        if not tab or tab.single.editing.finish(self._save_as_current): return
         uids = tab.selected_uids() if tab.in_manage_mode() else []
         self._save_as(tab, uids if 0 < len(uids) < len(tab.model.order) else None)
 
@@ -1120,7 +1120,7 @@ class PageViewerPanel(QWidget):
         tab = self._current()
         if tab is None or not tab.model.order:
             raise ValueError(tr('Keine PDF geladen.'))
-        if tab.single.has_unapplied_text():
+        if tab.single.editing.has_unapplied():
             raise ValueError(tr("Textänderung übernehmen oder abbrechen."))
         active = getattr(tab, '_export_job', None)
         if active is not None and not active.is_finished:

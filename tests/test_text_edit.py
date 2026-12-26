@@ -79,12 +79,12 @@ def test_pen_edits_the_displayed_copy_and_saves_it_with_its_form():
         model.rotate_selected(90)
         single.go_to(2)
         assert _settle(viewer, lambda: single._stand_in_is_current() and single._render_task is None)
-        editor = single._text_editor
+        editor = single.editing.panel
         assert not editor.isVisible()
         QTest.mouseClick(single._navigation.pen, Qt.MouseButton.LeftButton)
         assert editor.isVisible() and not editor.input.isVisible()
-        assert _settle(viewer, lambda: single._text_job is None)
-        assert sum(not region.get("object") for region in single._text_regions) == 2
+        assert _settle(viewer, lambda: single.editing.job is None)
+        assert sum(not region.get("object") for region in single.editing.regions) == 2
         assert editor.geometry().right() < single._view.mapTo(single, QPoint()).x()
         assert _settle(viewer, lambda: single._stand_in_is_current() and single._render_task is None)
         sheet = single._view._sheet_rect()
@@ -102,7 +102,7 @@ def test_pen_edits_the_displayed_copy_and_saves_it_with_its_form():
         assert single._current == 1 and editor.input.toPlainText() == "Müller"
         assert _settle(viewer, lambda: single._current == 0)
         single.go_to(2)
-        assert _settle(viewer, lambda: single._text_job is None)
+        assert _settle(viewer, lambda: single.editing.job is None)
         assert uid in model.foreign_src, editor.status.text()
         assert original_uid not in model.foreign_src
         page_path, _ = model.foreign_src[uid]
@@ -125,7 +125,7 @@ def test_pen_edits_the_displayed_copy_and_saves_it_with_its_form():
         sheet = single._view._sheet_rect()
         hit = QPoint(round(sheet.left() + fx * sheet.width()),
                      round(sheet.top() + fy * sheet.height()))
-        assert _settle(viewer, lambda: single._text_job is None)
+        assert _settle(viewer, lambda: single.editing.job is None)
         QTest.mouseClick(single._view, Qt.MouseButton.LeftButton, pos=hit)
         assert editor.input.toPlainText() == "Müller" and editor.input.isVisible()
         QTest.keyClick(editor.input, Qt.Key.Key_Escape)
@@ -293,9 +293,9 @@ def test_pen_changes_selected_word_style_and_reopens_saved_fonts():
     try:
         tab = viewer.tabs.currentWidget()
         single._navigation.pen.click()
-        assert _settle(viewer, lambda: single._text_job is None)
-        single._pick_text(0)
-        editor = single._text_editor
+        assert _settle(viewer, lambda: single.editing.job is None)
+        single.editing.pick(0)
+        editor = single.editing.panel
         assert editor.family.currentText() == "Helvetica"
         assert editor.bold.isChecked() and editor.italic.isChecked()
         assert not editor.apply.isEnabled()
@@ -327,7 +327,7 @@ def test_pen_changes_selected_word_style_and_reopens_saved_fonts():
         editor.input.selectAll()
         assert editor.family.currentIndex() == -1
         editor.apply.click()
-        assert _settle(viewer, lambda: single._text_job is None)
+        assert _settle(viewer, lambda: single.editing.job is None)
         assert tab.model.foreign_src, editor.status.text()
         saved = os.path.join(_TMP, "text_faces_saved.pdf")
         tab.save_to(saved)
@@ -358,9 +358,9 @@ def test_draft_on_the_page_survives_closing_and_applies_color_and_size():
     try:
         tab = viewer.tabs.currentWidget()
         single._navigation.pen.click()
-        assert _settle(viewer, lambda: single._text_job is None)
-        single._pick_text(0)
-        editor = single._text_editor
+        assert _settle(viewer, lambda: single.editing.job is None)
+        single.editing.pick(0)
+        editor = single.editing.panel
         cursor = editor.input.textCursor()
         cursor.setPosition(0)
         cursor.setPosition(5, cursor.MoveMode.KeepAnchor)
@@ -371,7 +371,7 @@ def test_draft_on_the_page_survives_closing_and_applies_color_and_size():
         viewer._close_tab(0)
         assert viewer.tabs.currentWidget() is tab
         assert editor.input.textCursor().selectedText() == "Check"
-        assert _settle(viewer, lambda: single._text_job is None and editor.input.text_shown)
+        assert _settle(viewer, lambda: single.editing.job is None and editor.input.text_shown)
         # The page on screen has let go of the text; the document has not.
         assert not tab.model.foreign_src
         assert not single._quick_crop_undo.canUndo()
@@ -381,7 +381,7 @@ def test_draft_on_the_page_survives_closing_and_applies_color_and_size():
         assert editor.input.textCursor().selectedText() == "Check"
         assert editor.size.value() == 18 and editor.ink == 0x009966
         editor.apply.click()
-        assert _settle(viewer, lambda: single._text_job is None and not single._text_lingers)
+        assert _settle(viewer, lambda: single.editing.job is None and not single.editing.lingers)
         assert not lifted.exists() and not editor.input.isVisible()
         assert tab.model.foreign_src
         assert single._quick_crop_undo.count() == 1
@@ -432,21 +432,21 @@ def test_rapid_page_turns_wait_for_the_cancelled_text_scan():
         return run_text_edit(job, source, *args, **kwargs)
 
     try:
-        with patch("tools.viewer.single_page.run_text_edit", side_effect=scan):
+        with patch("tools.viewer.page_editing.run_text_edit", side_effect=scan):
             single._navigation.pen.click()
             assert _settle(viewer, started.is_set)
-            first = single._text_job
+            first = single.editing.job
             for page in range(2, 6):
                 single.go_to(page)
                 _app.processEvents()
-                assert single._text_job is first
+                assert single.editing.job is first
             assert first.cancelled
             assert pages == [0]
 
             release.set()
-            assert _settle(viewer, lambda: single._text_job is None and single._text_regions)
+            assert _settle(viewer, lambda: single.editing.job is None and single.editing.regions)
             assert pages == [0, 4]
-            assert [region["text"] for region in single._text_regions] == ["Page 5"]
+            assert [region["text"] for region in single.editing.regions] == ["Page 5"]
     finally:
         release.set()
         viewer.close()
@@ -475,10 +475,10 @@ def test_text_scan_keeps_unlocked_source_until_worker_finishes():
         return run_text_edit(job, page_source, *args, **kwargs)
 
     try:
-        with patch("tools.viewer.single_page.run_text_edit", side_effect=scan):
+        with patch("tools.viewer.page_editing.run_text_edit", side_effect=scan):
             single._navigation.pen.click()
             assert _settle(viewer, started.is_set)
-            job = single._text_job
+            job = single.editing.job
             discard_unlocked_copy(source)
             assert os.path.exists(source)
             release.set()

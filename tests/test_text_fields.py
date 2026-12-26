@@ -104,15 +104,15 @@ def test_a_field_is_pasted_upright_on_a_turned_page():
 class _Editor:
     def __init__(self, source):
         self.viewer, self.single = _open_single_view(source, w=900, h=800)
-        self.panel = self.single._text_editor
+        self.panel = self.single.editing.panel
         self.field = self.panel.input
         self.single._navigation.pen.click()
         self.idle()
 
     def idle(self):
         single = self.single
-        assert _settle(self.viewer, lambda: single._text_job is None and not single._text_lingers
-                       and not single._move_timer.isActive() and single._picture_is_current())
+        assert _settle(self.viewer, lambda: single.editing.job is None and not single.editing.lingers
+                       and not single.editing._move_timer.isActive() and single.picture_is_current())
         _app.processEvents()
 
     def at(self, x, y):
@@ -128,7 +128,7 @@ class _Editor:
         self.idle()
 
     def texts(self):
-        return sorted(region["text"] for region in self.single._text_regions
+        return sorted(region["text"] for region in self.single.editing.regions
                       if not region.get("object"))
 
     def close(self):
@@ -145,7 +145,7 @@ def test_typing_happens_on_the_page_and_a_click_beside_it_applies():
         assert field.isVisible() and field.editing
         editor.idle()
         # The text stands where the page had it, on nothing but the page.
-        region = single._text_regions[_region({"regions": single._text_regions}, "The first")]
+        region = single.editing.regions[_region({"regions": single.editing.regions}, "The first")]
         box = field._to_canvas().mapRect(field.box())
         printed = single._view._text_rect(region["box"], single._view._sheet_rect())
         assert abs(box.left() - printed.left()) < 1 and abs(box.top() - printed.top()) < 1
@@ -209,7 +209,7 @@ def test_fields_are_moved_copied_pasted_resized_and_deleted_like_objects():
         single, field, view = editor.single, editor.field, editor.single._view
         editor.drag(view, editor.at(36, 100), editor.at(76, 350))
         assert field.isVisible() and not field.editing      # still held
-        origin = single._text_regions[editor.panel.region]["frame"]["origin"]
+        origin = single.editing.regions[editor.panel.region]["frame"]["origin"]
         assert abs(origin[0] - 80) < 2 and origin[1] > 340
         assert single._quick_crop_undo.count() == 1
 
@@ -222,7 +222,7 @@ def test_fields_are_moved_copied_pasted_resized_and_deleted_like_objects():
 
         handle = field._handles()["right"].toPoint() - field.pos()
         editor.drag(field.viewport(), handle, handle - QPoint(80, 0))
-        narrow = single._text_regions[editor.panel.region]
+        narrow = single.editing.regions[editor.panel.region]
         assert len(narrow["lines"]) > 3 and narrow["frame"]["width"] < 150
         assert " ".join(narrow["text"].split()) == " ".join(PARAGRAPH.split())
 
@@ -230,7 +230,7 @@ def test_fields_are_moved_copied_pasted_resized_and_deleted_like_objects():
         for _ in range(3):
             QTest.keyClick(field, Qt.Key.Key_Up)
         editor.idle()
-        after = single._text_regions[editor.panel.region]["frame"]["origin"]
+        after = single.editing.regions[editor.panel.region]["frame"]["origin"]
         assert abs(before[1] - after[1] - 3) < .1
         assert single._quick_crop_undo.count() == count + 1      # one step for the run
 
@@ -258,7 +258,7 @@ def test_a_rectangle_selects_fields_to_move_copy_and_delete_together():
         group = view.text_group
 
         def origins():
-            return {region["text"]: region["frame"]["origin"] for region in single._text_regions
+            return {region["text"]: region["frame"]["origin"] for region in single.editing.regions
                     if not region.get("object")}
         start = origins()
         editor.drag(view, editor.at(380, 20), editor.at(60, 135))
@@ -281,7 +281,7 @@ def test_a_rectangle_selects_fields_to_move_copy_and_delete_together():
         before = origins()
         for _ in range(3):
             QTest.keyClick(view, Qt.Key.Key_Left)
-        assert single.has_unapplied_text()
+        assert single.editing.has_unapplied()
         editor.idle()
         assert all(abs(before[text][0] - x - 3) < .1 for text, (x, _) in origins().items())
         assert single._quick_crop_undo.count() == 2
@@ -367,7 +367,7 @@ def test_a_corner_resizes_the_frame_and_not_the_letters():
         size, box = panel.size.value(), field.box()
         _pull(field, "bottomRight", -box.width() / 2, 60)
         editor.idle()
-        region = single._text_regions[panel.region]
+        region = single.editing.regions[panel.region]
         assert panel.size.value() == size and all(abs(d[0] - size) < .01 for d in region["details"])
         assert region["text"] == PARAGRAPH.replace("\n", " ") and len(region["lines"]) > 3
         frame = region["frame"]
@@ -376,12 +376,12 @@ def test_a_corner_resizes_the_frame_and_not_the_letters():
         # Back to its width: the lines run on again. The top edge takes the text along.
         _pull(field, "right", box.width() / 2 + 6, 0)
         editor.idle()
-        region = single._text_regions[panel.region]
+        region = single.editing.regions[panel.region]
         assert len(region["lines"]) == 3
         top = region["frame"]["origin"][1]
         _pull(field, "top", 0, -25)
         editor.idle()
-        region = single._text_regions[panel.region]
+        region = single.editing.regions[panel.region]
         assert abs(region["frame"]["origin"][1] - top + 25) < 2 and panel.size.value() == size
     finally:
         editor.close()
@@ -400,7 +400,7 @@ def test_a_turned_field_can_still_be_edited():
         goal = QPointF(away.x() * cos - away.y() * sin, away.x() * sin + away.y() * cos)
         _pull(field, "turn", goal.x() - away.x(), goal.y() - away.y(), Qt.KeyboardModifier.ShiftModifier)
         editor.idle()
-        region = single._text_regions[panel.region]
+        region = single.editing.regions[panel.region]
         assert region["text"] == "Headline" and abs(region["frame"]["angle"] - 30) < .1, region
         assert abs(region["frame"]["width"] - 100) < 15, region["frame"]
         panel.command.emit("edit")
@@ -408,7 +408,7 @@ def test_a_turned_field_can_still_be_edited():
         QTest.keyClicks(field, "s")
         QTest.keyClick(field, Qt.Key.Key_Return, CTRL)
         editor.idle()
-        (region,) = [region for region in single._text_regions if region["text"] == "Headlines"]
+        (region,) = [region for region in single.editing.regions if region["text"] == "Headlines"]
         assert abs(region["frame"]["angle"] - 30) < .1
     finally:
         editor.close()
@@ -439,15 +439,15 @@ def test_text_is_added_and_its_paragraphs_formatted():
         panel.aligns["center"].click()
         QTest.keyClick(field, Qt.Key.Key_Return, CTRL)
         editor.idle()
-        (index,) = [i for i, region in enumerate(single._text_regions) if "three" in region["text"]]
-        region = single._text_regions[index]
+        (index,) = [i for i, region in enumerate(single.editing.regions) if "three" in region["text"]]
+        region = single.editing.regions[index]
         assert region["text"] == "1.  one\n2.  two\n3.  three"
         style = region["style"]
         assert (style["align"], style["leading"], style["gap"]) == ("center", 1.5, 8)
         assert len(style["indents"]) == 3 and all(style["indents"])
         underlined = "".join(run[0] for run, mark in zip(region["runs"], region["marks"]) if mark[0])
         assert "".join(underlined.split()) == "onetwothree"
-        assert not any(region.get("object") and region["box"][1] > .45 for region in single._text_regions)
+        assert not any(region.get("object") and region["box"][1] > .45 for region in single.editing.regions)
         # A frame drawn first is the width of the field.
         panel.add_text.click()
         QTest.mousePress(view, LEFT, pos=editor.at(60, 420))
@@ -456,7 +456,7 @@ def test_text_is_added_and_its_paragraphs_formatted():
         QTest.keyClicks(field, "Some words that need more than one line here")
         QTest.mouseClick(view, LEFT, pos=editor.at(390, 490))
         editor.idle()
-        (region,) = [region for region in single._text_regions if region["text"].startswith("Some")]
+        (region,) = [region for region in single.editing.regions if region["text"].startswith("Some")]
         assert len(region["lines"]) > 1 and abs(region["frame"]["width"] - 140) < 3
         # An empty one leaves nothing behind.
         count = single._quick_crop_undo.count()
@@ -526,10 +526,10 @@ def test_letter_spacing_is_set_for_the_selected_words():
         shown = field.box().width()
         QTest.keyClick(field, Qt.Key.Key_Return, CTRL)
         editor.idle()
-        (index,) = [i for i, region in enumerate(single._text_regions) if region["text"] == "Headline"]
-        region = single._text_regions[index]
+        (index,) = [i for i, region in enumerate(single.editing.regions) if region["text"] == "Headline"]
+        region = single.editing.regions[index]
         assert region["marks"] == [[False, 0, 4, 80]] and abs(region["frame"]["width"] - shown) < 5
-        single._select_text([index])
+        single.editing.select([index])
         editor.idle()
         assert (panel.letter_spacing.value(), panel.letter_width.value(), panel.size.value()) == (4, 80, 24)
         cursor = field.textCursor()
@@ -581,7 +581,7 @@ def test_a_field_turned_at_the_edge_stays_on_the_page():
         field.drag_to(centre + QTransform().rotate(90).map(away))
         field.end_drag()
         editor.idle()
-        region = single._text_regions[editor.panel.region]
+        region = single.editing.regions[editor.panel.region]
         assert region["text"] == "Headline" and abs(region["frame"]["angle"] - 90) < .1
         assert min(region["box"]) > -.001, region["box"]
         # Turned on, it lies flat again, and this page is too narrow for that.
