@@ -547,6 +547,7 @@ def test_every_tool_looks_for_ghostscript_the_same_way():
     missing on a machine where the greyscale tool right beside them found it —
     which does look for gswin64c. Structural, so a sixth caller cannot
     reintroduce it."""
+    import ast
     import pathlib
     tools = pathlib.Path(__file__).resolve().parent.parent / "tools"
     offenders = []
@@ -556,7 +557,10 @@ def test_every_tool_looks_for_ghostscript_the_same_way():
         source = path.read_text()
         if 'which("gs")' in source or "which('gs')" in source:
             offenders.append(str(path.relative_to(tools)))
-        if '"gs",' in source or "'gs'," in source:
+        # A command is a list. "gs" on its own is also an operator of PDF pages.
+        if any(isinstance(node, ast.List) and node.elts
+               and isinstance(node.elts[0], ast.Constant) and node.elts[0].value == "gs"
+               for node in ast.walk(ast.parse(source))):
             offenders.append(f"{path.relative_to(tools)} (literal argv[0])")
     assert not offenders, ("callers finding Ghostscript their own way: "
                            + ", ".join(offenders))
