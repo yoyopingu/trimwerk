@@ -295,6 +295,40 @@ def check_form_field_collisions(page, path, owners, seen_trees=None):
             ).format(p0=name))
 
 
+def _keep_layers(writer, readers):
+    """Carry over which layers are hidden. append leaves that in the catalog
+    of the source, and a hidden cutting line was then shown and printed."""
+    from pypdf.generic import ArrayObject, DictionaryObject, NameObject
+    root = writer.root_object
+    for reader in readers:
+        source = reader.trailer["/Root"].get_object().get("/OCProperties")
+        if source is None:
+            continue
+        # Layers the pages brought along are the same objects in this copy.
+        own = source.get_object().clone(writer).get_object()
+        layers = own.get("/OCGs", ArrayObject()).get_object()
+        state = own.get("/D", DictionaryObject()).get_object()
+        if state.get("/BaseState") == "/OFF":
+            # Said for each layer, so that it does not hide another file's.
+            shown = {ref.idnum for ref in state.get("/ON", ArrayObject()).get_object()}
+            state[NameObject("/OFF")] = ArrayObject(ref for ref in layers if ref.idnum not in shown)
+            del state["/BaseState"]
+        kept = root.get("/OCProperties")
+        if kept is None:
+            own[NameObject("/D")] = state
+            root[NameObject("/OCProperties")] = own
+            continue
+        kept = kept.get_object()
+        for target, addition, keys in ((kept, own, ("/OCGs",)),
+                                       (kept["/D"].get_object(), state,
+                                        ("/OFF", "/ON", "/Order", "/Locked", "/RBGroups"))):
+            for key in keys:
+                if key in addition:
+                    # A new list: the old one can be shared with the source.
+                    target[NameObject(key)] = ArrayObject(
+                        [*target.get(key, ArrayObject()).get_object(), *addition[key].get_object()])
+
+
 def write_view_pages(writer, sources, rotations=None, check=None, *, require_all=True):
     """Write the pages a page manager shows into `writer`.
 
@@ -393,6 +427,7 @@ def write_view_pages(writer, sources, rotations=None, check=None, *, require_all
                 if rot:
                     page.rotate(rot)
                 written.append(page)
+        _keep_layers(writer, readers.values())
     finally:
         for reader in readers.values():
             try:
