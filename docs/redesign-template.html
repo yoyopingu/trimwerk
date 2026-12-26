@@ -261,7 +261,7 @@ svg.p{display:block;background:#fff}
 /* menus, dialog, toast */
 .menu{position:absolute;z-index:20;min-width:240px;padding:5px;border-radius:var(--r);background:var(--panel);border:1px solid var(--edge);box-shadow:var(--pop)}
 .menu button{width:100%;height:31px;padding:0 10px;border-radius:var(--r);display:flex;align-items:center;justify-content:space-between;gap:26px;text-align:left}
-.menu button:hover{background:var(--soft);color:var(--soft-ink)}
+.menu button:hover:not(:disabled){background:var(--soft);color:var(--soft-ink)}
 .menu kbd{font:inherit;font-size:12px;color:var(--low)}
 .menu.big{display:flex;padding:0;min-width:430px;overflow:hidden}
 .gl{width:150px;padding:6px;background:var(--hover)}.gr{flex:1;padding:6px}
@@ -314,7 +314,8 @@ svg.p{display:block;background:#fff}
 .act{width:calc(100% + 16px);height:30px;padding:0 8px;margin:0 -8px;display:flex;align-items:center;gap:11px;border-radius:var(--r);text-align:left}
 .act svg.i{color:var(--mid)}.act:hover:not(:disabled){background:var(--hover)}.act kbd{margin-left:auto;font:inherit;font-size:12px;color:var(--low)}
 .act.dng:hover:not(:disabled),.act.dng:hover:not(:disabled) svg.i{color:var(--bad)}
-.turn{display:flex;gap:6px;margin:0 -7px 2px}.turn .ib{width:38px;height:34px;color:var(--ink)}.turn .ib svg.i{width:24px;height:24px}.turn .ib:hover{color:var(--acc)}
+.turn{display:flex;gap:6px;margin:2px 0 5px}.turn .btn{width:48px;height:36px;padding:0}.turn .btn svg.i{width:22px;height:22px}
+#side.mg h3 small{float:right;font-size:12px;font-weight:400;color:var(--mid)}
 .ask{padding:12px 14px;width:270px}.ask b{font-weight:600;display:block;margin-bottom:10px}.ask .r{grid-template-columns:1fr 104px}.ask p{color:var(--mid);font-size:12px;margin:2px 0 12px}
 #status div{align-items:center}#status span{flex:none}#status>div:first-child{overflow:hidden}#status>div:last-child{flex:none}
 @media(max-width:1100px){#status>div:last-child>span{display:none}}
@@ -427,8 +428,7 @@ function chrome(){
  $('#title').innerHTML=`<button class="mainmenu" data-a="main" title="Datei, Einstellungen, Hilfe" aria-label="Datei, Einstellungen, Hilfe" aria-haspopup="menu">${ic('lines')}</button><div id="docs"></div><span class="drag"></span><div class="win">${[['minus','Minimieren'],['max','Maximieren'],['x','Schließen']].map(([i,t])=>`<button data-a="demo" aria-label="${t}" title="${t}">${ic(i)}</button>`).join('')}</div>`;
  const seg3=[['view','eye','Vorschau'],['manage','grid','Seiten verwalten'],['layout','crop','Layout']].map(([k,i,t])=>`<button data-a="mode:${k}" class="${S.mode==k||e&&k=='view'?'on':''}" aria-pressed="${S.mode==k}" ${e&&k!='view'?'disabled':''}>${ic(i)}${t}</button>`).join('');
  /* As in the app, the arrows are not there until there is something to undo. */
- const h=S.undo.length||S.redo.length;
- $('#bar').innerHTML=`<div class="seg">${seg3}</div><span class="grow"></span>${h?btn('undo','undo','Rückgängig (Strg+Z)',0,!S.undo.length)+btn('redo','redo','Wiederholen (Strg+Y)',0,!S.redo.length):''}<button class="btn" data-a="save" title="Speichern (Strg+S)" ${e||!S.dirty?'disabled':''}>${ic('save')}Speichern</button><button class="btn ${S.tool||S.mode=='layout'?'quiet':'pri'}" data-a="print" title="Drucken (Strg+P)" ${e?'disabled':''}>${ic('print')}Drucken</button>`;
+ $('#bar').innerHTML=`<div class="seg">${seg3}</div><span class="grow"></span>${btn('undo','undo','Rückgängig (Strg+Z)',0,!S.undo.length)+btn('redo','redo','Wiederholen (Strg+Y)',0,!S.redo.length)}<button class="btn" data-a="save" title="Speichern (Strg+S)" ${e||!S.dirty?'disabled':''}>${ic('save')}Speichern</button><button class="btn ${S.tool||S.mode=='layout'?'quiet':'pri'}" data-a="print" title="Drucken (Strg+P)" ${e?'disabled':''}>${ic('print')}Drucken</button>`;
  $('#docs').innerHTML=(e?'':['Stadtgarten_Programm.pdf','Visitenkarten_Bogen.pdf'].map((n,i)=>`<div class="tab${S.tab==i?' on':''}" data-a="tab:${i}" title="${n}">${pg({src:i?7:0,rot:0})}${i==0&&S.dirty?'<em title="Nicht gespeichert"></em>':''}<span>${n}</span><button class="x" data-a="demo" aria-label="Tab schließen">${ic('x')}</button></div>`).join(''))+`<button class="plus" data-a="demo" title="Datei öffnen (Strg+O)" aria-label="Datei öffnen">${ic('plus')}</button>`;
 }
 const inset=(k,c,t,s,u,html)=>`<div class="box${S.box==k?' open':''}"><button data-a="box:${k}" aria-expanded="${S.box==k}"><i class="key" style="background:${c}"></i><b>${t}<small>${s}</small></b><u>${u}</u><span class="chev">${ic('right')}</span></button>${S.box==k?`<div class="in">${html}</div>`:''}</div>`;
@@ -451,20 +451,19 @@ function side(){
   el.innerHTML=`<div class="head">${btn('back','back','Zur Werkzeugliste')}${tile(t)}<h2>${t[1]}</h2></div><div class="scroll">${html}</div><div class="log" role="log">${LOG[S.tool]||'Protokoll'}</div><div class="foot">${S.tool=='plug'?'<button class="btn" data-a="demo">Plugin installieren …</button><span class="grow"></span>':''}<button class="btn pri" data-a="run">${go}</button></div>`;el.querySelector('.scroll').scrollTop=old;return}
  el.innerHTML=`<div class="list">${TOOLS.map(t=>t?`<button class="tool" data-a="tool:${t[0]}">${tile(t)}<b>${t[1]}<small>${t[3]}</small></b>${ic('right').replace('"i"','"i go"')}</button>`:'<hr>').join('')}</div><div class="brand"><svg viewBox="0 0 22 26"><path d="M2 1h12l7 7v17H2z" fill="var(--acc)"/><path d="M14 1v7h7z" fill="var(--on)" opacity=".55"/><path d="M6 13h10M6 17h10M6 21h6" stroke="var(--on)" stroke-width="1.600"/></svg> Folio <small>v0</small></div>`;
 }
-/* The page manager's commands. The column shows what can be done right now:
-   with pages picked, what happens to them; without, what concerns the document.
+/* The page manager's commands. Every one is always visible and keeps its place;
+   what cannot be used right now is greyed out.
    need: s = needs picked pages, c = needs copied pages */
 const act=(a,i,t,k,need)=>`<button class="act${a=='del'?' dng':''}" data-a="${a}" ${need=='s'&&!S.sel.size||need=='c'&&!S.clip.length?'disabled':''}>${ic(i)}${t}${k?`<kbd>${k}</kbd>`:''}</button>`;
 /* the picked pages as the field shows them: 1, 3, 5-8 */
 const picked=()=>{const o=[];S.pages.forEach((p,i)=>{if(!S.sel.has(p.id))return;const l=o[o.length-1];if(l&&l[1]==i)l[1]=i+1;else o.push([i+1,i+1])});return o.map(([a,b])=>a==b?a:a+'-'+b).join(', ')};
 function manage(){
  F.pick=picked();
- return `<div class="head flat"><h2>Seiten verwalten</h2></div><div class="scroll">${grp('Auswahl',`<div class="pickf">${txt('pick','z. B. 1, 3, 5-8')}${S.sel.size?btn('pick:none','x','Auswahl aufheben (Strg+D)'):''}</div><button class="btn dd" data-a="menu:Auswählen">Auswählen${ic('right')}</button>`+(S.nth?`<div class="nthrow">Jede <input class="f" id="f-nth" data-f="nth" value="${S.nth}" aria-label="Seitenabstand"> . Seite<button class="btn" data-a="pick:nth">Anwenden</button></div>`:''))}`+
- (S.sel.size?grp('Bearbeiten',`<div class="turn">${btn('rot:270','rl','90° nach links drehen')}${btn('rot:90','rr','90° nach rechts drehen')}</div>`+act('copy','copy','Kopieren','Strg+C')+act('cutp','cutt','Ausschneiden','Strg+X')+act('del','bin','Löschen','Entf'))
-  +grp('Nach der Auswahl einfügen',act('blank','page','Leere Seite')+act('demo','folder','Aus Datei(en) …')+act('paste','paste','Kopierte Seiten','Strg+V','c'))
-  +grp('Auswahl ausgeben',act('demo','out','Als PDF speichern …')+act('demo','tabn','In neuem Tab öffnen …')+act('split','each','In einzelne Dateien …'))
- :grp('Am Ende einfügen',act('blank','page','Leere Seite')+act('demo','folder','Aus Datei(en) …')+act('paste','paste','Kopierte Seiten','Strg+V','c'))
-  +grp('Ganzes Dokument aufteilen',act('split','each','In einzelne Dateien …')))+'</div>';
+ const n=S.sel.size,h=(t,x)=>t+`<small>${x}</small>`,turn=(d,i,t)=>`<button class="btn" data-a="rot:${d}" title="${t}" aria-label="${t}" ${n?'':'disabled'}>${ic(i)}</button>`;
+ return `<div class="head flat"><h2>Seiten verwalten</h2></div><div class="scroll">${grp('Auswahl',`<div class="pickf">${txt('pick','z. B. 1, 3, 5-8')}${btn('pick:none','x','Auswahl aufheben (Strg+D)',0,!n)}</div><button class="btn dd" data-a="menu:Auswählen">Auswählen${ic('right')}</button>`+(S.nth?`<div class="nthrow">Jede <input class="f" id="f-nth" data-f="nth" value="${S.nth}" aria-label="Seitenabstand"> . Seite<button class="btn" data-a="pick:nth">Anwenden</button></div>`:''))}`+
+  grp('Bearbeiten',`<div class="turn">${turn(270,'rl','90° nach links drehen')}${turn(90,'rr','90° nach rechts drehen')}</div>`+act('copy','copy','Kopieren','Strg+C','s')+act('cutp','cutt','Ausschneiden','Strg+X','s')+act('del','bin','Löschen','Entf','s'))+
+  grp(h('Einfügen',n?'nach der Auswahl':'am Ende'),act('blank','page','Leere Seite')+act('demo','folder','Aus Datei(en) …')+act('paste','paste','Kopierte Seiten','Strg+V','c'))+
+  grp(h('Ausgeben',n?'Auswahl':'ganzes Dokument'),act('split','each','In einzelne Dateien …')+act('demo','out','Auswahl als PDF …','','s')+act('demo','tabn','Auswahl in neuem Tab …','','s'))+'</div>';
 }
 const at=i=>S.pages[i]||blank;
 function spread(k){const n=Math.ceil(S.pages.length/4)*4,a=n-1-k,b=k;const[l,r]=k%2?[b,a]:[a,b];return{l,r,n}}
@@ -547,7 +546,7 @@ const swap=(a,b)=>{if(!a.length)return;b.push(S.pages);S.pages=a.pop();S.sel=new
 const MENU={Datei:[['Datei öffnen …','Strg+O'],['Mehrere Dateien öffnen …',''],0,['Speichern','Strg+S','save'],['Speichern unter …','Strg+Umschalt+S'],0,['Beenden','Strg+Q']],Einstellungen:[['Darstellung …',''],['Leistung …','Strg+,'],['Druckvorstufe …',''],['Allgemein …',''],0,['Sprache: Deutsch','']],
  'Auswählen':[['Alle auswählen','Strg+A','pick:all'],['Auswahl aufheben','Strg+D','pick:none'],['Auswahl umkehren','','pick:inv'],0,['Hochformatseiten','','pick:port'],['Querformatseiten','','pick:land'],0,['Ungerade Seiten','','pick:odd'],['Gerade Seiten','','pick:even'],['Jede n-te Seite …','','asknth']],
  Hilfe:[['Fehlerprotokoll anzeigen',''],0,['Über Folio','']]};
-const items=m=>MENU[m].map(x=>x?`<button data-a="${x[2]||'demo'}">${x[0]}<kbd>${x[1]}</kbd></button>`:'<hr>').join('');
+const items=m=>MENU[m].map(x=>x?`<button data-a="${x[2]||'demo'}" ${x[2]=='pick:none'&&!S.sel.size?'disabled':''}>${x[0]}<kbd>${x[1]}</kbd></button>`:'<hr>').join('');
 const shut=()=>{$('#pop').hidden=true;$('.mainmenu')?.classList.remove('on')};
 /* after the last picked page, or at the end */
 const insert=ps=>{snap();const i=S.pages.findLastIndex(p=>S.sel.has(p.id));S.pages=S.pages.toSpliced(i<0?S.pages.length:i+1,0,...ps);all()};
