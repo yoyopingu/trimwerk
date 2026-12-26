@@ -1,5 +1,6 @@
 """Save As converters produce real files and preserve the displayed page view."""
 import os
+import re
 import shutil
 import tempfile
 import zipfile
@@ -14,6 +15,7 @@ from PyQt6.QtWidgets import QMessageBox
 
 from tests.support import (_app, _close_unsaved, ON_WINDOWS, _open_single_view, _TMP, _wait_for)
 from tools.export import export_formats, resolve_export, output_paths, export_document, export_pdf_parts, _snapshot
+from tools import export
 from tools.jobs import Cancelled, null_progress
 
 
@@ -540,6 +542,73 @@ def test_office_success_exit_without_output_is_still_a_failure():
             else:
                 raise AssertionError('LibreOffice zero exit without output was accepted')
         assert Path(out).read_bytes() == b'original'
+
+
+def _mixed_pages(folder):
+    """Text, text with a red frame, and a page that is meant to be blank."""
+    path = os.path.join(folder, 'mixed.pdf')
+    c = canvas.Canvas(path, pagesize=(420, 300))
+    c.setFont('Helvetica', 12); c.drawString(50, 250, 'only text'); c.showPage()
+    c.setFont('Helvetica', 12); c.drawString(50, 250, 'and a frame')
+    c.setStrokeColorRGB(1, 0, 0); c.rect(60, 60, 150, 75); c.showPage()
+    c.showPage()
+    c.save()
+    return path
+
+
+def _undescribed_fonts(html):
+    described = set(re.findall(r'\.(\w+)\{font-size', html))
+    used = set(re.findall(r' class="(\w+)"', html))
+    assert used
+    return used - described
+
+
+def test_every_page_of_an_html_export_keeps_its_font():
+    """pdftohtml describes a font once, and names it differently on each page."""
+    with tempfile.TemporaryDirectory(dir=_TMP) as folder:
+        source, out = _mixed_pages(folder), os.path.join(folder, 'out.html')
+        fmt = next(f for f in export_formats() if f.key == 'html')
+        export_document(((source, 0, 0), (source, 1, 0)), out, fmt, null_progress())
+        html = Path(out).read_text(encoding='utf-8')
+        assert 'only text' in html and 'and a frame' in html
+        assert not _undescribed_fonts(html), _undescribed_fonts(html)
+
+
+def test_rtf_has_no_blank_page_for_every_page_of_text():
+    """Each page came with a picture of everything but its text. Writer put it
+    on a page of its own, so a letter began with an empty one."""
+    from subprocess import CompletedProcess
+    with tempfile.TemporaryDirectory(dir=_TMP) as folder:
+        source = _mixed_pages(folder)
+        report = null_progress()
+        real_run, given = report.run, []
+
+        def run(command, **kwargs):
+            if '--outdir' not in command:
+                return real_run(command, **kwargs)
+            given.append(Path(command[-1]).read_text(encoding='utf-8'))
+            Path(command[command.index('--outdir') + 1], 'document.rtf').write_bytes(b'rtf')
+            return CompletedProcess(command, 0, b'', b'')
+
+        real_program = export._program
+        with patch.object(report, 'run', side_effect=run), \
+             patch('tools.export._program', side_effect=lambda name:
+                   name if name == 'soffice' else real_program(name)):
+            fmt = next(f for f in export_formats() if f.key == 'rtf')
+            export_document([(source, i, 0) for i in range(3)],
+                            os.path.join(folder, 'out.rtf'), fmt, report)
+        html, = given
+        pages = html.split('page-break-before:always')
+        assert len(pages) == 3, len(pages)
+        assert 'only text' in pages[0] and 'and a frame' in pages[1]
+        # The frame alone, not a picture as large as the page.
+        (width, height), = re.findall(r'<img width="(\d+)" height="(\d+)"', html)
+        assert '<img' in pages[1] and abs(int(width) - 201) < 4 and abs(int(height) - 101) < 4
+        size = re.search(r'@page \{ size: ([\d.]+)pt ([\d.]+)pt', html).groups()
+        assert abs(float(size[0]) - 420) < 1 and abs(float(size[1]) - 300) < 1, size
+        assert re.search(r'\{font-size:16px', html), '12 points are 16 pixels'
+        assert html.count('<style') == 1 and '<div' not in html and 'bgcolor' not in html
+        assert not _undescribed_fonts(html)
 
 
 def test_poppler_is_told_file_names_without_a_path():

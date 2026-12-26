@@ -6,7 +6,9 @@ LibreOffice's explicit Writer/Impress/Draw PDF importers choose the right model.
 """
 import base64
 import contextlib
+import io
 import os
+import re
 import shutil
 import tempfile
 import uuid
@@ -17,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from xml.etree import ElementTree
 
-from PIL import Image
+from PIL import Image, ImageChops
 from pypdf import PdfReader, PdfWriter
 
 from tools.i18n import tr
@@ -148,25 +150,82 @@ def _poppler(report, command, *files):
     _run(report, [*command, *map(os.path.basename, files)], cwd=folder)
 
 
-def _html(src, target, report):
+def _html(src, target, report, *options):
     """One HTML file with its pictures inside."""
-    command = [_program('pdftohtml'), '-s', '-noframes', '-enc', 'UTF-8']
-    if not WINDOWS:
-        _poppler(report, command + ['-dataurls'], src, target)
-        return
-    # The Poppler for Windows is built without -dataurls. It puts the pictures
-    # beside the page, and they are moved into it here.
-    folder = Path(target).parent
-    _poppler(report, command, src, target)
-    pictures = [path for path in folder.iterdir()
-                if path.suffix.lower() in ('.png', '.jpg')]
+    command = [_program('pdftohtml'), '-s', '-noframes', '-enc', 'UTF-8', *options]
+    if WINDOWS:
+        _poppler(report, command, src, target)
+    else:
+        _poppler(report, [*command, '-dataurls'], src, target)
     text = Path(target).read_text(encoding='utf-8', errors='replace')
-    for picture in pictures:
-        kind = 'png' if picture.suffix.lower() == '.png' else 'jpeg'
-        data = base64.b64encode(picture.read_bytes()).decode('ascii')
-        text = text.replace(f'"{picture.name}"', f'"data:image/{kind};base64,{data}"')
-        picture.unlink()
-    Path(target).write_text(text, encoding='utf-8')
+    if WINDOWS:
+        # The Poppler for Windows is built without -dataurls. It puts the pictures
+        # beside the page, and they are moved into it here.
+        for picture in list(Path(target).parent.iterdir()):
+            kind = {'.png': 'png', '.jpg': 'jpeg'}.get(picture.suffix.lower())
+            if kind:
+                data = base64.b64encode(picture.read_bytes()).decode('ascii')
+                text = text.replace(f'"{picture.name}"', f'"data:image/{kind};base64,{data}"')
+                picture.unlink()
+    # A font is described on the first page that uses it, as .ft10, and page 2
+    # calls the same one ft20, which nobody describes: from there on the text lost
+    # its font and size. One name for the whole document instead.
+    pages = re.split(r'(?=<!-- Page \d+ -->)', text)
+    for number in range(1, len(pages)):
+        shown = re.match(r'<!-- Page (\d+)', pages[number])[1]
+        pages[number] = re.sub(rf'( class="|\t\.)ft{shown}(\d+)(?="|{{font-size:)',
+                               r'\1font\2', pages[number])
+    Path(target).write_text(''.join(pages), encoding='utf-8')
+
+
+def _for_writer(path):
+    """Turn pdftohtml's page, made for a browser, into one Writer can use.
+
+    pdftohtml puts everything but the text into a picture as large as the page
+    and lays the text over it. Writer cannot do that: each picture took a page
+    of its own, a blank one wherever a page is only text. So the picture is cut
+    to what is on it, or left out. Writer also has to be told the size of the
+    paper, which it only takes from the first style sheet, and where a page ends.
+    """
+    head, *pages = re.split(r'(?=<!-- Page \d+ -->)', path.read_text(encoding='utf-8'))
+    size = re.search(r'<div id="page\d+-div" style="[^"]*width:(\d+)px;height:(\d+)px', pages[0])
+    width, height = map(int, size.groups())
+    margin = 48                 # px, half an inch
+    room = width - 2 * margin, height - 2 * margin
+    styles = [f'@page {{ size: {width * .75:g}pt {height * .75:g}pt; margin: {margin * .75:g}pt }}']
+
+    def take_style(match):
+        styles.append(match[1])
+        return ''
+
+    def cut_picture(match):
+        with Image.open(io.BytesIO(base64.b64decode(match[1]))) as raw:
+            picture = raw.convert('RGB')
+        box = ImageChops.invert(picture).getbbox()
+        if box is None:
+            return ''
+        picture = picture.crop(box)
+        scale = min(1, room[0] / picture.width, room[1] / picture.height)
+        data = io.BytesIO()
+        picture.save(data, 'PNG')
+        return (f'<p style=""><img width="{picture.width * scale:.0f}" '
+                f'height="{picture.height * scale:.0f}" src="data:image/png;base64,'
+                f'{base64.b64encode(data.getvalue()).decode("ascii")}"/></p>')
+
+    for number, page in enumerate(pages):
+        page = re.sub(r'<style[^>]*>\s*<!--(.*?)-->\s*</style>', take_style, page, flags=re.S)
+        page = re.sub(r'<img [^>]*src="data:image/png;base64,([^"]+)"[^>]*>', cut_picture, page)
+        if '<p style="' not in page:
+            page = page.replace('</div>', '<p style=""><br/></p>', 1)
+        # With a box around the page Writer ignores the size of the paper.
+        page = re.sub(r'</?div[^>]*>', '', page)
+        if number:
+            page = page.replace('<p style="', '<p style="page-break-before:always;', 1)
+        pages[number] = page
+    head = re.sub(r'<style.*?</style>', '', head, flags=re.S)     # only turns pictures over
+    head = re.sub(r'<body[^>]*>', '<body>', head)       # the browser's grey desk
+    style = '<style type="text/css">\n' + '\n'.join(styles) + '\n</style>\n</head>'
+    path.write_text(head.replace('</head>', style, 1) + ''.join(pages), encoding='utf-8')
 
 
 def _snapshot(sources, path, report, *, crop_to_visible=True):
@@ -286,7 +345,9 @@ def _convert(src, targets, fmt, dpi, stage, report, count, quality, compression)
             # PDF importer: a rotated page loses/clips its text on reopening.
             # Writer's HTML importer instead produces ordinary flowing text.
             office_source = os.path.join(stage, 'document.html')
-            _html(src, office_source, report)
+            # One point is 4/3 of a pixel. At the usual zoom all text grew by an eighth.
+            _html(src, office_source, report, '-zoom', '1.3333')
+            _for_writer(Path(office_source))
             input_filter = 'HTML (StarWriter)'
         _run(report, [_program('soffice'), '-env:UserInstallation=' + profile,
                       '--headless', '--infilter=' + input_filter,
