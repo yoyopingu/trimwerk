@@ -61,6 +61,7 @@ No past work has been promoted to a complete review without evidence.
 - [x] `tools/publish.py` — 2026-12-25, new; see print dialog and spooler pass in progress record.
 - [x] `tools/scrollbar.py` — 2026-12-25; see viewer controls pass in progress record.
 - [x] `tools/source_lifetime.py` — 2026-12-25; see colour and ownership pass in progress record.
+- [ ] `tools/system.py` — new on 2026-12-26, for Windows.
 - [x] `tools/temp_ownership.py` — 2026-12-25; see colour and ownership pass in progress record.
 - [x] `tools/theme.py` — 2026-12-25; see page boxes, guides and theme pass in progress record.
 - [x] `tools/thumbnail_size.py` — 2026-12-24; see shared preview and numbering pass in progress record.
@@ -99,6 +100,8 @@ No past work has been promoted to a complete review without evidence.
 - [ ] `tools/printing/panes.py` — moved out of dialog.py unchanged on 2026-12-26.
 - [ ] `tools/printing/printers.py` — moved out of dialog.py unchanged on 2026-12-26.
 - [ ] `tools/printing/qt_output.py` — moved out of dialog.py unchanged on 2026-12-26.
+- [ ] `tools/printing/winspool.py` — new on 2026-12-26, for Windows.
+- [ ] `tools/printing/gdi_output.py` — new on 2026-12-26, for Windows.
 - [x] `tools/printing/handling.py` — 2026-12-25; see imposition and document ownership pass in progress record.
 - [x] `tools/printing/job.py` — 2026-12-25, new; see print dialog and spooler pass in progress record.
 - [x] `tools/printing/prefs.py` — 2026-12-25; see printer preferences pass in progress record.

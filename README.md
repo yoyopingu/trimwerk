@@ -80,7 +80,7 @@ fail with a message telling you what is missing.
 | poppler (`pdftoppm`, `pdftocairo`, `pdftotext`, `pdftohtml`) | OCR rendering; image, vector, text/web and EPUB export | yes, for those conversions |
 | `tesseract` + language data | OCR | yes, for OCR |
 | `soffice` (LibreOffice) | opening Office/text/vector files; saving Office documents, presentations and drawings | only for those formats |
-| CUPS (`lp`, `lpstat`) | printing | only for printing |
+| CUPS (`lp`, `lpstat`) | printing on Linux; Windows prints through the printer's driver | only for printing |
 | `ocrmypdf` | optional OCR back end — adds true deskew and PDF/A | optional |
 
 Without `ocrmypdf`, OCR still produces searchable PDFs by driving `tesseract`
@@ -96,6 +96,21 @@ Pillow 11.3+ provides PFM reading and QOI encoding.
 ---
 
 ## Install
+
+### Windows
+
+Windows 10 (1809) or newer, 64 bit. Run `Folio-Setup-<version>.exe`. It needs
+no administrator rights, installs for the current user, and brings Python,
+Ghostscript, Poppler and Tesseract (German and English) with it. Install
+[LibreOffice](https://www.libreoffice.org/download/) separately to open and
+save Office files. The setup is not signed, so Windows warns that the publisher
+is unknown.
+
+Build the setup with `python3 packaging/windows/build.py`, on Windows or on
+Linux with Wine; it also needs 7-Zip. The result is in `dist/`.
+
+Windows support is new. It has been tested with Wine and simulated printers,
+not yet on many real ones.
 
 ### Arch / CachyOS
 
@@ -186,7 +201,8 @@ these are the only record:
 | `folio.log` | Everything Python-level: errors, warnings, Qt's own diagnostics, and an unhandled exception from any thread. Rotates at 2 MB, three kept. |
 | `folio-crash.log` | Native crashes — a segfault takes the interpreter out with no exception to report, so this is written by `faulthandler` from the signal handler itself. |
 
-Both live in `${XDG_DATA_HOME:-~/.local/share}/folio/`. Set
+Both live in `${XDG_DATA_HOME:-~/.local/share}/folio/`, on Windows in
+`%LOCALAPPDATA%\Folio\`. Set
 `FOLIO_LOG_DIR` to put them somewhere else.
 
 A session that logged `starting` and never logged `exiting cleanly` is one that
@@ -232,7 +248,7 @@ QApplication, the fixture PDFs and the helpers more than one subject uses.
 
 GitHub runs the whole suite after every push and for every pull request
 (`.github/workflows/tests.yml`). The Linux run has to pass. The Windows run may
-fail: it shows what is missing for a Windows version, which does not exist yet.
+still fail, because Windows support is new.
 
 It tests the source tree in place, so run it from the repository root. Tests
 that need an external binary (OCR) skip themselves and say so when it is
@@ -265,7 +281,8 @@ Four layers, and imports only ever point downwards.
 what, and how; `panes` holds its controls; `printers` asks the system which
 printers there are and what they can do; `preview` draws the sheet as the
 printer will produce it; `spool` is the sending through Ghostscript and lp;
-`qt_output` the way through Qt. `spool` takes a path, a page model and the
+`qt_output` the way through Qt. On Windows `winspool` asks the printer's driver
+and `gdi_output` draws the pages on it. `spool` takes a path, a page model and the
 settings, and touches no widget, which is what lets it be tested directly: it
 is the part that has to be right when the shop is billing for the output.
 
@@ -314,8 +331,10 @@ the GPL v3, so a distributable combined work has to be GPL-compatible. If you
 would rather allow later versions of the GPL, change the `license` field in
 `pyproject.toml` to `GPL-3.0-or-later`; the licence text is the same either way.
 
-Folio does not contain these components, except for the fonts. `pip` or your
-distribution installs them:
+Folio's source does not contain these components, except for the fonts. `pip`
+or your distribution installs them. The Windows setup does contain them, apart
+from LibreOffice and OCRmyPDF; it installs `THIRD-PARTY.txt` with the versions,
+the licences and where to get the source code:
 
 | Component | Licence |
 | --- | --- |

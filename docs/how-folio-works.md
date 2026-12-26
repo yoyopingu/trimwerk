@@ -54,7 +54,24 @@ modules depend on each other in a circle.
 | Send it through Ghostscript and the print system (CUPS) | `spool.py` |
 | Send it as pictures, if that way fails | `qt_output.py` |
 
+Linux and Windows part only at the last step. Linux takes a finished PDF, and
+CUPS and the printer do the rest. Windows takes no PDF: a program *draws* on the
+printer, and the printer's **driver** translates the drawing.
+
+| Step on Windows | Where |
+| --- | --- |
+| Ask the driver for paper, trays, duplex; open its window ("Eigenschaften") | `winspool.py` |
+| Draw the pages | `gdi_output.py` |
+
+Everything before that is the same code, so a layout that is right on one system
+is right on the other.
+
 ## Words that come up
+
+- **Driver**: the printer maker's program inside Windows. Only the driver knows
+  about stapling or paper types. Folio keeps its settings as one closed parcel:
+  it changes the labels it can read (paper, tray, sides, colour, copies) and
+  passes the rest on untouched.
 
 - **Refactoring**: changing how the code is arranged without changing what it
   does. It is done before a larger addition, so that the addition has a clear
@@ -81,4 +98,4 @@ modules depend on each other in a circle.
 After a push, GitHub runs all tests on a clean computer (the **Actions** tab). A
 green tick means that all of them passed. With a red cross, open the run, then
 **Linux**, then **Run the tests**, and look for lines with `FAIL` or `!!`. The
-Windows run may fail for now, because Folio does not support Windows yet.
+Windows run may still fail, because Windows support is new.

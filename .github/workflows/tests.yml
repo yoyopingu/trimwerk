@@ -67,7 +67,7 @@ jobs:
       - name: Run the tests
         run: python tests/run.py
 
-  # Folio does not support Windows yet. This run shows what is missing: it may
+  # Windows support is new, and so far it was tested with Wine only. This run may
   # fail without turning the whole result red. Remove `continue-on-error` once
   # it passes.
   windows:

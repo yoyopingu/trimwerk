@@ -1449,6 +1449,9 @@ measure of risk coverage.
 Every application file has had one systematic pass. What remains is outside
 that list, or needs equipment or a decision:
 
+0. **Windows:** added on 2026-12-26 and tested with Wine only, with simulated
+   printers: the driver's window, trays, duplex, colours and margins of real
+   drivers, saving into network folders, and the installer on a real Windows.
 1. **Physical printing:** both delivery paths, trays, duplex, margins, scaling
    and marks on each press. Nothing in this review was printed.
 2. **Packaging and installation:** install.sh, uninstall.sh, pyproject.toml and

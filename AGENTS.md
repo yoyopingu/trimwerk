@@ -1,8 +1,8 @@
 # AGENTS.md — Folio
 
-A desktop PDF viewer, page manager and prepress toolkit for print shops.
-Python 3.9+ (PyQt6), shells out to Ghostscript, poppler, tesseract,
-LibreOffice and CUPS. German is the source language; English is a translation
+A desktop PDF viewer, page manager and prepress toolkit for print shops, on
+Linux and Windows. Python 3.9+ (PyQt6), shells out to Ghostscript, poppler,
+tesseract, LibreOffice and CUPS. German is the source language; English is a translation
 layer. License is GPL-3.0-only (PyQt6 requires it) — do not weaken it.
 
 `README.md` has the full architecture and install notes,
@@ -32,7 +32,7 @@ build their own PDFs, and import the source tree in place. After a change, run
 the module you touched — not the whole suite, unless the change is
 cross-cutting. `tests/test_hygiene.py` is the one to run when you move imports.
 GitHub runs the suite after every push (`.github/workflows/tests.yml`); Linux
-has to pass, Windows may fail until it is supported. A new system program or
+has to pass, Windows may fail while its support is new. A new system program or
 library that the tests need goes into that file too.
 The version is stated in `tools/version.py` only.
 After verification, commit completed work before reporting it done. Keep any
@@ -57,7 +57,7 @@ Imports only point downwards.
    (Comments & Forms), `job` (a `PrintRequest` captured from the dialog, and
    the worker that carries it out; no widgets), `spool` (Ghostscript + `lp`,
    or Qt; no widgets — this is what gets tested when the shop is billed for
-   the output), `prefs`.
+   the output), `winspool` and `gdi_output` (the way out on Windows), `prefs`.
 4. **`tools/panels/`** — one module per sidebar tool, over `_shared.py`,
    `_verify.py`, `_colour.py`, `_cropmarks.py`, `_icc.py`, `_prepress.py`,
    `_imposition.py`.
@@ -71,6 +71,7 @@ Imports only point downwards.
 | `tools/app_state.py` | Current document, page model, page, and the signals tools subscribe to. |
 | `tools/_base.py` | `BasePanel`. `ensure_view_snapshot()` / `displayed_pdf()` flatten the page manager into a temp PDF. |
 | `tools/jobs.py` | Background jobs other than PDF raster work. Owned, cancellable, waited for at shutdown. Raster tasks use `tools/render/queue.py`. |
+| `tools/system.py` | What Linux and Windows do differently outside printing: folders, finding programs, process checks. Standard library only. |
 | `tools/theme.py` | Live palette `_TV`. Mutated in place; do not rebind it. |
 | `tools/i18n.py` | `tr()`. German source strings are the keys; English is `_EN`. |
 | `tools/paper.py` | The one paper-size table. Hiding a size removes it from dropdowns but it still resolves. |
@@ -184,6 +185,9 @@ Imports only point downwards.
 - A file staged with `mkstemp` is published with `tools.publish.publish_staged`,
   never a bare `os.replace`: the staging mode is 0600, and a document saved
   that way locks colleagues out of the shared folder.
+- Replace a finished file with `tools.publish.replace_file`, never a bare
+  `os.replace`: Windows refuses while the viewer has the old one open. Before
+  deleting a temporary PDF call `let_go()`, for the same reason.
 - Stage all outputs before publishing, preserve existing files on failure, and
   confirm replacement of numbered page files. Multipage TIFF is a single file;
   SVG/EPS and other images use one numbered file per page.
@@ -459,6 +463,32 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   - The app stylesheet sets `QSpinBox` to 36 px. The print dialog overrides
     that to 30 px so the percent box does not span two radio rows.
 
+### Windows
+- Ask `tools.system.WINDOWS`; in printing code `printers.WINDOWS`, which tests
+  can switch. `tests/support.py` switches it off, so the CUPS tests also run on
+  a Windows computer. `tests/test_printing_windows.py` switches it on, with a
+  simulated driver, and runs on Linux.
+- Windows takes no PDF. `gdi_output` draws each page on the printer with
+  pdfium's `FPDF_RenderPage`; the placing is `spool._place_on_sheet`, shared
+  with Linux. The interface knows RGB only: CMYK is converted on the way.
+- It cannot draw transparency: half-transparent red came out solid and dark.
+  Pages that use it go out as an image. A mere page `/Group` does not count
+  (`transparent_pages(groups=False)`), or nearly every page would be one.
+- The driver's settings are the DEVMODE, bytes with a private part Folio cannot
+  read (stapling, paper type). Change it with `winspool.changed()` only, which
+  keeps that part. "Eigenschaften" opens the driver's window; its answer holds
+  for the open dialog and that printer. Folio's own controls are applied on top,
+  and what is changed in the window is shown in them.
+- A driver that does not know a paper size keeps its own without a word.
+  `job_settings` compares and refuses.
+- The sheet stays upright in the driver; landscape is turned in the page.
+- `begin_handoff` comes before `StartDoc`: Windows prints while the job is still
+  being drawn, so it cannot be cancelled safely after that.
+- `packaging/windows/build.py` makes the installer. It installs the source with
+  its own Python, not a packed .exe: helpers run as `sys.executable -m tools.…`.
+  A new package goes into `packaging/windows/requirements.txt` and
+  `THIRD-PARTY.txt`, a new Qt module into `QT_MODULES`/`QT_LIBRARIES`.
+
 ## Print dialog
 
 - The print progress popup tracks preparation and handoff. Page events carry
@@ -638,6 +668,7 @@ tools/panels/            sidebar tools + shared helpers
 tools/shell/             window, style, settings, single-instance
 plugins/                 dropped-in BasePanel subclasses
 tests/                   tests/run.py is the pytest-free runner
+packaging/windows/       builds the Windows installer
 docs/                    how-folio-works, print-dialog concept, i18n notes
 .github/workflows/       the automatic test run
 ```
