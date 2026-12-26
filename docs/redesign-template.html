@@ -44,11 +44,6 @@
   --pick:#2f5a70; --pick-ink:#fff;
   --shade:0 1px 2px #0006,0 8px 24px #0006; --pop:0 2px 6px #0006,0 18px 50px #000a;
   color-scheme:dark}
-/* the same, deeper */
-[data-deep]{
-  --frame:#141413; --panel:#1f1f1e; --chrome:#1f1f1e; --canvas:#2f2f2d; --field:#141413; --raise:#3a3a38;
-  --hover:#2c2c2a; --press:#383836; --fr-hover:#2c2c2a; --line:#30302e; --edge:#0c0c0b; --low:#92928d;
-  --c:#2c2c2a; --m:#2c2c2a; --y:#2c2c2a; --k:#2c2c2a; --mat:#ffffff08; --mat2:#ffffff12}
 /* other accents, only for comparing in this file */
 [data-acc=folio]{--acc:#1f6feb;--acc-h:#1a5fd0;--soft:#e0eafc;--soft-ink:#123f8a}
 [data-acc=folio][data-theme=dark]{--acc:#6ba1f8;--acc-h:#8db7fa;--on:#0a1f42;--soft:#233a62;--soft-ink:#cfe0fd}
@@ -84,11 +79,11 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 #app{flex:1;min-width:1000px;min-height:600px;margin:14px 18px 18px;display:flex;flex-direction:column;
   background:var(--chrome);border-radius:var(--R);overflow:hidden;box-shadow:0 12px 44px #0005;position:relative}
 
-/* row 1, the frame: gear, documents, window buttons */
+/* row 1, the frame: main menu, documents, window buttons */
 #title{height:44px;flex:none;display:flex;align-items:flex-end;padding-left:8px;background:var(--frame);color:var(--fr-mid)}
-.gear{width:36px;height:34px;margin:0 8px 1px 0;border-radius:var(--r);display:grid;place-items:center;flex:none}
-.gear svg.i{width:20px;height:20px}
-.gear:hover,.gear.on{background:var(--fr-hover);color:var(--fr-ink)}
+.mainmenu{width:36px;height:34px;margin:0 8px 1px 0;border-radius:var(--r);display:grid;place-items:center;flex:none}
+.mainmenu svg.i{width:20px;height:20px}
+.mainmenu:hover,.mainmenu.on{background:var(--fr-hover);color:var(--fr-ink)}
 #docs{display:flex;align-items:flex-end;gap:2px;min-width:0}
 #title .drag{flex:1;min-width:60px;align-self:stretch}
 .win{display:flex;align-self:stretch;flex:none}
@@ -335,7 +330,7 @@ const I={
  text:'M4 20l1-4L16.500 4.500l3 3L8 19zM14 7l3 3', ruler:'M2.500 8h19v8h-19zM6.500 8v3M10.200 8v4M13.900 8v3M17.600 8v4',
  undo:'M8 5 4 9l4 4M4 9h10a5.500 5.500 0 0 1 0 11h-3', redo:'M16 5l4 4-4 4M20 9H10a5.500 5.500 0 0 0 0 11h3', save:'M5 4h11l4 4v12H4V5a1 1 0 0 1 1-1zM8 4v5h7V4M7.500 20v-6h9v6',
  print:'M7 8V3.500h10V8M7 17H3.500V8h17v9H17M7 14h10v6.500H7z', x:'M6 6l12 12M18 6 6 18', plus:'M12 5v14M5 12h14', minus:'M5 12h14', max:'M6 6h12v12H6z',
- gear:'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM10.300 3h3.400l.5 2.600 1.900 1.100 2.500-.9 1.700 3-2 1.700v2.200l2 1.700-1.700 3-2.500-.9-1.900 1.100-.5 2.600h-3.400l-.5-2.600-1.900-1.100-2.500.9-1.700-3 2-1.700v-2.200l-2-1.700 1.700-3 2.500.9 1.900-1.100z', up:'M5.500 14.500 12 8l6.500 6.500', down:'M5.500 9.500 12 16l6.500-6.500', left:'M14.500 5.500 8 12l6.500 6.500', right:'M9.500 5.500 16 12l-6.500 6.500', back:'M11 5.500 4.500 12l6.500 6.500M4.500 12H20',
+ lines:'M4 6.500h16M4 12h16M4 17.500h16', up:'M5.500 14.500 12 8l6.500 6.500', down:'M5.500 9.500 12 16l6.500-6.500', left:'M14.500 5.500 8 12l6.500 6.500', right:'M9.500 5.500 16 12l-6.500 6.500', back:'M11 5.500 4.500 12l6.500 6.500M4.500 12H20',
  rl:'M4 5v5h5M4.600 10A8 8 0 1 1 4 13.500', rr:'M20 5v5h-5M19.400 10A8 8 0 1 0 20 13.500', bin:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', copy:'M8 8h12v12H8zM16 8V4H4v12h4', page:'M6 3h8l4 4v14H6zM12 10.500v6M9 13.500h6',
  tick:'M5 12.500l4.500 4.500L19 7.500', warn:'M12 4 21 19.500H3zM12 10v4.500M12 17v.1', port:'M7 3.500h10v17H7z', land:'M3.500 7h17v10h-17z', auto:'M4 9V4h9v11H9M20 9v11H9v-9M15 9h5'};
 const ic=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${I[n]}"/></svg>`;
@@ -404,7 +399,7 @@ const DS={light:'Hell',dark:'Dunkel'};
 const EMBED=location.search.includes('embed');
 function strip(){
  const cur=S.print?'print':S.mode,b=(a,t,on,c='')=>`<button data-a="${a}" class="${c}${on?' on':''}">${t}</button>`;
- $('#strip').innerHTML='<b>Folio Vorlage</b>'+b('over','Beide',S.over)+b('theme:light','Hell',!S.over&&S.theme=='light')+b('theme:dark','Dunkel',!S.over&&S.theme=='dark')+b('theme:deep','Dunkel, tiefer',!S.over&&S.theme=='deep')+'<span class="gap"></span>'+[['start','Ohne Datei'],['view','Vorschau'],['manage','Seiten verwalten'],['layout','Layout'],['print','Drucken']].map(([k,t])=>b('jump:'+k,t,cur==k)).join('')+'<span class="gap"></span>Akzent '+[['blue','#2a8fc7','Blau'],['folio','#1f6feb','Bisheriges Folio-Blau'],['orange','#e0713a','Orange'],['green','#3a9a70','Grün'],['mono','#b5b5b0','Neutral']].map(([k,c,t])=>`<button class="dot${S.acc==k?' on':''}" style="background:${c}" data-a="acc:${k}" aria-label="${t}" title="${t}"></button>`).join('');
+ $('#strip').innerHTML='<b>Folio Vorlage</b>'+b('over','Beide',S.over)+b('theme:light','Hell',!S.over&&S.theme=='light')+b('theme:dark','Dunkel',!S.over&&S.theme=='dark')+'<span class="gap"></span>'+[['start','Ohne Datei'],['view','Vorschau'],['manage','Seiten verwalten'],['layout','Layout'],['print','Drucken']].map(([k,t])=>b('jump:'+k,t,cur==k)).join('')+'<span class="gap"></span>Akzent '+[['blue','#2a8fc7','Blau'],['folio','#1f6feb','Bisheriges Folio-Blau'],['orange','#e0713a','Orange'],['green','#3a9a70','Grün'],['mono','#b5b5b0','Neutral']].map(([k,c,t])=>`<button class="dot${S.acc==k?' on':''}" style="background:${c}" data-a="acc:${k}" aria-label="${t}" title="${t}"></button>`).join('');
 }
 /* The same screen light and dark. A click opens it full size. */
 function over(){
@@ -415,7 +410,7 @@ function over(){
 const fitOver=()=>document.querySelectorAll('#over .w').forEach(w=>{const f=w.firstChild,k=w.clientWidth/1360;f.style.transform=`scale(${k})`;f.style.height=Math.ceil(w.clientHeight/k)+'px'});
 function chrome(){
  const e=empty();
- $('#title').innerHTML=`<button class="gear" data-a="gear" title="Datei, Einstellungen, Hilfe" aria-label="Datei, Einstellungen, Hilfe" aria-haspopup="menu">${ic('gear')}</button><div id="docs"></div><span class="drag"></span><div class="win">${[['minus','Minimieren'],['max','Maximieren'],['x','Schließen']].map(([i,t])=>`<button data-a="demo" aria-label="${t}" title="${t}">${ic(i)}</button>`).join('')}</div>`;
+ $('#title').innerHTML=`<button class="mainmenu" data-a="main" title="Datei, Einstellungen, Hilfe" aria-label="Datei, Einstellungen, Hilfe" aria-haspopup="menu">${ic('lines')}</button><div id="docs"></div><span class="drag"></span><div class="win">${[['minus','Minimieren'],['max','Maximieren'],['x','Schließen']].map(([i,t])=>`<button data-a="demo" aria-label="${t}" title="${t}">${ic(i)}</button>`).join('')}</div>`;
  const seg3=[['view','eye','Vorschau'],['manage','grid','Seiten verwalten'],['layout','crop','Layout']].map(([k,i,t])=>`<button data-a="mode:${k}" class="${S.mode==k||e&&k=='view'?'on':''}" aria-pressed="${S.mode==k}" ${e&&k!='view'?'disabled':''}>${ic(i)}${t}</button>`).join('');
  /* As in the app, the arrows are not there until there is something to undo. */
  const h=S.undo.length||S.redo.length;
@@ -515,7 +510,7 @@ function print(){
  </div><div class="df"><p class="${need?'warn':''}">${need?'Bitte zuerst ein Papierformat wählen.':`${a.length} ${a.length==1?'Seite':'Seiten'} auf ${sheets} ${sheets==1?'Blatt':'Blättern'}`}</p><button class="btn" data-a="closeprint">Abbrechen</button><button class="btn pri" data-a="doprint" ${need||!a.length?'disabled':''}>Drucken</button></div></div>`;
  el.querySelector('.scroll').scrollTop=old;
 }
-function all(){const d=document.documentElement;d.dataset.theme=S.theme=='light'||S.over?'light':'dark';d.toggleAttribute('data-deep',S.theme=='deep'&&!S.over);d.dataset.acc=S.acc;d.classList.toggle('embed',EMBED);strip();over();if(S.over)return;chrome();side();stage();status();print()}
+function all(){const d=document.documentElement;d.dataset.theme=S.theme=='light'||S.over?'light':'dark';d.dataset.acc=S.acc;d.classList.toggle('embed',EMBED);strip();over();if(S.over)return;chrome();side();stage();status();print()}
 
 let tt;const toast=t=>{const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,2200)};
 const snap=()=>{S.undo.push(S.pages.map(p=>({...p})));S.redo=[];S.dirty=true};
@@ -526,7 +521,7 @@ const MENU={Datei:[['Datei öffnen …','Strg+O'],['Mehrere Dateien öffnen …'
  'Ausgabe':[['Auswahl als PDF extrahieren …',''],['Als neuen Tab öffnen',''],0,['Jede Seite als Datei',''],['Alle N Seiten …','']],
  Hilfe:[['Fehlerprotokoll anzeigen',''],0,['Über Folio','']]};
 const items=m=>MENU[m].map(x=>x?`<button data-a="${x[2]||'demo'}">${x[0]}<kbd>${x[1]}</kbd></button>`:'<hr>').join('');
-const shut=()=>{$('#pop').hidden=true;$('.gear')?.classList.remove('on')};
+const shut=()=>{$('#pop').hidden=true;$('.mainmenu')?.classList.remove('on')};
 let last=-1;
 const EDGE=['ml','mr','mt','mb'];
 /* one place where a number enters: limits, "Alle gleich", and the size fields
@@ -540,7 +535,7 @@ const A={
  jump:k=>{S.print=k=='print';if(k!='print'){S.mode=k;S.tool=null}else if(S.mode=='start')S.mode='view';all()},
  mode:k=>{S.mode=k;S.tool=null;S.zoom=1;all()},tool:k=>{if(empty())return toast('Zuerst eine Datei öffnen');S.tool=k;S.zoom=1;S.sheet=0;all()},back:()=>{S.tool=null;all()},
  theme:k=>{S.theme=k;S.over=false;all()},over:()=>{S.over=true;all()},
- gear:()=>{const p=$('#pop'),open=!p.hidden&&p.dataset.m=='gear';shut();if(open)return;p.dataset.m='gear';p.className='menu big';p.style.left='8px';p.style.top=$('#title').offsetHeight+2+'px';p.hidden=false;$('.gear').classList.add('on');A.gm(S.gm)},
+ main:()=>{const p=$('#pop'),open=!p.hidden&&p.dataset.m=='main';shut();if(open)return;p.dataset.m='main';p.className='menu big';p.style.left='8px';p.style.top=$('#title').offsetHeight+2+'px';p.hidden=false;$('.mainmenu').classList.add('on');A.gm(S.gm)},
  gm:m=>{S.gm=m;$('#pop').innerHTML=`<div class="gl">${['Datei','Einstellungen','Hilfe'].map(x=>`<button data-a="gm:${x}" class="${x==m?'on':''}">${x}${ic('right')}</button>`).join('')}</div><div class="gr">${items(m)}</div>`},acc:k=>{S.acc=k;all()},tab:()=>toast('Das Konzept zeigt nur das erste Dokument'),rulers:()=>{S.rulers=!S.rulers;all()},
  box:k=>{S.box=S.box==k?'':k;side()},set:(k,v)=>{F[k]=v;if(k=='hand'||k=='range')S.pp=0;print()},
  step:(k,d)=>{put(k,Math.round((+F[k]+ +d)*100)/100);S.print?print():(side(),stage(),status())},
@@ -558,7 +553,7 @@ const A={
  undo:()=>swap(S.undo,S.redo),redo:()=>swap(S.redo,S.undo),save:()=>{S.dirty=false;chrome();toast('Gespeichert')},
  print:()=>{S.print=true;S.pp=0;all()},closeprint:()=>{S.print=false;all()},doprint:()=>{S.print=false;all();toast('Druckauftrag gesendet (Beispiel)')},pp:d=>{S.pp+= +d;print()},
  menu:(m,_,e)=>{const p=$('#pop'),b=e.target.closest('button'),r=b.getBoundingClientRect(),a=$('#app').getBoundingClientRect();if(!p.hidden&&p.dataset.m==m){p.hidden=true;return}p.dataset.m=m;p.className='menu';p.innerHTML=items(m);p.style.left=r.left-a.left+'px';p.style.top=r.bottom-a.top+4+'px';p.hidden=false}};
-addEventListener('click',e=>{const b=e.target.closest('[data-a]'),m=/^(menu:|gear|gm:)/.test(b?.dataset.a||'');if(!m)shut();if(!b||b.disabled)return;const[a,x,y]=b.dataset.a.split(':');A[a](x,y,e)});
+addEventListener('click',e=>{const b=e.target.closest('[data-a]'),m=/^(menu:|main|gm:)/.test(b?.dataset.a||'');if(!m)shut();if(!b||b.disabled)return;const[a,x,y]=b.dataset.a.split(':');A[a](x,y,e)});
 addEventListener('mouseover',e=>{const b=e.target.closest?.('.gl button');if(b&&!b.classList.contains('on'))A.gm(b.dataset.a.slice(3))});
 addEventListener('change',e=>{const t=e.target,k=t.dataset.f;
  if(t.id=='pgno'){A.go((parseInt(t.value)||1)-1-(S.tool=='book'?S.sheet:S.page));return}if(!k)return;
@@ -579,7 +574,7 @@ addEventListener('dragend',()=>{drag=null;document.querySelectorAll('.drop').for
 $('#view').addEventListener('scroll',rule);
 addEventListener('resize',()=>{if(S.over)return fitOver();stage();status()});
 /* #dark,layout or #light,tool=check opens a given state directly */
-for(const h of location.hash.slice(1).split(',')){if(['start','view','manage','layout'].includes(h))S.mode=h;if(h=='print')S.print=true;if(['light','dark','deep'].includes(h)){S.theme=h;S.over=false}if(['folio','orange','green','mono'].includes(h))S.acc=h;if(h.startsWith('tool='))S.tool=h.slice(5);if(h=='sel')S.sel=new Set([2,3]);if(h=='nup')F.nup=true;if(h=='one')S.over=false;if(h=='gear')setTimeout(()=>A.gear());if(['bleed','trim'].includes(h))S.box=h}
+for(const h of location.hash.slice(1).split(',')){if(['start','view','manage','layout'].includes(h))S.mode=h;if(h=='print')S.print=true;if(['light','dark'].includes(h)){S.theme=h;S.over=false}if(['folio','orange','green','mono'].includes(h))S.acc=h;if(h.startsWith('tool='))S.tool=h.slice(5);if(h=='sel')S.sel=new Set([2,3]);if(h=='nup')F.nup=true;if(h=='one')S.over=false;if(h=='main')setTimeout(()=>A.main());if(['bleed','trim'].includes(h))S.box=h}
 all();
 }
 </script>
