@@ -486,6 +486,14 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   being drawn, so it cannot be cancelled safely after that.
 - `packaging/windows/build.py` makes the installer. It installs the source with
   its own Python, not a packed .exe: helpers run as `sys.executable -m tools.…`.
+  It brings every program Folio calls, so that nothing has to be installed
+  besides. A new one goes into `build.py` and `system._shipped_programs()`; a
+  Python program such as ocrmypdf runs through `system.shipped_package_command()`.
+  Of LibreOffice only what the interface needs is left out. Its fonts and
+  hyphenation stay: they decide where lines break. ECI's colour profiles stay out,
+  their licence forbids passing them on.
+- Ending a program on Windows leaves its children running, and LibreOffice works
+  in one. `jobs._stop_process` ends them first (`system.stop_children()`).
   A new package goes into `packaging/windows/requirements.txt` and
   `THIRD-PARTY.txt`, a new Qt module into `QT_MODULES`/`QT_LIBRARIES`.
 

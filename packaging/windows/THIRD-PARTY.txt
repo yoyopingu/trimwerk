@@ -1,8 +1,9 @@
 Folio is free software under the GNU General Public License, version 3.
 Its source code: see README.md in the folder "app". The licence: app\LICENSE.
 
-The installer also contains these programs, unchanged. Each stays under its
-own licence, and its source code is available at the address given.
+The installer also contains these programs, unchanged; parts that Folio does
+not use were left out. Each stays under its own licence, and its source code is
+available at the address given.
 
 Python 3.13            PSF License            https://www.python.org/downloads/source/
 Ghostscript 10.08.1    GNU AGPL 3             https://github.com/ArtifexSoftware/ghostpdl-downloads/releases/tag/gs10081
@@ -10,6 +11,8 @@ Poppler 26.09.0        GNU GPL 2 or later     https://poppler.freedesktop.org/re
   built by             MIT                    https://github.com/oschwartz10612/poppler-windows
 Tesseract 5.5.6        Apache License 2.0     https://github.com/tesseract-ocr/tesseract/tree/5.5.6
 Tesseract languages    Apache License 2.0     https://github.com/tesseract-ocr/tessdata/tree/4.1.0
+LibreOffice 26.2.7     MPL 2.0                https://downloadarchive.documentfoundation.org/libreoffice/old/26.2.7.3/src/
+  fonts, hyphenation   see programs\libreoffice\LICENSE.html
 Microsoft Visual C++ runtime                  redistributable part of Visual Studio
 
 Python packages (their licences: python\Lib\site-packages\*.dist-info):
@@ -25,4 +28,9 @@ img2pdf                GNU LGPL 3             https://gitlab.mister-muffin.de/jo
 reportlab              BSD 3-Clause           https://pypi.org/project/reportlab/#files
 cryptography           Apache 2.0 or BSD      https://github.com/pyca/cryptography
 lxml                   BSD 3-Clause           https://github.com/lxml/lxml
+ocrmypdf               MPL 2.0                https://github.com/ocrmypdf/OCRmyPDF
+fpdf2                  GNU LGPL 3             https://github.com/py-pdf/fpdf2
+uharfbuzz              Apache License 2.0     https://github.com/harfbuzz/uharfbuzz
+pdfminer.six, pluggy, pydantic, rich, fonttools, jsonschema and what they need
+                       MIT, BSD, PSF          https://pypi.org
 cffi, pycparser, packaging, charset-normalizer   MIT, BSD, Apache   https://pypi.org

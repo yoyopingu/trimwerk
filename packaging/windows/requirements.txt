@@ -16,3 +16,25 @@ PyQt6==6.12.2
 PyQt6-Qt6==6.12.1
 PyQt6-sip==13.13.2
 reportlab==5.2.0
+
+# ocrmypdf, run as a program by the OCR tool, and what it needs.
+ocrmypdf==17.16.0
+annotated-types==0.8.0
+attrs==26.1.0
+fonttools==4.69.1
+fpdf2==2.9.0
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+markdown-it-py==4.4.0
+mdurl==0.1.2
+pdfminer.six==20260107
+pluggy==1.7.0
+pydantic==2.14.4
+pydantic_core==2.50.5
+Pygments==2.21.1
+referencing==0.37.0
+rich==15.0.0
+rpds-py==2026.12.2
+typing-inspection==0.4.5
+typing_extensions==4.16.0
+uharfbuzz==0.57.0

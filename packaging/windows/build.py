@@ -12,7 +12,7 @@ malware.
 
     Folio/app        main.py, tools, plugins
     Folio/python     Python with the packages of requirements.txt
-    Folio/programs   Ghostscript, Poppler, Tesseract
+    Folio/programs   Ghostscript, Poppler, Tesseract, LibreOffice
 
 tools/system.py finds the programs by this layout.
 """
@@ -62,6 +62,10 @@ SOURCES = {
     "osd.traineddata": (
         _TESSDATA + "osd.traineddata",
         "e19f2ae860792fdf372cf48d8ce70ae5da3c4052962fe22e9de1f680c374bb0e"),
+    "libreoffice.msi": (
+        "https://downloadarchive.documentfoundation.org/libreoffice/old/26.2.7.3/win/x86_64/"
+        "LibreOffice_26.2.7.3_Win_x86-64.msi",
+        "480fecf759fc6393bd614fbf43753eb95a8198fc1a065d41b727e3b664cd1e59"),
     "innosetup.exe": (
         _GITHUB + "jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe",
         "8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0"),
@@ -217,6 +221,51 @@ def programs():
         shutil.copy2(fetch(name + ".traineddata"), tesseract / "tessdata")
 
 
+def libreoffice():
+    """Unpacked, not installed: its own setup needs an administrator."""
+    source = WORK / "libreoffice"
+    on_windows(["msiexec", "/a", windows_path(fetch("libreoffice.msi")), "/qn",
+                "TARGETDIR=" + windows_path(source)])
+    office = source / "LibreOffice"
+    program, share = office / "program", office / "share"
+    # Its setup puts these two into the system. LibreOffice also looks for both
+    # beside itself. Among the fonts are Carlito and Caladea, as wide as Calibri
+    # and Cambria: without them and without Microsoft Office lines break elsewhere.
+    shutil.copytree(source / "Fonts", share / "fonts" / "truetype", dirs_exist_ok=True)
+    for path in (source / "System64").glob("*.dll"):
+        shutil.copy2(path, program)
+
+    # Folio only converts files with it, without a window. What goes is help,
+    # languages of the menus, pictures and helpers nobody can start from there.
+    # Its Python stays: without it not even a letter is converted.
+    for folder in (share / "gallery", program / "shlxthdl",
+                   *(path for path in share.glob("extensions/*")
+                     if not path.name.startswith("dict-"))):
+        shutil.rmtree(folder)
+    for path in (program / "resource").iterdir():
+        if path.name != "de":
+            shutil.rmtree(path)
+    # The style sheets of the help are read at every start.
+    help_text, office_help = office / "help", source / "help"
+    help_text.rename(office_help)
+    help_text.mkdir()
+    for path in office_help.glob("*.xsl"):
+        shutil.copy2(path, help_text)
+    unwanted = [path for path in (share / "config").glob("images_*.zip")
+                if "colibre" not in path.name]
+    unwanted += [path for path in program.glob("*.exe")
+                 if path.name not in ("soffice.exe", "xpdfimport.exe")]
+    unwanted += [path for path in (share / "registry" / "res").glob("*.xcd")
+                 if not path.stem.endswith(("_de", "-de", "_en-US", "-en-US"))]
+    # Spelling and synonyms change nothing on the page. Hyphenation does.
+    unwanted += [path for path in (share / "extensions").rglob("*")
+                 if path.suffix in (".aff", ".dat", ".idx")
+                 or path.suffix == ".dic" and not path.name.startswith("hyph")]
+    for path in unwanted:
+        path.unlink()
+    shutil.move(office, FOLIO / "programs" / "libreoffice")
+
+
 def installer(version):
     compiler = WORK / "innosetup"
     if not (compiler / "ISCC.exe").exists():
@@ -235,10 +284,11 @@ def main():
     sys.path.insert(0, str(REPO))
     from tools.version import VERSION
 
-    for name in ("Folio", "icon", "python", "poppler", "ghostscript", "tesseract"):
+    for name in ("Folio", "icon", "python", "poppler", "ghostscript", "tesseract",
+                 "libreoffice"):
         shutil.rmtree(WORK / name, ignore_errors=True)
     FOLIO.mkdir(parents=True)
-    for step in (app, programs, python):
+    for step in (app, programs, libreoffice, python):
         print(step.__name__, flush=True)
         step()
     print("installer", flush=True)

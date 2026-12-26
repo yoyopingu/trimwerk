@@ -81,8 +81,9 @@ Root: HKA; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueNa
 Filename: "{#Run}"; Parameters: "{#Arguments}"; WorkingDir: "{userdocs}"; Description: "{cm:LaunchProgram,Folio}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
-; What Python writes beside its files. Plugins the user added are left alone.
+; What Python writes beside its files, LibreOffice's too. Plugins the user added are left alone.
 Type: filesandordirs; Name: "{app}\python"
+Type: filesandordirs; Name: "{app}\programs"
 Type: filesandordirs; Name: "{app}\app\tools"
 Type: dirifempty; Name: "{app}\app\plugins"
 Type: dirifempty; Name: "{app}\app"

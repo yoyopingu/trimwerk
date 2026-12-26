@@ -100,11 +100,20 @@ Pillow 11.3+ provides PFM reading and QOI encoding.
 ### Windows
 
 Windows 10 (1809) or newer, 64 bit. Run `Folio-Setup-<version>.exe`. It needs
-no administrator rights, installs for the current user, and brings Python,
-Ghostscript, Poppler and Tesseract (German and English) with it. Install
-[LibreOffice](https://www.libreoffice.org/download/) separately to open and
-save Office files. The setup is not signed, so Windows warns that the publisher
-is unknown.
+no administrator rights, installs for the current user, and brings every program
+Folio uses with it: Python, Ghostscript, Poppler, Tesseract (German and English),
+OCRmyPDF and a LibreOffice of its own for Office files, which leaves an installed
+one alone. The setup is not signed, so Windows warns that the publisher is unknown.
+
+Two things it cannot bring: the printer's driver, and the ECI and Idealliance
+colour profiles (ISO Coated v2, PSO Coated v3, …). ECI does not allow passing its
+profiles on without written permission. Download them from
+[eci.org](https://www.eci.org/) and add them in the settings; until then the
+export uses generic CMYK and says so.
+
+Tesseract cannot be started from a folder whose name has letters outside the
+Windows language, such as `C:\Users\Łukasz` on a German Windows (`Müller` is
+fine). Choose another folder in the setup there, or OCR will not work.
 
 Build the setup with `python3 packaging/windows/build.py`, on Windows or on
 Linux with Wine; it also needs 7-Zip. The result is in `dist/`.
@@ -332,9 +341,9 @@ would rather allow later versions of the GPL, change the `license` field in
 `pyproject.toml` to `GPL-3.0-or-later`; the licence text is the same either way.
 
 Folio's source does not contain these components, except for the fonts. `pip`
-or your distribution installs them. The Windows setup does contain them, apart
-from LibreOffice and OCRmyPDF; it installs `THIRD-PARTY.txt` with the versions,
-the licences and where to get the source code:
+or your distribution installs them. The Windows setup does contain them; it
+installs `THIRD-PARTY.txt` with the versions, the licences and where to get the
+source code:
 
 | Component | Licence |
 | --- | --- |
