@@ -24,7 +24,7 @@ from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
                              QCheckBox, QDialog, QInputDialog, QLabel, QMenu,
                              QPushButton, QSizePolicy)
 from PyQt6.QtCore import Qt, pyqtSignal, QTimer, QPointF, QRect, QRectF, QEvent
-from PyQt6.QtGui import QPixmap, QUndoCommand, QUndoStack
+from PyQt6.QtGui import QKeySequence, QPixmap, QUndoCommand, QUndoStack
 from PyQt6 import sip
 from tools.colorspace import (cached_page_colorspaces, describe,
                               document_revision, page_colorspaces,
@@ -49,6 +49,7 @@ from tools.viewer.rulers import GuideHost, RulerBar, RulerCorner
 from tools.viewer.scrollbar import SlimScrollBar
 from tools.viewer.tab_base import owning_tab
 from tools.viewer.text_editor import PageTextEditor, copied_field, copy_field
+from tools.viewer.text_frame import ARROWS
 from tools.viewer.viewport import (ScreenWatcher, anchored_scroll,
                                    clamp_scroll, clamp_zoom, document_track_position,
                                    sheet_offset, sync_document_track, wheel_step)
@@ -205,11 +206,11 @@ class SinglePageView(GuideHost, QWidget):
         self._text_then = None          # what to do once the change is on the page
         self._text_wishes = []          # copy, cut or paste, asked for before the lift is in
         self._text_caret = None
-        self._text_field = None         # index of the field written last
+        self._text_written = ()         # indices of the fields written last
         self._text_page = (1., 1.)
         self._linger_timer = QTimer(self, singleShot=True, timeout=self._end_linger)
         self._move_timer = QTimer(self, singleShot=True,
-                                  timeout=lambda: self._apply_text(self._hold_text_field))
+                                  timeout=lambda: self._apply_text(self._hold_written_text))
         self._swap_uid = None
         self._swap_key = None           # the page _last_pm may stand in for, see _keep_picture
         self._region_stale = False
@@ -287,6 +288,11 @@ class SinglePageView(GuideHost, QWidget):
         self._view.text_edit_clicked.connect(self._click_text)
         self._view.text_frame_pressed.connect(self._grab_text)
         self._view.text_menu_requested.connect(self._text_menu)
+        self._view.text_field_toggled.connect(self._toggle_text)
+        self._view.text_area_selected.connect(self._select_text_area)
+        self._text_group = self._view.text_group
+        self._text_group.dragging.connect(self._show_text_lift)
+        self._text_group.placed.connect(self._group_dragged)
         self._crop_btn = self._navigation.crop
         self._crop_btn.toggled.connect(self._set_quick_crop_mode)
         self._view.crop_selected.connect(self._apply_quick_crop)
@@ -1758,6 +1764,8 @@ class SinglePageView(GuideHost, QWidget):
 
     def _clear_editable_text(self):
         self._text_editor.close_field()
+        self._clear_text_group()
+        self._view.cancel_text_area()
         self._drop_text_lift()
         self._text_generation += 1
         self._text_queue = self._text_then = None
@@ -1779,14 +1787,23 @@ class SinglePageView(GuideHost, QWidget):
         return checked
 
     def escape_text_edit(self):
+        if self._view.cancel_text_area():
+            return True
+        if self._text_group.active:
+            if not self._text_editor.input.isReadOnly():
+                self._close_text_group()
+            return True
         if self._text_editor.region is not None:
             if not self._text_editor.input.isReadOnly():
                 self._discard_text_field()
             return True
         return self.cancel_text_edit()
 
+    def _has_text_draft(self):
+        return self._text_editor.has_draft() or self._text_group.moved()
+
     def has_unapplied_text(self):
-        if self._text_editor.has_draft():
+        if self._has_text_draft():
             self._text_editor.message(tr("Textänderung übernehmen oder abbrechen."))
             return True
         return False
@@ -1797,7 +1814,7 @@ class SinglePageView(GuideHost, QWidget):
         Returns True if there is one. `then` runs once it is on the page, and
         not at all if it could not be applied.
         """
-        if not self._text_editor.has_draft():
+        if not self._has_text_draft():
             return False
         self._text_then = then
         if not self._text_editor.input.isReadOnly():
@@ -1849,7 +1866,8 @@ class SinglePageView(GuideHost, QWidget):
 
     def _text_hint(self):
         hint = (tr("In einen Text klicken, um ihn zu bearbeiten. Am Rand anfassen, um das "
-                   "Textfeld zu verschieben.") if self._text_regions
+                   "Textfeld zu verschieben. Neben den Texten ein Rechteck aufziehen, um "
+                   "mehrere auszuwählen.") if self._text_regions
                 else tr("Keine bearbeitbaren Textbereiche auf dieser Seite."))
         if self.has_unsaved_text():
             hint = tr("Text geändert. Mit Strg+S speichern.") + "  " + hint
@@ -1875,6 +1893,12 @@ class SinglePageView(GuideHost, QWidget):
                 return
             if index != self._text_editor.region:
                 self._close_text_field()
+        elif self._text_group.active:
+            if self._text_editor.input.isReadOnly():
+                return
+            if self.finish_text(lambda: self._click_text_at(spot)):
+                return
+            self._close_text_group()
         self._pick_text(index, point)
 
     def _click_text_at(self, spot):
@@ -1890,13 +1914,14 @@ class SinglePageView(GuideHost, QWidget):
             if self.has_unapplied_text():
                 return
             self._text_lingers = False
+            self._clear_text_group()
             self._drop_text_lift()
             self._view.select_text_region(index)
             editor.open_field(index, self._text_regions[index], self._text_families,
                               self._text_page, hold)
             self._text_wishes = []
             if hold:
-                self._ghost_text(index)
+                editor.input.picture, editor.input.picture_box = self._ghost_text(index)
             self._request_text("lift", index=index,
                                scale=editor.input.pixels_per_point() * self.devicePixelRatioF())
         elif not hold:
@@ -1911,15 +1936,131 @@ class SinglePageView(GuideHost, QWidget):
 
     def _ghost_text(self, index):
         """Something to drag until the field's own picture is there."""
-        view, frame = self._view, self._text_editor.input
+        view = self._view
         rect = view.text_region_rect(index)
+        x0, y0, x1, y1 = self._text_points(index)
+        box = QRectF(x0, y0, x1 - x0, y1 - y0)
         if view._pixmap is None or rect is None:
-            return
-        frame.picture = view._pixmap.copy(
-            rect.translated(-view._offset_x, -view._offset_y).toAlignedRect())
-        x0, y0, x1, y1 = self._text_regions[index]["box"]
+            return None, box
+        return view._pixmap.copy(
+            rect.translated(-view._offset_x, -view._offset_y).toAlignedRect()), box
+
+    def _text_points(self, index):
         width, height = self._text_page
-        frame.picture_box = QRectF(x0 * width, y0 * height, (x1 - x0) * width, (y1 - y0) * height)
+        return tuple(value * size for value, size in
+                     zip(self._text_regions[index]["box"], (width, height) * 2))
+
+    # ── several fields ───────────────────────────────────────────────────────
+
+    def _select_text(self, indices):
+        """Hold these fields as objects, whether it is one or many."""
+        indices = sorted({i for i in indices if 0 <= i < len(self._text_regions)})
+        self._close_text_field()
+        self._close_text_group()
+        if len(indices) == 1:
+            self._pick_text(indices[0], hold=True)
+        if len(indices) < 2:
+            return
+        self._text_lingers = False
+        self._clear_text_group()
+        self._text_group.open(indices, [self._text_points(i) for i in indices], self._text_page)
+        self._text_group.pictures = [ghost for i in indices if (ghost := self._ghost_text(i))[0]]
+        self._text_editor.input.close_field()
+        self._text_editor.set_group(len(indices))
+        self._view.setFocus()
+        self._text_wishes = []
+        self._request_text("lift", index=indices,
+                           scale=self._text_group._scale() * self.devicePixelRatioF())
+
+    def _selected_text_fields(self):
+        if self._text_group.active:
+            return self._text_group.indices
+        return () if self._text_editor.region is None else (self._text_editor.region,)
+
+    def _toggle_text(self, point):
+        """Shift or Ctrl and a click: add a field to the selection or take it out."""
+        if self._text_editor.input.isReadOnly():
+            return
+        spot = self._text_spot(point)
+
+        def toggle(chosen):
+            at = self._text_point(spot)
+            index = max(self._view._text_region_at(at), self._view._text_frame_at(at))
+            self._select_text(set(chosen) ^ {index})
+        # Applying a draft numbers the fields anew.
+        if not self.finish_text(lambda: toggle(self._text_written)):
+            toggle(self._selected_text_fields())
+
+    def _select_text_area(self, area, add):
+        def select(chosen):
+            hits = self._view.text_regions_in(area)
+            if hits or add:
+                self._select_text((set(chosen) if add else set()) | set(hits))
+        if self._text_editor.input.isReadOnly() or self._text_lingers:
+            # Pressing the button had the last change applied. It is still on its way.
+            self._text_then = lambda: select(self._text_written)
+        elif not self.finish_text(lambda: select(self._text_written)):
+            select(self._selected_text_fields())
+
+    def _clear_text_group(self):
+        if self._view.text_drag is self._text_group:
+            self._view.text_drag = None
+        self._text_group.clear()
+        if self._text_editor.group:
+            self._text_editor.set_group(0)
+
+    def _close_text_group(self):
+        """Let go of the group, back where it is in the document."""
+        if not self._text_group.active:
+            return
+        self._move_timer.stop()
+        shown = self._text_lift_shown
+        self._text_group.shift = QPointF()
+        if shown:
+            self._text_group.finish()
+            self._text_editor.set_group(0)
+        else:
+            self._clear_text_group()
+        self._text_editor.set_busy(False)
+        self._drop_text_lift()
+        self._text_hint()
+        if shown:
+            self._render()
+            self._linger()
+
+    def _group_dragged(self, finished):
+        if finished:
+            self._apply_text(self._hold_written_text)
+        else:
+            self._move_timer.start(600)     # arrow keys: one change for a run of them
+
+    def _group_key(self, event):
+        """Keys for the selected fields. Returns whether it was one of them."""
+        copy, cut = (event.matches(key) for key in
+                     (QKeySequence.StandardKey.Copy, QKeySequence.StandardKey.Cut))
+        if self._pen_btn.isChecked() and event.matches(QKeySequence.StandardKey.SelectAll):
+            def action():
+                if not self._text_editor.input.isReadOnly():
+                    everything = lambda: self._select_text(range(len(self._text_regions)))
+                    if not self.finish_text(everything):
+                        everything()
+        elif not self._text_group.active:
+            return False
+        elif event.key() in ARROWS:
+            step = 10. if event.modifiers() & Qt.KeyboardModifier.ShiftModifier else 1.
+
+            def action():
+                if not self._text_editor.input.isReadOnly():
+                    self._text_group.nudge(*(step * way for way in ARROWS[event.key()]))
+        elif copy or cut or event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
+            def action():
+                self._text_command("copy" if copy else "cut" if cut else "delete")
+        else:
+            return False
+        if event.type() == QEvent.Type.KeyPress:
+            action()
+        event.accept()
+        return True
 
     def _grab_text(self, index, point):
         """The pointer took hold of a field's edge, open or not."""
@@ -1934,9 +2075,7 @@ class SinglePageView(GuideHost, QWidget):
                 self._pick_text(self._view._text_frame_at(at), hold=True)
             if self.finish_text(again):
                 return
-            if editor.region is not None:
-                self._close_text_field()
-            self._pick_text(index, hold=True)
+            self._select_text([index])
         if editor.region == index:
             editor.input.begin_drag(point)
             self._view.text_drag = editor.input
@@ -1944,15 +2083,15 @@ class SinglePageView(GuideHost, QWidget):
     def _text_menu(self, index, point, where):
         if self._text_editor.input.isReadOnly():
             return
-        if index >= 0 and index != self._text_editor.region and not self.has_unapplied_text():
-            self._close_text_field()
-            self._pick_text(index, hold=True)
+        if (index >= 0 and index not in self._selected_text_fields()
+                and not self.has_unapplied_text()):
+            self._select_text([index])
         self._open_text_menu(where, self._text_spot(point))
 
     def _open_text_menu(self, where, spot=None):
         editor, menu = self._text_editor, QMenu(self)
-        opened = editor.region is not None
-        if opened and editor.input.editing:
+        opened, several = bool(self._selected_text_fields()), self._text_group.active
+        if editor.region is not None and editor.input.editing:
             for label, name in ((tr("Ausschneiden"), "cut_text"), (tr("Kopieren"), "copy_text"),
                                 (tr("Einfügen"), "paste_text")):
                 action = menu.addAction(label)
@@ -1960,8 +2099,10 @@ class SinglePageView(GuideHost, QWidget):
                 action.triggered.connect(getattr(editor.input, name))
             menu.addAction(tr("Alles auswählen")).triggered.connect(editor.input.selectAll)
             menu.addSeparator()
-        for label, name in ((tr("Textfeld ausschneiden"), "cut"), (tr("Textfeld kopieren"), "copy"),
-                            (tr("Textfeld löschen"), "delete")):
+        for label, name in (
+                (tr("Textfelder ausschneiden") if several else tr("Textfeld ausschneiden"), "cut"),
+                (tr("Textfelder kopieren") if several else tr("Textfeld kopieren"), "copy"),
+                (tr("Textfelder löschen") if several else tr("Textfeld löschen"), "delete")):
             action = menu.addAction(label)
             action.setEnabled(opened)
             action.triggered.connect(lambda _checked, name=name: self._text_command(name))
@@ -1972,34 +2113,34 @@ class SinglePageView(GuideHost, QWidget):
         menu.deleteLater()
 
     def _text_command(self, name):
-        editor = self._text_editor
+        editor, chosen = self._text_editor, self._selected_text_fields()
         if name in ("undo", "redo"):
             self.history(redo=name == "redo")
         elif editor.input.isReadOnly():
             return
-        elif name in ("copy", "cut", "paste") and self._text_job is not None and editor.region is not None:
+        elif name in ("copy", "cut", "paste") and self._text_job is not None and chosen:
             self._text_wishes.append(name)      # the child is still taking the field off
         elif name == "paste":
             self._paste_text()
-        elif editor.region is None:
+        elif not chosen:
             return
         elif name == "edit":
             editor.set_editing(True)
             self._show_text_lift()
         elif name == "hold":
-            if not self.finish_text(self._hold_text_field):
+            if not self.finish_text(self._hold_written_text):
                 editor.set_editing(False)
         elif name == "delete":
             self._move_timer.stop()
             editor.set_busy(True)
-            self._request_text("edit", index=editor.region, replacement="")
+            self._request_text("edit", index=list(chosen), replacement="")
         elif self._text_lift is not None:
             art = self._text_lift["art"]
             if art is None:
                 editor.message(tr("Dieses Textfeld kann nicht kopiert werden."))
                 return
             copy_field(os.path.join(self._text_lift["pending"].name, "field.pdf"), art,
-                       editor.original, self._text_key[0])
+                       "\n".join(self._text_regions[i]["text"] for i in chosen), self._text_key[0])
             if name == "cut":
                 self._text_command("delete")
 
@@ -2010,27 +2151,30 @@ class SinglePageView(GuideHost, QWidget):
             return
         if self.finish_text(lambda: self._paste_text(spot)):
             return
-        x0, y0, x1, y1 = field.art["box"]
+        boxes = [copied["box"] for copied in field.art["fields"]]
+        x0, y0 = (min(box[i] for box in boxes) for i in (0, 1))
+        x1, y1 = (max(box[i] for box in boxes) for i in (2, 3))
         width, height = self._text_page
         if spot is not None:
             x, y = spot[0] * width, spot[1] * height
         else:
             # Beside what it was copied from, and beside earlier copies.
-            taken = {tuple(round(v) for v in region["frame"]["origin"]) for region in self._text_regions}
-            step = 0
+            taken = [region["frame"]["origin"] for region in self._text_regions]
+            first, step = boxes[0], 0
             while step < 20:
                 x, y = x0 + 12 * step, y0 + 12 * step
-                if not any(abs(a - x) < 8 and abs(b - y) < 8 for a, b in taken):
+                if not any(abs(a - first[0] - 12 * step) < 8 and abs(b - first[1] - 12 * step) < 8
+                           for a, b in taken):
                     break
                 step += 1
         x = max(0, min(x, width - (x1 - x0)))
         y = max(0, min(y, height - (y1 - y0)))
         self._text_editor.message(tr("Textfeld wird eingefügt …"))
         self._close_text_field()
+        self._close_text_group()
         self._text_editor.input.setReadOnly(True)
-        self._text_then = self._hold_text_field
-        self._request_text("edit", paste={"path": field.path, "clip": field.art["clip"],
-                                          "rotation": field.art["rotation"], "at": (x, y)},
+        self._text_then = self._hold_written_text
+        self._request_text("edit", paste={**field.art, "path": field.path, "at": (x, y)},
                            keep=field)
 
     # ── what the view shows meanwhile ────────────────────────────────────────
@@ -2078,6 +2222,10 @@ class SinglePageView(GuideHost, QWidget):
             return
         if self._text_lingers:
             self._end_linger()
+        elif self._text_lift_shown and self._text_group.active:
+            if not self._text_group.text_shown:
+                self._text_group.text_shown = True
+                self._view.update()
         elif self._text_lift_shown and not self._text_editor.input.text_shown:
             self._text_editor.input.text_shown = True
             self._text_editor.input.place()
@@ -2096,6 +2244,8 @@ class SinglePageView(GuideHost, QWidget):
         self._text_lingers = False
         if self._text_editor.region is None:
             self._text_editor.input.close_field()
+        if self._text_group.lingers:
+            self._text_group.clear()
         then, self._text_then = self._text_then, None
         if then is not None:
             QTimer.singleShot(0, lambda: None if sip.isdeleted(self) else then())
@@ -2118,11 +2268,9 @@ class SinglePageView(GuideHost, QWidget):
         self._close_text_field()
         self._text_editor.input.close_field()
 
-    def _hold_text_field(self):
-        """Keep hold of the field just written, to go on moving it."""
-        index, self._text_field = self._text_field, None
-        if index is not None:
-            self._pick_text(index, hold=True)
+    def _hold_written_text(self):
+        """Keep hold of the fields just written, to go on moving them."""
+        self._select_text(self._text_written)
 
     # ── the child process ────────────────────────────────────────────────────
 
@@ -2131,16 +2279,22 @@ class SinglePageView(GuideHost, QWidget):
         if editor.input.editing:
             return                  # part of the draft
         if finished:
-            self._apply_text(self._hold_text_field)
+            self._apply_text(self._hold_written_text)
         elif self._view.text_drag is None and editor.input._press is None:
             self._move_timer.start(600)     # arrow keys: one change for a run of them
 
     def _apply_text(self, then=None):
         editor = self._text_editor
         self._move_timer.stop()
-        if not editor.has_draft() or editor.input.isReadOnly():
+        if not self._has_text_draft() or editor.input.isReadOnly():
             return
         self._text_then = then
+        if self._text_group.active:
+            shift = self._text_group.shift
+            editor.set_busy(True)
+            self._request_text("edit", index=list(self._text_group.indices),
+                               place={"shift": (shift.x(), shift.y())})
+            return
         replacement, formats, place = editor.request()
         editor.set_busy(True)
         self._request_text("edit", index=editor.region, replacement=replacement,
@@ -2154,13 +2308,18 @@ class SinglePageView(GuideHost, QWidget):
             self._text_failed(tr("Textbearbeitung fehlgeschlagen."))
             return
         self._text_editor.close_field(linger=True)
+        if self._text_group.active:
+            if not self._text_group.moved():
+                self._text_group.pictures = []      # deleted
+            self._text_group.finish()
+            self._text_editor.set_group(0)
         self._view.setFocus()
         self._drop_text_lift()
         self._keep_picture()
         # The child has read the new page already, so it is not scanned again.
         source = path, 0, source[2]
         self._text_key = uid, source, document_revision(path)
-        self._text_field = result["field"]
+        self._text_written = result["fields"]
         # Undo and Redo report through the tab's state. The regions have to
         # belong to the new page by then.
         self._quick_crop_undo.push(_PageSourceCommand(
@@ -2173,7 +2332,9 @@ class SinglePageView(GuideHost, QWidget):
     def _text_failed(self, message, lifting=False):
         self._text_then = None
         editor = self._text_editor
-        if lifting:
+        if self._text_group.active:
+            self._close_text_group()
+        elif lifting:
             self._discard_text_field()
         elif editor.region is not None:
             editor.set_busy(False)
@@ -2199,7 +2360,9 @@ class SinglePageView(GuideHost, QWidget):
         generation = self._text_generation
         key = self._text_key
         index = request.get("index")
-        expected = self._text_regions[index]["text"] if index is not None else None
+        if isinstance(index, int):
+            index = [index]
+        expected = [self._text_regions[i]["text"] for i in index] if index is not None else None
 
         def current():
             return (not sip.isdeleted(self) and self._text_generation == generation
@@ -2256,7 +2419,18 @@ class SinglePageView(GuideHost, QWidget):
             on_done=done, on_error=failed, on_finished=finish)
 
     def _text_lifted(self, result):
-        editor = self._text_editor
+        editor, group = self._text_editor, self._text_group
+        if group.active:
+            self._text_lift = result
+            if result["art"] is not None:
+                folder = result["pending"].name
+                group.pictures = [
+                    (QPixmap(os.path.join(folder, field["picture"])),
+                     QRectF(QPointF(*field["box"][:2]), QPointF(*field["box"][2:])))
+                    for field in result["art"]["fields"]]
+            if group.moved() or self._view.text_drag is group:
+                self._show_text_lift()
+            return
         if editor.region is None:
             return
         self._text_lift = result
@@ -2307,6 +2481,9 @@ class SinglePageView(GuideHost, QWidget):
         self._turn_to(max(0, min(self._page_count() - 1, page_1based - 1)))
 
     def eventFilter(self, obj, event):
+        if (obj is self._view and event.type() in (QEvent.Type.KeyPress, QEvent.Type.ShortcutOverride)
+                and self._group_key(event)):
+            return True
         if (obj is self._view and event.type() == QEvent.Type.KeyPress
                 and event.key() == Qt.Key.Key_Escape and self.escape_text_edit()):
             return True
@@ -2335,6 +2512,13 @@ class SinglePageView(GuideHost, QWidget):
     def history(self, redo=False):
         """Undo or redo in the open text field, else the last page change."""
         field = self._text_editor.input
+        if self._text_group.active:
+            if field.isReadOnly():
+                return
+            moved = self._text_group.moved()
+            self._close_text_group()
+            if moved:
+                return
         if self._text_editor.region is not None:
             if field.isReadOnly():
                 return
@@ -2352,6 +2536,8 @@ class SinglePageView(GuideHost, QWidget):
 
     def history_state(self):
         """(can undo, can redo), for what history() would act on."""
+        if self._text_group.active and self._text_editor.input.isReadOnly():
+            return False, False
         if self._text_editor.region is not None:
             if self._text_editor.input.isReadOnly():
                 return False, False
@@ -2375,7 +2561,7 @@ class SinglePageView(GuideHost, QWidget):
                 self.history(redo=k == Qt.Key.Key_Y or shift)
                 return
             if k == Qt.Key.Key_V and self._pen_btn.isChecked():
-                self._paste_text(); return
+                self._text_command("paste"); return
             # ── Zoom (Acrobat: Ctrl++/Ctrl+-, Ctrl+0=fit, Ctrl+1=100%) ──────
             if k in (Qt.Key.Key_Plus, Qt.Key.Key_Equal):
                 self._zoom_in(); return

@@ -442,6 +442,10 @@ A text field can also be handled as an object. Take it by its edge to:
   another page or into another document;
 - delete it with **Del**.
 
+To handle several fields together, start beside the texts and draw a rectangle
+over them. **Shift** or **Ctrl** and a click adds a field or takes it out, and
+**Ctrl+A** selects all. They are moved, copied and deleted like a single one.
+
 The panel and the right mouse button offer the same. Moving and copying keep
 the letters exactly as they are in the PDF.
 

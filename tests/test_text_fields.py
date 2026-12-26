@@ -1,8 +1,10 @@
 """Text fields as objects: edit in place, move, resize, copy, paste and delete."""
 import os
 from pathlib import Path
+from unittest.mock import patch
 
 import pikepdf
+import pymupdf
 from PyQt6.QtCore import QPoint, Qt
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication
@@ -11,7 +13,7 @@ from reportlab.pdfgen.canvas import Canvas
 
 from tests.support import _TMP, _app, _open_single_view, _settle
 from tools.jobs import Job
-from tools.pdf_text import run_text_edit
+from tools.pdf_text import _keep_text, _spans, run_text_edit
 
 LEFT = Qt.MouseButton.LeftButton
 CTRL = Qt.KeyboardModifier.ControlModifier
@@ -51,14 +53,14 @@ def test_a_moved_field_keeps_its_glyphs_and_leaves_the_rest_alone():
     result, page = _step(source, index, None, PARAGRAPH, place={"shift": (30, 100)})
     assert result["status"] == "edited"
     after = result["scan"]["regions"]
-    moved, old = after[result["field"]], before["regions"][index]
+    moved, old = after[result["fields"][0]], before["regions"][index]
     assert moved["text"] == PARAGRAPH and moved["runs"] == old["runs"]
     for a, b, by in zip(moved["frame"]["origin"], old["frame"]["origin"], (30, 100)):
         assert abs(a - b - by) < .1
     headline = _region(result["scan"], "Headline")
     assert after[headline]["box"] == before["regions"][_region(before, "Headline")]["box"]
     # Deleted text must not remain in the file, out of sight.
-    result, page = _step(page, result["field"], "", PARAGRAPH)
+    result, page = _step(page, result["fields"][0], "", PARAGRAPH)
     assert [region["text"] for region in result["scan"]["regions"]] == ["Headline"]
     with pikepdf.open(page) as pdf:
         assert not any(b"The first line" in obj.read_bytes()
@@ -70,9 +72,9 @@ def test_a_copy_on_top_of_its_original_stays_a_field_of_its_own():
     index = _region(_step(source)[0], "The first")
     lift, page = _step(source, index, None, PARAGRAPH, lift=True)
     assert "first" not in PdfReader(page).pages[0].extract_text()
-    art = lift["art"]
-    paste = {"path": str(Path(lift["pending"].name) / "field.pdf"), "clip": art["clip"],
-             "rotation": art["rotation"], "at": [art["box"][0] + 5, art["box"][1] + 5]}
+    box = lift["art"]["fields"][0]["box"]
+    paste = {**lift["art"], "path": str(Path(lift["pending"].name) / "field.pdf"),
+             "at": [box[0] + 5, box[1] + 5]}
     result, page = _step(source, paste=paste)
     assert [region["text"] for region in result["scan"]["regions"]].count(PARAGRAPH) == 2
     # Either can go without taking letters of the other along.
@@ -85,11 +87,10 @@ def test_a_copy_on_top_of_its_original_stays_a_field_of_its_own():
 def test_a_field_is_pasted_upright_on_a_turned_page():
     source = _source("field_turned.pdf")
     lift, _ = _step(source, _region(_step(source)[0], "Head"), None, "Headline", lift=True)
-    paste = {"path": str(Path(lift["pending"].name) / "field.pdf"), "clip": lift["art"]["clip"],
-             "rotation": 0, "at": (20, 30)}
+    paste = {**lift["art"], "path": str(Path(lift["pending"].name) / "field.pdf"), "at": (20, 30)}
     for rotation in (0, 90, 180, 270):
         result, _ = _step(source, paste=paste, rotation=rotation)
-        frame = result["scan"]["regions"][result["field"]]["frame"]
+        frame = result["scan"]["regions"][result["fields"][0]]["frame"]
         assert abs(frame["angle"]) < .01, (rotation, frame)
         assert 20 < frame["origin"][0] < 40 and 30 < frame["origin"][1] < 50, (rotation, frame)
 
@@ -241,3 +242,92 @@ def test_fields_are_moved_copied_pasted_resized_and_deleted_like_objects():
         assert [region["text"] for region in _step(output)[0]["regions"]].count(PARAGRAPH) == 1
     finally:
         editor.close()
+
+
+def test_a_rectangle_selects_fields_to_move_copy_and_delete_together():
+    editor = _Editor(_source("field_group.pdf"))
+    try:
+        single, field, view = editor.single, editor.field, editor.single._view
+        group = view.text_group
+
+        def origins():
+            return {region["text"]: region["frame"]["origin"] for region in single._text_regions}
+        start = origins()
+        editor.drag(view, editor.at(380, 20), editor.at(60, 135))
+        assert len(group.indices) == 2 and not field.isVisible()
+        assert single._quick_crop_undo.count() == 0
+
+        # Shift and a click takes one out, and adds it again.
+        QTest.mouseClick(view, LEFT, Qt.KeyboardModifier.ShiftModifier, editor.at(60, 50))
+        editor.idle()
+        assert not group.active and field.isVisible() and not field.editing
+        QTest.mouseClick(view, LEFT, Qt.KeyboardModifier.ShiftModifier, editor.at(60, 50))
+        editor.idle()
+        assert len(group.indices) == 2
+
+        editor.drag(view, editor.at(60, 50), editor.at(90, 250))
+        assert single._quick_crop_undo.count() == 1 and len(group.indices) == 2
+        for text, (x, y) in origins().items():
+            assert abs(x - start[text][0] - 30) < 2 and abs(y - start[text][1] - 200) < 2
+
+        before = origins()
+        for _ in range(3):
+            QTest.keyClick(view, Qt.Key.Key_Left)
+        assert single.has_unapplied_text()
+        editor.idle()
+        assert all(abs(before[text][0] - x - 3) < .1 for text, (x, _) in origins().items())
+        assert single._quick_crop_undo.count() == 2
+
+        QTest.keyClick(view, Qt.Key.Key_C, CTRL)
+        QTest.keyClick(view, Qt.Key.Key_V, CTRL)
+        editor.idle()
+        assert editor.texts() == ["Headline"] * 2 + [PARAGRAPH] * 2 and len(group.indices) == 2
+        QTest.keyClick(view, Qt.Key.Key_Delete)
+        editor.idle()
+        assert editor.texts() == ["Headline", PARAGRAPH] and not group.active
+        QTest.keyClick(view, Qt.Key.Key_Z, CTRL)
+        editor.idle()
+        assert len(editor.texts()) == 4
+
+        QTest.keyClick(view, Qt.Key.Key_A, CTRL)
+        editor.idle()
+        assert len(group.indices) == 4
+        QTest.keyClick(view, Qt.Key.Key_Escape)
+        assert not group.active and single._navigation.pen.isChecked()
+    finally:
+        editor.close()
+
+
+def test_a_click_into_a_group_opens_the_field_under_it():
+    editor = _Editor(_source("field_group_click.pdf"))
+    try:
+        view = editor.single._view
+        QTest.keyClick(view, Qt.Key.Key_A, CTRL)
+        editor.idle()
+        QTest.mouseClick(view, LEFT, pos=editor.at(60, 50))
+        editor.idle()
+        assert not view.text_group.active
+        assert editor.field.editing and editor.field.toPlainText() == "Headline"
+    finally:
+        editor.close()
+
+
+def test_a_full_page_is_taken_apart_line_by_line_not_letter_by_letter():
+    # One area per letter had MuPDF compare every letter with every other:
+    # moving a field took twenty seconds on a page like this one.
+    source = os.path.join(_TMP, "field_dense.pdf")
+    canvas = Canvas(source, pagesize=(595, 842))
+    for i in range(65):
+        canvas.setFont("Helvetica", 9)
+        canvas.drawString(30, 810 - 12 * i, "Illicit filling, I. " * 7)
+    canvas.save()
+    regions = _step(source)[0]["regions"]
+    with pymupdf.open(source) as doc:
+        page = doc[0]
+        with patch.object(pymupdf.Page, "add_redact_annot", autospec=True,
+                          side_effect=pymupdf.Page.add_redact_annot) as added:
+            _keep_text(pymupdf, page, _spans(pymupdf, page), [], inverse=False)
+        assert added.call_count < 70
+        assert not doc.reload_page(page).get_text().strip()
+    result, _ = _step(source, 0, None, regions[0]["text"], place={"shift": (3, 0)})
+    assert result["status"] == "edited"

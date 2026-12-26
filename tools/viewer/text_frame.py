@@ -21,7 +21,7 @@ _HANDLE = 4
 _KEYS = QKeySequence.StandardKey
 _EDIT_KEYS = (_KEYS.Copy, _KEYS.Cut, _KEYS.Paste, _KEYS.SelectAll, _KEYS.Undo, _KEYS.Redo,
               _KEYS.Bold, _KEYS.Italic, _KEYS.Delete, _KEYS.Backspace)
-_ARROWS = {Qt.Key.Key_Left: (-1, 0), Qt.Key.Key_Right: (1, 0),
+ARROWS = {Qt.Key.Key_Left: (-1, 0), Qt.Key.Key_Right: (1, 0),
            Qt.Key.Key_Up: (0, -1), Qt.Key.Key_Down: (0, 1)}
 
 
@@ -509,7 +509,7 @@ class TextFrame(QGraphicsView):
             typed = event.text() and not event.modifiers() & (
                 Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier
                 | Qt.KeyboardModifier.MetaModifier)
-            if (any(event.matches(key) for key in _EDIT_KEYS) or event.key() in _ARROWS
+            if (any(event.matches(key) for key in _EDIT_KEYS) or event.key() in ARROWS
                     or typed and event.key() != Qt.Key.Key_Escape):
                 event.accept()
                 return True
@@ -576,9 +576,9 @@ class TextFrame(QGraphicsView):
 
     def _handle(self, event, key):
         """Keys for a field that is selected as an object."""
-        if key in _ARROWS:
+        if key in ARROWS:
             step = 10. if event.modifiers() & Qt.KeyboardModifier.ShiftModifier else 1.
-            dx, dy = _ARROWS[key]
+            dx, dy = ARROWS[key]
             self.dragging.emit()
             self.nudge(dx * step, dy * step)
             return

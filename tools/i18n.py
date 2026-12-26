@@ -1840,12 +1840,17 @@ _EN: dict[str, str] = {
         "This font style is unavailable or cannot be embedded. Choose another font.",
     "Übernehmen": "Apply",
     "Textbereiche werden gesucht …": "Finding text areas …",
-    "In einen Text klicken, um ihn zu bearbeiten. Am Rand anfassen, um das Textfeld zu verschieben.":
-        "Click into a text to edit it. Drag its edge to move the text field.",
+    "In einen Text klicken, um ihn zu bearbeiten. Am Rand anfassen, um das Textfeld zu verschieben. Neben den Texten ein Rechteck aufziehen, um mehrere auszuwählen.":
+        "Click into a text to edit it. Drag its edge to move the text field. Drag a rectangle beside the texts to select several.",
     "Ziehen oder Pfeiltasten verschieben das Textfeld, die Griffe ändern die Breite. Klick in den Text zum Bearbeiten.":
         "Drag or use the arrow keys to move the text field, and the handles to change its width. Click into the text to edit it.",
     "Ausschneiden": "Cut",
     "Einfügen": "Paste",
+    "{n} Textfelder ausgewählt. Ziehen oder Pfeiltasten verschieben sie zusammen.":
+        "{n} text fields selected. Drag them or use the arrow keys to move them together.",
+    "Textfelder ausschneiden": "Cut text fields",
+    "Textfelder kopieren": "Copy text fields",
+    "Textfelder löschen": "Delete text fields",
     "Textfeld kopieren": "Copy text field",
     "Textfeld ausschneiden": "Cut text field",
     "Textfeld einfügen": "Paste text field",

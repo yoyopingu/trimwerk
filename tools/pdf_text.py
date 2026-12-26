@@ -34,12 +34,15 @@ def run_text_edit(job, source, region=None, replacement=None, expected=None, siz
                   *, place=None, lift=False, paste=None):
     """Run one step of a text edit on a page, in a child process.
 
-    Without a region: list the text fields. `lift` takes a field off the page
-    and returns what the editor needs to show it in place. `place` moves the
-    field by a distance in displayed points and can give it a width. `paste`
-    adds a field that an earlier lift wrote to a file.
+    Without a region: list the text fields. `region` is the number of one, or
+    a list with their texts in `expected` to lift, move or delete several.
+    `lift` takes them off the page and returns what the editor needs to show
+    them in place. `place` moves them by a distance in displayed points and can
+    give a single one a width. `paste` adds fields that an earlier lift wrote.
     """
     path, index, rotation = source
+    if isinstance(region, int):
+        region, expected = [region], [expected]
     with tempfile.TemporaryDirectory(prefix="folio_text_work_") as directory:
         work = Path(directory)
         (work / "request.json").write_text(json.dumps({
@@ -641,87 +644,141 @@ def _mark_shaped_text(scratch, text):
         doc.xref_set_key(xref, "FolioLogicalText", "<FEFF" + actual.decode("ascii") + ">")
 
 
-def _remove_region(fitz, page, region, blocks):
-    removed = [{"lines": [{"spans": line["spans"]} for line in region["lines"]]}]
+def _remove_regions(fitz, page, chosen, blocks):
+    removed = [{"lines": region["lines"]} for region in chosen]
     expected = _glyphs(blocks) - _glyphs(removed)
-    if "form" in region:
-        doc = page.parent
-        doc.update_stream(region["form"], b" ")
-        # The text itself sits in a form further in. Leave no way to it.
-        doc.xref_set_key(region["form"], "Resources", "<<>>")
-        doc.xref_set_key(region["form"], "FolioField", "null")
-        page = doc.reload_page(page)
-        return page if _glyphs(_spans(fitz, page)) == expected else None
-    if "logical_form" in region:
-        # This form contains only replacement text we wrote. Clearing it
-        # also clears cluster glyphs that do not have individual text boxes.
-        doc = page.parent
-        art = [entry for entry in page.get_bboxlog() if not entry[0].endswith("-text")]
-        doc.update_stream(region["logical_form"], b"")
-        page = doc.reload_page(page)
-        if [entry for entry in page.get_bboxlog() if not entry[0].endswith("-text")] != art:
-            return None
-        return page if _glyphs(_spans(fitz, page)) == expected else None
-    # Redaction works by place and would also take glyphs of a placed field
-    # lying over this text. Put those fields back as they were afterwards.
-    doc, fields = page.parent, _placed_fields(page)
-    with _hidden(doc, fields):
-        page = doc.reload_page(page)
-        _redact(fitz, page, (char for line in region["lines"]
-                             for span in line["spans"] for char in span["chars"]))
-        for ident, (_, name) in _placed_fields(page).items():
-            doc.xref_set_key(page.xref, f"Resources/XObject/{name}", f"{fields[ident][0]} 0 R")
+    doc = page.parent
+    for region in chosen:
+        if "form" in region:
+            doc.update_stream(region["form"], b" ")
+            # The text itself sits in a form further in. Leave no way to it.
+            doc.xref_set_key(region["form"], "Resources", "<<>>")
+            doc.xref_set_key(region["form"], "FolioField", "null")
+        elif "logical_form" in region:
+            # This form contains only replacement text we wrote. Clearing it
+            # also clears cluster glyphs that do not have individual text boxes.
+            art = [entry for entry in page.get_bboxlog() if not entry[0].endswith("-text")]
+            doc.update_stream(region["logical_form"], b"")
+            page = doc.reload_page(page)
+            if [entry for entry in page.get_bboxlog() if not entry[0].endswith("-text")] != art:
+                return None
     page = doc.reload_page(page)
+    plain = [region for region in chosen if "form" not in region and "logical_form" not in region]
+    if plain:
+        # Redaction works by place and would also take glyphs of a placed field
+        # lying over this text. Put those fields back as they were afterwards.
+        fields = _placed_fields(page)
+        with _hidden(doc, fields):
+            page = doc.reload_page(page)
+            _keep_text(fitz, page, _spans(fitz, page), plain, inverse=True)
+            for ident, (_, name) in _placed_fields(page).items():
+                doc.xref_set_key(page.xref, f"Resources/XObject/{name}", f"{fields[ident][0]} 0 R")
+        page = doc.reload_page(page)
     return page if _glyphs(_spans(fitz, page)) == expected else None
 
 
-def _redact(fitz, page, chars):
-    for char in chars:
-        # A thin band through each glyph is enough. Tall character boxes
-        # can overlap text on adjacent baselines, even on a clean page.
-        box = fitz.Rect(char["bbox"])
-        if box.is_empty:
+def _band(fitz, box):
+    # A thin band through each glyph is enough. Tall character boxes
+    # can overlap text on adjacent baselines, even on a clean page. Its ends
+    # stay where they are: shortened, it would miss a narrow first or last letter.
+    return fitz.Rect(box.x0, box.y0 + box.height * .35, box.x1, box.y1 - box.height * .35)
+
+
+def _keep_text(fitz, page, blocks, regions, inverse=False):
+    """Remove all text but that of `regions`, or with `inverse` only theirs."""
+    ours = _glyphs([{"lines": region["lines"]} for region in regions])
+    kept, bands, single = [], [], []
+    for block in blocks:
+        for line in block.get("lines", ()):
+            sides = {True: [], False: []}
+            for span in line["spans"]:
+                for char in span["chars"]:
+                    if not char["c"].isspace() and not fitz.Rect(char["bbox"]).is_empty:
+                        key = char["c"], *(round(value, 2) for value in char["origin"])
+                        sides[(key in ours) == inverse].append(char["bbox"])
+            going, staying = sides[True], sides[False]
+            if staying:
+                kept.append(_union(fitz, staying))
+            if going and not staying and 0 in (round(v, 6) for v in line["dir"]):
+                box = _union(fitz, going)
+                if abs(line["dir"][0]) < .5:        # upright band for sideways text
+                    turned = _band(fitz, fitz.Rect(box.y0, box.x0, box.y1, box.x1))
+                    band = fitz.Rect(turned.y0, turned.x0, turned.y1, turned.x1)
+                else:
+                    band = _band(fitz, box)
+                bands.append((band, going))
+            else:
+                single.extend(going)
+    # MuPDF compares every glyph with every area, so one area per glyph takes
+    # many seconds on a full page. Take whole lines, and join them as long as
+    # nothing that stays is in between.
+    areas = []
+    for band, boxes in bands:
+        if any(band.intersects(box) for box in kept):
+            single.extend(boxes)
             continue
-        inset_x, inset_y = box.width * .35, box.height * .35
-        area = box + (inset_x, inset_y, -inset_x, -inset_y)
+        joined = areas[-1] | band if areas else None
+        if joined is not None and not any(joined.intersects(box) for box in kept):
+            areas[-1] = joined
+        else:
+            areas.append(band)
+    for box in single:
+        box = fitz.Rect(box)
+        areas.append(box + (box.width * .35, box.height * .35, -box.width * .35, -box.height * .35))
+    for area in areas:
         page.add_redact_annot(area, fill=False, cross_out=False)
     page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE,
                           graphics=fitz.PDF_REDACT_LINE_ART_NONE,
                           text=fitz.PDF_REDACT_TEXT_REMOVE)
 
 
-def _isolate(fitz, page, region):
-    """Leave nothing but one field on the page, or return None."""
+def _isolate(fitz, page, regions):
+    """A document with one page per field and nothing else on it, or None.
+
+    One document, so that fields sharing a font go on sharing it.
+    """
     doc = page.parent
-    if "form" in region:
-        # The page's images would otherwise be copied along with the field.
-        doc.xref_set_key(page.xref, "Resources",
-                         f"<</XObject<</{region['name']} {region['form']} 0 R>>>>")
-        page = _show_only(page, region["name"])
-    else:
-        for xref, _ in _placed_fields(page).values():
-            doc.update_stream(xref, b" ")
-        page = doc.reload_page(page)
-        page.add_redact_annot(page.rect, fill=False, cross_out=False)
-        page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_REMOVE,
-                              graphics=fitz.PDF_REDACT_LINE_ART_REMOVE_IF_TOUCHED,
-                              text=fitz.PDF_REDACT_TEXT_NONE)
-        keep = _glyphs([{"lines": region["lines"]}])
-        _redact(fitz, page, [char for block in _spans(fitz, page) for line in block.get("lines", ())
-                             for span in line["spans"] for char in span["chars"]
-                             if not char["c"].isspace()
-                             and not keep & _glyphs([{"lines": [{"spans": [{"chars": [char]}]}]}])])
-        page = doc.reload_page(page)
-    if (_glyphs(_spans(fitz, page)) != _glyphs([{"lines": region["lines"]}])
-            or any(not kind.endswith("-text") for kind, _ in page.get_bboxlog())):
-        return None
-    return page
+    numbers = [None] * len(regions)
+    for i, region in enumerate(regions):
+        if "form" in region:
+            doc.fullcopy_page(0)
+            numbers[i] = doc.page_count - 1
+            alone = doc[numbers[i]]
+            # The page's images would otherwise be copied along with the field.
+            doc.xref_set_key(alone.xref, "Resources",
+                             f"<</XObject<</{region['name']} {region['form']} 0 R>>>>")
+            _show_only(alone, region["name"])
+    plain = [i for i, region in enumerate(regions) if "form" not in region]
+    if plain:
+        page = doc[0]
+        with _hidden(doc, _placed_fields(page)):
+            page = doc.reload_page(page)
+            page.add_redact_annot(page.rect, fill=False, cross_out=False)
+            page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_REMOVE,
+                                  graphics=fitz.PDF_REDACT_LINE_ART_REMOVE_IF_TOUCHED,
+                                  text=fitz.PDF_REDACT_TEXT_NONE)
+            page = doc.reload_page(page)
+            _keep_text(fitz, page, _spans(fitz, page), [regions[i] for i in plain])
+        numbers[plain[0]] = 0
+        for i in plain[1:]:
+            doc.fullcopy_page(0)
+            numbers[i] = doc.page_count - 1
+        if len(plain) > 1:
+            for i in plain:
+                alone = doc[numbers[i]]
+                _keep_text(fitz, alone, _spans(fitz, alone), [regions[i]])
+    doc.select(numbers)
+    for alone, region in zip(doc, regions):
+        if (_glyphs(_spans(fitz, alone)) != _glyphs([{"lines": region["lines"]}])
+                or any(not kind.endswith("-text") for kind, _ in alone.get_bboxlog())):
+            return None
+    return doc
 
 
-def _place(page, rect, art, clip, angle, ident):
+def _place(page, rect, art, clip, angle, ident, number=0):
     """Show part of another document's page here, as a field of its own."""
     before = {name for _, name, parent, _ in page.get_xobjects() if not parent}
-    page.show_pdf_page(rect, art, 0, rotate=angle, clip=clip)
+    page.show_pdf_page(rect, art, number, rotate=angle, clip=clip)
     doc = page.parent
     (xref,) = [xref for xref, name, parent, _ in page.get_xobjects()
                if not parent and name not in before]
@@ -734,8 +791,30 @@ def _field_bounds(fitz, page, region):
     return (region["box"] + (-bleed, -bleed, bleed, bleed)) & page.rect
 
 
-def _save_lift(fitz, work, page, field, region, regions, obstacles, rotation, scale):
-    """The files and measurements the editor shows a field with."""
+def _shown_box(page, rotation, rect):
+    corners = [_shown(page, rotation, point) for point in (rect.tl, rect.br)]
+    x0, x1 = sorted(corner[0] for corner in corners)
+    y0, y1 = sorted(corner[1] for corner in corners)
+    return x0, y0, x1, y1
+
+
+def _save_fields(fitz, work, page, fields, chosen, rotation, scale):
+    """The fields on their own: a page each to paste, and pictures to drag."""
+    art, files = [], ["field.pdf"]
+    for i, (field, region) in enumerate(zip(fields, chosen)):
+        clip = _field_bounds(fitz, page, region)
+        name = f"field{i}.png"
+        zoom = min(scale or 2, 3000 / max(clip.width, clip.height, 1))
+        field.get_pixmap(matrix=fitz.Matrix(zoom, zoom).prerotate(rotation), clip=clip,
+                         alpha=True).save(work / name)
+        files.append(name)
+        art.append({"box": _shown_box(page, rotation, clip), "clip": tuple(clip), "picture": name})
+    fields.save(work / "field.pdf", garbage=3, deflate=True)
+    return {"rotation": rotation % 360, "fields": art}, files
+
+
+def _save_layout(fitz, work, page, region, regions, obstacles, rotation):
+    """The measurements and fonts the editor sets the text with."""
     files = []
     layout = _shown_frame(fitz, page, rotation, region,
                           _layout_area(fitz, page, region, regions, obstacles))
@@ -755,39 +834,25 @@ def _save_lift(fitz, work, page, field, region, regions, obstacles, rotation, sc
             if data:
                 (work / names[name]).write_bytes(data)
                 files.append(names[name])
-    response = {"layout": layout, "fonts": [names[style[0]] for _, style in region["runs"]],
-                "art": None}
-    if field is not None:
-        clip = _field_bounds(fitz, page, region)
-        corners = [_shown(page, rotation, point) for point in (clip.tl, clip.br)]
-        x0, x1 = sorted(corner[0] for corner in corners)
-        y0, y1 = sorted(corner[1] for corner in corners)
-        # The picture shown while the field is dragged.
-        scale = min(scale or 2, 3000 / max(clip.width, clip.height, 1))
-        field.get_pixmap(matrix=fitz.Matrix(scale, scale).prerotate(rotation), clip=clip,
-                         alpha=True).save(work / "field.png")
-        field.parent.save(work / "field.pdf", garbage=3, deflate=True)
-        files += ["field.png", "field.pdf"]
-        response["art"] = {"box": (x0, y0, x1, y1), "clip": tuple(clip), "rotation": rotation % 360}
-    return response, files
+    return {"layout": layout, "fonts": [names[style[0]] for _, style in region["runs"]]}, files
 
-
-def _paste(fitz, page, rotation, paste, ident):
-    """Put a copied field at a place given in displayed points."""
+def _paste(fitz, page, rotation, paste, idents):
+    """Put copied fields on the page, the first corner of all of them at a
+    place given in displayed points."""
+    boxes = [field["box"] for field in paste["fields"]]
+    left, top = min(box[0] for box in boxes), min(box[1] for box in boxes)
+    shown_width, shown_height = _shown_size(page, rotation)
     with fitz.open(paste["path"]) as art:
-        clip = fitz.Rect(paste["clip"])
-        turn = (rotation - paste["rotation"]) % 360
-        width, height = clip.width, clip.height
-        if is_quarter_turned(paste["rotation"]):
-            width, height = height, width
-        x, y = paste["at"]
-        shown_width, shown_height = _shown_size(page, rotation)
-        corners = [_turned((px / shown_width, py / shown_height), -rotation)
-                   for px, py in ((x, y), (x + width, y + height))]
-        rect = fitz.Rect(*(value * size for corner in corners
-                           for value, size in zip(corner, (page.rect.width, page.rect.height))))
-        rect.normalize()
-        _place(page, rect, art, clip, turn, ident)
+        for number, (field, ident) in enumerate(zip(paste["fields"], idents)):
+            x0, y0, x1, y1 = field["box"]
+            dx, dy = paste["at"][0] - left, paste["at"][1] - top
+            corners = [_turned(((x + dx) / shown_width, (y + dy) / shown_height), -rotation)
+                       for x, y in ((x0, y0), (x1, y1))]
+            rect = fitz.Rect(*(value * size for corner in corners
+                               for value, size in zip(corner, (page.rect.width, page.rect.height))))
+            rect.normalize()
+            _place(page, rect, art, fitz.Rect(field["clip"]),
+                   (rotation - paste["rotation"]) % 360, ident, number)
 
 
 def _edit(fitz, work, request):
@@ -808,7 +873,6 @@ def _edit(fitz, work, request):
             return {"status": "unsupported"}
         writer.write(snapshot)
     content = work / "content.pdf"
-    ident = uuid4().hex
     files, response = ["page.pdf"], {"status": "edited"}
     with fitz.open(snapshot) as doc, fitz.open() as art:
         page = doc[0]
@@ -824,46 +888,56 @@ def _edit(fitz, work, request):
         # existing redaction annotations and intersecting links.
         page = _without_annotations(page)
         if paste is not None:
-            _paste(fitz, page, rotation, paste, ident)
+            idents = [uuid4().hex for _ in paste["fields"]]
+            _paste(fitz, page, rotation, paste, idents)
         else:
             page, blocks, regions = _scan(fitz, page)
-            selected = request["region"]
-            if not (0 <= selected < len(regions)) or regions[selected]["text"] != request["expected"]:
+            wanted = request["region"]
+            if any(not 0 <= i < len(regions) or regions[i]["text"] != text
+                   for i, text in zip(wanted, request["expected"])):
                 return {"status": "unsupported"}
-            region = regions[selected]
-            move = (_page_vector(fitz, rotation, place["shift"]) if place else None)
+            chosen = [regions[i] for i in wanted]
+            idents = [uuid4().hex for _ in chosen]
+            move = _page_vector(fitz, rotation, place["shift"]) if place else None
             # Moving or copying takes the glyphs along as they are.
             whole = replacement is None or request["lift"]
-            field = None
+            fields = None
             if whole:
                 alone = fitz.open(snapshot)
-                field = alone[0]
-                field.set_rotation(0)
-                field = _isolate(fitz, _without_annotations(field), region)
-                if field is None and not request["lift"]:
+                alone[0].set_rotation(0)
+                fields = _isolate(fitz, _without_annotations(alone[0]), chosen)
+                if fields is None and not request["lift"]:
                     return {"status": "unsupported"}
             shape = None
             if request["lift"]:
-                lifted, more = _save_lift(fitz, work, page, field, region, regions,
-                                          obstacles, rotation, request["size"])
-                response = {"status": "lifted", **lifted}
-                files += more
-            elif not whole:
+                response = {"status": "lifted", "art": None}
+                if fields is not None:
+                    response["art"], more = _save_fields(fitz, work, page, fields, chosen,
+                                                         rotation, request["size"])
+                    files += more
+                if len(chosen) == 1:
+                    layout, more = _save_layout(fitz, work, page, chosen[0], regions,
+                                                obstacles, rotation)
+                    response |= layout
+                    files += more
+            elif not whole and replacement:
                 shape, status = _replacement_art(
-                    fitz, page, region, regions, replacement, art, obstacles, request["size"],
+                    fitz, page, chosen[0], regions, replacement, art, obstacles, request["size"],
                     request["formats"], move, place and place.get("width"))
                 if status != "edited":
                     return {"status": status}
-            page = _remove_region(fitz, page, region, blocks)
+            page = _remove_regions(fitz, page, chosen, blocks)
             if page is None:
                 return {"status": "unsupported"}
             if shape is not None:
                 destination, angle, clip = shape
                 art.subset_fonts()
-                _place(page, destination, art, clip, angle, ident)
+                _place(page, destination, art, clip, angle, idents[0])
             elif whole and not request["lift"]:
-                clip = _field_bounds(fitz, page, region)
-                _place(page, clip + (move.x, move.y, move.x, move.y), field.parent, clip, 0, ident)
+                for number, (region, ident) in enumerate(zip(chosen, idents)):
+                    clip = _field_bounds(fitz, page, region)
+                    _place(page, clip + (move.x, move.y, move.x, move.y), fields, clip, 0,
+                           ident, number)
         doc.save(content)
     with pikepdf.open(snapshot) as target, pikepdf.open(content) as edited:
         source_page = edited.pages[0]
@@ -879,8 +953,8 @@ def _edit(fitz, work, request):
             page = doc[0]
             page.set_rotation(0)
             response["scan"] = _describe(fitz, _without_annotations(page), rotation)
-        response["field"] = next((i for i, region in enumerate(response["scan"]["regions"])
-                                  if region["id"] == ident), None)
+        response["fields"] = [i for i, region in enumerate(response["scan"]["regions"])
+                              if region["id"] in idents]
     return {**response, "files": files}
 
 

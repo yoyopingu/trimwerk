@@ -31,7 +31,7 @@ _FIELD_MIME = "application/x-folio-text-field"
 
 
 class CopiedField(NamedTuple):
-    """A text field on the clipboard, as a PDF page holding nothing else."""
+    """Text fields on the clipboard, as a PDF with a page for each."""
     directory: object       # keeps the file until the next copy
     path: str
     art: dict
@@ -70,6 +70,7 @@ class PageTextEditor(QWidget):
         super().__init__(parent)
         self.canvas = canvas
         self.original = self.region = None
+        self.group = 0          # how many fields are selected together
         self._font_ids = []
         self._page_fonts = {}
         self.setObjectName("pageTextEditor")
@@ -269,10 +270,19 @@ class PageTextEditor(QWidget):
             self._find_soft_breaks()
             self.input.document().setUndoRedoEnabled(True)
         if art is not None:
-            self.input.picture = QPixmap(os.path.join(directory, "field.png"))
-            x0, y0, x1, y1 = art["box"]
+            field = art["fields"][0]
+            self.input.picture = QPixmap(os.path.join(directory, field["picture"]))
+            x0, y0, x1, y1 = field["box"]
             self.input.picture_box = QRectF(x0, y0, x1 - x0, y1 - y0)
         self.input.place()
+
+    def set_group(self, count):
+        self.group = count
+        if count:
+            self.message(tr("{n} Textfelder ausgewählt. Ziehen oder Pfeiltasten verschieben sie "
+                            "zusammen.").format(n=count))
+        self._sync_controls()
+        AppState.get().history_changed.emit()
 
     def close_field(self, linger=False):
         """Let go of the field. It can stay in view until the page has drawn it."""
@@ -557,8 +567,10 @@ class PageTextEditor(QWidget):
         opened = self.region is not None
         self.tools.setVisible(opened)
         self.actions.setVisible(opened and self.input.editing)
-        self.copy_field.setVisible(opened)
-        self.delete_field.setVisible(opened)
+        self.copy_field.setVisible(opened or self.group > 0)
+        self.delete_field.setVisible(opened or self.group > 0)
+        self.copy_field.setText(tr("Textfelder kopieren") if self.group else tr("Textfeld kopieren"))
+        self.delete_field.setText(tr("Textfelder löschen") if self.group else tr("Textfeld löschen"))
         self.paste_field.setEnabled(copied_field() is not None)
         self._sync_format()
         self.apply.setEnabled(not self.input.isReadOnly() and self.has_draft())

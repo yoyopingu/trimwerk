@@ -341,6 +341,13 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   field written gets a form XObject of its own, marked `/FolioField`: that is
   what keeps a copy lying on other text a separate field. Find fields with
   `_scan`, not with `_regions` alone.
+- Several fields are a `FieldGroup` (`tools/viewer/text_group.py`), painted by the
+  canvas. One child process handles all of them (`region` is a list): one undo
+  step, one page file. The field numbers are new after every change, so go on
+  with `_text_written`, never with the old ones.
+- Text is taken off a page in areas as large as possible (`_keep_text`). MuPDF
+  compares every glyph with every area: with one area per letter, moving a field
+  on a full page took 20 seconds.
 - A text change waits for nobody to press a button: a click elsewhere, a page
   turn, Ctrl+S or leaving the mode applies it first. Such a path calls
   `SinglePageView.finish_text(then)` and returns if it is True. Escape discards.
