@@ -108,8 +108,8 @@ _EN: dict[str, str] = {
     "Gespiegelter Beschnitt": "Mirrored bleed",
     "Zusätzlich je Seite, außerhalb der Größe oben. Der Rand des Motivs wird nach außen gespiegelt, die Größe oben wird zum Endformat.":
         "Added per side, outside the size above. The edge of the artwork is mirrored outwards, and the size above becomes the finished size.",
-    "+ schneidet ab, − erweitert das Papier.":
-        "+ crops, − extends the paper.",
+    "+ erweitert das Papier, − schneidet ab.":
+        "+ extends the paper, − crops.",
     "Inhalt skalieren": "Scale content",
     "Proportional skalieren": "Scale proportionally",
     "Skalieren und beschneiden": "Scale and crop",

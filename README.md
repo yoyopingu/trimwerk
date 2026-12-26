@@ -332,7 +332,7 @@ cut marks print. The coloured guides stay on screen.
 1. In **Paper size / Sheet size**, choose the stock or enter custom
    millimetres, or type a percentage to scale the sheet relative to the source
    page. The percentage readout follows mm and stock changes. The **Ränder**
-   fields cut the sheet from the source page (+ crops, − extends the paper).
+   fields move the sheet's edges from the source page (+ extends the paper, − crops).
    This is the base size everything else is placed on.
 2. In **BleedBox**, **Unchanged** (the default) uses the original BleedBox, or
    the original visible page if no BleedBox is declared. Added sheet space

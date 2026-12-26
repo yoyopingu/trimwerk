@@ -287,7 +287,7 @@ def test_press_layout_validates_stock_and_can_position_artwork_off_center():
         # A source without declared bleed uses its original visible area.
         # Extending the paper on all sides now leaves room around that area.
         panel.sync_cb.setChecked(True)
-        panel.cl2.setValue(-3)
+        panel.cl2.setValue(3)
         assert panel._render_preview(400, 500, 1)[0] is not None
         panel.open_result = lambda *_: None
         panel._run_action()
@@ -334,7 +334,7 @@ def test_press_layout_moves_printed_form_values_without_flattening_other_pages()
         # A sheet-only change must move the printed value too, even with the
         # TrimBox equal to the BleedBox and no explicit bleed or marks.
         panel._trim_format.set_custom_size(210, 297)
-        panel.cl2.setValue(-10)
+        panel.cl2.setValue(10)
         assert abs(leftmost_printed_value() - left - 10) < .3
     finally:
         _dispose(panel)
@@ -571,7 +571,7 @@ def test_crop_format_applies_per_page():
         assert abs(L-R) < 0.4 and abs(B-Tp) < 0.4, f"page {i+1} not centred"
     # a manual crop margin cuts the chosen media sheet
     p2 = CropResizePanel(); p2.apply_all.setChecked(True)
-    p2._media_format.set_format("A5  (148x210mm)"); p2.ct.setValue(30.0)
+    p2._media_format.set_format("A5  (148x210mm)"); p2.ct.setValue(-30.0)
     out2 = os.path.join(_TMP, "crop_fmt2.pdf")
     p2.save_pdf = lambda *a, **k: out2; p2.open_result = lambda path, t="": None
     _sync_async(p2)
@@ -644,6 +644,29 @@ def test_mediabox_frames_the_cropbox_and_previews_it():
         _dispose(panel)
 
 
+def test_raising_a_sheet_edge_makes_the_sheet_larger():
+    from tools.i18n import tr
+
+    _open(FX["framed"])
+    panel = CropResizePanel()
+    try:
+        panel._render_preview(400, 500, 1)
+        width, height = panel._pane.sheet_size_pt
+        for i, field in enumerate(panel._crop_edges.fields):       # left, top, right, bottom
+            for value in (5, -5):
+                field.setValue(value)
+                panel._render_preview(400, 500, 1)
+                grown = [a - b for a, b in zip(panel._pane.sheet_size_pt, (width, height))]
+                assert abs(grown[i % 2] - value * MM) < .01 and abs(grown[1 - i % 2]) < .01
+            field.setValue(0)
+        # The read-out of a fixed size counts the same way.
+        panel._media_format.set_format(tr("Benutzerdefiniert (mm)"))
+        panel._media_format.set_custom_size(width / MM + 20, height / MM + 10)
+        assert [round(field.value(), 1) for field in panel._crop_edges.fields] == [10, 5, 10, 5]
+    finally:
+        _dispose(panel)
+
+
 def test_sheet_fields_follow_the_browsed_page_and_clear_stale_orientation():
     from tools.i18n import tr
     from tools.render.region import page_size_pt
@@ -670,7 +693,7 @@ def test_sheet_fields_follow_the_browsed_page_and_clear_stale_orientation():
         assert abs(target[0] / MM - 125) < .01
         assert abs(target[1] - h) < .01
         panel._media_format.set_format("A5")
-        assert abs(panel.ct.value() - (ph / MM - 210) / 2) < .01
+        assert abs(panel.ct.value() - (210 - ph / MM) / 2) < .01
     finally:
         _dispose(panel)
 
@@ -746,7 +769,7 @@ def test_cropbox_fixed_and_custom_sizes_stay_inside_mediabox():
                 page.trimbox, (34, 46.5, 176, 250.5)))
 
         # Editing the MediaBox Ränder drops the format preset, not the CropBox.
-        panel.cl2.setValue(5)
+        panel.cl2.setValue(-5)
         assert panel._media_target is None
         assert panel._media_format.current_text() == tr("Wie Vorlage")
         assert panel._crop_target is not None
@@ -1104,7 +1127,7 @@ def test_crop_rejects_over_trim():
     page with the content dumped somewhere off it."""
     _open(FX["framed"])
     p = CropResizePanel(); p.apply_all.setChecked(True)
-    p.cl2.setValue(150.0); p.cr.setValue(150.0)          # 300 mm off a 210 mm page
+    p.cl2.setValue(-150.0); p.cr.setValue(-150.0)          # 300 mm off a 210 mm page
     p.save_pdf = lambda *a, **k: os.path.join(_TMP, "never2.pdf")
     p.open_result = lambda path, t="": None
     try:
@@ -1136,7 +1159,7 @@ def test_crop_leaves_consistent_boxes():
     import pikepdf
     _open(FX["framed_cropbox"])
     p = CropResizePanel(); p.apply_all.setChecked(True)
-    for w, v in ((p.ct, 5.0), (p.cb2, 5.0), (p.cl2, 5.0), (p.cr, 5.0)): w.setValue(v)
+    for w, v in ((p.ct, -5.0), (p.cb2, -5.0), (p.cl2, -5.0), (p.cr, -5.0)): w.setValue(v)
     out = os.path.join(_TMP, "crop_boxes.pdf")
     p.save_pdf = lambda *a, **k: out; p.open_result = lambda path, t="": None
     _sync_async(p)
@@ -1164,7 +1187,7 @@ def test_crop_trims_the_edge_you_see():
     _open(FX["framed_rot90"])
     d = pdfium.PdfDocument(FX["framed_rot90"]); w0, h0 = d[0].get_width(), d[0].get_height(); d.close()
     p = CropResizePanel(); p.apply_all.setChecked(True)
-    p.cl2.setValue(30.0)                                  # 30 mm off the left
+    p.cl2.setValue(-30.0)                                  # 30 mm off the left
     out = os.path.join(_TMP, "crop_rot.pdf")
     p.save_pdf = lambda *a, **k: out; p.open_result = lambda path, t="": None
     _sync_async(p)
@@ -1266,8 +1289,8 @@ def test_the_preview_fits_the_pane_it_is_drawn_for():
     avail_w, avail_h = 500, 650
     cases = {
         "unchanged":  lambda: None,
-        "cropped":    lambda: (p.ct.setValue(40.0), p.cl2.setValue(30.0)),
-        "extended":   lambda: [w.setValue(-20.0) for w in (p.ct, p.cb2, p.cl2, p.cr)],
+        "cropped":    lambda: (p.ct.setValue(-40.0), p.cl2.setValue(-30.0)),
+        "extended":   lambda: [w.setValue(20.0) for w in (p.ct, p.cb2, p.cl2, p.cr)],
     }
     for name, setup in cases.items():
         for w in (p.ct, p.cb2, p.cl2, p.cr): w.setValue(0.0)

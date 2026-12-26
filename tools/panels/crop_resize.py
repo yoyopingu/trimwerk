@@ -485,7 +485,7 @@ class CropResizePanel(BasePanel):
         self.cl2, self.ct, self.cr, self.cb2 = self._crop_edges.fields
         self.sync_cb = self._crop_edges.link
         self.media.form.addWidget(self._crop_edges)
-        self._crop_hint = QLabel(tr("+ schneidet ab, − erweitert das Papier."))
+        self._crop_hint = QLabel(tr("+ erweitert das Papier, − schneidet ab."))
         self._crop_hint.setObjectName("dimLabel")
         self._crop_hint.setWordWrap(True)
         self.media.form.addWidget(self._crop_hint)
@@ -583,7 +583,7 @@ class CropResizePanel(BasePanel):
             with QSignalBlocker(self.sync_cb):
                 self.sync_cb.setChecked(False)
         for field, pts in zip((self.ct, self.cb2, self.cl2, self.cr), edges):
-            mm = pts / MM_TO_PT
+            mm = 0 - pts / MM_TO_PT     # see _margins_mm; 0 - x never shows "-0"
             with QSignalBlocker(field):
                 field.setMinimum(min(field.minimum(), mm))
                 field.setMaximum(max(field.maximum(), mm))
@@ -850,7 +850,12 @@ class CropResizePanel(BasePanel):
             self._show_media_mm(media_w, media_h)
 
     def _margins_mm(self):
-        return (self.ct.value(), self.cb2.value(), self.cl2.value(), self.cr.value())
+        """(top, bottom, left, right) as the geometry takes them: what is cut off.
+
+        The fields count the other way. Raising a value makes the sheet larger,
+        like every other size in Layout.
+        """
+        return tuple(0 - field.value() for field in (self.ct, self.cb2, self.cl2, self.cr))
 
     def _preview_position(self, positions):
         state = AppState.get()

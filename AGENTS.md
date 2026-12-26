@@ -268,7 +268,8 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
 - Scale/Crop has no mouse drawing and no crop undo stack. Its first section
   is the outer base sheet and is labelled **Blattgröße / Sheet size** (the PDF
   MediaBox): it holds the standard/custom size, synced percentage/readout and
-  signed Ränder (+ cuts, − extends the paper); editing Ränder drops the
+  signed Ränder (+ extends the paper, − cuts; `_margins_mm()` turns them
+  into the geometry's cut-off margins); editing Ränder drops the
   format preset. The second section is labelled **BleedBox** and carries the
   former CropBox controls: "Unverändert" (default, no scaling), "Wie
   Blattgröße" (use the sheet as the BleedBox area) and the fixed/custom size
