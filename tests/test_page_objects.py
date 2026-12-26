@@ -1,4 +1,5 @@
 """Images and drawings as objects: found, moved, scaled, copied and deleted."""
+import math
 import os
 from pathlib import Path
 
@@ -6,7 +7,7 @@ import pikepdf
 import pymupdf
 from PIL import Image, ImageChops
 from PyQt6.QtCore import QEvent, QPoint, QPointF, Qt
-from PyQt6.QtGui import QMouseEvent
+from PyQt6.QtGui import QMouseEvent, QTransform
 from PyQt6.QtTest import QTest
 from reportlab.pdfgen.canvas import Canvas
 
@@ -235,7 +236,7 @@ def test_objects_are_turned_mirrored_cropped_and_put_behind():
         result["fields"][0] - 1]["key"])], place=mirror)
     assert _differ(before, _look(page)) == 0
     # Cropped, what is left stays where it was, and the rest shows the page.
-    crop = {"matrices": [(1, 0, 0, 1, 0, 0)], "crop": (x0, y0, (x0 + x1) / 2, y1)}
+    crop = {"matrices": [(1, 0, 0, 1, 0, 0)], "crop": ((x1 - x0) / 2, 0, 0, y1 - y0, x0, y0)}
     result, page = _step(source, objects=_chosen(scan, PHOTO), place=crop)
     box = _points(result["scan"], result["fields"][0] - 1)
     assert abs(box[2] - (x0 + x1) / 2) < .1 and abs(box[0] - x0) < .1
@@ -284,9 +285,9 @@ def test_the_panel_turns_aligns_and_arranges():
         assert abs(after[0] + after[2] - before[0] - before[2]) < .1
         # The round handle, with Shift in steps of 15 degrees.
         handle, middle = group._handles()["turn"], group._around().center()
-        centre = group._to_canvas().map(middle)
+        centre = (group.full * group._to_canvas()).map(middle)
         away = handle - centre
-        _drag(view, handle.toPoint(), (centre + QPointF(-away.y(), away.x())).toPoint(), SHIFT)
+        _drag(view, handle.toPoint(), (centre + QPointF(away.y(), -away.x())).toPoint(), SHIFT)
         editor.idle()
         assert all(abs(a - b) < .1 for a, b in zip(box(), before))
         panel.crop.click()
@@ -313,3 +314,78 @@ def test_the_panel_turns_aligns_and_arranges():
 def _shown_box(single, index):
     return [value * size for value, size in
             zip(single._text_regions[index]["box"], single._text_page * 2)]
+
+
+def _corners(group):
+    return [group.full.map(QPointF(x, y)) for x in (group.boxes[0].left(), group.boxes[0].right())
+            for y in (group.boxes[0].top(), group.boxes[0].bottom())]
+
+
+def _swing(group, view, angle, modifiers=Qt.KeyboardModifier.NoModifier):
+    """Drag the round handle by an angle."""
+    handle = group._handles()["turn"]
+    centre = (group.full * group._to_canvas()).map(group._around().center())
+    _drag(view, handle.toPoint(),
+          (centre + QTransform().rotate(angle).map(handle - centre)).toPoint(), modifiers)
+
+
+def test_the_frame_turns_with_the_object_and_finds_its_way_back():
+    source = _source("objects_frame.pdf")
+    editor = _Editor(source)
+    try:
+        single, view = editor.single, editor.single._view
+        group = view.text_group
+        for at in (100, 80), (300, 60), (200, 440):         # photo, logo, gradient
+            QTest.mouseClick(view, LEFT, pos=editor.at(*at))
+            editor.idle()
+            before = _corners(group)
+            size = group.boxes[0].size()
+            _swing(group, view, 27)
+            held = _corners(group)
+            editor.idle()
+            # Applied, the frame is where it was when the button was let go.
+            assert all((a - b).manhattanLength() < .1 for a, b in zip(held, _corners(group)))
+            assert abs(group.boxes[0].width() - size.width()) < .1
+            # Close to upright it snaps, onto exactly where it was.
+            _swing(group, view, -25)
+            editor.idle()
+            assert all((a - b).manhattanLength() < .15 for a, b in zip(before, _corners(group))), at
+        with pymupdf.open(source) as doc:
+            old = doc[0].get_pixmap().samples
+        with pymupdf.open(single.model.foreign_src[single._text_key[0]][0]) as doc:
+            new = doc[0].get_pixmap().samples
+        # Only the edge of the gradient is smoothed now: up to a row of pixels.
+        assert sum(abs(a - b) > 60 for a, b in zip(old, new)) < 280 * 3
+    finally:
+        editor.close()
+
+
+def test_a_turned_object_keeps_its_frame_through_every_change():
+    source = _source("objects_turned_frame.pdf")
+    turn = QTransform().rotate(30)
+    matrix = [turn.m11(), turn.m12(), turn.m21(), turn.m22(), 120, -60]
+
+    def angle(result):
+        a, b = result["scan"]["objects"][result["fields"][0] - len(result["scan"]["regions"])]["frame"][:2]
+        return math.degrees(math.atan2(b, a))
+
+    picture = os.path.join(_TMP, "objects_frame.png")
+    Image.new("RGB", (40, 20), (255, 0, 0)).save(picture)
+    for rotation in (0, 90, 180, 270):
+        scan = _step(source, rotation=rotation)[0]
+        for part, box in zip(scan["objects"], (_points(scan, i) for i in range(5))):
+            assert all(abs(a - b) < .01 for a, b in zip(
+                part["frame"], (box[2] - box[0], 0, 0, box[3] - box[1], box[0], box[1])))
+        result, page = _step(source, objects=_chosen(scan, PHOTO), rotation=rotation,
+                             place={"matrices": [matrix]})
+        assert abs(angle(result) - 30) < .01, rotation
+        chosen = _chosen(result["scan"], result["fields"][0] - len(result["scan"]["regions"]))
+        for change, wanted in (({"arrange": "front"}, 30), ({"picture": picture}, 30),
+                               ({"place": _moved(3, 4)}, 30),
+                               ({"place": {"matrices": [(-1, 0, 0, 1, 400, 0)]}}, -30),
+                               ({"place": {"matrices": [(1, 0, 0, -1, 0, 400)]}}, -30)):
+            assert abs(angle(_step(page, objects=chosen, rotation=rotation, **change)[0]) - wanted) < .01, change
+        lift, _ = _step(page, objects=chosen, rotation=rotation, lift=True)
+        paste = {**lift["art"], "path": str(Path(lift["pending"].name) / "field.pdf"), "at": (50, 60)}
+        for other in (rotation, (rotation + 90) % 360):
+            assert abs(angle(_step(source, paste=paste, rotation=other)[0]) - 30) < .01

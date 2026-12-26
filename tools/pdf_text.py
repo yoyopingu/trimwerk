@@ -337,6 +337,48 @@ def _describe(fitz, page, rotation, path, index=0):
         for region in regions]}
 
 
+def _with_frame(ident, frame):
+    """An id for an object that also says how its frame lies on the page.
+
+    The frame is a matrix that puts the unit square there. Without it a turned
+    object would be found in a larger, upright box, and could neither be turned
+    back nor be resized along its own sides.
+    """
+    return ident + "".join(f" {value:.4f}" for value in frame)
+
+
+def _object_frame(element, shown):
+    """The frame of an object on the displayed page, from its top left corner."""
+    x0, y0, x1, y1 = element["box"]
+    try:
+        frame = [float(value) for value in (element["id"] or "").split(" ")[1:]]
+    except ValueError:
+        frame = []
+    if len(frame) == 6:
+        a, b, c, d, x, y = frame
+        xs, ys = (sorted((at, at + p, at + q, at + p + q)) for at, p, q in ((x, a, c), (y, b, d)))
+        # Unless another program has moved what is in it. An object that
+        # reaches over the edge of the page has a smaller box than frame.
+        common = [min(high, all_of[-1] + 1) - max(low, all_of[0] - 1)
+                  for low, high, all_of in ((x0, x1, xs), (y0, y1, ys))]
+        if (min(common) > 0 and common[0] * common[1] >= (x1 - x0) * (y1 - y0) / 2
+                and abs(a * d - b * c) > 1e-6):
+            return multiply(frame, shown)
+    a, b, c, d, x, y = multiply((x1 - x0, 0, 0, y1 - y0, x0, y0), shown)
+    xs, ys = (sorted((at, at + p + q)) for at, p, q in ((x, a, c), (y, b, d)))
+    return xs[1] - xs[0], 0., 0., ys[1] - ys[0], xs[0], ys[0]
+
+
+def _changed_frame(frame, matrix):
+    """The frame after a change. A mirrored object keeps the top of its frame."""
+    a, b, c, d, x, y = multiply(frame, matrix)
+    if matrix[0] * matrix[3] - matrix[1] * matrix[2] < 0:
+        if a * frame[0] + b * frame[1] < 0:
+            return -a, -b, c, d, x + a, y + b
+        return a, b, -c, -d, x + c, y + d
+    return a, b, c, d, x, y
+
+
 def _describe_objects(fitz, page, rotation, path, index):
     """The images and drawings, or none if the page's code makes no sense."""
     try:
@@ -344,8 +386,9 @@ def _describe_objects(fitz, page, rotation, path, index):
             elements = PageContent(pdf, pdf.pages[index]).elements
     except _UNREADABLE:
         return []
+    shown = displayed((page.rect.width, page.rect.height), rotation, tuple(page.transformation_matrix))
     return [{"key": element["key"], "id": element["id"],
-             "image": element["image"],
+             "image": element["image"], "frame": _object_frame(element, shown),
              "box": _display_box(fitz, page, rotation,
                                  fitz.Rect(element["box"]) * page.transformation_matrix)}
             for element in elements]
@@ -369,6 +412,16 @@ def _picture_page(work, path):
         page.Contents = pdf.make_stream(f"q 1 0 0 1 {-min(xs)} {-min(ys)} cm /Picture Do Q".encode())
         pdf.save(result)
     return str(result), size
+
+
+def _fitted_frame(frame, size):
+    """The part of a frame that a picture of another shape fills."""
+    a, b, c, d, x, y = frame
+    across, down = math.hypot(a, b), math.hypot(c, d)
+    scale = min(across / size[0], down / size[1])
+    u, v = scale * size[0] / across, scale * size[1] / down
+    return (a * u, b * u, c * v, d * v, x + (a * (1 - u) + c * (1 - v)) / 2,
+            y + (b * (1 - u) + d * (1 - v)) / 2)
 
 
 def _picture_paste(fitz, work, snapshot, rotation, request):
@@ -410,14 +463,26 @@ def _edit_objects(fitz, work, snapshot, rotation, request):
         if any(not 0 <= number < len(elements) or elements[number]["key"] != key
                for number, key in request["objects"]):
             return None
+        place, shown = request["place"], displayed(size, rotation, to_page)
+        frames = [_object_frame(elements[number], shown) for number in numbers]
         if request["lift"]:
             with pikepdf.new() as alone:
-                for number, copy in zip(numbers, content.alone(numbers)):
+                for number, frame, copy in zip(numbers, frames, content.alone(numbers)):
                     alone.pages.append(copy)
                     box = fitz.Rect(elements[number]["box"]) * fitz.Matrix(*to_page)
-                    clips.append((box + (-1, -1, 1, 1)) & limits)
+                    clips.append(((box + (-1, -1, 1, 1)) & limits, frame))
                 alone.save(work / "objects.pdf")
-        place, shown = request["place"], displayed(size, rotation, to_page)
+        crop = place.get("crop") if place else None
+        if place:
+            frames = [_changed_frame(crop or frame, matrix)
+                      for frame, matrix in zip(frames, place["matrices"][-len(numbers):])]
+        if request["picture"]:
+            path, picture_size = _picture_page(work, request["picture"])
+            # It is drawn upright on the page as stored, not as displayed.
+            frames = [_fitted_frame(frames[0], picture_size[::-1] if is_quarter_turned(rotation)
+                                    else picture_size)]
+        idents = [_with_frame(ident, multiply(frame, inverted(shown)))
+                  for ident, frame in zip(idents, frames)]
         if request["arrange"]:
             content.arrange(numbers, request["arrange"], idents)
         elif request["lift"] or not (place or request["picture"]):
@@ -426,11 +491,9 @@ def _edit_objects(fitz, work, snapshot, rotation, request):
             place = place or {"matrices": [(1, 0, 0, 1, 0, 0)] * len(numbers)}
             matrices = [multiply(multiply(shown, matrix), inverted(shown))
                         for matrix in place["matrices"][-len(numbers):]]
-            crop = place.get("crop")
             if crop is not None:
-                crop = tuple(fitz.Rect(crop) * fitz.Matrix(*inverted(shown)))
+                crop = multiply(crop, inverted(shown))
             if request["picture"]:
-                path, _ = _picture_page(work, request["picture"])
                 with pikepdf.open(path) as source:
                     picture = pdf.copy_foreign(source.pages[0].as_form_xobject())
                     content.change(numbers, matrices, idents, picture=picture)
@@ -1358,9 +1421,16 @@ def _paste(fitz, page, rotation, paste, idents):
             x0, y0, x1, y1 = field["box"]
             dx, dy = paste["at"][0] - left, paste["at"][1] - top
             rect = _from_shown(fitz, page, rotation, (x0 + dx, y0 + dy, x1 + dx, y1 + dy))
+            style = field.get("style")
+            if field["object"] and style:
+                shown = displayed((page.rect.width, page.rect.height), rotation,
+                                  tuple(page.transformation_matrix))
+                ident = idents[number] = _with_frame(ident, multiply(
+                    (*style[:4], style[4] + dx, style[5] + dy), inverted(shown)))
+                style = None
             _place(page, rect, art, fitz.Rect(field["clip"]),
                    (rotation - paste["rotation"]) % 360, ident, number,
-                   "FolioObject" if field["object"] else "FolioField", style=field.get("style"))
+                   "FolioObject" if field["object"] else "FolioField", style=style)
 
 
 def _edit_text(fitz, work, request, snapshot, rotation, response, files, idents, object_clips):
@@ -1417,7 +1487,7 @@ def _edit_text(fitz, work, request, snapshot, rotation, response, files, idents,
             if request["lift"]:
                 response |= {"status": "lifted", "art": None}
                 if fields is not None or not chosen:
-                    clips = [(clip, True, None) for clip in object_clips]
+                    clips = [(clip, True, frame) for clip, frame in object_clips]
                     clips += [(_field_bounds(fitz, page, region), False, region.get("stored"))
                               for region in chosen]
                     # Objects first, for the text on them to stay on them.

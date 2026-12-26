@@ -1871,7 +1871,7 @@ class SinglePageView(GuideHost, QWidget):
         width, height = scan["page"]
         # Objects follow the text fields and are numbered on from them.
         self._text_regions = scan["regions"] + [
-            {**part, "object": True, "text": "", "lines": [part["box"]],
+            {**part, "object": True, "text": "", "lines": [part["box"]], "matrix": part["frame"],
              "frame": {"origin": (part["box"][0] * width, part["box"][1] * height)}}
             for part in scan["objects"]]
         self._text_families = scan["families"]
@@ -1986,7 +1986,8 @@ class SinglePageView(GuideHost, QWidget):
         self._text_lingers = False
         self._clear_text_group()
         self._text_group.open(indices, [self._text_points(i) for i in indices], self._text_page,
-                              resizable=len(objects) == len(indices))
+                              resizable=len(objects) == len(indices),
+                              frame=self._text_regions[indices[0]]["matrix"] if len(indices) == 1 else None)
         self._text_group.pictures = [(*ghost, number) for number, i in enumerate(indices)
                                      if (ghost := self._ghost_text(i))[0]]
         self._text_editor.input.close_field()

@@ -29,6 +29,7 @@ class FieldGroup(QObject):
     def clear(self):
         self.indices = ()
         self.boxes = []             # points on the displayed page
+        self.base = QTransform()    # a single one can lie in it at an angle
         self.pictures = []          # (pixmap, box, number of the element)
         self.page = (1., 1.)
         self.reset()
@@ -60,14 +61,31 @@ class FieldGroup(QObject):
             [m.m11(), m.m12(), m.m21(), m.m22(), m.dx(), m.dy()]
             for m in (own * self.matrix for own in self.own)]}
         if self.crop is not None:
-            place["crop"] = list(self.crop.getCoords())
+            crop = self.crop
+            m = QTransform(crop.width(), 0, 0, crop.height(), crop.x(), crop.y()) * self.base
+            place["crop"] = [m.m11(), m.m12(), m.m21(), m.m22(), m.dx(), m.dy()]
         return place
 
-    def open(self, indices, boxes, page, resizable=False):
+    @property
+    def full(self):
+        """From where the boxes are measured to the page as changed."""
+        return self.base * self.matrix
+
+    @full.setter
+    def full(self, value):
+        self.matrix = self.base.inverted()[0] * value
+
+    def open(self, indices, boxes, page, resizable=False, frame=None):
+        """`frame`: of a single one, the matrix that puts the unit square there."""
         self.clear()
         self.indices, self.page = tuple(indices), page
         self.boxes = [QRectF(QPointF(*box[:2]), QPointF(*box[2:])) for box in boxes]
         self.resizable = resizable
+        if frame is not None:
+            a, b, c, d, x, y = frame
+            width, height = max(math.hypot(a, b), .01), max(math.hypot(c, d), .01)
+            self.boxes = [QRectF(0, 0, width, height)]
+            self.base = QTransform(a / width, b / width, c / height, d / height, x, y)
         self.reset()
 
     def finish(self):
@@ -86,7 +104,7 @@ class FieldGroup(QObject):
         return QTransform(scale, 0, 0, scale, sheet.x(), sheet.y())
 
     def _around(self):
-        """The box of all of them, before `matrix`."""
+        """The box of all of them, before `full`."""
         if self.cropping:
             return QRectF(self.crop or self.boxes[0])
         shape = QRectF()
@@ -101,7 +119,7 @@ class FieldGroup(QObject):
     def _handles(self):
         """{part: position on the canvas}. A part is the side or corner as
         (x, y) from -1 to 1, or "turn"."""
-        box, total = self._around(), self.matrix * self._to_canvas()
+        box, total = self._around(), self.full * self._to_canvas()
         centre = total.map(box.center())
         handles = {}
         if self.resizable or self.cropping:
@@ -127,7 +145,7 @@ class FieldGroup(QObject):
         if not self.active or self.canvas._sheet_rect() is None:
             return False
         return self.part_at(point) is not None or any(
-            self._outline(box, own * self.matrix).boundingRect()
+            self._outline(box, self.base * own * self.matrix).boundingRect()
             .adjusted(-EDGE, -EDGE, EDGE, EDGE).contains(point)
             for box, own in zip(self.boxes, self.own))
 
@@ -137,7 +155,7 @@ class FieldGroup(QObject):
             return Qt.CursorShape.SizeAllCursor
         if part == "turn":
             return turn_cursor()
-        out = self.matrix.map(QPointF(*part)) - self.matrix.map(QPointF())
+        out = self.full.map(QPointF(*part)) - self.full.map(QPointF())
         return (Qt.CursorShape.SizeHorCursor, Qt.CursorShape.SizeFDiagCursor,
                 Qt.CursorShape.SizeVerCursor, Qt.CursorShape.SizeBDiagCursor)[
                     round(math.degrees(math.atan2(out.y(), out.x())) / 45) % 4]
@@ -154,7 +172,9 @@ class FieldGroup(QObject):
             for picture, box, number in self.pictures:
                 painter.setWorldTransform(self.own[number] * self.matrix * to_canvas)
                 if self.crop is not None and self.lingers:
-                    painter.setClipRect(self.crop, Qt.ClipOperation.IntersectClip)
+                    kept = QPainterPath()
+                    kept.addPolygon(self.base.map(QPolygonF(self.crop)))
+                    painter.setClipPath(kept, Qt.ClipOperation.IntersectClip)
                 painter.drawPixmap(box, picture, QRectF(picture.rect()))
             painter.restore()
         if not self.active:
@@ -162,19 +182,19 @@ class FieldGroup(QObject):
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.setPen(QPen(QColor(_TV["acc"]), 1.5))
         for box, own in zip(self.boxes, self.own):
-            painter.drawPolygon(self._outline(box, own * self.matrix))
+            painter.drawPolygon(self._outline(box, self.base * own * self.matrix))
         if self.cropping:
             shade = QPainterPath()
-            shade.addPolygon(self._outline(self.boxes[0], self.matrix))
+            shade.addPolygon(self._outline(self.boxes[0], self.full))
             kept = QPainterPath()
-            kept.addPolygon(self._outline(self._around(), self.matrix))
+            kept.addPolygon(self._outline(self._around(), self.full))
             painter.fillPath(shade.subtracted(kept), QColor(0, 0, 0, 110))
         handles = self._handles()
         painter.setPen(QPen(QColor(_TV["acc"]), 1))
         painter.setBrush(QColor("white"))
         if "turn" in handles:
             box = self._around()
-            painter.drawLine((self.matrix * self._to_canvas()).map(
+            painter.drawLine((self.full * self._to_canvas()).map(
                 QPointF(box.center().x(), box.top())), handles["turn"])
             painter.drawEllipse(handles.pop("turn"), HANDLE + 1, HANDLE + 1)
         for point in handles.values():
@@ -183,7 +203,7 @@ class FieldGroup(QObject):
     # ── moving, turning and resizing ─────────────────────────────────────────
 
     def begin_drag(self, point):
-        self._press = point, self.part_at(point), QTransform(self.matrix), self._around()
+        self._press = point, self.part_at(point), self.full, self._around()
         self._drag = False
 
     def drag_to(self, point, straight=False):
@@ -216,8 +236,8 @@ class FieldGroup(QObject):
         self.canvas.update()
 
     def _turn(self, matrix, centre, angle):
-        self.matrix = (matrix * QTransform.fromTranslate(-centre.x(), -centre.y())
-                       * QTransform().rotate(angle) * QTransform.fromTranslate(centre.x(), centre.y()))
+        self.full = (matrix * QTransform.fromTranslate(-centre.x(), -centre.y())
+                     * QTransform().rotate(angle) * QTransform.fromTranslate(centre.x(), centre.y()))
 
     def _resize(self, matrix, box, part, delta):
         x, y = part
@@ -239,7 +259,7 @@ class FieldGroup(QObject):
             by_x, by_y = across / width if x else 1., down / height if y else 1.
         by_x, by_y = (max(min(1., 4 / size), by) for by, size in ((by_x, width), (by_y, height)))
         fixed = QPointF(box.center().x() - x * width / 2, box.center().y() - y * height / 2)
-        self.matrix = (QTransform.fromTranslate(-fixed.x(), -fixed.y()) * QTransform.fromScale(by_x, by_y)
+        self.full = (QTransform.fromTranslate(-fixed.x(), -fixed.y()) * QTransform.fromScale(by_x, by_y)
                        * QTransform.fromTranslate(fixed.x(), fixed.y()) * matrix)
 
     def end_drag(self):
@@ -251,7 +271,7 @@ class FieldGroup(QObject):
 
     def nudge(self, dx, dy):
         self.dragging.emit()
-        self._move(QTransform(self.matrix), QPointF(dx, dy))
+        self._move(self.full, QPointF(dx, dy))
         self.canvas.update()
         self.placed.emit(False)
 
@@ -263,17 +283,17 @@ class FieldGroup(QObject):
                                        (shape.top(), shape.bottom(), self.page[1], delta.y())):
             least, most = sorted((-low, size - high))
             values.append(max(least, min(most, value)))
-        self.matrix = matrix * QTransform.fromTranslate(*values)
+        self.full = matrix * QTransform.fromTranslate(*values)
 
     # ── by command ───────────────────────────────────────────────────────────
 
     def turn(self, angle):
-        self._turn(QTransform(self.matrix), self.matrix.map(self._around().center()), angle)
+        self._turn(self.full, self.full.map(self._around().center()), angle)
         self._done()
 
     def flip(self, across, down):
-        centre = self.matrix.map(self._around().center())
-        self.matrix = (self.matrix * QTransform.fromTranslate(-centre.x(), -centre.y())
+        centre = self.full.map(self._around().center())
+        self.full = (self.full * QTransform.fromTranslate(-centre.x(), -centre.y())
                        * QTransform.fromScale(-1 if across else 1, -1 if down else 1)
                        * QTransform.fromTranslate(centre.x(), centre.y()))
         self._done()

@@ -481,8 +481,8 @@ class PageContent:
     def change(self, chosen, matrices=(), idents=(), crop=None, picture=None):
         """Transform elements in page space, or without matrices take them out.
 
-        `crop` leaves of the first one what is in that box of the page as it
-        was. `picture` is a form to show in place of it.
+        `crop` leaves of the first one what is in that frame on the page as it
+        was: a matrix that puts the unit square there. `picture` is a form to show in place of it.
         """
         members = {part.start: k for k, index in enumerate(chosen)
                    for part in self.elements[index]["parts"]}
@@ -641,8 +641,10 @@ class PageContent:
                 if inside is not None and not depth:
                     out.append(_step("cm", *matrices[inside]))
                     if crop is not None and not inside:
-                        x0, y0, x1, y1 = crop
-                        out.extend((_step("re", x0, y0, x1 - x0, y1 - y0), _step("W"), _step("n")))
+                        a, b, c, d, x, y = crop
+                        out.extend((_step("m", x, y), _step("l", x + a, y + b),
+                                    _step("l", x + a + c, y + b + d), _step("l", x + c, y + d),
+                                    _step("h"), _step("W"), _step("n")))
                 for steps in level.state.values():
                     copy(steps)
 
