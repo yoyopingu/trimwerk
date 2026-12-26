@@ -1,4 +1,4 @@
-"""Plugin Manager v3"""
+"""Plugin Manager"""
 import os, sys, importlib.util, logging, shutil, tempfile
 from PyQt6.QtWidgets import (
     QVBoxLayout, QPushButton,

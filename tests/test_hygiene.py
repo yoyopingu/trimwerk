@@ -12,6 +12,7 @@ that imported it.
 import ast
 import builtins
 import pathlib
+import re
 import symtable
 import string
 import subprocess
@@ -218,3 +219,15 @@ def test_english_catalog_covers_literal_messages_and_preserves_fields():
                     and call.args[0].value not in _EN):
                 missing.append((path.name, call.lineno, call.args[0].value))
     assert not missing, missing
+
+
+def test_the_version_is_stated_in_one_place():
+    """The window said v0 while the package said 3.0.0 and the installer v3."""
+    from tools.version import VERSION
+    project = (REPO / "pyproject.toml").read_text(encoding="utf-8")
+    assert 'dynamic = ["version"]' in project and "tools.version.VERSION" in project
+    for name in ("install.sh", "uninstall.sh", "tools/shell/window.py"):
+        text = (REPO / name).read_text(encoding="utf-8")
+        assert not re.search(r"\bv\d", text), f"{name} states a version of its own"
+        assert "VERSION" in text, f"{name} does not show the version"
+    assert VERSION

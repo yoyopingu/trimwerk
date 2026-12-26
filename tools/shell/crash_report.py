@@ -34,6 +34,7 @@ from PyQt6.QtWidgets import QApplication, QMessageBox
 from tools.i18n import tr
 from tools.logging_setup import (crash_log_path, log_dir, log_path,
                                  previous_crash, set_crash_reporter)
+from tools.version import VERSION
 
 # The same fault repeated is the normal shape of this: an exception in a paint
 # or timer handler fires again on every repaint or tick. The record still goes
@@ -186,6 +187,8 @@ def _show(title, headline, cause, detail, parent=None):
         return          # an exception raised while this box is up must not stack
     _open = True
     try:
+        # A copied report is of little use without knowing what it is about.
+        detail = f"Folio {VERSION}\n\n{detail}"
         # Built once, in full. Setting the cause and then overwriting it with
         # the "no more of these" note dropped the "cause unknown" line on the
         # floor, and left an empty paragraph where it had been.

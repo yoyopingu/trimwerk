@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "folio"
-version = "3.0.0"
+dynamic = ["version"]
 description = "PDF viewer, page manager and prepress toolkit for print shops"
 readme = "README.md"
 license = "GPL-3.0-only"
@@ -40,6 +40,9 @@ folio = "tools.app:main"
 # configuration ... would be ignored", and whether it ships them anyway varies
 # by version.
 include = ["tools*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "tools.version.VERSION" }
 
 [tool.setuptools.package-data]
 tools = ["bundled_fonts/*"]

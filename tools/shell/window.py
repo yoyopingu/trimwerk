@@ -24,6 +24,7 @@ from tools.panels.preflight import PreflightPanel
 from tools.shell.settings import AppearanceDialog, GeneralDialog, PerformanceDialog, PrepressDialog
 from tools.shell.style import apply_theme_globally, app_icon
 from tools.shell.titlebar import NavBtn, TitleBar
+from tools.version import VERSION
 
 
 # Listed in the order a job runs through the shop: arrange the pages, fix what
@@ -271,9 +272,9 @@ class MainWindow(QMainWindow):
         self._app_name_label.setObjectName("appName")
         fl.addWidget(self._app_name_label)
 
-        # No stretch between name and version: "v0" sits tight against
-        # "Folio" so it reads as the app's version, not a separate control.
-        self._app_version_label = QLabel("v0")
+        # No stretch between name and version: the version sits tight against
+        # "Folio" so it reads as belonging to the app, not a separate control.
+        self._app_version_label = QLabel(f"v{VERSION}")
         self._app_version_label.setObjectName("appVersion")
         self._app_version_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         fl.addWidget(self._app_version_label)

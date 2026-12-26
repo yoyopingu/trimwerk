@@ -33,6 +33,8 @@ import threading
 import time
 import traceback
 
+from tools.version import VERSION
+
 _LOG_NAME   = "folio.log"
 _CRASH_NAME = "folio-crash.log"
 
@@ -251,8 +253,8 @@ def install():
     _install_crash_handler()
     atexit.register(_close_crash_file)
 
-    logging.info("--- Folio starting (pid %s, python %s) ---",
-                 os.getpid(), sys.version.split()[0])
+    logging.info("--- Folio %s starting (pid %s, python %s) ---",
+                 VERSION, os.getpid(), sys.version.split()[0])
     # A session with a start line and no exit line is one that died without
     # getting the chance to write anything — which is the thing worth knowing
     # when someone reports that the app "just closed".

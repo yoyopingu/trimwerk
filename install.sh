@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ================================================================
-#  Folio v3 — Installer
+#  Folio — Installer
 #  Unterstützte Distributionen:
 #    Arch / CachyOS / Manjaro / EndeavourOS
 #    Ubuntu / Debian / Mint / Pop!_OS
@@ -45,10 +45,13 @@ APP_SRC="$SCRIPT_DIR"
 [ -f "$APP_SRC/main.py" ] || \
     fail "main.py nicht gefunden. Installer aus dem App-Verzeichnis ausführen."
 
+# Die Versionsnummer steht nur in tools/version.py.
+VERSION="$(sed -n 's/^VERSION = "\(.*\)"$/\1/p' "$APP_SRC/tools/version.py")"
+
 # ── Banner ───────────────────────────────────────────────────────
 echo ""
 echo -e "${BOLD}╔══════════════════════════════════════════════════╗${NC}"
-echo -e "${BOLD}║      Folio v3  —  Installer         ║${NC}"
+printf "${BOLD}║%-50s║${NC}\n" "      Folio v$VERSION  -  Installer"
 echo -e "${BOLD}╚══════════════════════════════════════════════════╝${NC}"
 echo ""
 

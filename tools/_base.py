@@ -1,6 +1,6 @@
 """
-BasePanel v3
-============
+BasePanel
+=========
 - Liest aktuelle PDF aus AppState (kein eigener Datei-Dialog nötig)
 - Scrollbar damit Inhalte nie abgeschnitten werden
 - Alles auf Main-Thread — keine Crashes

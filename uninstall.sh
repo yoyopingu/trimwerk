@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ================================================================
-#  Folio v3 — Deinstallation
+#  Folio — Deinstallation
 #  Entfernt alle vom Installer (install.sh) angelegten Dateien.
 #
 #  System-Pakete (ghostscript, cups, tesseract, poppler, python)
@@ -37,10 +37,14 @@ DESKTOP_ICONS=(
 RC_FILES=("$HOME/.bashrc" "$HOME/.zshrc" "$HOME/.profile")
 PATH_MARKER="# Folio: add ~/.local/bin to PATH"
 
+# Die Versionsnummer steht nur in tools/version.py. Fehlt die Datei, geht es ohne.
+VERSION="$(sed -n 's/^VERSION = "\(.*\)"$/\1/p' \
+    "$(dirname "${BASH_SOURCE[0]}")/tools/version.py" 2>/dev/null)"
+
 # ── Banner ───────────────────────────────────────────────────────
 echo ""
 echo -e "${BOLD}╔══════════════════════════════════════════════════╗${NC}"
-echo -e "${BOLD}║     Folio v3  —  Deinstallation     ║${NC}"
+printf "${BOLD}║%-50s║${NC}\n" "      Folio${VERSION:+ v$VERSION}  -  Deinstallation"
 echo -e "${BOLD}╚══════════════════════════════════════════════════╝${NC}"
 echo ""
 
