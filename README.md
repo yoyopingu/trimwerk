@@ -377,6 +377,10 @@ editable forms. When you change the layout, printable form values and stamps
 on the processed pages become part of the artwork so they follow the same
 crop and scale.
 
+If a setting cannot work, such as a BleedBox larger than the sheet, the page
+stays on show with the part that does not fit marked in red. The reason
+appears above **Run**, which stays off until it is fixed.
+
 ### Arrange multiple pages on one sheet
 
 Open **N-Up Layout** inside **Crop / Scale** to turn it on. Click its header

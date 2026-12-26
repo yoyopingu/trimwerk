@@ -6,7 +6,7 @@ from unittest.mock import patch
 import pikepdf
 from reportlab.pdfgen import canvas
 
-from tests.support import _TMP, _app, _nup_panel, _open, _sync_async, _wait_for
+from tests.support import _TMP, _app, _nup_panel, _open, _refused, _sync_async, _wait_for
 from tools.jobs import null_progress, submit
 from tools.panels.nup import NUpLayout, _build_nup
 from tools.panels._cropmarks import _crop_mark_segments, _trim_mark_segments
@@ -219,7 +219,7 @@ def test_nup_combines_independent_piece_and_stock_formats_with_marks():
         # Bypass must use the original page dimensions and ignore even an
         # invalid preparation configuration.
         panel._media_format.set_custom_size(70, 50)
-        assert panel._render_preview(800, 600, 1)[0] is None
+        _refused(panel, "BleedBox")
         panel.nup_use_preparation.setChecked(False)
         assert panel._render_preview(800, 600, 1)[0] is not None
         panel._run_action()
@@ -252,7 +252,9 @@ def test_nup_uses_the_trimbox_pattern_for_both_mark_toggles():
             for piece, sheet, count in ((True, False, piece_count), (False, True, sheet_count)):
                 panel.crop_marks.setChecked(piece)
                 panel.nup_sheet_marks.setChecked(sheet)
-                with patch("tools.panels.nup._trim_mark_segments",
+                # The sheet's own marks go through the check for room.
+                module = "nup" if piece else "_press_boxes"
+                with patch(f"tools.panels.{module}._trim_mark_segments",
                            wraps=_trim_mark_segments) as preview_marks:
                     preview, _ = panel._render_preview(600, 500, 1)
                 assert preview is not None

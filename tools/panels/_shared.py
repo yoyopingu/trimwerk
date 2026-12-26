@@ -174,6 +174,7 @@ class PreviewPane(GuideHost, QWidget):
         self._screen = ScreenWatcher(self, self._screen_changed)
         self._scroll_x = self._scroll_y = 0.0
         self._sheet_px = None       # whole sheet on screen, in pixels
+        self._overhang = (0, 0, 0, 0)   # pixels shown around it, see begin_sheet
         self._pm_rect = None        # the part of it held by the label's pixmap
         self._window = None         # visible part plus margin, sheet pixels
         self._window_sheet = None
@@ -358,10 +359,18 @@ class PreviewPane(GuideHost, QWidget):
 
     # ── the sheet on screen ──────────────────────────────────────────────────
 
-    def begin_sheet(self, width, height):
+    def begin_sheet(self, width, height, overhang=(0, 0, 0, 0)):
         """Declare a sheet of `width` x `height` pixels and return the QRect of
         it to draw: all of it, or only the window on screen once the whole would
-        be too large a bitmap — the same limit the viewer works to."""
+        be too large a bitmap — the same limit the viewer works to.
+
+        `overhang` is room (left, top, right, bottom) for things that do not
+        fit on the sheet. Coordinates keep counting from the sheet's corner, so
+        the returned rectangle can start left of it or above it, and rulers and
+        guides still measure the sheet.
+        """
+        left, top, right, bottom = self._overhang = overhang
+        width, height = width + left + right, height + top + bottom
         page = self._page_bar.value() if self._page_bar is not None else 0
         if page != self._shown_page:
             self._shown_page = page
@@ -380,7 +389,10 @@ class PreviewPane(GuideHost, QWidget):
             self._window_sheet = self._sheet_px
         self._pm_rect = (QRect(0, 0, width, height)
                          if max(width, height) <= MAX_RENDER_PX else QRect(*self._window))
-        return self._pm_rect
+        return self._pm_rect.translated(-left, -top)
+
+    def _shown_window(self):
+        return QRect(*self._window).translated(-self._overhang[0], -self._overhang[1])
 
     def _window_covers(self):
         return covers(self._window, *self._sheet_px, self.label.width(),
@@ -397,7 +409,7 @@ class PreviewPane(GuideHost, QWidget):
                                      and image.height() >= height * (1 - _SCALE_EPS))):
             return
         left, top = round(target.x()), round(target.y())
-        window = QRect(*self._window) if window is None else window
+        window = self._shown_window() if window is None else window
         visible = window.intersected(QRect(left, top, width, height))
         if visible.isEmpty():
             return
@@ -431,7 +443,7 @@ class PreviewPane(GuideHost, QWidget):
                 painter.setTransform(flip, True)
                 if self._window is not None:
                     # The strip alone, where it lies on the unmirrored page.
-                    shown = QRectF(QRect(*self._window)).intersected(screen(clip))
+                    shown = QRectF(self._shown_window()).intersected(screen(clip))
                     window = flip.mapRect(shown).toAlignedRect()
             self.draw_page(painter, source, target, image, window)
             painter.restore()
@@ -531,6 +543,7 @@ class PreviewPane(GuideHost, QWidget):
         self._rendering = True
         self.sheet_size_pt = None
         self._sheet_px = self._pm_rect = None
+        self._overhang = (0, 0, 0, 0)
         self._used_details = set()
         try:
             pm, info = self._render_fn(avail_w, avail_h, self.zoom)
@@ -579,7 +592,9 @@ class PreviewPane(GuideHost, QWidget):
         if pixmap.isNull() or self.sheet_size_pt is None:
             return None
         width, height = self._sheet_px or (pixmap.width(), pixmap.height())
-        return (*self._sheet_origin(width, height), width / self.sheet_size_pt[0])
+        x, y = self._sheet_origin(width, height)
+        left, top, right, _ = self._overhang
+        return x + left, y + top, (width - left - right) / self.sheet_size_pt[0]
 
     def history(self, redo=False):
         """Undo or redo the last change to this document's guides."""

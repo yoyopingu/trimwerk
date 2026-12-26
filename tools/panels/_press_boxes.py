@@ -20,6 +20,7 @@ from tools.paper import MM_TO_PT
 DEFAULT_TRIM_MM = 3
 # Paper left around a mirrored bleed when cut marks need somewhere to go.
 MARK_ROOM_MM = 5
+MARK_LENGTH_PT = 9       # gap and tick, see _mark_span
 # Mirrored strips reach this far (points) under the artwork, so that no white
 # hairline shows where a viewer or a RIP antialiases the two clip edges.
 _SEAM_PT = .25
@@ -36,6 +37,64 @@ def _too_large(size, room):
 def _same_edge(size, edge):
     """`edge` when `size` reads the same in the fields, else `size`."""
     return edge if abs(size - edge) <= ROUNDING_PT else size
+
+
+def _outside(box, limit):
+    """The parts of `box` beyond `limit`, or all of `limit` when there is no
+    such part to point at (a box with no size left)."""
+    x0, y0, x1, y1 = box
+    if x1 <= x0 or y1 <= y0:
+        return (limit,)
+    shared = _intersection(box, limit)
+    if shared is None:
+        return (box,)
+    left, bottom, right, top = shared
+    parts = ((x0, y0, left, y1), (right, y0, x1, y1),
+             (left, y0, right, bottom), (left, top, right, y1))
+    return tuple(part for part in parts
+                 if part[2] - part[0] > .001 and part[3] - part[1] > .001) or (limit,)
+
+
+@dataclass(frozen=True)
+class LayoutProblem:
+    """Why a layout cannot be made, and which parts of the sheet are to blame."""
+    message: str
+    areas: tuple = ()       # rectangles, in the coordinates of the sheet
+
+    def moved(self, matrix):
+        return replace(self, areas=tuple(transform_rect(area, matrix) for area in self.areas))
+
+
+def refuse(problems, message, box=None, limit=None):
+    """Raise `message`, or with a `problems` list note it there and carry on.
+
+    Export passes no list. The preview does: it still has to show the page,
+    with the part that is wrong marked, and both must apply the same rules.
+    """
+    if problems is None:
+        raise ValueError(message)
+    areas = _outside(box, limit) if box is not None else ()
+    # Two rules can object to the same box; the first is the more specific.
+    if areas and any(len(areas) == len(known.areas)
+                     and all(abs(a - b) < .01 for old, new in zip(known.areas, areas)
+                             for a, b in zip(old, new)) for known in problems):
+        return
+    problems.append(LayoutProblem(message, areas))
+
+
+def strict_marks(trim, bleed, sheet, pattern, problems=None):
+    """Cut marks on every side, or the reason there is no room for them."""
+    try:
+        return _trim_mark_segments(trim, bleed, sheet, pattern)
+    except ValueError as exc:
+        if problems is None:
+            raise
+        if not problems:
+            # The marks' full length around the bleed. What lies off the sheet
+            # is the paper they are missing. After another problem there is
+            # nothing to add: a box off the sheet never leaves room for marks.
+            refuse(problems, str(exc), _inset(bleed, (-MARK_LENGTH_PT,) * 4), sheet)
+        return _trim_mark_segments(trim, bleed, sheet, pattern, strict=False)
 
 
 def resolve_sheet(pw, ph, media_margins, media_target):
@@ -153,18 +212,20 @@ class PressBoxes:
                     or any(self.offset) or self.placement in ("safe", "custom", "fill")
                     or self.bleed_size is not None or self.mirror)
 
-    def bleed_frame(self, width, height, bleed_target):
+    def bleed_frame(self, width, height, bleed_target, problems=None):
         bw, bh = width, height
         if bleed_target is not None and bleed_target[0] == "size":
             bw, bh = bleed_target[1]
             if _too_large(bw, width) or _too_large(bh, height):
-                raise ValueError(tr("Die BleedBox passt nicht in die Blattgröße."))
+                refuse(problems, tr("Die BleedBox passt nicht in die Blattgröße."),
+                       ((width - bw) / 2, (height - bh) / 2, (width + bw) / 2, (height + bh) / 2),
+                       (0.0, 0.0, width, height))
             # A standard size can differ from a source sheet by PDF rounding.
             bw, bh = _same_edge(bw, width), _same_edge(bh, height)
         return bw, bh, ((width - bw) / 2, (height - bh) / 2)
 
     def on_sheet(self, width, height, source_width, source_height, margins, bleed_target,
-                 declared=None):
+                 declared=None, problems=None):
         """Fit the bleed area inside the sheet before laying out trim and ink."""
         outer = (0.0, 0.0, width, height)
         dx, dy = -margins[2], -margins[1]
@@ -174,20 +235,25 @@ class PressBoxes:
             visible = (0.0, 0.0, source_width, source_height)
             source_bleed = declared[0] if declared is not None else visible
             move = (1, 0, 0, 1, dx, dy)
-            bleed = _intersection(transform_rect(source_bleed, move), outer)
+            moved = transform_rect(source_bleed, move)
+            bleed = _intersection(moved, outer)
             if bleed is None:
-                raise ValueError(tr("Die BleedBox liegt außerhalb der gewählten Fläche."))
+                refuse(problems, tr("Die BleedBox liegt außerhalb der gewählten Fläche."),
+                       moved, outer)
+                bleed = moved
             return self.layout(bleed[2] - bleed[0], bleed[3] - bleed[1],
                                source_width, source_height, margins,
                                origin=bleed[:2], source_offset=(dx, dy),
                                outer_sheet=outer,
-                               artwork_area=source_bleed if self.bleed_size is not None else None)
-        bw, bh, origin = self.bleed_frame(width, height, bleed_target)
+                               artwork_area=source_bleed if self.bleed_size is not None else None,
+                               problems=problems)
+        bw, bh, origin = self.bleed_frame(width, height, bleed_target, problems)
         return self.layout(bw, bh, source_width, source_height, margins,
-                           origin=origin, source_offset=(dx, dy), outer_sheet=outer)
+                           origin=origin, source_offset=(dx, dy), outer_sheet=outer,
+                           problems=problems)
 
     def mirrored(self, source_width, source_height, margins, media_target,
-                 bleed_target, declared):
+                 bleed_target, declared, problems=None):
         """Add `mirror` points of reflected artwork outside the chosen BleedBox.
 
         The BleedBox settings mean what they mean without it: they place and
@@ -204,17 +270,20 @@ class PressBoxes:
             # part as well; one that follows the source grows by it below.
             inner = 2 * amount if media_target is not None else 0
             if min(width, height) - inner < 1:
-                raise ValueError(tr("Die BleedBox passt nicht in die Blattgröße."))
+                if problems is None:
+                    raise ValueError(tr("Die BleedBox passt nicht in die Blattgröße."))
+                inner = 0       # leaves the added bleed off the sheet, noted below
             bleed_target = ("size", (width - inner, height - inner))
         base, _, artwork, _, _ = replace(
             self, mirror=0, marks=None, trim=(0, 0, 0, 0), trim_size=None).on_sheet(
-                width, height, source_width, source_height, margins, bleed_target, declared)
+                width, height, source_width, source_height, margins, bleed_target, declared,
+                problems)
         # Reflect at the artwork's own edge. Marks in a slug outside a declared
         # BleedBox stay out, and a sliver left by proportional scaling is
         # covered rather than doubled.
         page = (0.0, 0.0, source_width, source_height)
         area = declared[0] if bleed_target is None and declared is not None else page
-        ink = _intersection(base, transform_rect(area, artwork))
+        ink = _intersection(base, transform_rect(area, artwork)) or base
         bleed = _inset(base, (-amount,) * 4)
         left = bottom = 0
         if media_target is None:
@@ -222,24 +291,29 @@ class PressBoxes:
             left, bottom = max(0, room - bleed[0]), max(0, room - bleed[1])
             width = left + max(width, bleed[2] + room)
             height = bottom + max(height, bleed[3] + room)
-        elif min(bleed[0], bleed[1], width - bleed[2], height - bleed[3]) < -ROUNDING_PT:
-            raise ValueError(tr("Die BleedBox passt nicht in die Blattgröße."))
+        fits = min(bleed[0], bleed[1], width - bleed[2], height - bleed[3]) >= -ROUNDING_PT
+        if media_target is not None and not fits:
+            refuse(problems, tr("Die BleedBox passt nicht in die Blattgröße."),
+                   bleed, (0.0, 0.0, width, height))
         shift = (1, 0, 0, 1, left, bottom)
         base, ink, bleed = (transform_rect(box, shift) for box in (base, ink, bleed))
         outer = (0.0, 0.0, width, height)
-        bleed = _intersection(bleed, outer)
+        if media_target is None or fits:
+            bleed = _intersection(bleed, outer) or bleed
         trim = base
         if self.trim_size is not None:
             tw = _same_edge(self.trim_size[0], base[2] - base[0])
             th = _same_edge(self.trim_size[1], base[3] - base[1])
-            if _too_large(tw, bleed[2] - bleed[0]) or _too_large(th, bleed[3] - bleed[1]):
-                raise ValueError(tr("Die TrimBox passt nicht in die BleedBox."))
             cx, cy = (base[0] + base[2]) / 2, (base[1] + base[3]) / 2
-            trim = _intersection((cx - tw / 2, cy - th / 2, cx + tw / 2, cy + th / 2), bleed)
-        marks = _trim_mark_segments(trim, bleed, outer, self.marks) if self.marks else ()
+            trim = (cx - tw / 2, cy - th / 2, cx + tw / 2, cy + th / 2)
+            if _too_large(tw, bleed[2] - bleed[0]) or _too_large(th, bleed[3] - bleed[1]):
+                refuse(problems, tr("Die TrimBox passt nicht in die BleedBox."), trim, bleed)
+            else:
+                trim = _intersection(trim, bleed)
+        marks = strict_marks(trim, bleed, outer, self.marks, problems) if self.marks else ()
         return (width, height), PressLayout(bleed, trim, _mat_mul(artwork, shift), marks, ink)
 
-    def box_geometry(self, width, height, origin, outer_sheet=None):
+    def box_geometry(self, width, height, origin, outer_sheet=None, problems=None):
         sheet = (origin[0], origin[1], origin[0] + width, origin[1] + height)
         # Marks may use the slug between the BleedBox and the sheet's outer
         # edge (the MediaBox), while the artwork and trim stay in the box.
@@ -250,7 +324,9 @@ class PressBoxes:
             cx = (bleed[0] + bleed[2]) / 2
             cy = (bleed[1] + bleed[3]) / 2
             bleed = (cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2)
-            if not (_too_large(bw, outer[2] - outer[0]) or _too_large(bh, outer[3] - outer[1])):
+            if _too_large(bw, outer[2] - outer[0]) or _too_large(bh, outer[3] - outer[1]):
+                refuse(problems, tr("Die BleedBox passt nicht in die Blattgröße."), bleed, outer)
+            else:
                 # Only the rounded part; anything further out is refused below.
                 bleed = tuple(_same_edge(edge, limit) for edge, limit in zip(bleed, outer))
         if self.trim_offset is not None:
@@ -266,11 +342,13 @@ class PressBoxes:
             th = _same_edge(self.trim_size[1], bleed[3] - bleed[1])
             x = (bleed[0] + bleed[2] - tw) / 2
             y = (bleed[1] + bleed[3] - th) / 2
-            # Avoid declaring a TrimBox outside BleedBox by a rounding error.
-            trim = (max(bleed[0], x), max(bleed[1], y),
-                    min(bleed[2], x + tw), min(bleed[3], y + th))
+            trim = (x, y, x + tw, y + th)
             if _too_large(tw, bleed[2] - bleed[0]) or _too_large(th, bleed[3] - bleed[1]):
-                raise ValueError(tr("Die TrimBox passt nicht in die BleedBox."))
+                refuse(problems, tr("Die TrimBox passt nicht in die BleedBox."), trim, bleed)
+            else:
+                # Avoid declaring a TrimBox outside BleedBox by a rounding error.
+                trim = (max(bleed[0], x), max(bleed[1], y),
+                        min(bleed[2], x + tw), min(bleed[3], y + th))
         else:
             trim = _inset(bleed, self.trim)
         # The Beschnitt size fields can grow the BleedBox back into the slug
@@ -279,20 +357,22 @@ class PressBoxes:
         if (min(bleed[2] - bleed[0], bleed[3] - bleed[1]) < 1
                 or min(bleed[0] - outer[0], bleed[1] - outer[1],
                        outer[2] - bleed[2], outer[3] - bleed[3]) < -0.001):
-            raise ValueError(tr("Die BleedBox liegt außerhalb der gewählten Fläche."))
+            refuse(problems, tr("Die BleedBox liegt außerhalb der gewählten Fläche."), bleed, outer)
         if (min(trim[2] - trim[0], trim[3] - trim[1]) < 1
                 or any(delta < -0.001 for delta in (
                     trim[0] - bleed[0], trim[1] - bleed[1],
                     bleed[2] - trim[2], bleed[3] - trim[3]))):
-            raise ValueError(tr("Die TrimBox passt nicht in die BleedBox."))
+            refuse(problems, tr("Die TrimBox passt nicht in die BleedBox."), trim, bleed)
+            if min(trim[2] - trim[0], trim[3] - trim[1]) < 1:
+                trim = bleed        # nothing left of it to draw
 
-        segments = _trim_mark_segments(trim, bleed, outer, self.marks) if self.marks else []
+        segments = strict_marks(trim, bleed, outer, self.marks, problems) if self.marks else []
         return bleed, trim, segments
 
     def layout(self, width, height, source_width, source_height,
                margins=(0, 0, 0, 0), origin=(0, 0), source_offset=None,
-               outer_sheet=None, artwork_area=None):
-        bleed, trim, segments = self.box_geometry(width, height, origin, outer_sheet)
+               outer_sheet=None, artwork_area=None, problems=None):
+        bleed, trim, segments = self.box_geometry(width, height, origin, outer_sheet, problems)
         frame = bleed
         if self.placement == "safe":
             # Keep even edge-to-edge artwork inside the finished cut. Offsets
@@ -345,7 +425,8 @@ class PressBoxes:
         matrix = (sx, 0, 0, sy, dx, dy)
         if (dx >= bleed[2] or dy >= bleed[3] or dx + sx * source_width <= bleed[0]
                 or dy + sy * source_height <= bleed[1]):
-            raise ValueError(tr("Das Motiv liegt außerhalb der BleedBox."))
+            refuse(problems, tr("Das Motiv liegt außerhalb der BleedBox."),
+                   transform_rect((0, 0, source_width, source_height), matrix), bleed)
 
         return PressLayout(bleed, trim, matrix, segments)
 
@@ -371,16 +452,24 @@ class PagePreparation:
     def needs_declared_boxes(self):
         return self.bleed_target is None
 
-    def geometry(self, source_width, source_height, declared=None):
-        if self.boxes.mirror:
-            size, press = self.boxes.mirrored(
-                source_width, source_height, self.margins, self.media_target,
-                self.bleed_target, declared)
-            return size, self.margins, press
-        width, height, edges = resolve_sheet(
-            source_width, source_height, self.margins, self.media_target)
+    def geometry(self, source_width, source_height, declared=None, problems=None):
+        """Sheet size, margins and layout. With a `problems` list, what cannot
+        be made is added to it and returned as far as it can be drawn."""
+        try:
+            width, height, edges = resolve_sheet(
+                source_width, source_height, self.margins, self.media_target)
+            if self.boxes.mirror:
+                size, press = self.boxes.mirrored(
+                    source_width, source_height, self.margins, self.media_target,
+                    self.bleed_target, declared, problems)
+                return size, self.margins, press
+        except ValueError as exc:
+            # No sheet is left at all: the uncut page, all of it at fault.
+            page = (0.0, 0.0, source_width, source_height)
+            refuse(problems, str(exc), page, (0.0, 0.0, 0.0, 0.0))
+            return page[2:], (0, 0, 0, 0), PressLayout(page, page, (1, 0, 0, 1, 0, 0), ())
         press = self.boxes.on_sheet(width, height, source_width, source_height,
-                                    edges, self.bleed_target, declared)
+                                    edges, self.bleed_target, declared, problems)
         return (width, height), edges, press
 
 

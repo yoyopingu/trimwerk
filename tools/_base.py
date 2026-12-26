@@ -614,6 +614,11 @@ class BasePanel(QWidget):
     def _run_action(self) -> str:
         raise NotImplementedError
 
+    def _can_run(self):
+        """False while the settings on show cannot be carried out. Asked when a
+        run ends; a panel that overrides it also updates the button itself."""
+        return True
+
     def _enter_pressed(self):
         """Enter-Taste führt immer das Tool aus. (Checkboxen toggelt man mit der
         Leertaste — Enter eine Einstellung ändern zu lassen war verwirrend.)"""
@@ -723,7 +728,7 @@ class BasePanel(QWidget):
         finally:
             # Skip re-enabling if the action manages the button itself (e.g. async OCR)
             if hasattr(self, "run_btn") and not getattr(self, "_async_running", False):
-                self.run_btn.setEnabled(True)
+                self.run_btn.setEnabled(self._can_run())
 
     def run_async(self, work_fn, on_done, *, on_error=None,
                   on_progress=None, busy_label=None, source_paths=()):
@@ -770,7 +775,7 @@ class BasePanel(QWidget):
             self._async_running = False
             self._busy_changed(False)
             if hasattr(self, "run_btn"):
-                self.run_btn.setEnabled(True)
+                self.run_btn.setEnabled(self._can_run())
                 if prev_label is not None:
                     self.run_btn.setText(prev_label)
             if hasattr(self, "stop_btn"):

@@ -319,6 +319,13 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   list. Reflections stay vector. qpdf reads a page form's content lazily: copy
   it before the page draws that form, or the form contains itself and PDFium
   hangs.
+- Impossible Layout settings never blank the preview. The geometry calls
+  `refuse(problems, message, box, limit)` instead of raising by hand: export
+  passes no list and gets the `ValueError`; the preview passes one, goes on
+  drawing and marks the parts of `box` outside `limit` in red. A new rule goes
+  through `refuse()` so both apply it. The reason stands above the run button,
+  which `_can_run()` keeps off; `PreviewPane.begin_sheet(overhang=…)` makes
+  room beside the sheet without moving the rulers' zero.
 - Size fields show whole millimetres. A box that exceeds the one around it by
   no more than that rounding (`ROUNDING_PT`) is clamped to it, not refused: a
   595 x 842 pt page reads 210 x 297 mm and has to accept a 210 x 297 trim.

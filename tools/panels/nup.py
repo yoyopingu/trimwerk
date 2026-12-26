@@ -2,7 +2,7 @@
 import math
 import os
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import pikepdf
 
@@ -14,7 +14,8 @@ from tools.panels._imposition import (_slot_placement, _flatten_annots,
                                       form_factory, full_scale_problem,
                                       require_source_page)
 from tools.panels._press_boxes import (PagePreparation, _intersection, artwork_passes,
-                                       declared_piece_boxes)
+                                       declared_piece_boxes, refuse, strict_marks,
+                                       LayoutProblem)
 from tools.render.document_cache import _stat_key
 
 
@@ -121,6 +122,7 @@ class NUpPage:
     bleed: tuple
     trim: tuple
     ink: tuple = None       # see PressLayout
+    problems: tuple = ()    # in the coordinates of the prepared page
 
 
 @dataclass(frozen=True)
@@ -151,18 +153,21 @@ class NUpLayout:
         width, height, top, bottom, left, right = self.params[:6]
         return left, bottom, width - right, height - top
 
-    def page_rect(self, size, slot):
+    def page_rect(self, size, slot, problems=None):
+        rect = _nup_page_rect(*size, slot, 1.0 if self.mode == "actual" else None,
+                              self.mode)
         if self.mode == "actual":
             problem = _full_scale_problem(*size, self.params)
             if problem:
-                raise ValueError(problem)
-        return _nup_page_rect(*size, slot, 1.0 if self.mode == "actual" else None,
-                              self.mode)
+                refuse(problems, problem, rect, slot)
+        return rect
 
-    def place(self, page, slot):
+    def place(self, page, slot, problems=None):
         pw, ph = page.size
-        x0, y0, x1, y1 = self.page_rect(page.size, slot)
+        x0, y0, x1, y1 = self.page_rect(page.size, slot, problems)
         matrix = ((x1 - x0) / pw, 0, 0, (y1 - y0) / ph, x0, y0)
+        if problems is not None:
+            problems.extend(problem.moved(matrix) for problem in page.problems)
         return PlacedPiece(
             _intersection((x0, y0, x1, y1), slot),
             _mat_mul(page.artwork, matrix),
@@ -226,11 +231,12 @@ class NUpSettings:
             return self.preparation.needs_declared_boxes
         return self.page_marks
 
-    def source_page(self, width, height, declared=None):
+    def source_page(self, width, height, declared=None, *, tolerant=False):
         if self.preparation is not None:
+            problems = [] if tolerant else None
             size, _, (bleed, trim, artwork, _, ink) = self.preparation.geometry(
-                width, height, declared)
-            return NUpPage(size, artwork, bleed, bleed, trim, ink)
+                width, height, declared, problems)
+            return NUpPage(size, artwork, bleed, bleed, trim, ink, tuple(problems or ()))
         visible = (0, 0, width, height)
         bleed, trim = declared or (visible, visible)
         return NUpPage((width, height), (1, 0, 0, 1, 0, 0), visible, bleed, trim)
@@ -240,13 +246,32 @@ class NUpSettings:
                     if self.needs_declared_boxes else None)
         return self.source_page(*_visible_size(page), declared=declared)
 
-    def layout(self, width, height):
+    def _spacing(self, width, height):
+        """Margins and gaps of an evenly divided sheet, as rectangles on it."""
+        mt, mb, ml, mr = self.margins
+        gh, gv = self.gaps
+        areas = [(0, 0, ml, height), (width - mr, 0, width, height),
+                 (0, 0, width, mb), (0, height - mt, width, height)]
+        for i in range(1, self.cols):
+            areas.append((width * i / self.cols - gh / 2, 0, width * i / self.cols + gh / 2, height))
+        for i in range(1, self.rows):
+            areas.append((0, height * i / self.rows - gv / 2, width, height * i / self.rows + gv / 2))
+        clipped = (_intersection(area, (0, 0, width, height)) for area in areas)
+        return tuple(area for area in clipped if area is not None)
+
+    def layout(self, width, height, problems=None):
         mt, mb, ml, mr = self.margins
         gh, gv = self.gaps
         slot_w = (width - ml - mr - gh * (self.cols - 1)) / self.cols
         slot_h = (height - mt - mb - gv * (self.rows - 1)) / self.rows
         if slot_w <= 1 or slot_h <= 1:
-            raise ValueError(tr("Abstände zu groß — kein Platz für Inhalt."))
+            message = tr("Abstände zu groß — kein Platz für Inhalt.")
+            if problems is None or not (any(self.margins) or any(self.gaps)):
+                raise ValueError(message)
+            # Keep the pages on show, without the spacing that leaves no room.
+            problems.append(LayoutProblem(message, self._spacing(width, height)))
+            return replace(self, margins=(0,) * 4, gaps=(0, 0),
+                           sheet_marks=False).layout(width, height, problems)
         params = (width, height, mt, mb, ml, mr, gh, gv,
                   slot_w, slot_h, self.cols, self.rows)
         marks = ()
@@ -254,7 +279,7 @@ class NUpSettings:
             # The grid footprint is the sheet's finished area. Stock margins
             # provide the slug; individual pieces have their own trim and bleed.
             grid = (ml, mb, width - mr, height - mt)
-            marks = _trim_mark_segments(grid, grid, (0, 0, width, height), self.mark_pattern)
+            marks = strict_marks(grid, grid, (0, 0, width, height), self.mark_pattern, problems)
         return NUpLayout(params, tuple(marks), self.mode, self.page_marks, self.mark_pattern)
 
 

@@ -11,7 +11,7 @@ from tools.app_state import AppState
 import pypdfium2 as pdfium
 from tools.panels.impose import ImposePanel, _booklet_sides
 from tools.panels.nup import _build_nup, _nup_sheet_count, _nup_sheet_pages
-from tests.support import FX, MM, _BK_GREY, _TMP, _app, _ink_margins, _nup, _nup_panel, _open, _sync_async
+from tests.support import FX, MM, _BK_GREY, _TMP, _app, _ink_margins, _nup, _nup_panel, _open, _refused, _sync_async
 
 
 def _booklet_halves(path):
@@ -378,8 +378,7 @@ def test_nup_rejects_impossible_margins():
         raise AssertionError("no error for margins wider than the sheet")
     except ValueError:
         pass
-    pm, info = p._render_preview(400, 400, 1.0)
-    assert pm is None and "Platz" in info, f"preview should explain the problem, got {info!r}"
+    _refused(p, "Platz")
 
 
 def test_booklet_pads_to_multiples_of_four():
@@ -782,13 +781,12 @@ def test_nup_at_full_scale_refuses_a_sheet_that_is_too_small():
     assert "100" in msg and "420" in msg and "594" in msg, \
         f"the message should name the sheet that would work, got {msg!r}"
 
-    pm, info = p._render_preview(400, 400, 1.0)
-    assert pm is None, "preview drew a layout the run refuses"
-    assert info == msg, f"preview and run disagree:\n  run     {msg!r}\n  preview {info!r}"
+    _refused(p, msg)
 
     # …and the same job on a big enough sheet goes through, preview included.
     p.out_fmt.set_format("A2  (420x594mm)")
     assert p._render_preview(400, 400, 1.0)[0] is not None, "A2 should be fine"
+    assert p.run_btn.isEnabled() and p._problem_label.isHidden()
 
 
 def test_nup_auto_format_is_never_rejected_at_full_scale():

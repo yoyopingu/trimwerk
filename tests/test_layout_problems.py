@@ -1,0 +1,155 @@
+"""
+Layout settings that cannot be carried out: the preview stays and marks why.
+"""
+import os
+from PyQt6.QtCore import Qt
+from PyQt6.QtTest import QTest
+from tools.i18n import tr
+from tools.jobs import null_progress
+from tools.panels._press_boxes import write_press_boxes
+from tools.panels.crop_resize import CropResizePanel
+from tests.support import FX, MM, _TMP, _app, _dispose, _open, _refused, _spin
+
+
+def _panel():
+    _open(FX["framed"])
+    return CropResizePanel()
+
+
+def _custom(selector, *size):
+    selector.set_format(tr("Benutzerdefiniert (mm)"))
+    selector.set_custom_size(*size)
+
+
+def _reddish(image, x, y):
+    colour = image.pixelColor(int(x), int(y))
+    return colour.red() > colour.green() + 20 and colour.red() > colour.blue() + 20
+
+
+def test_a_bleedbox_wider_than_the_sheet_is_shown_and_marked_beside_it():
+    panel = _panel()
+    try:
+        panel._bleed_size[0].setValue(230)
+        _refused(panel, "BleedBox", "Blattgröße")
+        (problem,) = panel._problems
+        # 10 mm on each side, and nothing on the sheet itself.
+        assert [[round(v / MM) for v in area] for area in problem.areas] == [
+            [-10, 0, 0, 297], [210, 0, 220, 297]]
+        pixmap, _ = panel._render_preview(400, 500, 1)
+        image = pixmap.toImage()
+        left, _, right, _ = panel._pane._overhang
+        assert left > 5 and right > 5
+        middle = image.height() / 2
+        assert _reddish(image, left / 2, middle)
+        assert _reddish(image, image.width() - right / 2, middle)
+        assert not _reddish(image, left + 6, middle)
+        # Rulers and guides go on measuring the sheet.
+        sheet_px = image.width() - left - right
+        panel._pane.label.setPixmap(pixmap)
+        x, _, scale = panel._pane._sheet_on_screen()
+        assert abs(scale - sheet_px / (210 * MM)) < .01
+        assert x == panel._pane._sheet_origin(*panel._pane._sheet_px)[0] + left
+        # Back to a size that works, and everything is released.
+        panel._bleed_size[0].setValue(200)
+        panel._render_preview(400, 500, 1)
+        assert panel.run_btn.isEnabled() and panel._problem_label.isHidden()
+        assert panel._pane._overhang == (0, 0, 0, 0)
+    finally:
+        _dispose(panel)
+
+
+def test_every_refusal_of_the_export_is_marked_in_the_preview():
+    cases = {
+        "bleed over sheet": lambda p: _custom(p._crop_format, 250, 320),
+        "bleed off fixed sheet": lambda p: (_custom(p._media_format, 210, 297),
+                                            p._mirror_bleed.setValue(5)),
+        "trim over bleed": lambda p: _custom(p._trim_format, 215, 297),
+        "trim over mirrored bleed": lambda p: (p._mirror_bleed.setValue(3),
+                                               _custom(p._trim_format, 230, 297)),
+        "bleed too small for the default trim": lambda p: _custom(p._crop_format, 4, 4),
+        "no room for marks": lambda p: p._press_marks.setChecked(True),
+        "nothing left": lambda p: p.ct.setValue(-400),
+        "nothing left, mirrored": lambda p: (p.ct.setValue(-400), p._mirror_bleed.setValue(3)),
+        "no room to mirror": lambda p: (_custom(p._media_format, 20, 20),
+                                        p._crop_format.set_format(tr("Wie Blattgröße")),
+                                        p._mirror_bleed.setValue(15)),
+    }
+    for name, change in cases.items():
+        panel = _panel()
+        try:
+            change(panel)
+            reason = _refused(panel)
+            assert any(problem.areas for problem in panel._problems), name
+            out = os.path.join(_TMP, "refused_layout.pdf")
+            try:
+                write_press_boxes(
+                    FX["framed"], out, None, tuple(mm * MM for mm in panel._margins_mm()),
+                    panel._media_target, panel._crop_target, panel._press_settings(),
+                    null_progress())
+            except ValueError as exc:
+                assert str(exc) in reason, (name, str(exc), reason)
+            else:
+                raise AssertionError(f"{name}: the export accepts what the preview refuses")
+            assert not os.path.exists(out)
+        finally:
+            _dispose(panel)
+
+
+def test_nup_marks_the_piece_or_the_spacing_that_does_not_fit():
+    panel = _panel()
+    try:
+        panel.nup.button.setChecked(True)
+        panel.cols.setValue(2)
+        _custom(panel.out_fmt, 320, 450)
+        panel.full_scale.setChecked(True)
+        _refused(panel, "100 %")
+        assert panel._problems[0].areas
+        panel.full_scale.setChecked(False)
+        panel.gap_h.setValue(400)
+        _refused(panel, tr("Abstände zu groß — kein Platz für Inhalt."))
+        panel.gap_h.setValue(0)
+        panel.nup_sheet_marks.setChecked(True)
+        _refused(panel, tr("Schnittmarken"))
+        panel.nup_sheet_marks.setChecked(False)
+        # A problem of the prepared page lands on its slot, scaled with it.
+        _custom(panel._crop_format, 230, 297)
+        _refused(panel, "BleedBox")
+        area = next(problem for problem in panel._problems if problem.areas).areas[0]
+        assert -10 * MM < area[0] < 0 and area[2] < 10 * MM
+        panel.nup_use_preparation.setChecked(False)
+        panel._render_preview(400, 500, 1)
+        assert panel.run_btn.isEnabled()
+    finally:
+        _dispose(panel)
+
+
+def test_a_mistyped_size_does_not_shrink_the_page_away():
+    panel = _panel()
+    try:
+        panel._bleed_size[0].setValue(2000)
+        pixmap, _ = panel._render_preview(400, 500, 1)
+        left, _, right, _ = panel._pane._overhang
+        assert pixmap.width() - left - right > 120
+    finally:
+        _dispose(panel)
+
+
+def test_enter_and_a_finished_run_leave_an_impossible_layout_switched_off():
+    panel = _panel()
+    panel.resize(1000, 740)
+    panel.show()
+    ran = []
+    try:
+        panel._run_action = lambda: ran.append(True)
+        _spin(5)
+        panel._bleed_size[0].setValue(230)
+        assert not panel.run_btn.isEnabled()
+        QTest.keyClick(panel, Qt.Key.Key_Return)
+        assert not ran
+        panel._safe_run()       # a run that ends must not switch it on again
+        assert not panel.run_btn.isEnabled()
+        panel._reset.click()
+        _app.processEvents()
+        assert panel.run_btn.isEnabled() and panel._problem_label.isHidden()
+    finally:
+        _dispose(panel)

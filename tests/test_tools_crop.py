@@ -12,7 +12,7 @@ from tools.panels.crop_resize import CropResizePanel
 import tools.panels.crop_resize as crop_resize
 from tools.panels._cropmarks import _crop_mark_segments
 from tests.support import (FX, MM, _TMP, _ink_margins, _nup,
-                           _dispose, _open, _open_single_view, _sync_async, _wait_for)
+                           _dispose, _open, _open_single_view, _refused, _sync_async, _wait_for)
 
 
 def test_finished_size_with_bleed_and_trim_marks_on_custom_stock():
@@ -109,8 +109,7 @@ def test_finished_size_with_bleed_and_trim_marks_on_custom_stock():
         assert abs(left - 7.88) < .5 and abs(right - 7.88) < .5
         assert abs(bottom - 8.5) < .5 and abs(top - 8.5) < .5
         panel._crop_format.set_format("A3  (297x420mm)")
-        image, reason = panel._render_preview(320, 420, 1)
-        assert image is None and "BleedBox" in reason
+        _refused(panel, "BleedBox")
     finally:
         _dispose(panel)
 
@@ -269,8 +268,7 @@ def test_press_layout_validates_stock_and_can_position_artwork_off_center():
     try:
         _open(FX["normal"])
         panel._press_marks.setChecked(True)
-        preview, message = panel._render_preview(400, 500, 1)
-        assert preview is None and "BleedBox" in message
+        message = _refused(panel, "BleedBox")
         out = os.path.join(_TMP, "press_layout_rejected.pdf")
         with open(out, "wb") as file:
             file.write(b"previous output")
@@ -279,7 +277,7 @@ def test_press_layout_validates_stock_and_can_position_artwork_off_center():
             _sync_async(panel)
             panel._run_action()
         except ValueError as exc:
-            assert str(exc) == message
+            assert message == f"⚠  {exc}"
         else:
             raise AssertionError("export accepted cut marks without room on the sheet")
         with open(out, "rb") as file:
@@ -748,8 +746,7 @@ def test_cropbox_fixed_and_custom_sizes_stay_inside_mediabox():
         assert pm is not None
 
         panel._crop_format.set_format("A3  (297x420mm)")
-        pm, info = panel._render_preview(400, 500, 1)
-        assert pm is None and "BleedBox" in info and "Blattgröße" in info
+        _refused(panel, "BleedBox", "Blattgröße")
 
         panel._crop_format.set_format("A5  (148x210mm)")
         out = os.path.join(_TMP, "crop_format_inside_media.pdf")
@@ -821,8 +818,7 @@ def test_bleedbox_width_and_height_fields_grow_and_shrink_the_bleedbox():
         # the BleedBox stops at the sheet instead of running past it.
         panel._bleed_size[0].setValue(216)
         panel._bleed_size[1].setValue(303)
-        pm, info = panel._render_preview(400, 500, 1)
-        assert pm is None and "BleedBox" in info
+        _refused(panel, "BleedBox")
     finally:
         _dispose(panel)
 
@@ -1136,8 +1132,7 @@ def test_crop_rejects_over_trim():
         raise AssertionError("no error for trimming away the whole page")
     except ValueError:
         pass
-    pm, info = p._render_preview(400, 400, 1.0)
-    assert pm is None and "Seite" in info, f"preview should explain the problem, got {info!r}"
+    _refused(p, "Seite")
 
 
 def test_mediabox_scale_shows_added_whitespace():

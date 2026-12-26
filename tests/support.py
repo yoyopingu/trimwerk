@@ -256,6 +256,17 @@ def _nup(src, *, cols=1, rows=1, fmt="A4  (210x297mm)", margins=20.0,
     return cap["p"], p
 
 
+def _refused(panel, *words):
+    """The preview still shows the page, says why it cannot be made and turns
+    the run button off."""
+    pixmap, info = panel._render_preview(400, 500, 1)
+    assert pixmap is not None, info
+    reason = panel._problem_label.text()
+    assert all(word in reason for word in words), reason
+    assert reason and not panel._problem_label.isHidden() and not panel.run_btn.isEnabled()
+    return reason
+
+
 def _brightest(path, i):
     d = pdfium.PdfDocument(path)
     im = d[i].render(scale=1, fill_color=(255, 255, 255, 255)).to_pil().convert("L")

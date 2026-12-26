@@ -9,7 +9,7 @@ from tools.theme import INK, PAPER, _TV
 from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QHBoxLayout, QLabel,
                              QPushButton, QSpinBox, QWidget)
 from PyQt6.QtCore import Qt, QEvent, QRect, QRectF, QPointF, QSignalBlocker
-from PyQt6.QtGui import QColor, QPainter, QPen, QPixmap
+from PyQt6.QtGui import QBrush, QColor, QPainter, QPainterPath, QPen, QPixmap
 from PyQt6 import sip
 from tools.app_state import AppState
 from tools._base import BasePanel, make_separator
@@ -20,7 +20,7 @@ from tools.panels._shared import MM_TO_PT, PaperFormatSelector, PreviewPane, Pre
 from tools.panels._crop_controls import BoxSection, Insets, field_pair, measurement
 from tools.panels._cropmarks import DEFAULT_TRIM_MARK_PATTERN
 from tools.leased_render import LeasedThumbTask
-from tools.panels._press_boxes import (DEFAULT_TRIM_MM, PagePreparation, PressBoxes, PressLayout, artwork_passes,
+from tools.panels._press_boxes import (DEFAULT_TRIM_MM, LayoutProblem, PagePreparation, PressBoxes, PressLayout, artwork_passes,
                                       read_piece_boxes, resolve_sheet, write_press_boxes)
 from tools.panels.nup import (NUpSettings, _nup_sheet_count, _nup_sheet_of, _nup_sheet_pages,
                               write_nup)
@@ -31,6 +31,12 @@ from tools.viewer.box_overlay import paint_boxes
 
 _NUP_EDGE_MM = 0
 _NUP_GAP_MM = 0
+
+
+# Room shown around the sheet for what does not fit on it, as a share of the
+# sheet's longer side. A mistyped 2000 mm must not shrink the page to a dot.
+_MAX_OVERHANG = .35
+_PROBLEM_RED = (217, 32, 32)
 
 
 def _screen_rect(box, height, sx, sy):
@@ -66,6 +72,7 @@ class CropResizePanel(BasePanel):
         self._preview_meta_error = None
         self._bleed_override = False
         self._piece_boxes = {}
+        self._problems = []     # why the settings on show cannot be carried out
         self._grid_tasks = {}
         self._grid_signals = _ThumbSignals()
         self._grid_signals.ready.connect(self._grid_image_ready)
@@ -76,6 +83,13 @@ class CropResizePanel(BasePanel):
         self._page_positions = []
         right_w = self.setup_split_view()
         self._tool_footer.layout().insertLayout(1, self._scope)
+        # Beside the button it switches off, and outside the scrolling options.
+        self._problem_label = QLabel()
+        self._problem_label.setObjectName("layoutProblem")
+        self._problem_label.setTextFormat(Qt.TextFormat.PlainText)
+        self._problem_label.setWordWrap(True)
+        self._problem_label.hide()
+        self._tool_footer.layout().insertWidget(1, self._problem_label)
         self.log.hide()
         self.log.textChanged.connect(self._show_log)
 
@@ -640,6 +654,59 @@ class CropResizePanel(BasePanel):
             tuple(mm * MM_TO_PT for mm in self._margins_mm()), self._media_target,
             self._crop_target, self._press_settings(include_marks=False))
 
+    def _can_run(self):
+        return not self._problems
+
+    def _show_problems(self):
+        # The same reason can apply to every piece on an N-Up sheet.
+        text = "\n".join(dict.fromkeys(problem.message for problem in self._problems))
+        self._problem_label.setText(f"⚠  {text}" if text else "")
+        self._problem_label.setVisible(bool(text))
+        if not getattr(self, "_async_running", False):
+            self.run_btn.setEnabled(self._can_run())
+
+    def _overhang(self, width, height):
+        """Room (left, top, right, bottom) in points for problems off the sheet."""
+        areas = [area for problem in self._problems for area in problem.areas]
+        if not areas:
+            return 0, 0, 0, 0
+        beyond = (-min(area[0] for area in areas), max(area[3] for area in areas) - height,
+                  max(area[2] for area in areas) - width, -min(area[1] for area in areas))
+        limit = _MAX_OVERHANG * max(width, height)
+        # A little air, or the outline would lie on the edge of the picture.
+        return tuple(min(edge * 1.1, limit) if edge > .01 else 0 for edge in beyond)
+
+    def _new_sheet(self, width, height, px_w, px_h):
+        """A pixmap for the sheet and what hangs over it, and its painter."""
+        left, top, right, bottom = self._overhang(width, height)
+        sx, sy = px_w / width, px_h / height
+        area = self._pane.begin_sheet(px_w, px_h, (
+            round(left * sx), round(top * sy), round(right * sx), round(bottom * sy)))
+        result = QPixmap(area.size())
+        result.fill(QColor(_TV["card_bg"]))
+        painter = QPainter(result)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        painter.translate(-area.x(), -area.y())
+        painter.fillRect(0, 0, px_w, px_h, QColor(PAPER))
+        return result, painter
+
+    def _paint_problems(self, painter, screen):
+        """Mark what is wrong in red, over the page it is wrong with."""
+        path = QPainterPath()
+        path.setFillRule(Qt.FillRule.WindingFill)
+        for problem in self._problems:
+            for area in problem.areas:
+                path.addRect(screen(area))
+        if path.isEmpty():
+            return
+        path = path.simplified()
+        painter.save()
+        painter.fillPath(path, QColor(*_PROBLEM_RED, 70))
+        painter.fillPath(path, QBrush(QColor(*_PROBLEM_RED, 170), Qt.BrushStyle.BDiagPattern))
+        painter.setPen(QPen(QColor(*_PROBLEM_RED), 2))
+        painter.drawPath(path)
+        painter.restore()
+
     def _show_log(self):
         self.log.setVisible(not self.log.document().isEmpty())
 
@@ -684,6 +751,9 @@ class CropResizePanel(BasePanel):
         """)
         self._tool_footer.setStyleSheet(self._tool_footer.styleSheet() + f"""
             QFrame#separator {{border:none;background:{t['border']};}}
+            QLabel#layoutProblem {{background:rgba(217,32,32,36);color:{t['text']};
+                                   border:1px solid rgb(217,32,32);border-radius:6px;
+                                   padding:7px 9px;}}
         """)
         self._preview.setStyleSheet(f"background:{t['card_bg']};")
         self._preview_modes.setStyleSheet(f"""
@@ -1088,17 +1158,27 @@ class CropResizePanel(BasePanel):
             declared.update(read_piece_boxes(piece_keys, null_progress()))
         return sizes, declared, True
 
-    def _nup_sheet_size(self, settings, reference_size, declared):
+    def _sheet_fields_or_page(self, pw, ph):
+        """_sync_media_fields, or the uncut page when the Ränder leave nothing."""
+        try:
+            return self._sync_media_fields(pw, ph)
+        except ValueError:
+            return pw, ph, (0, 0, 0, 0)
+
+    def _nup_sheet_size(self, settings, reference_size, declared, problems):
         """The output sheet in points, or None until the page it follows is
         measured. Shows the prepared page's boxes beside their settings."""
         size = reference_size
         known = min(reference_size) > 0
         preparation = settings.preparation
         if known and preparation is not None:
-            width, height, _ = self._sync_media_fields(*reference_size)
-            size = (width, height)
+            size = self._sheet_fields_or_page(*reference_size)[:2]
             if declared is not None or not preparation.needs_declared_boxes:
-                size, _, press = preparation.geometry(*reference_size, declared)
+                # Where it is wrong shows on the pieces. The page that sets the
+                # stock size may not be one of them, so note the reason here.
+                reasons = []
+                size, _, press = preparation.geometry(*reference_size, declared, reasons)
+                problems.extend(LayoutProblem(reason.message) for reason in reasons)
                 self._sync_media_pct(*size, *reference_size)
                 self._show_page_box_sizes(size, press.bleed, press.trim)
             elif preparation.boxes.mirror and settings.stock_size is None:
@@ -1132,33 +1212,41 @@ class CropResizePanel(BasePanel):
         # Drop queued work for cells that have scrolled off the sheet.
         for source in self._grid_tasks.keys() - visible:
             self._grid_tasks.pop(source).cancel()
+        problems = []
         try:
             sizes, declared, complete = self._nup_metadata(
                 visible, representative, settings, async_load)
             stock = self._nup_sheet_size(
-                settings, sizes[representative], declared.get(representative))
+                settings, sizes[representative], declared.get(representative), problems)
             if stock is None:
                 # Keep slots identifiable while the metadata arrives.
                 return self._pending_nup_grid(avail_w, avail_h, settings, sources)
             self.nup.set_size(*stock)
-            layout = settings.layout(*stock)
+            layout = settings.layout(*stock, problems)
             pieces = []
             for source, slot in zip(sources, layout.slots):
                 if source is None:
                     continue
                 size = sizes[source]
                 ready = min(size) > 0 and (not settings.needs_declared_boxes or source in declared)
-                page = settings.source_page(*size, declared.get(source)) if ready else None
-                pieces.append((source, slot, layout.place(page, slot) if page else None))
+                page = (settings.source_page(*size, declared.get(source), tolerant=True)
+                        if ready else None)
+                pieces.append((source, slot, layout.place(page, slot, problems) if page else None))
         except ValueError as exc:
             return None, str(exc)
+        self._problems = problems
         result, drawn = self._draw_nup_sheet(
-            stock, self._pane.page_scale(min(avail_w / stock[0], avail_h / stock[1]), zoom),
+            stock, self._pane.page_scale(self._fit(avail_w, avail_h, *stock), zoom),
             settings, layout, pieces, sizes, declared, complete, async_load)
         info = f"{size_text(*stock)}  ·  "
         info += tr("{p0}×{p1} = {p2} Plätze").format(
             p0=settings.cols, p1=settings.rows, p2=settings.cells)
         return result, info if drawn else f"{info}  ·  {tr('rendert …')}"
+
+    def _fit(self, avail_w, avail_h, width, height):
+        """The scale that shows the sheet and whatever hangs over it."""
+        left, top, right, bottom = self._overhang(width, height)
+        return min(avail_w / (width + left + right), avail_h / (height + top + bottom))
 
     def _draw_nup_sheet(self, stock, scale, settings, layout, pieces, sizes, declared,
                         complete, async_load):
@@ -1166,15 +1254,10 @@ class CropResizePanel(BasePanel):
         width, height = stock
         self._pane.sheet_size_pt = stock
         px_w, px_h = max(1, int(width * scale)), max(1, int(height * scale))
-        area = self._pane.begin_sheet(px_w, px_h)
-        result = QPixmap(area.size())
-        result.fill(QColor(PAPER))
+        result, painter = self._new_sheet(width, height, px_w, px_h)
         sheet = QRectF(0, 0, px_w, px_h)
         sx, sy = px_w / width, px_h / height
         drawn = complete
-        painter = QPainter(result)
-        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        painter.translate(-area.x(), -area.y())
 
         def screen(box):
             return _screen_rect(box, height, sx, sy)
@@ -1213,6 +1296,7 @@ class CropResizePanel(BasePanel):
                         {"TrimBox": layout.grid_box})
         painter.setPen(QPen(QColor(_TV["border"]), 1))
         painter.drawRect(0, 0, px_w - 1, px_h - 1)
+        self._paint_problems(painter, screen)
         painter.end()
         return result, drawn
 
@@ -1258,6 +1342,15 @@ class CropResizePanel(BasePanel):
         return pm, tr('rendert …')
 
     def _render_preview(self, avail_w, avail_h, zoom, async_load=False):
+        # Drawing finds out what is wrong, so the reason and the button follow
+        # it. Until a page is measured nothing is known to be wrong.
+        self._problems = []
+        try:
+            return self._draw_preview(avail_w, avail_h, zoom, async_load)
+        finally:
+            self._show_problems()
+
+    def _draw_preview(self, avail_w, avail_h, zoom, async_load):
         # The model resolves each displayed page to its source and rotation.
         # A preview needs no flattened PDF; require_pdf() still makes one for
         # the actual operation, where display order has to be written to disk.
@@ -1354,19 +1447,21 @@ class CropResizePanel(BasePanel):
             visible = (0, 0, pw, ph)
             press = PressLayout(visible, visible, (1, 0, 0, 1, 0, 0), ())
         else:
-            media_w, media_h, edges = self._sync_media_fields(pw, ph)
+            media_w, media_h, edges = self._sheet_fields_or_page(pw, ph)
             if pending_boxes:
                 # Reuse the raster while metadata is pending, without
                 # advertising provisional box coordinates or marks.
                 media = (0, 0, media_w, media_h)
                 press = PressLayout(media, media, (1, 0, 0, 1, -edges[2], -edges[1]), ())
             else:
-                (media_w, media_h), _, press = preparation.geometry(pw, ph, declared)
+                problems = []
+                (media_w, media_h), _, press = preparation.geometry(pw, ph, declared, problems)
+                self._problems = problems
                 self._sync_media_pct(media_w, media_h, pw, ph)
         if not bypass and not pending_boxes:
             self._show_page_box_sizes((media_w, media_h), press.bleed, press.trim)
         self._pane.sheet_size_pt = (media_w, media_h)
-        fit = min(avail_w / media_w, avail_h / media_h)
+        fit = self._fit(avail_w, avail_h, media_w, media_h)
         cs = self._pane.page_scale(fit, zoom)
         cw_px = max(1, int(media_w * cs))
         ch_px = max(1, int(media_h * cs))
@@ -1434,12 +1529,7 @@ class CropResizePanel(BasePanel):
                        sharp, *, source, guides=True):
         media = (0.0, 0.0, width, height)
         bleed, trim = press.bleed, press.trim
-        area = self._pane.begin_sheet(px_w, px_h)
-        result = QPixmap(area.size())
-        result.fill(QColor(PAPER))
-        painter = QPainter(result)
-        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        painter.translate(-area.x(), -area.y())
+        result, painter = self._new_sheet(width, height, px_w, px_h)
         sx, sy = px_w / width, px_h / height
 
         def screen(box):
@@ -1470,6 +1560,7 @@ class CropResizePanel(BasePanel):
                 f"{name} {size_text(box[2] - box[0], box[3] - box[1])}"
                 for name, box in boxes.items())
         paint_boxes(painter, screen(media), width, height, painted)
+        self._paint_problems(painter, screen)
         painter.end()
         return result, info if sharp else f"{info}  ·  {tr('rendert …')}"
 

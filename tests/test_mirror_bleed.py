@@ -12,7 +12,7 @@ from tools.panels._press_boxes import PagePreparation, PressBoxes, artwork_passe
 from tools.panels.crop_resize import CropResizePanel
 from tools.panels.nup import NUpSettings, write_nup
 from tools.render.document_cache import PDFIUM_LOCK
-from tests.support import MM, _TMP, _dispose, _open, _wait_for
+from tests.support import MM, _TMP, _dispose, _open, _refused, _wait_for
 
 RED, GREEN, BLUE, YELLOW = (255, 0, 0), (0, 160, 0), (0, 0, 255), (255, 220, 0)
 
@@ -153,8 +153,7 @@ def test_a_box_entered_at_the_size_on_show_means_the_same_edge():
         assert panel._bleed_override and press().bleed == (0, 0, 595, 842)
         # A real difference is still refused.
         panel._trim_size[0].setValue(211)
-        pixmap, reason = panel._render_preview(400, 500, 1)
-        assert pixmap is None and "TrimBox" in reason
+        _refused(panel, "TrimBox")
     finally:
         _dispose(panel)
 
