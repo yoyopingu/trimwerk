@@ -368,40 +368,16 @@ if [[ ":${PATH}:" != *":$BIN_DIR:"* ]]; then
     warn "~/.local/bin zum PATH hinzugefügt. Terminal neu starten oder: source ~/.bashrc"
 fi
 
-# Generate app icon using Pillow (in the venv)
+# Das Icon zeichnet Folio selbst (app_icon), damit Schreibtisch, Taskleiste und
+# Programmfenster dasselbe zeigen.
 info "Erstelle App-Icon..."
 ICON_PATH="$INSTALL_DIR/icon.png"
-INSTALL_DIR_ESC="$INSTALL_DIR"   # captured for the heredoc below
-"$VENV_DIR/bin/python" - "$ICON_PATH" << 'ICON_PY' || warn "Icon-Generierung fehlgeschlagen (kein Fehler im Betrieb)"
-import sys, os
-try:
-    from PIL import Image, ImageDraw, ImageFont
-    path = sys.argv[1]
-    size = 256
-    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    d   = ImageDraw.Draw(img)
-    d.rounded_rectangle([4, 4, 252, 252], radius=40, fill="#e94560")
-    # Smaller red rectangle for depth
-    d.rounded_rectangle([24, 24, 232, 232], radius=30, fill="#c73652")
-    # White "F" lettering
-    font = None
-    for fpath in [
-        "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-        "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
-        "/usr/share/fonts/noto/NotoSans-Bold.ttf",
-    ]:
-        if os.path.exists(fpath):
-            font = ImageFont.truetype(fpath, 100)
-            break
-    if font is None:
-        font = ImageFont.load_default()
-    d.text((128, 128), "F", fill="white", font=font, anchor="mm")
-    img.save(path)
-    print(f"  → {path}")
-except Exception as e:
-    print(f"  skipped: {e}")
-    sys.exit(1)
+(cd "$INSTALL_DIR" && QT_QPA_PLATFORM=offscreen "$VENV_DIR/bin/python" - "$ICON_PATH") << 'ICON_PY' || warn "Icon-Generierung fehlgeschlagen (kein Fehler im Betrieb)"
+import sys
+from PyQt6.QtWidgets import QApplication
+from tools.shell.style import app_icon
+app = QApplication([])
+sys.exit(not app_icon(256).pixmap(256, 256).save(sys.argv[1]))
 ICON_PY
 
 if [ -f "$ICON_PATH" ]; then
@@ -427,6 +403,7 @@ Terminal=false
 Categories=Office;Graphics;
 MimeType=application/pdf;
 StartupNotify=true
+StartupWMClass=Folio
 Keywords=PDF;Drucken;Folio;Druckvorstufe;CMYK;
 DESKTOP_ENTRY
 chmod +x "$DESKTOP_FILE"

@@ -231,3 +231,15 @@ def test_the_version_is_stated_in_one_place():
         assert not re.search(r"\bv\d", text), f"{name} states a version of its own"
         assert "VERSION" in text, f"{name} does not show the version"
     assert VERSION
+
+
+def test_the_desktop_recognises_the_window_and_shows_its_icon():
+    """The task bar showed a gear: the window called itself "python3", and no
+    shortcut has that name. The shortcut had a drawing of its own as well."""
+    app = (REPO / "tools/app.py").read_text(encoding="utf-8")
+    script = (REPO / "install.sh").read_text(encoding="utf-8")
+    name = re.search(r'setDesktopFileName\("(.+?)"\)', app).group(1)
+    window_class = re.search(r'setApplicationName\("(.+?)"\)', app).group(1)
+    assert f'DESKTOP_FILE="$DESKTOP_DIR/{name}.desktop"' in script      # Wayland
+    assert f"StartupWMClass={window_class}\n" in script                 # X11
+    assert "from tools.shell.style import app_icon" in script

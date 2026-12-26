@@ -65,6 +65,10 @@ def main():
     install_qt_message_handler()
 
     app.setApplicationName("Folio")
+    # The name of the shortcut, folio.desktop. By it a Linux desktop finds the
+    # icon for the task bar. Without it the window called itself "python3", and
+    # GNOME showed its gear for unknown programs.
+    app.setDesktopFileName("folio")
     app.setStyle(AppStyle.create())
 
     # Click a number field and its value is selected, ready to be typed over.

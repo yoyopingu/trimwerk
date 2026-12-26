@@ -243,6 +243,9 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   file card drops. Commit the new tab at the advertised slot, and only remove
   pages from the source once the destination PDF tab has opened.
   Holding Ctrl at drop time copies pages and leaves the source model intact.
+- There is one icon, `app_icon()`: window, sidebar, `install.sh` and the Windows
+  setup all draw it with that. `setDesktopFileName` has to name the shortcut
+  `install.sh` writes, or a Linux task bar shows a generic icon.
 - New widgets use `_TV` / `apply_theme_globally`. Check light and dark.
 - Language selection saves the next launch's preference and shows an information
   dialog. Keep the current session and its translation language intact; never
