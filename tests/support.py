@@ -11,6 +11,8 @@ Import order below is not arbitrary; see the note on main.
 """
 import os, sys, time, tempfile
 
+ON_WINDOWS = sys.platform == "win32"
+
 # Application startup and shutdown sweep their own temporary document stores.
 # Give tests and their subprocesses a private store before importing the app,
 # so those sweeps can never touch a real user's snapshots or decrypted files.
@@ -33,11 +35,31 @@ os.environ["FOLIO_LOG_DIR"] = os.path.join(_suite_temp.name, "logs")
 # per-process config dir keeps every module hermetic and the real store
 # untouched. Set before any QSettings exists: i18n reads the locale at import.
 os.environ["XDG_CONFIG_HOME"] = tempfile.mkdtemp(prefix="folio_test_config_")
+if ON_WINDOWS:
+    # The same there, where the store would be the registry: a file instead.
+    # Before the application is imported, whose modules take the name over.
+    from PyQt6 import QtCore
+
+    class _FileSettings(QtCore.QSettings):
+        def __init__(self, *arguments):
+            if arguments == ("Folio", "Folio"):
+                arguments = (os.path.join(os.environ["XDG_CONFIG_HOME"], "Folio.ini"),
+                             QtCore.QSettings.Format.IniFormat)
+            super().__init__(*arguments)
+    QtCore.QSettings = _FileSettings
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from PyQt6.QtCore import QCoreApplication, QEvent
 from PyQt6.QtWidgets import QApplication
 _app = QApplication.instance() or QApplication(sys.argv)
+if ON_WINDOWS:
+    # Without a screen Qt finds no fonts there. Every letter would be a box,
+    # and wider than any real one.
+    from PyQt6.QtGui import QFontDatabase
+    for _name in ("segoeui", "segoeuib", "arial", "arialbd", "NotoSans-Regular", "NotoSans-Bold"):
+        _font = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "Fonts", _name + ".ttf")
+        if os.path.exists(_font):
+            QFontDatabase.addApplicationFont(_font)
 
 from pypdf import PdfReader
 import pypdfium2 as pdfium
@@ -50,7 +72,7 @@ if not hasattr(Image.Image, "get_flattened_data"):
 
 from tools.jobs import null_progress, cancel_owner
 from tools.app_state import AppState
-from tools.render.document_cache import PDFIUM_LOCK
+from tools.render.document_cache import PDFIUM_LOCK, close_all
 from tools.viewer.model import PageModel
 from tools.panels.crop_resize import CropResizePanel
 
@@ -62,6 +84,53 @@ import tools.app as MAIN                                            # noqa: F401
 
 
 MM = 2.8346456693
+
+if ON_WINDOWS:
+    # The printing tests describe the way through CUPS, with a stand-in for
+    # `lp`. tests/test_printing_windows.py switches to the other one.
+    from tools.printing import printers
+    printers.WINDOWS = False
+
+
+# What the tests run instead of `sleep` and `sh`, which Windows does not have.
+def python(code):
+    """A command that runs this Python code."""
+    return [sys.executable, "-S", "-c", code]
+
+
+def sleeping(seconds):
+    return python(f"import time; time.sleep({seconds})")
+
+
+def crash_code():
+    """Code that dies of a memory fault. ctypes would catch it on Windows."""
+    return ("import faulthandler; faulthandler._read_null()" if ON_WINDOWS
+            else "import ctypes; ctypes.string_at(0)")
+
+
+def survivors(started):
+    """The processes among `started` that still run."""
+    return [process for process in started if process.poll() is None]
+
+
+if ON_WINDOWS:
+    # The viewer keeps documents open, and Windows does not delete an open
+    # file. Tests put theirs in a folder that is deleted at the end of the
+    # test; what the application itself deletes is not helped along.
+    class _TestFolder(tempfile.TemporaryDirectory):
+        def cleanup(self):
+            caller = sys._getframe(1)
+            if caller.f_code.co_name == "__exit__":
+                caller = caller.f_back
+            ours = os.path.basename(caller.f_code.co_filename).startswith("test_")
+            for _ in range(20 if ours else 0):
+                close_all()
+                try:
+                    return super().cleanup()
+                except OSError:         # a page is being drawn from it just now
+                    time.sleep(0.1)
+            super().cleanup()
+    tempfile.TemporaryDirectory = _TestFolder
 
 
 _TMP = tempfile.mkdtemp(prefix="folio_tests_")

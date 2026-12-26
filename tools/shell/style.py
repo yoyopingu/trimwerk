@@ -40,7 +40,7 @@ def _build_style(dark: bool) -> str:
     _ACC, _ACC_HOV, _ACC_PRS = c["ACC"], c["ACC_HOVER"], c["ACC_PRESSED"]
     return f"""
 * {{
-    font-family: 'Noto Sans', 'DejaVu Sans', sans-serif;
+    font-family: 'Noto Sans', 'Segoe UI', 'DejaVu Sans', sans-serif;
     font-size: 13px;
 }}
 QMainWindow, QWidget {{
@@ -529,17 +529,18 @@ _ICON_CROSS        = "#8892a4"
 _ICON_CROSS_ACTIVE = "#e05260"
 
 
-def app_icon():
+def app_icon(size=64):
     """The window icon, drawn rather than shipped as a file.
 
     A sheet of paper with a folded corner, three lines of text and the accent
     dot. It was twenty-five lines in the middle of main(), between forwarding
     the command line and opening the window.
     """
-    icon_pm = QPixmap(64, 64)
+    icon_pm = QPixmap(size, size)
     icon_pm.fill(Qt.GlobalColor.transparent)
     p = QPainter(icon_pm)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.scale(size / 64, size / 64)
     p.setBrush(QBrush(QColor(_ICON_INK)))
     p.setPen(Qt.PenStyle.NoPen)
     p.drawRoundedRect(0, 0, 64, 64, 10, 10)

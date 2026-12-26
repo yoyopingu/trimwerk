@@ -10,6 +10,8 @@ from tools.ghostscript import (failed, ghostscript_binary, page_range_flags,
 from tools.i18n import tr
 from tools.panels._shared import compact_number, row
 from tools.panels._verify import _verify_pages_intact
+from tools.publish import replace_file
+from tools.system import how_to_install
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -33,7 +35,8 @@ class CompressPanel(BasePanel):
         self.gs_check.setChecked(ghostscript_binary() is not None)
         gl.addWidget(self.gs_check)
         if not ghostscript_binary():
-            gl.addWidget(make_label(tr("Ghostscript fehlt — sudo pacman -S ghostscript"), dim=True))
+            gl.addWidget(make_label(tr("Ghostscript fehlt — {p0}").format(
+                p0=how_to_install("Ghostscript", "ghostscript")), dim=True))
         layout.addWidget(gb)
 
     def _run_action(self):
@@ -81,7 +84,7 @@ def _compress(src, out, gs_setting, use_gs, report):
         candidate = os.path.join(stage, "result.pdf")
         _, before, after = _compress_staged(src, candidate, gs_setting, use_gs, report)
         report.check()
-        os.replace(candidate, out)
+        replace_file(candidate, out)
     return out, before, after
 
 

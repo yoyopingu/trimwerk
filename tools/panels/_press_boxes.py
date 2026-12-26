@@ -15,6 +15,7 @@ from tools.pagebox import (_box_rect, _display_matrix, _inherited_rotate, _mat_i
                            transform_rect)
 from tools.panels._cropmarks import _crop_mark_stream, _trim_mark_segments
 from tools.paper import MM_TO_PT
+from tools.publish import replace_file
 
 
 DEFAULT_TRIM_MM = 3
@@ -589,7 +590,7 @@ def write_press_boxes(src, out, positions, margins, media_target, crop_target, s
             report.check()
             shutil.copyfile(src, staged)
             report.check()
-            os.replace(staged, out)
+            replace_file(staged, out)
             return 0
         with pikepdf.open(src) as pdf:
             report.check()
@@ -639,5 +640,5 @@ def write_press_boxes(src, out, positions, margins, media_target, crop_target, s
             report.check()
             pdf.save(staged)
         report.check()
-        os.replace(staged, out)
+        replace_file(staged, out)
     return changed

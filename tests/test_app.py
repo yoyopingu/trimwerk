@@ -11,7 +11,7 @@ from tools.font_picker import FontPicker
 from tools.app_state import AppState
 import tools.app as MAIN
 import tools.shell.instance as INSTANCE
-from tests.support import FX, _TMP, _app, _open, _spin, _wait_for
+from tests.support import _app, FX, ON_WINDOWS, _open, _spin, _TMP, _wait_for
 
 
 _HOST_SCRIPT = '''
@@ -768,7 +768,8 @@ def test_a_decrypted_copy_is_private_and_does_not_outlive_its_tab():
     dest = PA.unlock_to_temp(src, "hunter2")
     try:
         mode = stat.S_IMODE(os.stat(dest).st_mode)
-        assert not mode & (stat.S_IRGRP | stat.S_IROTH), (
+        # Windows has no such modes. There the temp folder is the user's own.
+        assert ON_WINDOWS or not mode & (stat.S_IRGRP | stat.S_IROTH), (
             f"the decrypted copy is readable by other accounts: {oct(mode)}")
         assert dest in PA._UNLOCKED_COPIES, "the copy is not tracked for cleanup"
         # It really is decrypted — this is what makes leaving it behind matter.

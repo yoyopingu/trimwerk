@@ -28,6 +28,7 @@ import subprocess
 import tempfile
 
 from tools.i18n import tr
+from tools.system import WINDOWS, how_to_install
 
 
 # A chunk has to do enough work to make its own Ghostscript startup a rounding
@@ -65,13 +66,21 @@ def ghostscript_binary():
             or shutil.which("gswin32c"))
 
 
+def ghostscript_resources():
+    """Folders that may hold the colour profiles Ghostscript comes with."""
+    if not WINDOWS:
+        return ["/usr/share/ghostscript"]
+    binary = ghostscript_binary()
+    return [os.path.dirname(os.path.dirname(binary))] if binary else []
+
+
 def require_ghostscript():
     """The Ghostscript executable, or a RuntimeError saying how to install it."""
     gs_bin = ghostscript_binary()
     if not gs_bin:
         raise RuntimeError(tr(
             "Ghostscript nicht gefunden.\n"
-            "Installation:  sudo pacman -S ghostscript"))
+            "Installation:  {p0}").format(p0=how_to_install("Ghostscript", "ghostscript")))
     return gs_bin
 
 

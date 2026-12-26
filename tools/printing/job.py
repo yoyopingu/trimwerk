@@ -3,8 +3,9 @@ One print job, from the settings that were chosen to the handoff.
 
 The dialog captures a PrintRequest on the GUI thread; PrintJob carries it out
 on a worker: impose if asked, then write the PDF, spool through Ghostscript and
-lp, or rasterise. Nothing here touches a widget. Only Qt's own printing has to
-run on the GUI thread, so that one step travels back as a QtHandoff.
+lp, or rasterise, or on Windows draw on the printer. Nothing here touches a
+widget. Only Qt's own printing has to run on the GUI thread, so that one step
+travels back as a QtHandoff.
 """
 import logging
 import os
@@ -21,7 +22,7 @@ from tools.printing.content import DOCUMENT, PrintContentError, prepare_print_pd
 from tools.printing.handling import (
     FIT, FIXED, build_booklet_pdf, build_nup_pdf, build_poster_pdf,
     poster_label_prefix, poster_sheet_sizes, sheet_size)
-from tools.printing import spool
+from tools.printing import gdi_output, printers, spool
 from tools.printing.spool import paper_size_pt, prerender_for_qt, print_via_gs
 from tools.viewer.model import PageModel
 
@@ -99,6 +100,7 @@ class PrintRequest:
     raster_dpi: int
     hw_margin_mm: float
     save_pdf: Optional[str] = None   # destination of "In PDF drucken"
+    driver_settings: Optional[bytes] = None   # from the Windows driver's window
 
     @property
     def imposed(self):
@@ -180,6 +182,8 @@ class PrintJob:
                 self._output(source)
         except Cancelled:
             raise
+        except gdi_output.PrinterDeclined as exc:
+            self._failed(str(exc))
         except Exception as exc:
             logging.exception("print preparation failed")
             if self.reporter.handoff_started and not self.request.save_pdf:
@@ -288,6 +292,10 @@ class PrintJob:
                 scale_pct=source.scale_pct, paper_key=r.paper_key,
                 orient_idx=source.orient_idx, comments_forms=source.comments_forms,
                 report=self.reporter, page_progress=self._page_status))
+            return
+        if printers.WINDOWS and not r.save_pdf:
+            self._finished(source, gdi_output.send(
+                r, source, self.reporter, page_progress=self._page_status))
             return
         # Skipped entirely for "Als Bitmap": Ghostscript re-interprets the PDF
         # and resolves its fonts a second time, which is the one thing this

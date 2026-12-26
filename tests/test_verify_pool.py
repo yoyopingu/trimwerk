@@ -18,7 +18,7 @@ from reportlab.pdfgen import canvas
 from tools.jobs import Cancelled, Progress
 from tools.pageverify import BLACKOUT_LIMIT, verify_range
 from tools.panels import _verify
-from tests.support import _TMP
+from tests.support import ON_WINDOWS, _TMP
 
 
 class _FakeJob:
@@ -291,6 +291,8 @@ def test_stopping_is_not_mistaken_for_a_broken_worker():
 
 def test_no_verification_worker_outlives_the_run():
     """Whatever happened above, nothing is left rendering in the background."""
+    if ON_WINDOWS:
+        return "skipped — nothing here lists the running processes"
     leftover = subprocess.run(["pgrep", "-f", "tools.pageverify"],
                               capture_output=True, text=True).stdout.strip()
     assert not leftover, f"verification workers still running: {leftover}"

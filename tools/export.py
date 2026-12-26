@@ -4,6 +4,7 @@ Only real PDF conversion paths belong here. An Office input extension does not
 imply a PDF exporter: Calc, for example, cannot reconstruct a PDF's tables.
 LibreOffice's explicit Writer/Impress/Draw PDF importers choose the right model.
 """
+import base64
 import contextlib
 import os
 import shutil
@@ -22,6 +23,8 @@ from pypdf import PdfReader, PdfWriter
 from tools.i18n import tr
 from tools.jobs import RecoveryError
 from tools.pagebox import _visible_box, displayed_size, write_view_pages
+from tools.publish import replace_file
+from tools.system import WINDOWS
 
 
 @dataclass(frozen=True)
@@ -135,6 +138,27 @@ def _run(report, command, timeout=300):
     report.check()
 
 
+def _html(src, target, report):
+    """One HTML file with its pictures inside."""
+    command = [_program('pdftohtml'), '-s', '-noframes', '-enc', 'UTF-8']
+    if not WINDOWS:
+        _run(report, command + ['-dataurls', src, target])
+        return
+    # The Poppler for Windows is built without -dataurls. It puts the pictures
+    # beside the page, and they are moved into it here.
+    folder = Path(target).parent
+    _run(report, command + [src, target])
+    pictures = [path for path in folder.iterdir()
+                if path.suffix.lower() in ('.png', '.jpg')]
+    text = Path(target).read_text(encoding='utf-8', errors='replace')
+    for picture in pictures:
+        kind = 'png' if picture.suffix.lower() == '.png' else 'jpeg'
+        data = base64.b64encode(picture.read_bytes()).decode('ascii')
+        text = text.replace(f'"{picture.name}"', f'"data:image/{kind};base64,{data}"')
+        picture.unlink()
+    Path(target).write_text(text, encoding='utf-8')
+
+
 def _snapshot(sources, path, report, *, crop_to_visible=True):
     """Write independent view pages and retain the document's form."""
     writer = PdfWriter()
@@ -234,14 +258,13 @@ def _convert(src, targets, fmt, dpi, stage, report, count, quality, compression)
     elif fmt.backend == 'text':
         _run(report, [_program('pdftotext'), '-layout', '-enc', 'UTF-8', src, targets[0]])
     elif fmt.backend in ('html', 'xml'):
-        command = [_program('pdftohtml'), '-enc', 'UTF-8']
         if fmt.backend == 'html':
-            command += ['-s', '-noframes', '-dataurls']
+            _html(src, targets[0], report)
         else:
             # Positioned text XML is a single file, not a half-export with
             # untracked image sidecars in the user's directory.
-            command += ['-xml', '-i']
-        _run(report, command + [src, targets[0]])
+            _run(report, [_program('pdftohtml'), '-enc', 'UTF-8', '-xml', '-i',
+                          src, targets[0]])
     elif fmt.backend == 'epub':
         _epub(src, targets[0], stage, report)
     elif fmt.backend == 'office':
@@ -253,8 +276,7 @@ def _convert(src, targets, fmt, dpi, stage, report, count, quality, compression)
             # PDF importer: a rotated page loses/clips its text on reopening.
             # Writer's HTML importer instead produces ordinary flowing text.
             office_source = os.path.join(stage, 'document.html')
-            _run(report, [_program('pdftohtml'), '-s', '-noframes', '-dataurls',
-                          '-enc', 'UTF-8', src, office_source])
+            _html(src, office_source, report)
             input_filter = 'HTML (StarWriter)'
         _run(report, [_program('soffice'), '-env:UserInstallation=' + profile,
                       '--headless', '--infilter=' + input_filter,
@@ -354,7 +376,7 @@ def _publish(staged, destinations, report):
                 backups[destination] = backup
         for file, destination in zip(staged, destinations):
             report.check()
-            os.replace(file, destination)
+            replace_file(file, destination)
             published.append(destination)
         report.check()
     except Exception as failure:
@@ -362,7 +384,7 @@ def _publish(staged, destinations, report):
         for destination in reversed(published):
             try:
                 if destination in backups:
-                    os.replace(backups[destination], destination)
+                    replace_file(backups[destination], destination)
                 else:
                     os.unlink(destination)
             except OSError as exc:

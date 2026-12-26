@@ -1,5 +1,6 @@
 """Save As converters produce real files and preserve the displayed page view."""
 import os
+import shutil
 import tempfile
 import zipfile
 from pathlib import Path
@@ -11,7 +12,7 @@ from pypdf import PdfReader, PdfWriter
 from reportlab.pdfgen import canvas
 from PyQt6.QtWidgets import QMessageBox
 
-from tests.support import _close_unsaved, _TMP, _app, _open_single_view, _wait_for
+from tests.support import (_app, _close_unsaved, ON_WINDOWS, _open_single_view, _TMP, _wait_for)
 from tools.export import export_formats, resolve_export, output_paths, export_document, export_pdf_parts, _snapshot
 from tools.jobs import Cancelled, null_progress
 
@@ -31,15 +32,16 @@ def _fixture(folder):
 
 def test_format_resolution_and_numbered_names():
     formats = {f.key: f for f in export_formats()}
+    folder = os.path.abspath('/tmp') + os.sep
     assert {'pdf', 'odt', 'docx', 'pptx', 'odg', 'txt', 'html', 'svg', 'ps', 'png'} <= formats.keys()
-    assert resolve_export('/tmp/out', formats['docx'].dialog_filter()) == ('/tmp/out.docx', formats['docx'])
-    assert resolve_export('/tmp/out.pdf', formats['png'].dialog_filter()) == ('/tmp/out.png', formats['png'])
-    assert resolve_export('/tmp/out.JPEG')[1].key == 'jpeg'
-    assert resolve_export('/tmp/out.txt', formats['pdf'].dialog_filter())[1].key == 'txt'
-    assert output_paths('/tmp/a.png', formats['png'], 2) == ['/tmp/a_001.png', '/tmp/a_002.png']
-    assert output_paths('/tmp/a.tiff', formats['tiff'], 2) == ['/tmp/a.tiff']
+    assert resolve_export(folder + 'out', formats['docx'].dialog_filter()) == (folder + 'out.docx', formats['docx'])
+    assert resolve_export(folder + 'out.pdf', formats['png'].dialog_filter()) == (folder + 'out.png', formats['png'])
+    assert resolve_export(folder + 'out.JPEG')[1].key == 'jpeg'
+    assert resolve_export(folder + 'out.txt', formats['pdf'].dialog_filter())[1].key == 'txt'
+    assert output_paths(folder + 'a.png', formats['png'], 2) == [folder + 'a_001.png', folder + 'a_002.png']
+    assert output_paths(folder + 'a.tiff', formats['tiff'], 2) == [folder + 'a.tiff']
     try:
-        resolve_export('/tmp/out.nonsense')
+        resolve_export(folder + 'out.nonsense')
     except ValueError:
         pass
     else:
@@ -233,7 +235,7 @@ def test_office_uses_correct_pdf_importer_isolated_profile_and_checks_output():
             Path(dest, 'document.' + ext).write_bytes(b'converted')
             from subprocess import CompletedProcess
             return CompletedProcess(command, 0, b'', b'')
-        with patch('tools.export.shutil.which', side_effect=lambda name: '/usr/bin/soffice' if name == 'soffice' else '/usr/bin/' + name), patch.object(report, 'run', side_effect=run):
+        with patch('tools.export.shutil.which', side_effect=lambda name, find=shutil.which: 'soffice' if name == 'soffice' else find(name)), patch.object(report, 'run', side_effect=run):
             for fmt in export_formats():
                 if fmt.backend != 'office':
                     continue

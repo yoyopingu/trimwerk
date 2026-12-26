@@ -94,6 +94,7 @@ def test_ocr_produces_a_searchable_pdf():
     searchable PDF. Tesseract writes exactly that; the pages just have to be
     rendered, OCR'd and stitched back together."""
     import shutil as _sh
+    from tools.fonts import BUNDLED
     from tools.panels.ocr import _run_ocr, tesseract_langs
     if not _sh.which("tesseract"):
         return "skipped — no tesseract"
@@ -108,7 +109,8 @@ def test_ocr_produces_a_searchable_pdf():
     import img2pdf
     def _font(sz):
         for p in ("/usr/share/fonts/TTF/DejaVuSans.ttf",
-                  "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"):
+                  "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                  BUNDLED / "LiberationSans-Regular.ttf"):
             if os.path.exists(p): return ImageFont.truetype(p, sz)
         return ImageFont.load_default()
     png = os.path.join(tmp, "scan.png")

@@ -15,6 +15,7 @@ from PyQt6.QtCore import Qt, pyqtSignal, QTimer
 from tools.i18n import tr
 from tools.jobs import cancel_owner, submit
 from tools.pdf_access import submit_with_unlocked_sources
+from tools.paper import MM_TO_PT, size_pt
 from tools.printing import prefs, printers, qt_output
 from tools.printing.content import DOCUMENT
 from tools.printing.handling import FIXED
@@ -29,6 +30,9 @@ from tools.printing.spool import paper_size_pt
 from tools.viewer.model import _positions_to_str
 from tools.viewer.tab_base import owning_tab
 from tools.theme import _TV
+
+DRIVER_CHOICES_APPLY = "Die Druckereigenschaften gelten für diesen Auftrag."
+DRIVER_IS_SILENT = "Der Druckertreiber antwortet nicht. Ist der Drucker erreichbar?"
 
 
 def _is_gone(obj):
@@ -436,6 +440,11 @@ class PrintDialog(QDialog):
         """The groups of controls, top to bottom, and the names used for them here."""
         fields = PrinterFields()
         self.printer_combo = fields.printer_combo
+        self.properties_btn = fields.properties_btn
+        self.properties_btn.clicked.connect(self._open_driver_window)
+        self._driver_settings = None      # what was chosen in that window
+        self._driver_paper = ""           # the sheet the driver is set to
+        self._can_duplex = True
         self.bitmap_check, self.bitmap_dpi = fields.bitmap_check, fields.bitmap_dpi
         self.copies_spin, self.color_combo = fields.copies_spin, fields.color_combo
         self._collate_sorted = fields.collate_sorted
@@ -622,15 +631,19 @@ class PrintDialog(QDialog):
                 names, default = printers.qt_printers()
             obj._on_printers_enumerated(names, default)
 
-        submit(lambda _job: printers.cups_printers(), owner=self,
+        submit(lambda _job: printers.listed(), owner=self,
                name="printer-list", on_done=apply_list)
 
     def _sync_custom_paper(self):
         self._sheet.sync_custom_paper()
 
     def selected_paper(self):
-        """The media name for the job, or "" to leave the paper alone."""
-        return self._sheet.selected_paper()
+        """The media name for the job, or "" to leave the paper alone.
+
+        A Windows driver says which sheet "as set on the printer" is. Naming it
+        then changes nothing for the job, and the preview shows the real sheet.
+        """
+        return self._sheet.selected_paper() or self._driver_paper
 
     def prints_as_bitmap(self):
         """Whether this job is rasterised here rather than sent as a PDF.
@@ -670,8 +683,8 @@ class PrintDialog(QDialog):
         document as on a one-page one — which is still far too long to spend
         in a dialog that is supposed to appear at once.
         """
-        if not self.model.order:
-            return
+        if not self.model.order or printers.WINDOWS:
+            return          # there the preview's renderer draws on the printer
         from tools.jobs import Progress
         uid = self.model.order[0]
         try:
@@ -796,10 +809,12 @@ class PrintDialog(QDialog):
         self._on_preview_availability(self._preview_ready)
 
     def _clear_printer_defaults_status(self):
-        if self.status_lbl.text() == tr(LOADING_PRINTER_DEFAULTS):
+        if self.status_lbl.text() in (tr(LOADING_PRINTER_DEFAULTS), tr(DRIVER_CHOICES_APPLY),
+                                      tr(DRIVER_IS_SILENT)):
             self.status_lbl.clear()
 
     def _apply_queue_info(self, printer_name, info):
+        info = info or {}
         if info.get("sources") or info.get("defaults"):
             # A queue that did not answer is not a queue without trays. Kept,
             # one lpoptions timeout hid the trays until the program restarted.
@@ -813,6 +828,8 @@ class PrintDialog(QDialog):
             self._applying = False
 
     def _apply_queue_info_now(self, printer_name, info):
+        if printers.WINDOWS:
+            self._apply_driver_abilities(info)
 
         # ── The trays ────────────────────────────────────────────────────────
         while self.source_combo.count() > 1:
@@ -827,7 +844,8 @@ class PrintDialog(QDialog):
             # one that was stored — which is exactly what a remembered tray is.
             self._source_keyword = keyword
             for choice in choices:
-                label = choice + (tr("  (Standard)") if choice == default else "")
+                label = info.get("tray_names", {}).get(choice, choice)
+                label += tr("  (Standard)") if choice == default else ""
                 self.source_combo.addItem(label, choice)
             self.source_combo.setEnabled(True)
         else:
@@ -847,6 +865,86 @@ class PrintDialog(QDialog):
         elif not self._settings_touched:
             self._restore_saved(printer_name)
         self._sync_preview()
+
+    # ── The Windows driver ───────────────────────────────────────────────────
+
+    def _apply_driver_abilities(self, info):
+        """Offer what the driver has. It answers after the dialog is open."""
+        if not info:
+            self.status_lbl.setText(tr(DRIVER_IS_SILENT))
+            return
+        if info.get("papers"):
+            chosen = self.paper_combo.currentData()
+            self._sheet.offer_papers(info["papers"])
+            index = self.paper_combo.findData(chosen)
+            if index > 0:           # picked while the driver was still answering
+                self.paper_combo.setCurrentIndex(index)
+        self._show_driver_paper(info.get("paper", ""))
+        self._hw_margin_mm = info.get("margin", self._hw_margin_mm)
+        self._can_duplex = info.get("duplex", True)
+        self._apply_driver_limits()
+
+    def _apply_driver_limits(self):
+        """Unlike CUPS and Qt, a Windows driver can be believed about duplex."""
+        if not printers.WINDOWS or self._is_pdf_printer():
+            self.properties_btn.setEnabled(False)
+            return
+        name = self.printer_combo.currentData()
+        self.properties_btn.setEnabled(name in printers.QUEUE_INFO)
+        if not self._can_duplex:
+            self.duplex_check.setChecked(False)
+            self.duplex_check.setEnabled(False)
+
+    def _open_driver_window(self):
+        """Show the driver's window, then show here what was changed in it."""
+        try:
+            answer = printers.driver_window(
+                self._print_request([], None), int(self.winId()))
+        except OSError as exc:
+            logging.warning("driver window", exc_info=True)
+            self.status_lbl.setText(tr(
+                "Die Druckereigenschaften konnten nicht geöffnet werden: {p0}").format(p0=exc))
+            return
+        if answer is None or _is_gone(self):
+            return
+        self._driver_settings, changes, sheet = answer
+        self._settings_touched = True
+        self._show_driver_paper(printers.paper_key(*sheet.millimetres))
+        self._hw_margin_mm = sheet.margin_mm
+        self._show_driver_choices(changes)
+        self._sync_preview()
+        self.status_lbl.setText(tr(DRIVER_CHOICES_APPLY))
+
+    def _show_driver_paper(self, key):
+        self._driver_paper = key
+        size = paper_size_pt(key)
+        if size:
+            name = key if size_pt(key) else "{:.0f} × {:.0f} mm".format(
+                *(side / MM_TO_PT for side in size))
+            self.paper_combo.setItemText(
+                0, tr("{p0} (im Drucker eingestellt)").format(p0=name))
+
+    def _show_driver_choices(self, changes):
+        def pick(combo, data):
+            index = combo.findData(data)
+            if index >= 0:
+                combo.setCurrentIndex(index)
+            return index >= 0
+
+        if "paper" in changes:
+            # "As set on the printer" now means the sheet picked in the window.
+            self.paper_combo.setCurrentIndex(0)
+        if "duplex" in changes:
+            self._sheet.set_sides({"duplex": changes["duplex"] is not None,
+                                   "duplex_edge": changes["duplex"]})
+        if "mono" in changes:
+            pick(self.color_combo, "mono" if changes["mono"] else "color")
+        if "tray" in changes:
+            pick(self.source_combo, str(changes["tray"]))
+        if "copies" in changes:
+            self.copies_spin.setValue(changes["copies"])
+        if "landscape" in changes:
+            self._set_orient_idx(2 if changes["landscape"] else 1)
 
     # ── Remembering what was used last ───────────────────────────────────────
 
@@ -1085,9 +1183,11 @@ class PrintDialog(QDialog):
 
     def _configure_pdf_printer_now(self):
         self._sheet.offer_papers(printers.fallback_papers())
+        self._driver_settings, self._driver_paper = None, ""
         self._hw_margin_mm = 0.0
         self.duplex_check.setChecked(False)
         self._apply_pdf_target_limits()
+        self._apply_driver_limits()
         self.source_combo.blockSignals(True)
         while self.source_combo.count() > 1:
             self.source_combo.removeItem(1)
@@ -1170,6 +1270,9 @@ class PrintDialog(QDialog):
         self.copies_spin.setEnabled(True)
         self._collate_sorted.setEnabled(True)
         self._collate_grouped.setEnabled(True)
+        # What was set in a driver's window belongs to that printer.
+        self._driver_settings, self._driver_paper = None, ""
+        self._can_duplex = True
         info = printers.find(printer_name)
         self._sheet.offer_papers(
             (printers.queue_papers(info) if info else []) or printers.fallback_papers())
@@ -1213,6 +1316,7 @@ class PrintDialog(QDialog):
         # The cached answer can apply synchronously, including saved
         # preferences. Load it after building the destination's controls.
         self._load_queue_info(printer_name)
+        self._apply_driver_limits()
 
     def comments_forms_mode(self):
         """Acrobat Comments & Forms choice, as the spooler names it."""
@@ -1336,6 +1440,7 @@ class PrintDialog(QDialog):
             self.range_edit.setEnabled(self.radio_range.isChecked())
             self._size_pane.sync_pct()
             self._apply_pdf_target_limits()
+            self._apply_driver_limits()
             self._sync_orientation_controls()
             self._preview._update_nav_label()
         self._on_preview_availability(self._preview.ready_for_print())
@@ -1387,7 +1492,7 @@ class PrintDialog(QDialog):
             as_bitmap=self.prints_as_bitmap(),
             raster_dpi=self._raster_dpi(printers.printer_dpi(printer_name)),
             hw_margin_mm=0.0 if save_pdf else self._hw_margin_mm,
-            save_pdf=save_pdf)
+            save_pdf=save_pdf, driver_settings=self._driver_settings)
 
     def _do_print(self):
         if self._printing:

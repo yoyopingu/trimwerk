@@ -62,7 +62,9 @@ def test_sweep_preserves_live_and_unknown_owners_and_removes_dead_owners():
 
 
 def test_uncertain_process_liveness_is_not_treated_as_abandoned():
-    with patch("tools.temp_ownership.os.kill", side_effect=PermissionError()):
+    # A process of somebody else: it exists, and cannot be asked.
+    with patch("tools.system.os.kill", side_effect=PermissionError()), \
+         patch("tools.system.WINDOWS", False):
         assert not abandoned_by_dead_process("view_p1234_abc.pdf", "view")
     assert not abandoned_by_dead_process("view_p999999999999999999999_x.pdf", "view")
     assert not abandoned_by_dead_process("view_old.pdf", "view")

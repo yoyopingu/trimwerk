@@ -2,6 +2,7 @@
 import logging
 import os
 import threading
+from tools.publish import let_go
 
 _VIEW_SNAPSHOTS: dict = {}     # model signature -> flattened temp PDF
 _SNAPSHOT_PATHS: set = set()   # the values above, for "is this path one of ours?"
@@ -20,6 +21,9 @@ def _remember_snapshot(sig, path):
 
 def _forget_snapshot(sig):
     """Drop one cache entry, deferring deletion while a job reads it."""
+    known = _VIEW_SNAPSHOTS.get(sig)
+    if known is not None:
+        let_go(known)
     with _SNAPSHOT_LOCK:
         path = _VIEW_SNAPSHOTS.pop(sig, None)
         if path is not None:
@@ -66,6 +70,9 @@ def _lease_snapshots(paths, *, require_existing=True):
 
 
 def _release_snapshots(paths):
+    paths = tuple(paths)
+    for path in _RETIRED_SNAPSHOTS.intersection(paths):
+        let_go(path)
     with _SNAPSHOT_LOCK:
         for path in paths:
             count = _SNAPSHOT_LEASES[path] - 1

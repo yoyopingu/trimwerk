@@ -22,7 +22,7 @@ from tools.ghostscript import (MAX_WORKERS, MIN_CHUNK_PAGES, MIN_PAGES_TO_CHUNK,
                                ghostscript_binary, merge_chunks,
                                page_range_flags, plan_chunks, run_chunked)
 from tools.jobs import Cancelled, Progress, null_progress
-from tests.support import _TMP
+from tests.support import python, sleeping, survivors, _TMP
 
 
 class _FakeJob:
@@ -108,10 +108,15 @@ def test_the_worker_count_is_capped_on_both_sides():
 def test_worker_limit_bounds_threads_as_well_as_processes():
     report = Progress(_FakeJob())
     real_thread = threading.Thread
-    cmds = [["printf", str(i)] for i in range(24)]
+    cmds = [python(f"print({i}, end='')") for i in range(24)]
     with patch('tools.jobs.threading.Thread', wraps=real_thread) as thread:
         results = report.run_many(cmds, max_workers=3, text=True)
-    assert thread.call_count == 3
+    # On Windows subprocess reads the output of a child in threads of its own.
+    workers = [call for call in thread.call_args_list
+               if getattr(call.kwargs.get("target"), "__module__", "") != "subprocess"
+               and getattr(getattr(call.kwargs.get("target"), "__self__", None),
+                           "__class__", None) is not subprocess.Popen]
+    assert len(workers) == 3
     assert [r.stdout for r in results] == [str(i) for i in range(24)]
 
 
@@ -152,7 +157,7 @@ def test_thread_start_failure_stops_and_joins_started_workers():
     with patch.object(threading.Thread, "start", fail_second), \
          patch.object(subprocess, "Popen", launch):
         try:
-            report.run_many([["sleep", "30"], ["sleep", "30"]])
+            report.run_many([sleeping(30), sleeping(30)])
         except RuntimeError as exc:
             assert "cannot start worker" in str(exc)
         else:
@@ -165,7 +170,7 @@ def test_results_come_back_in_the_order_the_commands_were_given():
     so a results list in finish order would assemble the document wrong."""
     report = Progress(_FakeJob())
     # Deliberately reversed durations: the last command finishes first.
-    cmds = [["sh", "-c", f"sleep 0.{9 - i}; printf {i}"] for i in range(4)]
+    cmds = [python(f"import time; time.sleep({0.9 - i / 5}); print({i}, end='')") for i in range(4)]
     results = report.run_many(cmds, text=True)
     assert [r.stdout for r in results] == ["0", "1", "2", "3"], \
         [r.stdout for r in results]
@@ -178,11 +183,18 @@ def test_stopping_kills_every_child_not_just_one():
     three cores busy on work nobody will collect."""
     job = _FakeJob()
     report = Progress(job)
-    marker = "folio_run_many_victim"
+    children = []
+    real_popen = subprocess.Popen
+
+    def popen(*args, **kwargs):
+        children.append(real_popen(*args, **kwargs))
+        return children[-1]
+
     started = time.time()
     threading.Timer(0.5, lambda: setattr(job, "cancelled", True)).start()
     try:
-        report.run_many([["sh", "-c", f"sleep 30 # {marker}"] for _ in range(4)])
+        with patch.object(subprocess, "Popen", popen):
+            report.run_many([sleeping(30) for _ in range(4)])
     except Cancelled:
         pass
     else:
@@ -190,9 +202,7 @@ def test_stopping_kills_every_child_not_just_one():
     elapsed = time.time() - started
     assert elapsed < 8, f"took {elapsed:.1f}s to stop four children"
 
-    leftover = subprocess.run(["pgrep", "-f", marker],
-                              capture_output=True, text=True).stdout.strip()
-    assert not leftover, f"children survived the cancel: {leftover}"
+    assert len(children) == 4 and not survivors(children), "children survived the cancel"
     return f"all four stopped and reaped in {elapsed:.1f}s"
 
 
@@ -202,7 +212,7 @@ def test_one_command_timing_out_does_not_wait_for_the_others():
     report = Progress(_FakeJob())
     started = time.time()
     try:
-        report.run_many([["sleep", "30"], ["sleep", "30"]], timeout=0.5)
+        report.run_many([sleeping(30), sleeping(30)], timeout=0.5)
     except subprocess.TimeoutExpired:
         pass
     else:
@@ -221,7 +231,8 @@ def test_max_workers_actually_bounds_how_many_run_at_once():
     os.makedirs(live)
     # Each command announces itself, holds still, and leaves. The peak count of
     # files present is the peak concurrency.
-    cmds = [["sh", "-c", f"touch {live}/{i}; sleep 0.6; rm {live}/{i}"]
+    cmds = [python(f"import os, time; path = {os.path.join(live, str(i))!r}; "
+                   "open(path, 'w').close(); time.sleep(0.6); os.remove(path)")
             for i in range(8)]
     peak = []
     stop = threading.Event()
@@ -554,7 +565,7 @@ def test_every_tool_looks_for_ghostscript_the_same_way():
     for path in sorted(tools.rglob("*.py")):
         if path.name == "ghostscript.py":
             continue                      # the one that is allowed to look
-        source = path.read_text()
+        source = path.read_text(encoding="utf-8")
         if 'which("gs")' in source or "which('gs')" in source:
             offenders.append(str(path.relative_to(tools)))
         # A command is a list. "gs" on its own is also an operator of PDF pages.

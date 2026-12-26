@@ -33,6 +33,7 @@ import threading
 import time
 import traceback
 
+from tools.system import WINDOWS, data_dir
 from tools.version import VERSION
 
 _LOG_NAME   = "folio.log"
@@ -98,7 +99,7 @@ def _notify(kind, exc_type, exc_value, text):
 
 def log_dir():
     """The directory the log files live in — FOLIO_LOG_DIR when set, else
-    the XDG data directory, else the temp directory if neither can be made."""
+    Folio's data directory, else the temp directory if neither can be made."""
     override = os.environ.get("FOLIO_LOG_DIR")
     if override:
         try:
@@ -106,9 +107,7 @@ def log_dir():
             return override
         except Exception:
             pass    # fall through to the default rather than lose the log
-    base = os.path.join(
-        os.environ.get("XDG_DATA_HOME", os.path.expanduser("~/.local/share")),
-        "folio")
+    base = data_dir()
     try:
         os.makedirs(base, exist_ok=True)
         return base
@@ -139,6 +138,11 @@ def _close_crash_file():
             # can write a traceback into an unrelated file.
             faulthandler.disable()
             _crash_file.flush()
+            if WINDOWS:
+                # There faulthandler writes down every system exception, also
+                # one that a driver or a file dialog raised and caught itself.
+                # A run that got here did not die of them.
+                os.truncate(crash_log_path(), 0)
             _crash_file.close()
         except Exception:
             logging.debug("could not close crash file", exc_info=True)
@@ -164,9 +168,10 @@ def _install_crash_handler():
                 prev = open(path, encoding="utf-8", errors="replace").read()
             except Exception:
                 prev = ""
-            # faulthandler's own banner. Without it the file holds nothing but
-            # the header of a run that started and exited perfectly normally.
-            if "Fatal Python error" in prev:
+            # faulthandler's own banners, the second one on Windows. Without
+            # one the file holds nothing but the header of a run that started
+            # and exited perfectly normally.
+            if "Fatal Python error" in prev or "Windows fatal exception" in prev:
                 _previous_crash = prev.strip()
                 # The rotating log is where history belongs; this file is a
                 # mailbox, and is about to be emptied.

@@ -13,6 +13,7 @@ from tools.app_state import AppState
 from tools.i18n import tr
 from tools.panels._shared import row
 from tools.printing.content import _iter_annots
+from tools.publish import replace_file
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -353,5 +354,5 @@ def _fill_open_form(reader, writer, out, data, flatten, report):
         else:
             shutil.copyfile(filled, candidate)
         report.check()
-        os.replace(candidate, out)
+        replace_file(candidate, out)
     return out, len(data)

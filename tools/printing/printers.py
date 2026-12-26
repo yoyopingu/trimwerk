@@ -2,21 +2,26 @@
 Which printers there are and what each of them can do.
 
 Everything the dialog has to ask the system about a queue is here: CUPS through
-`lpstat` and `lpoptions`, Qt for the page sizes and the printable area. Another
-way of printing, such as the one Windows has, belongs beside these answers and
-not in the dialog.
+`lpstat` and `lpoptions`, Qt for the page sizes and the printable area, or
+Windows through winspool.py. The dialog does not ask which system it runs on;
+it asks here what there is to offer.
 """
 import logging
 
 from PyQt6.QtGui import QPageLayout, QPageSize
 
-from tools import paper
+from tools import paper, system
+from tools.printing import winspool
 from tools.printing.spool import (_run_capturing, custom_paper_key, paper_size_pt,
                                   paper_sources, printer_options, queue_defaults)
 
 # Not a CUPS queue. Acrobat's "Adobe PDF": it sits in the printer list, and
 # Drucken writes the job to a PDF file instead of sending it to lp.
 PDF_PRINTER = "folio"
+
+# Whether printers are reached the Windows way: through their driver, which has
+# a settings window of its own, and not through CUPS.
+WINDOWS = system.WINDOWS
 
 QUEUE_INFO = {}              # printer -> {"sources": ..., "defaults": ...}
 LISTED = None                # (names:list[str], default:str) — last enumeration seen.
@@ -38,6 +43,13 @@ def _qt_page_sizes():
     return {"A4": ids.A4, "A3": ids.A3, "A5": ids.A5, "Letter": ids.Letter,
             "Legal": ids.Legal, "B4": ids.B4, "B5": ids.B5,
             "Executive": ids.Executive, "Folio": ids.Folio}
+
+
+def listed():
+    """(names, default). Slow, and safe off the GUI thread."""
+    if WINDOWS:
+        return winspool.printers()
+    return cups_printers()
 
 
 def cups_printers():
@@ -70,7 +82,13 @@ def qt_printers():
 
 
 def ask_queue(printer_name, job):
-    """The queue's trays and defaults, or None once `job` is cancelled."""
+    """The queue's trays and defaults, or None once `job` is cancelled.
+
+    Windows answers for the paper sizes, the margin and duplex here as well. A
+    driver may have to ask a printer that is switched off, and takes seconds.
+    """
+    if WINDOWS:
+        return _ask_driver(printer_name)
     options = printer_options(printer_name)
     if job.cancelled:
         return None
@@ -78,8 +96,60 @@ def ask_queue(printer_name, job):
             "defaults": queue_defaults(printer_name, options=options)}
 
 
+def _ask_driver(printer_name):
+    from tools.printing import gdi_output
+    with winspool.com():
+        settings = winspool.default_settings(printer_name)
+        can = winspool.abilities(printer_name)
+        sheet = gdi_output.sheet_for(printer_name, settings)
+    set_to = winspool.describe(settings)
+    trays = {str(number): name for number, name in can.trays}
+    return {
+        "sources": ((winspool.TRAY_KEYWORD, list(trays), str(set_to["tray"]))
+                    if len(trays) > 1 else None),
+        "tray_names": trays,
+        "defaults": {"duplex": set_to["duplex"] is not None,
+                     "duplex_edge": set_to["duplex"] or "long",
+                     "color_mode": "mono" if set_to["mono"] else "color"},
+        "papers": _driver_papers(can.papers),
+        "paper": paper_key(*sheet.millimetres), "margin": sheet.margin_mm,
+        "duplex": can.duplex, "abilities": can}
+
+
+def driver_window(request, window):
+    """The driver's own settings window, on Windows. See gdi_output."""
+    from tools.printing import gdi_output
+    return gdi_output.driver_window(
+        request, QUEUE_INFO[request.printer_name]["abilities"], window)
+
+
+def paper_key(width_mm, height_mm):
+    """The key of a sheet in the paper dropdown, by its size."""
+    for name, (width, height) in paper.all_sizes().items():
+        if winspool.same_paper((width / paper.MM_TO_PT, height / paper.MM_TO_PT),
+                               (width_mm, height_mm)):
+            return name
+    return custom_paper_key(round(width_mm, 1), round(height_mm, 1))
+
+
+def _driver_papers(papers):
+    """A driver's papers as (label, key), one entry for each size.
+
+    What tells two papers of one size apart (borderless, tabs) is the driver's
+    affair and is chosen in its window.
+    """
+    entries = {}
+    for sheet in papers:
+        entries.setdefault(
+            paper_key(sheet.width, sheet.height),
+            f"{sheet.name}  ({sheet.width:.0f} × {sheet.height:.0f} mm)")
+    return [(label, key) for key, label in entries.items()]
+
+
 def find(printer_name):
     """Qt's description of a queue, or None when there is none."""
+    if WINDOWS:
+        return None         # ask_queue answers for everything, off the GUI thread
     from PyQt6.QtPrintSupport import QPrinterInfo
     if not printer_name or printer_name in ("lp", "none"):
         return None
@@ -141,6 +211,8 @@ def hardware_margin(info):
 
 def printer_dpi(printer_name):
     """The queue's resolution. GUI thread only: QPrinter is not for workers."""
+    if WINDOWS:
+        return 600          # not used: the job is drawn in the driver's own dots
     try:
         from PyQt6.QtPrintSupport import QPrinter, QPrinterInfo
         mode = QPrinter.PrinterMode.HighResolution

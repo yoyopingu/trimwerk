@@ -18,6 +18,8 @@ registered name of the characterisation data, not our label for it.
 """
 import os
 
+from tools import system
+from tools.ghostscript import ghostscript_resources
 
 # (label, candidate .icc filenames, OutputConditionIdentifier, OutputCondition)
 CMYK_PROFILES = [
@@ -51,12 +53,12 @@ CMYK_PROFILES = [
         "U.S. sheetfed offset printing, GRACoL 2006 coated #1"),
 ]
 
-ICC_DIR = os.path.expanduser("~/.local/share/folio/icc/")
+ICC_DIR = os.path.join(system.data_dir(), "icc", "")
 
 # Ghostscript ships a generic CMYK profile. It characterises nothing in
 # particular, but PDF/X requires *an* embedded output intent profile, and a
 # generic one that says so beats refusing to export at all.
-GS_FALLBACK_CMYK = "/usr/share/ghostscript/iccprofiles/default_cmyk.icc"
+GS_FALLBACK_CMYK = "default_cmyk.icc"
 
 
 def resolve_icc(candidates):
@@ -64,7 +66,7 @@ def resolve_icc(candidates):
     if not candidates:
         return None
     for name in candidates:
-        for d in (ICC_DIR, "/usr/share/color/icc/", "/usr/share/color/icc/colord/"):
+        for d in (ICC_DIR, *system.profile_dirs()):
             path = os.path.join(d, name)
             if os.path.isfile(path):
                 return path
@@ -180,12 +182,12 @@ def fallback_cmyk_icc():
     profile, so an export with no named profile installed still has to embed
     something rather than write an output intent with a dangling reference.
     """
-    for path in (GS_FALLBACK_CMYK,
-                 "/usr/share/color/icc/ghostscript/default_cmyk.icc"):
-        if os.path.isfile(path):
-            return path
-    for root in ("/usr/share/ghostscript",):
+    for root in ghostscript_resources():
+        for path in (os.path.join(root, "iccprofiles", GS_FALLBACK_CMYK),
+                     "/usr/share/color/icc/ghostscript/" + GS_FALLBACK_CMYK):
+            if os.path.isfile(path):
+                return path
         for dirpath, _dirs, files in os.walk(root):
-            if "default_cmyk.icc" in files:
-                return os.path.join(dirpath, "default_cmyk.icc")
+            if GS_FALLBACK_CMYK in files:
+                return os.path.join(dirpath, GS_FALLBACK_CMYK)
     return None

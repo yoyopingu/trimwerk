@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 
-from tests.support import _TMP
+from tests.support import crash_code, ON_WINDOWS, _TMP
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -48,13 +48,13 @@ def test_a_native_crash_leaves_a_traceback_behind():
     out when nothing else can.
     """
     d = tempfile.mkdtemp(dir=_TMP)
-    _run("import ctypes; ctypes.string_at(0)", d, expect_crash=True)
+    _run(crash_code(), d, expect_crash=True)
     crash = os.path.join(d, "folio-crash.log")
     assert os.path.exists(crash), "a segfault left no crash file at all"
     txt = open(crash, encoding="utf-8").read()
-    assert "Fatal Python error" in txt, f"no native traceback recorded: {txt!r}"
+    assert ("Windows fatal exception" if ON_WINDOWS else "Fatal Python error") in txt, f"no native traceback recorded: {txt!r}"
     # The stack has to name the code that crashed, or it cannot be acted on.
-    assert "ctypes" in txt or "string_at" in txt, txt[:400]
+    assert "string_at" in txt or "<string>" in txt, txt[:400]
     # Threads matter: a crash on a render worker would not show in the main
     # thread's stack, and that is where this app does its heavy work.
     assert "Current thread" in txt
@@ -65,7 +65,7 @@ def test_a_crash_is_distinguishable_from_a_clean_quit():
     start and never logged an exit is one that died, and that difference is
     what makes the rest of the log worth reading."""
     d = tempfile.mkdtemp(dir=_TMP)
-    crashed = _run("import ctypes; ctypes.string_at(0)", d, expect_crash=True)
+    crashed = _run(crash_code(), d, expect_crash=True)
     assert "starting (pid" in crashed
     assert "exiting cleanly" not in crashed, \
         "a crashed run claimed it exited cleanly"

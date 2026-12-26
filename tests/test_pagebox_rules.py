@@ -87,7 +87,7 @@ def test_the_view_is_written_in_one_place():
                 return
             if not any(_writes_a_page(c) for c in calls):
                 return
-            key = (str(f.relative_to(REPO)), stack[-1] if stack else "<module>")
+            key = (f.relative_to(REPO).as_posix(), stack[-1] if stack else "<module>")
             reason = _ALLOWED_WRITERS.get(key)
             if reason is None:
                 offenders.append(f"{key[0]}:{key[1]}")
@@ -144,7 +144,7 @@ def test_a_quarter_turn_is_told_apart_from_a_half_turn_in_one_place():
             def visit_BinOp(self, node):
                 if (isinstance(node.op, ast.Mod) and isinstance(node.right, ast.Constant)
                         and node.right.value == 180):
-                    key = (str(f.relative_to(REPO)),
+                    key = (f.relative_to(REPO).as_posix(),
                            stack[-1] if stack else "<module>")
                     found[key] = found.get(key, 0) + 1
                 self.generic_visit(node)

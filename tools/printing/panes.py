@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QGridLayout,
                              QSpinBox, QTabBar, QVBoxLayout, QWidget)
 
 from tools.i18n import tr
+from tools.printing import printers
 from tools.printing.content import (
     DOCUMENT, DOCUMENT_AND_MARKUPS, DOCUMENT_AND_STAMPS, FORM_FIELDS_ONLY)
 from tools.printing.spool import PAPER_PRINTER_DEFAULT, custom_paper_key
@@ -188,8 +189,13 @@ class PrinterFields(QGridLayout):
         self.printer_combo = QComboBox()
         _shrinkable(self.printer_combo, 10)
         printer_row.addWidget(self.printer_combo, 1)
+        # Opens the driver's own window. CUPS has none, so there is no button.
+        self.properties_btn = QPushButton(tr("Eigenschaften…"))
+        self.properties_btn.setObjectName("secondaryBtn")
+        self.properties_btn.setEnabled(False)
+        self.properties_btn.setVisible(printers.WINDOWS)
+        printer_row.addWidget(self.properties_btn)
         self.bitmap_check = QCheckBox(tr("Als Bitmap"))
-        printer_row.addWidget(self.bitmap_check)
         self.bitmap_dpi = QComboBox()
         for dpi in (150, 300, 600, 1200):
             self.bitmap_dpi.addItem(f"{dpi} dpi", dpi)
@@ -199,7 +205,6 @@ class PrinterFields(QGridLayout):
         self.bitmap_dpi.setStyleSheet(
             f"QComboBox:disabled{{color:{_TV['dim']};}}")
         self.bitmap_check.toggled.connect(self.bitmap_dpi.setEnabled)
-        printer_row.addWidget(self.bitmap_dpi)
         self.addLayout(printer_row, 0, 1)
 
         self.addWidget(_field_label(tr("Kopien")), 1, 0)
@@ -215,6 +220,11 @@ class PrinterFields(QGridLayout):
         copies_row.addWidget(self.collate_sorted)
         copies_row.addWidget(self.collate_grouped)
         copies_row.addStretch()
+        # Beside the button the printer's name would be cut short, and on
+        # Windows the names are long.
+        bitmap_row = copies_row if printers.WINDOWS else printer_row
+        bitmap_row.addWidget(self.bitmap_check)
+        bitmap_row.addWidget(self.bitmap_dpi)
         self.addLayout(copies_row, 1, 1)
 
         self.addWidget(_field_label(tr("Farbe")), 2, 0)

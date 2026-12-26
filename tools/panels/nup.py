@@ -16,6 +16,7 @@ from tools.panels._imposition import (_slot_placement, _flatten_annots,
 from tools.panels._press_boxes import (PagePreparation, _intersection, artwork_passes,
                                        declared_piece_boxes, refuse, strict_marks,
                                        LayoutProblem)
+from tools.publish import replace_file
 from tools.render.document_cache import _stat_key
 
 
@@ -323,7 +324,7 @@ def write_nup(src, out, pages, representative, settings, report):
         # between them could apply one document's boxes to another's artwork.
         if _stat_key(src) != revision:
             raise ValueError(tr("Eine Quelldatei wurde während der Vorbereitung geändert."))
-        os.replace(staged, out)
+        replace_file(staged, out)
     return out, summary
 
 

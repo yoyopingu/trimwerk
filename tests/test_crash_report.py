@@ -15,7 +15,7 @@ import subprocess
 import sys
 import tempfile
 
-from tests.support import _TMP
+from tests.support import crash_code, ON_WINDOWS, _TMP
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -60,7 +60,7 @@ def _crash(log_dir):
     env = dict(os.environ, FOLIO_LOG_DIR=log_dir, PYTHONPATH=REPO,
                QT_QPA_PLATFORM="offscreen")
     p = subprocess.run(
-        [sys.executable, "-c", "import tools.app, ctypes; ctypes.string_at(0)"],
+        [sys.executable, "-c", "import tools.app; " + crash_code()],
         env=env, capture_output=True, text=True, errors="replace", timeout=180)
     assert p.returncode != 0, "the child did not crash"
 
@@ -92,7 +92,8 @@ def test_a_native_crash_is_reported_at_the_next_start():
     _crash(d)
     shown = _dialogs("pass", d)
     assert len(shown) == 1, "the crash the last run died of was not reported"
-    assert "Fatal Python error" in shown[0]["detail"], \
+    assert ("Windows fatal exception" if ON_WINDOWS else "Fatal Python error") \
+        in shown[0]["detail"], \
         "the report does not contain the native traceback"
     assert "unerwartet" in shown[0]["text"], shown[0]["text"]
 

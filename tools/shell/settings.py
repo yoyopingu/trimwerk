@@ -10,18 +10,13 @@ from PyQt6.QtWidgets import (QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
 from PyQt6.QtCore import QSettings, Qt, pyqtSignal
 from tools.app_state import AppState
 from tools.i18n import tr
+from tools.system import memory_kb
 
 
 def _total_ram_kb() -> int:
-    """Read total physical RAM in KB from /proc/meminfo, fallback 4 GB."""
-    try:
-        with open("/proc/meminfo") as f:
-            for line in f:
-                if line.startswith("MemTotal:"):
-                    return int(line.split()[1])
-    except (OSError, ValueError, IndexError):
-        pass          # no procfs, or a line that does not parse: use the default
-    return 4 * 1024 * 1024
+    """Total physical RAM in KB, or 4 GB when the system does not say."""
+    memory = memory_kb()
+    return memory[0] if memory else 4 * 1024 * 1024
 
 
 def _ram_cache_bytes(percent: int) -> int:

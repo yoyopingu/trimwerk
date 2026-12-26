@@ -6,7 +6,7 @@ import subprocess
 import time
 
 from tools.jobs import Cancelled, Progress, null_progress
-from tests.support import FX, _TMP, _app, _open, _spin
+from tests.support import _app, FX, _open, python, sleeping, _spin, survivors, _TMP
 
 
 class _FakeJob:
@@ -53,10 +53,19 @@ def test_stopping_kills_the_child_process():
     report = Progress(job)
 
     import threading
+    from unittest.mock import patch
     started = time.time()
+    children = []
+    real_popen = subprocess.Popen
+
+    def popen(*args, **kwargs):
+        children.append(real_popen(*args, **kwargs))
+        return children[-1]
+
     threading.Timer(0.4, lambda: setattr(job, "cancelled", True)).start()
     try:
-        report.run(["sleep", "30"])
+        with patch.object(subprocess, "Popen", popen):
+            report.run(sleeping(30))
     except Cancelled:
         pass
     else:
@@ -65,10 +74,7 @@ def test_stopping_kills_the_child_process():
     assert elapsed < 5, f"took {elapsed:.1f}s to stop a cancelled child"
 
     # And it is gone, not merely abandoned to keep a core busy.
-    # Our own children only: another test module may be sleeping beside us.
-    leftover = subprocess.run(["pgrep", "-P", str(os.getpid()), "-f", "^sleep 30$"],
-                              capture_output=True, text=True).stdout.strip()
-    assert not leftover, f"sleep survived the cancel: {leftover}"
+    assert len(children) == 1 and not survivors(children), "the child survived the cancel"
     return f"child stopped and reaped in {elapsed:.1f}s"
 
 
@@ -76,13 +82,13 @@ def test_progress_run_still_behaves_like_subprocess_run():
     """It replaced subprocess.run in five tools, so it has to return the same
     thing: a completed process with a return code and captured output."""
     report = null_progress()
-    ok = report.run(["printf", "hello"], text=True)
+    ok = report.run(python("print('hello', end='')"), text=True)
     assert ok.returncode == 0 and ok.stdout == "hello", (ok.returncode, ok.stdout)
-    bad = report.run(["sh", "-c", "echo oops >&2; exit 3"], text=True)
+    bad = report.run(python("import sys; print('oops', file=sys.stderr); sys.exit(3)"), text=True)
     assert bad.returncode == 3 and "oops" in bad.stderr, (bad.returncode, bad.stderr)
 
     try:
-        report.run(["sleep", "30"], timeout=0.5)
+        report.run(sleeping(30), timeout=0.5)
     except subprocess.TimeoutExpired:
         pass
     else:
@@ -94,7 +100,7 @@ def test_subprocess_timeout_shorter_than_poll_interval_is_honoured():
     report = null_progress()
     report.POLL_INTERVAL = 1.0
     try:
-        report.run(["sleep", "0.5"], timeout=0.05)
+        report.run(sleeping(0.5), timeout=0.05)
     except subprocess.TimeoutExpired:
         pass
     else:
@@ -105,7 +111,7 @@ def test_communication_failure_stops_and_reaps_the_child():
     from unittest.mock import patch
     from tools.jobs import _watch
 
-    proc = subprocess.Popen(["sleep", "30"], stdout=subprocess.PIPE,
+    proc = subprocess.Popen(sleeping(30), stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE)
     try:
         with patch.object(proc, "communicate", side_effect=ValueError("bad output")):

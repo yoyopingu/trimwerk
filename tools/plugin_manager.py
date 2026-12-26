@@ -4,7 +4,8 @@ from PyQt6.QtWidgets import (
     QVBoxLayout, QPushButton,
     QListWidget, QListWidgetItem, QTextEdit, QFileDialog, QGroupBox
 )
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QUrl
+from PyQt6.QtGui import QDesktopServices
 from tools._base import BasePanel, make_label
 from tools.i18n import tr
 
@@ -132,12 +133,12 @@ class PluginManagerPanel(BasePanel):
         self._refresh()
 
     def _open_folder(self):
-        import subprocess
         try:
             os.makedirs(PLUGIN_DIR, exist_ok=True)
-            subprocess.Popen(["xdg-open", PLUGIN_DIR])
+            if not QDesktopServices.openUrl(QUrl.fromLocalFile(PLUGIN_DIR)):
+                raise OSError(tr("Kein Dateimanager gefunden."))
         except Exception as e:
-            # No xdg-open on a bare desktop, or the folder cannot be created.
+            # No file manager on a bare desktop, or the folder cannot be created.
             self.log.log(tr('Ordner konnte nicht geoeffnet werden: {p0}\n{p1}').format(
                 p0=PLUGIN_DIR, p1=e), error=True)
 

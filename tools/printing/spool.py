@@ -137,7 +137,7 @@ def _normalize_pdf(cmd, pages, page_progress, progress=None):
     with tempfile.TemporaryDirectory() as folder:
         from pathlib import Path
         log = Path(folder, "stdout")
-        with log.open("wb") as output, log.open("rb") as reader, \
+        with log.open("wb") as output, log.open("rb", buffering=0) as reader, \
                 subprocess.Popen(cmd, stdout=output, stderr=subprocess.PIPE,
                                  text=True, errors="replace") as proc:
             deadline = time.monotonic() + 240
@@ -152,6 +152,9 @@ def _normalize_pdf(cmd, pages, page_progress, progress=None):
                         _, stderr = proc.communicate(timeout=min(0.1, remaining))
                     except subprocess.TimeoutExpired:
                         pass
+                    # Under Wine a file that was read to its end stays at its
+                    # end, whatever is written later. A seek clears that.
+                    reader.seek(reader.tell())
                     chunk = reader.read(65536)
                     while chunk:
                         pending += chunk

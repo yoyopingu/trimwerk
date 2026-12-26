@@ -13,7 +13,7 @@ from PyQt6.QtWidgets import QMessageBox
 from pypdf import PdfReader, PdfWriter
 from reportlab.pdfgen.canvas import Canvas
 
-from tests.support import _TMP, _app, _open_single_view, _settle
+from tests.support import _app, ON_WINDOWS, _open_single_view, _settle, _TMP
 from tools.jobs import Job
 from tools.pdf_text import keep_edited_page, run_text_edit
 from tools.pdf_access import discard_unlocked_copy, unlock_to_temp
@@ -35,7 +35,8 @@ def test_edited_page_provenance_expires_when_either_file_changes():
         stat = os.stat(original)
         with open(original, 'wb') as stream:
             stream.write(b'other')
-        os.utime(original, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        if not ON_WINDOWS:      # no time of the last change that cannot be set back
+            os.utime(original, ns=(stat.st_atime_ns, stat.st_mtime_ns))
         assert _content_source(edited) is None
 
         register_content_source(edited, original, 3)

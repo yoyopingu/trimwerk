@@ -11,7 +11,7 @@ from tools.panels._icc import CMYK_PROFILES, fallback_cmyk_icc, resolve_icc
 from tools.panels._prepress import highest_image_dpi, layer_summary
 from tools.panels.pdfx import (PDFX_STANDARDS, _boxes_survived,
                                _check_conformance, _export_pdfx, _pdfx_defs)
-from tests.support import FX, _TMP
+from tests.support import FX, ON_WINDOWS, _TMP
 
 
 def _out(name):
@@ -221,7 +221,10 @@ def test_a_profile_path_cannot_break_out_of_the_postscript_prologue():
     defs = _pdfx_defs("/tmp/od(d) name).icc", "OCI)", "cond(ition")
     body = defs.split("/ICCProfile (", 1)[1]
     path_literal = body.split(") def", 1)[0]
-    assert path_literal == r"/tmp/od\(d\) name\).icc", path_literal
+    if ON_WINDOWS:              # the drive, and doubled backslashes
+        assert path_literal.endswith(r"\\tmp\\od\(d\) name\).icc"), path_literal
+    else:
+        assert path_literal == r"/tmp/od\(d\) name\).icc", path_literal
     assert r"\(" in defs and r"\)" in defs
     # And nothing unescaped survived that would end a string early.
     for line in defs.splitlines():

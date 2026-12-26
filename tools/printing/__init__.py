@@ -9,6 +9,7 @@ Printing — its own subsystem, not part of the viewer.
     handling  poster / n-up / booklet PDFs the spooler then sends at 100 %
     content   Acrobat Comments & Forms: form fields, comments, stamps
     spool     sending it: Ghostscript and lp, or Qt
+    winspool, gdi_output   the same on Windows: asking the driver, drawing on it
 
 A tab opens the dialog; nothing else here is reachable from the rest of the app.
 """

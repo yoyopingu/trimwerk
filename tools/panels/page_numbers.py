@@ -17,6 +17,7 @@ from tools.pagebox import (_display_matrix, _mat_inv, _visible_box,
                            _visible_size, _inherited_rotate, draw_over_page,
                            write_view_pages)
 from tools.panels._shared import row
+from tools.publish import replace_file
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -202,5 +203,5 @@ def _number_pages(src, out, settings, report):
             with open(candidate, "wb") as f:
                 writer.write(f)
             report.check()
-            os.replace(candidate, out)
+            replace_file(candidate, out)
     return max(0, n - skip)

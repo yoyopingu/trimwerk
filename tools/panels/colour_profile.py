@@ -12,6 +12,8 @@ from tools.i18n import tr
 from tools.panels._icc import CMYK_PROFILES, ICC_DIR, resolve_icc
 from tools.panels._shared import row
 from tools.panels._verify import _verify_pages_intact
+from tools.publish import replace_file
+from tools.system import how_to_install
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -37,10 +39,11 @@ class ColourProfilePanel(BasePanel):
         cl.addLayout(row(tr("CMYK-Profil:"), self.profile_combo))
         cl.addWidget(make_label(tr(
             "Benannte Profile nutzen die passende .icc-Datei aus "
-            "~/.local/share/folio/icc/ — fehlt sie, wird generisch "
-            "konvertiert."), dim=True))
+            "{p0} — fehlt sie, wird generisch "
+            "konvertiert.").format(p0=ICC_DIR), dim=True))
         gs_ok = bool(ghostscript_binary())
-        status = tr("✓  Ghostscript verfuegbar") if gs_ok else tr("✗  Ghostscript fehlt  →  sudo pacman -S ghostscript")
+        status = tr("✓  Ghostscript verfuegbar") if gs_ok else tr("✗  Ghostscript fehlt  →  {p0}").format(
+                p0=how_to_install("Ghostscript", "ghostscript"))
         cl.addWidget(make_label(status, dim=True))
         layout.addWidget(cb)
 
@@ -151,7 +154,7 @@ def _to_cmyk(src, out, icc, report):
         candidate = os.path.join(stage, "result.pdf")
         _, damaged, found_rgb, verified = _to_cmyk_staged(src, candidate, icc, report)
         report.check()
-        os.replace(candidate, out)
+        replace_file(candidate, out)
     return out, damaged, found_rgb, verified
 
 

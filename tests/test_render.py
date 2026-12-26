@@ -4,8 +4,9 @@ Render.
 import os, time, tempfile
 from reportlab.pdfgen import canvas
 from reportlab.lib.pagesizes import A4
+from tools.publish import replace_file
 from tools.render.caches import _ThumbnailCache
-from tests.support import FX, _TMP, _app, _open_single_view, _settle, _spin
+from tests.support import _app, FX, ON_WINDOWS, _open_single_view, _settle, _spin, _TMP
 
 
 def test_dropping_queued_renders_cancels_tasks_and_preserves_priority():
@@ -374,7 +375,7 @@ def test_replaced_source_during_render_does_not_cache_old_pixels():
             caches.invalidate_revision(path)
 
         def render_then_replace(*_args, **_kwargs):
-            os.replace(replacement, path)
+            replace_file(replacement, path)
             caches.invalidate_revision(path)
             return image
 
@@ -435,7 +436,7 @@ def test_stale_render_cannot_replace_a_newer_cached_image():
         old_revision = _stat_key(path)
         with open(replacement, "wb") as stream:
             stream.write(b"new")
-        os.replace(replacement, path)
+        replace_file(replacement, path)
         caches.invalidate_revision(path)
         key = (path, 0, 0, 128)
         try:
@@ -468,7 +469,7 @@ def test_render_does_not_promote_a_thumbnail_from_an_old_stat_cache():
             caches._ThumbnailCache.put((path, 0, 0, 256), old_image)
             with open(replacement, "wb") as stream:
                 stream.write(b"new")
-            os.replace(replacement, path)
+            replace_file(replacement, path)
             # Keep the old stat entry live deterministically instead of relying
             # on how fast the filesystem and test machine happen to be.
             with patch.object(caches, "_REVISION_TTL", 60):
@@ -645,7 +646,7 @@ def test_same_size_and_timestamp_replacement_invalidates_document_and_thumbnail(
                 image = QImage(1, 1, QImage.Format.Format_RGB32)
                 caches._ThumbnailCache.put(key, image)
                 assert caches._ThumbnailCache.get(key) is not None
-                os.replace(replacement, path)
+                replace_file(replacement, path)
                 assert os.stat(path).st_mtime_ns == original.st_mtime_ns
                 assert caches._ThumbnailCache.get(key) is None
                 assert page_size_pt(path, 0)[0] == 200
@@ -656,6 +657,8 @@ def test_same_size_and_timestamp_replacement_invalidates_document_and_thumbnail(
 
 
 def test_document_cache_retries_when_file_changes_during_open():
+    if ON_WINDOWS:
+        return "skipped — Windows does not let a file be replaced while it is opened"
     from unittest.mock import patch
     from pypdf import PdfWriter
     from tools.render import document_cache as dc
@@ -675,7 +678,7 @@ def test_document_cache_retries_when_file_changes_during_open():
             doc = original_open(name)
             opened.append(doc)
             if len(opened) == 1:
-                os.replace(replacement, path)
+                replace_file(replacement, path)
             return doc
 
         try:

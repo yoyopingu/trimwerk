@@ -5,6 +5,8 @@ instance over a local socket instead of opening another window.
 import logging
 import os
 import time
+
+from tools.system import let_others_take_the_foreground
 try:
     # Imported here, not lazily: loading this extension module later — once the
     # render threads are running — can segfault inside the import machinery.
@@ -32,6 +34,7 @@ def _forward_to_running_instance(paths) -> bool:
     sock.connectToServer(_IPC_KEY)
     if not sock.waitForConnected(300):
         return False
+    let_others_take_the_foreground()
     # Hand over our XDG activation token as well. The compositor gave it to
     # *this* process because the user just launched it, and it is the only thing
     # that lets the already-running instance legitimately raise itself on

@@ -1,7 +1,7 @@
 """Printing: paper behavior."""
 from pypdf import PdfReader
 from tools.jobs import null_progress
-from tests.support import FX, _app, _open, _wait_for
+from tests.support import FX, ON_WINDOWS, _app, _open, _wait_for
 from tests.printing_support import _print_dialog, _settle_queries, _lp_options, _stub_queue
 
 
@@ -172,6 +172,8 @@ def test_a_chosen_tray_is_sent_with_the_size_that_is_in_it():
     "As set on the printer" has to mean the tray that was picked, so the job
     now carries the size actually loaded there.
     """
+    if ON_WINDOWS:
+        return "skipped — asks CUPS through ipptool"
     opts = _lp_with_ready("", "tray-2")          # tray-2 holds A3
     assert "media=A3" in opts, f"the A3 in the chosen tray was not named: {opts}"
     assert "media-source=tray-2" in opts, opts

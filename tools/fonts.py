@@ -1,14 +1,18 @@
 """The one font catalog every tool offers and writes from. No Qt in here.
 
 Three sources: the PDF standard families MuPDF carries, the Liberation families
-shipped in bundled_fonts (the same on every computer), and whatever Fontconfig
-knows about. Only faces that can actually be embedded into a PDF are listed.
+shipped in bundled_fonts (the same on every computer), and what is installed:
+Fontconfig knows on Linux, on Windows the font files are read. Only faces that
+can actually be embedded into a PDF are listed.
 """
+import os
 import struct
 import subprocess
 from functools import lru_cache
 from pathlib import Path
 from typing import NamedTuple
+
+from tools.system import WINDOWS
 
 BUNDLED = Path(__file__).resolve().parent / "bundled_fonts"
 STANDARD = (("Helvetica", "helv"), ("Times", "tiro"), ("Courier", "cour"))
@@ -103,7 +107,7 @@ def _variant(style, weight):
     return " ".join(word for word in style.split() if word.lower() not in drop)
 
 
-def _installed_faces():
+def _fontconfig_rows():
     try:
         result = subprocess.run(
             ["fc-list", "-f", "%{family[0]}|%{style[0]}|%{postscriptname}|%{weight}|"
@@ -111,7 +115,7 @@ def _installed_faces():
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
             errors="replace", timeout=4, check=True)
     except (OSError, ValueError, subprocess.SubprocessError):
-        return
+        return []
     rows = []
     for line in result.stdout.splitlines():
         fields = line.split("|", 7)
@@ -131,6 +135,77 @@ def _installed_faces():
                 continue
             index &= 0xFFFF
         rows.append((family, style, name, weight, slant, width, index, path))
+    return rows
+
+
+# How Fontconfig counts what a font file states as 100 to 900 and 1 to 9.
+_WEIGHTS = {100: "0", 200: "40", 300: "50", 350: "55", 400: "80", 500: "100",
+            600: "180", 700: "200", 800: "205", 900: "210"}
+_WIDTHS = {1: "50", 2: "63", 3: "75", 4: "87", 5: "100", 6: "113", 7: "125",
+           8: "150", 9: "200"}
+
+
+def _windows_rows():
+    """What _fontconfig_rows answers, from the files in the two font folders."""
+    folders = [os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "Fonts"),
+               os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "Windows", "Fonts")]
+    rows = []
+    for folder in filter(os.path.isdir, folders):
+        for path in sorted(Path(folder).iterdir()):
+            if path.suffix.lower() in (".ttf", ".otf", ".ttc", ".otc"):
+                try:
+                    rows += _file_rows(path)
+                except (OSError, struct.error, IndexError):
+                    continue            # damaged, or not a font at all
+    return rows
+
+
+def _file_rows(path):
+    with open(path, "rb") as stream:
+        head = stream.read(12)
+        starts = [0]
+        if head[:4] == b"ttcf":
+            count = struct.unpack_from(">I", head, 8)[0]
+            starts = struct.unpack(f">{count}I", stream.read(4 * count))
+        for index, start in enumerate(starts):
+            stream.seek(start + 4)
+            count = struct.unpack(">H", stream.read(2))[0]
+            stream.seek(start + 12)
+            tables = {tag: (offset, length) for tag, _, offset, length
+                      in struct.iter_unpack(">4sIII", stream.read(16 * count))}
+            if b"name" not in tables or b"OS/2" not in tables:
+                continue
+            stream.seek(tables[b"OS/2"][0])
+            metrics = stream.read(64)
+            weight, width = struct.unpack_from(">HH", metrics, 4)
+            flags = struct.unpack_from(">H", metrics, 62)[0]
+            stream.seek(tables[b"name"][0])
+            names = _names(stream.read(tables[b"name"][1]))
+            # 16 and 17 are the names a designer gave, 1 and 2 the same
+            # squeezed into families of four.
+            family = names.get(16) or names.get(1)
+            if family:
+                nearest = min(_WEIGHTS, key=lambda known: abs(known - weight))
+                yield (family, names.get(17) or names.get(2) or "", names.get(6, ""),
+                       _WEIGHTS[nearest], "100" if flags & 0x201 else "0",
+                       _WIDTHS.get(width, "100"), index, str(path))
+
+
+def _names(table):
+    """{number: text}, English where the font has it."""
+    count, strings = struct.unpack_from(">HH", table, 2)
+    found = {}
+    for i in range(count):
+        platform, _, language, number, length, offset = struct.unpack_from(
+            ">6H", table, 6 + 12 * i)
+        if platform == 3 and (number not in found or language == 0x409):
+            text = table[strings + offset:strings + offset + length]
+            found[number] = text.decode("utf-16-be", "replace")
+    return found
+
+
+def _installed_faces():
+    rows = _windows_rows() if WINDOWS else _fontconfig_rows()
     # Regular before Book, so the usual weight gets the unsuffixed family name.
     rows.sort(key=lambda row: (row[0].casefold(), row[3] != "80", row[1], row[7]))
     for family, style, name, weight, slant, width, index, path in rows:

@@ -9,6 +9,8 @@ from PyQt6.QtWidgets import QVBoxLayout, QComboBox, QGroupBox, QCheckBox
 from tools._base import BasePanel, make_label
 from tools.i18n import get_language, tr
 from tools.panels._shared import row
+from tools.publish import replace_file
+from tools.system import WINDOWS, how_to_install
 from tools.render.document_cache import open_document as _open_pdf
 
 
@@ -47,7 +49,7 @@ def _run_ocr(src, out, lang, deskew, skip, report):
             if not before or before != after:
                 raise RuntimeError(tr('OCR-Ausgabe hat eine unerwartete Seitenzahl.'))
             report.check()
-            os.replace(candidate, out)
+            replace_file(candidate, out)
         return out, summary
     finally:
         if baked_path:
@@ -77,10 +79,8 @@ def _run_ocr_on(src, out, lang, deskew, skip, report):
     if shutil.which("tesseract"):
         return _ocr_with_tesseract(src, out, lang, deskew, skip, report)
 
-    raise RuntimeError(tr(
-        "Kein OCR-Programm gefunden.\n"
-        "Installation:  pip install ocrmypdf --break-system-packages\n"
-        "           oder:  sudo pacman -S tesseract tesseract-data-deu"))
+    raise RuntimeError(tr("Kein OCR-Programm gefunden.\nInstallation:  {p0}").format(
+        p0=how_to_install("Tesseract", "tesseract tesseract-data-deu")))
 
 
 def tesseract_langs():
@@ -159,8 +159,9 @@ def _ocr_with_tesseract(src, out, lang, deskew, skip, report):
     if missing:
         raise RuntimeError(tr(
             "Sprachpaket fehlt: {p0}\nVerfuegbar: {p1}\n"
-            "Installation z.B.:  sudo pacman -S tesseract-data-{p0}"
-        ).format(p0=", ".join(missing), p1=", ".join(available) or "—"))
+            "Installation z.B.:  {p2}"
+        ).format(p0=", ".join(missing), p1=", ".join(available) or "—",
+                 p2=how_to_install("Tesseract", f"tesseract-data-{missing[0]}")))
 
     if not shutil.which('pdftoppm'):
         raise RuntimeError(tr('Benötigtes Programm nicht gefunden: {p0}').format(p0='pdftoppm'))
@@ -232,7 +233,7 @@ def _ocr_with_tesseract(src, out, lang, deskew, skip, report):
         tmp_out = os.path.join(tmp, "merged.pdf")
         with open(tmp_out, "wb") as f:
             writer.write(f)
-        shutil.move(tmp_out, out)
+        replace_file(tmp_out, out)
 
     if not os.path.exists(out) or os.path.getsize(out) == 0:
         raise RuntimeError(tr("OCR hat keine Ausgabedatei erzeugt."))
@@ -274,6 +275,8 @@ class OcrPanel(BasePanel):
         langs    = tesseract_langs()
         if has_ocr:
             status = "✓  ocrmypdf"
+        elif has_tess and WINDOWS:
+            status = "✓  tesseract"     # ocrmypdf is not easily had there
         elif has_tess:
             # It works without ocrmypdf — say so instead of only showing a
             # missing-dependency cross, which read as "OCR is broken".
@@ -281,7 +284,8 @@ class OcrPanel(BasePanel):
                         "○  ocrmypdf fehlt  →  optional, bringt echtes Deskew "
                         "und PDF/A:  pip install ocrmypdf --break-system-packages")
         else:
-            status = tr("✗  Kein OCR-Programm  →  sudo pacman -S tesseract tesseract-data-deu")
+            status = tr("✗  Kein OCR-Programm  →  {p0}").format(
+                p0=how_to_install("Tesseract", "tesseract tesseract-data-deu"))
         if has_tess:
             status += "\n" + tr('Sprachpakete: {p0}').format(p0=", ".join(langs) or "—")
         layout.addWidget(make_label(status, dim=True))

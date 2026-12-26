@@ -1,6 +1,5 @@
 """Conservative ownership checks for sensitive temporary documents."""
 import atexit
-import errno
 import os
 import re
 import shutil
@@ -8,6 +7,7 @@ import stat
 import tempfile
 
 from tools.i18n import tr
+from tools.system import process_is_gone
 
 
 def private_temp_dir(kind):
@@ -45,18 +45,7 @@ def abandoned_by_dead_process(name, kind):
     process's input to be removed. Old untagged files have unknown ownership.
     """
     match = re.fullmatch(rf"{re.escape(kind)}_p([1-9][0-9]*)_[a-zA-Z0-9_-]+\.pdf", name)
-    if match is None or os.name != "posix":
-        return False
-    pid = int(match.group(1))
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return True
-    except OSError as exc:
-        return exc.errno == errno.ESRCH
-    except OverflowError:
-        return False
-    return False
+    return match is not None and process_is_gone(int(match.group(1)))
 
 
 _session_paths = set()

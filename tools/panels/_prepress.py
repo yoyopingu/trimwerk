@@ -345,7 +345,7 @@ def _page_image_dpi(page, xobjects):
     return worst, best
 
 
-def transparent_pages(path, *, max_pages=MAX_PAGES):
+def transparent_pages(path, *, max_pages=MAX_PAGES, groups=True):
     """Pages that use live transparency.
 
     Worth knowing before an export, because these are the pages that cost
@@ -362,6 +362,10 @@ def transparent_pages(path, *, max_pages=MAX_PAGES):
 
     Detected from transparency groups, soft masks, alpha below 1 and
     non-normal blend modes in graphics states.
+
+    `groups=False` leaves out pages with nothing but a group on them. PDF/X-3
+    forbids the group itself, but one that holds only opaque artwork looks like
+    any other page, and Word and LibreOffice put one on every page they write.
     """
     import pikepdf
     found = []
@@ -373,7 +377,7 @@ def transparent_pages(path, *, max_pages=MAX_PAGES):
         if soft_mask is not None and str(soft_mask) != "/None":
             return True
         group = obj.get("/Group")
-        if group is not None and str(group.get("/S", "")) == "/Transparency":
+        if groups and group is not None and str(group.get("/S", "")) == "/Transparency":
             return True
         if resources is None:
             return False

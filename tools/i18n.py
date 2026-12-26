@@ -809,8 +809,8 @@ _EN: dict[str, str] = {
     "Auf Format zuschneiden / skalieren": "Crop / scale to format",
     "  Felder laden": "  Load fields",
     "CMYK-Profil:": "CMYK profile:",
-    "Benannte Profile nutzen die passende .icc-Datei aus ~/.local/share/folio/icc/ — fehlt sie, wird generisch konvertiert.":
-        "Named profiles use the matching .icc file from ~/.local/share/folio/icc/ — if it is missing, a generic conversion is used.",
+    "Benannte Profile nutzen die passende .icc-Datei aus {p0} — fehlt sie, wird generisch konvertiert.":
+        "Named profiles use the matching .icc file from {p0} — if it is missing, a generic conversion is used.",
     "Rand oben": "Top margin",
     "unten": "bottom",
     "Rand links": "Left margin",
@@ -939,13 +939,13 @@ _EN: dict[str, str] = {
         "✓  tesseract  —  produces searchable PDFs\n"
         "○  ocrmypdf missing  →  optional, adds true deskew "
         "and PDF/A:  pip install ocrmypdf --break-system-packages",
-    "✗  Kein OCR-Programm  →  sudo pacman -S tesseract tesseract-data-deu":
-        "✗  No OCR program  →  sudo pacman -S tesseract tesseract-data-deu",
+    "✗  Kein OCR-Programm  →  {p0}":
+        "✗  No OCR program  →  {p0}",
     "Sprachpakete: {p0}": "Language packs: {p0}",
     "Sprachpaket fehlt: {p0}\nVerfuegbar: {p1}\n"
-    "Installation z.B.:  sudo pacman -S tesseract-data-{p0}":
+    "Installation z.B.:  {p2}":
         "Language pack missing: {p0}\nAvailable: {p1}\n"
-        "Install e.g.:  sudo pacman -S tesseract-data-{p0}",
+        "Install e.g.:  {p2}",
     "Seiten konnten nicht gerendert werden (poppler installiert?):\n{p0}":
         "Could not render pages (is poppler installed?):\n{p0}",
     "Das PDF enthaelt keine Seiten.": "This PDF has no pages.",
@@ -1320,14 +1320,14 @@ _EN: dict[str, str] = {
     "Dokument hat nur {p0} Seiten.": "Document only has {p0} pages.",
     "OCR hat keine Ausgabedatei erzeugt.": "OCR produced no output file.",
     "ocrmypdf beendet mit Code {p0}": "ocrmypdf exited with code {p0}",
-    "Kein OCR-Programm gefunden.\nInstallation:  pip install ocrmypdf --break-system-packages\n           oder:  sudo pacman -S tesseract tesseract-data-deu":
-        "No OCR program found.\nInstallation:  pip install ocrmypdf --break-system-packages\n           or:  sudo pacman -S tesseract tesseract-data-deu",
+    "Kein OCR-Programm gefunden.\nInstallation:  {p0}":
+        "No OCR program found.\nInstallation:  {p0}",
     "PDF/X-4 braucht Ghostscript {p0} oder neuer, installiert ist {p1}. "
     "PDF/X-3 geht auch mit dieser Version.":
         "PDF/X-4 needs Ghostscript {p0} or newer, {p1} is installed. "
         "PDF/X-3 also works with this version.",
-    "Ghostscript nicht gefunden.\nInstallation:  sudo pacman -S ghostscript":
-        "Ghostscript not found.\nInstallation:  sudo pacman -S ghostscript",
+    "Ghostscript nicht gefunden.\nInstallation:  {p0}":
+        "Ghostscript not found.\nInstallation:  {p0}",
     "Zusammengefuehrt": "Merged",
     "Mit Seitenzahlen": "With page numbers",
     "Aus Bildern": "From images",
@@ -1377,7 +1377,7 @@ _EN: dict[str, str] = {
     "ℹ  Nicht alle Farbräume lassen sich eindeutig beurteilen.": "ℹ  Not all color spaces can be assessed conclusively.",
     "ℹ  CMYK erkannt; weitere Druckprüfungen bleiben nötig.": "ℹ  CMYK detected; further print checks are still needed.",
     "Farbraumprüfung der Ausgabe fehlgeschlagen.": "Checking the output color spaces failed.",
-    "Ghostscript fehlt — sudo pacman -S ghostscript": "Ghostscript is missing — sudo pacman -S ghostscript",
+    "Ghostscript fehlt — {p0}": "Ghostscript is missing — {p0}",
     "Komprimiert": "Compressed",
     "Anmerkungen auf Seite {p0} konnten nicht geprüft werden.": "Annotations on page {p0} could not be checked.",
     "Graustufen kann interaktive Formularfelder nicht erhalten. Bitte diese vor der Konvertierung einbetten oder entfernen.": "Grayscale conversion cannot preserve interactive form fields. Please flatten or remove them before conversion.",
@@ -1514,6 +1514,20 @@ _EN: dict[str, str] = {
     "Seite {p0}: {p1:.0f}x{p2:.0f}pt != {p3:.0f}x{p4:.0f}pt": "Page {p0}: {p1:.0f}x{p2:.0f}pt != {p3:.0f}x{p4:.0f}pt",
     "⚠  Profil '{p0}' nicht installiert — generische CMYK-Konvertierung verwendet.\n   .icc-Datei nach ~/.local/share/folio/icc/ legen.":
         "⚠  Profile '{p0}' not installed — using generic CMYK conversion.\n   Place the .icc file in ~/.local/share/folio/icc/.",
+
+    "Eigenschaften…": "Properties…",
+    "{p0} (im Drucker eingestellt)": "{p0} (set on the printer)",
+    "Der Druckertreiber antwortet nicht. Ist der Drucker erreichbar?":
+        "The printer driver does not answer. Can the printer be reached?",
+    "Die Druckereigenschaften konnten nicht geöffnet werden: {p0}":
+        "The printer properties could not be opened: {p0}",
+    "Die Druckereigenschaften gelten für diesen Auftrag.":
+        "The printer properties apply to this job.",
+    "Der Druckertreiber übernimmt das Papierformat {wanted} mm nicht, er ist auf {found} mm eingestellt. Bitte das Format unter „Eigenschaften“ wählen und die Papiergröße auf „Wie im Drucker eingestellt“ lassen.":
+        "The printer driver does not accept the paper size {wanted} mm, it is set to {found} mm. Please choose the size under “Properties” and leave the paper size on “As set on the printer”.",
+    "Kein Dateimanager gefunden.": "No file manager was found.",
+    "Die Datei ist in einem anderen Programm geöffnet oder schreibgeschützt: {p0}":
+        "The file is open in another program or write-protected: {p0}",
 
     # ── Settings dialog ───────────────────────────────────────────────────────
     "Leistung": "Performance",
@@ -1944,6 +1958,6 @@ _EN: dict[str, str] = {
     "Konvertiert via Ghostscript nach DeviceCMYK. Qualitaetsstufe: Prepress (hoechste Qualitaet, alle Fonts eingebettet).":
         "Converts to DeviceCMYK via Ghostscript. Quality: Prepress (highest quality, all fonts embedded).",
     "✓  Ghostscript verfuegbar": "✓  Ghostscript available",
-    "✗  Ghostscript fehlt  →  sudo pacman -S ghostscript":
-        "✗  Ghostscript missing  →  sudo pacman -S ghostscript",
+    "✗  Ghostscript fehlt  →  {p0}":
+        "✗  Ghostscript missing  →  {p0}",
 }

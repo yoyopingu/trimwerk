@@ -10,7 +10,7 @@ from PIL import Image
 from pypdf import PdfReader
 from reportlab.pdfgen import canvas
 
-from tests.support import FX, _TMP
+from tests.support import FX, ON_WINDOWS, _TMP
 from tools.printing import job as job_mod
 from tools.printing import spool
 from tools.printing.content import DOCUMENT, FORM_FIELDS_ONLY
@@ -260,6 +260,8 @@ def test_published_files_keep_the_access_a_document_has():
             plain = os.path.join(_TMP, "job_plain")
             open(plain, "w").close()
             assert os.stat(out).st_mode == os.stat(plain).st_mode
+            if ON_WINDOWS:
+                continue        # access is not a matter of modes there
             os.chmod(out, 0o664)
             write()
             assert os.stat(out).st_mode & 0o777 == 0o664, "replacing changed the access"

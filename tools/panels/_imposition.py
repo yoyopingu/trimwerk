@@ -1,6 +1,7 @@
 """
 Placing a page into a slot on a sheet. Shared by Broschüre and N-Up.
 """
+from tools.publish import replace_file
 
 # A page is "too big" for its slot only past this much of a point, so a sheet
 # sized from the very pages it has to hold — where slot and page are the same
@@ -243,7 +244,7 @@ def _build_impose(src, out, sheets, sheet_w, sheet_h, fit, report, summary, *,
         check = getattr(report, "check", None)
         if check is not None:
             check()
-        os.replace(candidate, out)
+        replace_file(candidate, out)
     return out, message
 
 

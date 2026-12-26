@@ -75,6 +75,8 @@ from tools.panels._prepress import (DEFAULT_STANDARD, PDFX_STANDARDS,
                                     highest_image_dpi, layer_summary,
                                     standard_of, transparent_pages)
 from tools.panels._verify import _verify_pages_intact
+from tools.publish import replace_file
+from tools.system import how_to_install
 
 
 def _describe_os_error(e: OSError) -> str:
@@ -122,7 +124,8 @@ class PdfxOptions(QWidget):
         gs_ok = bool(ghostscript_binary())
         layout.addWidget(make_label(
             tr("✓  Ghostscript verfuegbar") if gs_ok else
-            tr("✗  Ghostscript fehlt  →  sudo pacman -S ghostscript"), dim=True))
+            tr("✗  Ghostscript fehlt  →  {p0}").format(
+                p0=how_to_install("Ghostscript", "ghostscript")), dim=True))
         self.refresh_condition()
 
     def refresh_condition(self):
@@ -527,7 +530,7 @@ def _export_pdfx(src, out, icc, oci, condition, dpi, standard, report):
         _, off, capped, version = _export_pdfx_staged(
             src, candidate, icc, oci, condition, dpi, standard, report)
         report.check()
-        os.replace(candidate, out)
+        replace_file(candidate, out)
     return out, off, capped, version
 
 

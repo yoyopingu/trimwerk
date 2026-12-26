@@ -24,14 +24,18 @@ import sys, os
 # is itself a place things go wrong, and a traceback raised there is exactly
 # the kind that would otherwise leave no trace at all — the window never
 # appears, so there is nothing to read the error from.
+from tools                import system
 from tools.logging_setup  import install as _install_logging
 from tools.logging_setup  import install_qt_message_handler
 _install_logging()
+# Before the first search for Ghostscript, LibreOffice and the others.
+system.prepare()
 
 from PyQt6.QtCore import QEvent
 from PyQt6.QtWidgets import QApplication
 
 from tools.i18n           import load_language
+from tools.render.document_cache import close_all, PDFIUM_LOCK
 from tools.render.queue   import shutdown_render_queue, apply_performance_settings
 from tools.shell.inputs   import install as install_number_field_behaviour
 from tools.shell.instance import (_forward_to_running_instance,
@@ -43,6 +47,15 @@ from tools.shell.window   import MainWindow
 
 # Re-exported because the suite drives the app through this module.
 from tools.shell.style    import STYLE, LIGHT_STYLE              # noqa: F401
+
+
+def close_idle_documents():
+    """Close the cached documents, unless a worker is stuck inside pdfium."""
+    if PDFIUM_LOCK.acquire(timeout=2):
+        try:
+            close_all()
+        finally:
+            PDFIUM_LOCK.release()
 
 
 def main():
@@ -69,6 +82,9 @@ def main():
     # Ask render and pool workers to stop before teardown. The shutdown wait is
     # bounded, so an unresponsive worker may still outlive the window.
     app.aboutToQuit.connect(shutdown_render_queue)
+    if system.WINDOWS:
+        # An open file cannot be deleted there, and the next two delete some.
+        app.aboutToQuit.connect(close_idle_documents)
 
     # The flattened copies the tools read from are whole documents in the temp
     # directory. Take ours with us on the way out, and clear tagged copies

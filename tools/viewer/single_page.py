@@ -38,6 +38,7 @@ from tools.render.queue import _PageSignals, _RegionSignals, prerender_enabled, 
 from tools.leased_render import (LeasedPageTask as _PageRenderTask,
                                  LeasedRegionTask as _RegionRenderTask)
 from tools.render.region import cached_page_size_pt, covers, page_px_size, region_for_viewport, snap_scale
+from tools.system import memory_kb
 from tools.viewer.canvas import PdfPageCanvas
 from tools.viewer.navigation import DocumentNavigation, physical_dpi
 from tools.viewer.page_colour import PageColour
@@ -1090,15 +1091,9 @@ class SinglePageView(GuideHost, QWidget):
             self._prerender_timer.start(350)
             return
         # Skip pre-rendering if the system is low on free RAM (< 512 MB)
-        try:
-            with open("/proc/meminfo") as _mf:
-                for _line in _mf:
-                    if _line.startswith("MemAvailable:"):
-                        if int(_line.split()[1]) < 512 * 1024:
-                            return
-                        break
-        except (OSError, ValueError, IndexError):
-            pass      # no procfs to ask: pre-render rather than refuse to
+        memory = memory_kb()      # None: nobody to ask, so do not refuse
+        if memory and memory[1] < 512 * 1024:
+            return
         avail_w = self._view.width()
         avail_h = self._view.height()
         if avail_w < 50 or avail_h < 50:

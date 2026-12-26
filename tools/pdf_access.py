@@ -27,6 +27,7 @@ import os
 import tempfile
 import threading
 
+from tools.publish import let_go
 from tools.i18n import tr
 from tools.temp_ownership import (abandoned_by_dead_process, check_private_dir,
                                   owned_prefix, private_temp_dir)
@@ -166,6 +167,9 @@ def _remove_unlocked_copy(path):
 
 
 def release_unlocked_copies(paths):
+    paths = tuple(paths)
+    for path in _UNLOCKED_RETIRED.intersection(paths):
+        let_go(path)
     with _UNLOCKED_LOCK:
         for path in paths:
             count = _UNLOCKED_LEASES[path] - 1
@@ -179,6 +183,7 @@ def release_unlocked_copies(paths):
 
 def discard_unlocked_copy(path):
     """Retire a decrypted copy, deleting it after its final reader."""
+    let_go(path)
     with _UNLOCKED_LOCK:
         if path not in _UNLOCKED_COPIES:
             return
@@ -190,6 +195,8 @@ def discard_unlocked_copy(path):
 
 def discard_all_unlocked_copies():
     """Retire every copy at shutdown; a running reader still keeps its input."""
+    for path in list(_UNLOCKED_COPIES):
+        let_go(path)
     with _UNLOCKED_LOCK:
         _UNLOCKED_RETAINED.clear()
         for path in list(_UNLOCKED_COPIES):
