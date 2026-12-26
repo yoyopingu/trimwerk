@@ -667,10 +667,14 @@ def _embeddable_font(data):
 
 def _family(name):
     _, names = catalog()
+    # Story embeds the standard PDF families under their Nimbus names. Some
+    # systems (Ubuntu) also have those installed, and a text set in Times then
+    # came back as Nimbus Roman.
+    standard = {"Nimbus Sans": "Helvetica", "Nimbus Roman": "Times",
+                "Nimbus Mono PS": "Courier"}
     if match := names.get(_font_key(name)):
-        return match[0]
+        return standard.get(match[0], match[0])
     base = name.split("+", 1)[-1]
-    # Story embeds the standard PDF families under their Nimbus names.
     if base == "Times-Roman":
         return "Times"
     for suffix in ("Bold Italic", "Bold Ital", "Bold Oblique", "BoldItalic", "BoldOblique",
@@ -678,8 +682,7 @@ def _family(name):
         if base.endswith(("-" + suffix, " " + suffix)):
             base = base[:-len(suffix) - 1]
             break
-    return {"Nimbus Sans": "Helvetica", "Nimbus Roman": "Times",
-            "Nimbus Mono PS": "Courier"}.get(base, base)
+    return standard.get(base, base)
 
 
 def _formatted_runs(region, formats):

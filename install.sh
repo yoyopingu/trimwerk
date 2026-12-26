@@ -289,6 +289,7 @@ info "Aktualisiere pip und wheel..."
 PIP_PACKAGES=(
     PyQt6
     pypdf
+    cryptography
     pikepdf
     Pillow
     pypdfium2

@@ -10,6 +10,7 @@
 
 PyQt6>=6.6          # the entire UI; QtCore, QtGui, QtWidgets, QtNetwork, QtPrintSupport
 pypdf>=4.0          # page-level read/write: order, rotation, merge, split, save
+cryptography>=3.1   # used by pypdf to read password-protected (AES) files
 pikepdf>=8.0        # lower-level PDF surgery (linearise, layers, colour profiles)
 pypdfium2>=4.0      # page rasterising for the viewer, thumbnails and previews
 PyMuPDF>=1.24.12,<2 # text extraction and replacement in an isolated process

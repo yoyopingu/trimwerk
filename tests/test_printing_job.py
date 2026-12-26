@@ -1,6 +1,7 @@
 """The print worker, driven without a dialog: which path a request takes, and
 what each path is told. No Qt widgets and no printer."""
 import os
+import shutil
 from contextlib import contextmanager
 from unittest.mock import patch
 
@@ -55,7 +56,11 @@ def _request(**changes):
 def _run(request, **patches):
     job = _Job()
     patches.setdefault("print_via_gs", spool.print_via_gs)
-    with patch("shutil.which", return_value="/usr/bin/lp"), \
+    # Only lp: pypdf looks up a decoder the same way, and refuses to work when
+    # the answer is not the one it got at import.
+    real = shutil.which
+    with patch("shutil.which", side_effect=lambda name, *a, **k: (
+            "/usr/bin/lp" if name == "lp" else real(name, *a, **k))), \
             patch.multiple(job_mod, **patches):
         PrintJob(request, JobReporter())(job)
     return job

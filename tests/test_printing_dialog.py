@@ -306,6 +306,7 @@ def test_the_print_button_is_fully_inside_a_short_dialog():
     from PyQt6.QtWidgets import QPushButton
     tab, dlg = _print_dialog(2, "short_dlg.pdf")
     try:
+        dlg.show()      # without it nothing is laid out and the numbers are defaults
         dlg.resize(1000, 540)
         _app.processEvents()
         btn = next(b for b in dlg.findChildren(QPushButton)

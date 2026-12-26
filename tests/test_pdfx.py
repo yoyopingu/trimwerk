@@ -1308,3 +1308,22 @@ def test_a_file_that_is_already_pdfx_is_left_alone():
         "the file was rewritten rather than passed through"
     _check_conformance(again, "x4")
     return f"second export was a pass-through in {elapsed:.2f}s"
+
+
+def test_an_old_ghostscript_is_named_when_it_cannot_write_x4():
+    """Ubuntu 24.04 ships 10.02. It answers with an error in PostScript, which
+    says nothing to someone who only wants the file."""
+    import subprocess
+    from unittest.mock import patch
+    from tools.panels import pdfx
+    refused = subprocess.CompletedProcess(["gs"], 1, "Error: /typecheck in --pdfmark--", "")
+    for version, wanted in (((10, 2, 1), "10.02.1"), ((10, 8, 1), "/typecheck")):
+        with patch.object(pdfx, "run_chunked", return_value=[refused]), \
+                patch.object(pdfx, "ghostscript_version", return_value=version):
+            try:
+                _export_pdfx(FX["color"], _out("old_gs"), fallback_cmyk_icc(), "Custom",
+                             "Generic CMYK", 300, "x4", null_progress())
+            except RuntimeError as exc:
+                assert wanted in str(exc), exc
+            else:
+                raise AssertionError("a failed conversion was reported as done")

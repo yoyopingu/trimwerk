@@ -528,3 +528,16 @@ def test_letters_are_not_joined_into_glyphs_the_page_font_lacks():
     with result["pending"] as directory, pymupdf.open(Path(directory) / "page.pdf") as doc:
         drawn = "".join(chr(char[0]) for run in doc[0].get_texttrace() for char in run["chars"])
         assert drawn == new
+
+
+def test_an_installed_nimbus_does_not_rename_the_standard_fonts():
+    """A text set in Times is embedded as Nimbus Roman. Where that font is also
+    installed, as on Ubuntu, the text came back as Nimbus Roman."""
+    from unittest.mock import patch
+    from tools import pdf_text
+    names = {pdf_text._font_key(name): (name, None)
+             for name in ("Nimbus Roman", "Nimbus Mono PS", "Some Font")}
+    with patch.object(pdf_text, "catalog", return_value=({}, names)):
+        assert pdf_text._family("Nimbus Roman") == "Times"
+        assert pdf_text._family("Nimbus Mono PS") == "Courier"
+        assert pdf_text._family("Some Font") == "Some Font"

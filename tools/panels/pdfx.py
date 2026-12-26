@@ -67,8 +67,8 @@ from PyQt6.QtWidgets import QPushButton, QVBoxLayout, QWidget
 from tools._base import make_label
 from tools.i18n import tr
 from tools.panels import _images
-from tools.ghostscript import (failed, ghostscript_binary, page_range_flags,
-                               require_ghostscript, run_chunked, unlink)
+from tools.ghostscript import (failed, ghostscript_binary, ghostscript_version,
+                               page_range_flags, require_ghostscript, run_chunked, unlink)
 from tools.panels._icc import (ICC_DIR, fallback_cmyk_icc, profile_by_key,
                                resolve_icc)
 from tools.panels._prepress import (DEFAULT_STANDARD, PDFX_STANDARDS,
@@ -351,6 +351,10 @@ def _check_conformance(path, standard=DEFAULT_STANDARD, exact_version=True):
 # resolution is capped to fit. The margin below the real limit is deliberate.
 MAX_RASTER_PIXELS = 240_000_000
 
+# Older builds stop with a /typecheck error over the X-4 output intent. Ubuntu
+# 24.04 ships 10.02.
+X4_GHOSTSCRIPT = (10, 7, 1)
+
 
 def _flatten_dpi(src, requested):
     """(resolution to rasterise at, was it capped).
@@ -527,6 +531,12 @@ def _export_pdfx(src, out, icc, oci, condition, dpi, standard, report):
     return out, off, capped, version
 
 
+def _dotted(version):
+    """(10, 7, 1) the way Ghostscript writes it: 10.07.1."""
+    return ".".join(f"{part:02d}" if place == 1 else str(part)
+                    for place, part in enumerate(version))
+
+
 def _export_pdfx_staged(src, out, icc, oci, condition, dpi, standard, report):
     import tempfile
     import pikepdf
@@ -674,6 +684,13 @@ def _export_pdfx_staged(src, out, icc, oci, condition, dpi, standard, report):
         if r is not None:
             detail = "\n".join(part for part in (r.stdout.strip(), r.stderr.strip()) if part)
             err = (detail or f"exit {r.returncode}")[:500]
+            # Asked only now: a build that can do it needs no permission.
+            gs_version = ghostscript_version()
+            if not flattens and () < gs_version < X4_GHOSTSCRIPT:
+                raise RuntimeError(tr(
+                    "PDF/X-4 braucht Ghostscript {p0} oder neuer, installiert ist {p1}. "
+                    "PDF/X-3 geht auch mit dieser Version.").format(
+                        p0=_dotted(X4_GHOSTSCRIPT), p1=_dotted(gs_version)))
             raise RuntimeError(tr('Ghostscript-Fehler:\n{p0}').format(p0=err))
         if not os.path.exists(tmp) or os.path.getsize(tmp) == 0:
             raise RuntimeError(tr("Ghostscript hat keine Ausgabedatei erzeugt."))

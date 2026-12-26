@@ -1322,6 +1322,10 @@ _EN: dict[str, str] = {
     "ocrmypdf beendet mit Code {p0}": "ocrmypdf exited with code {p0}",
     "Kein OCR-Programm gefunden.\nInstallation:  pip install ocrmypdf --break-system-packages\n           oder:  sudo pacman -S tesseract tesseract-data-deu":
         "No OCR program found.\nInstallation:  pip install ocrmypdf --break-system-packages\n           or:  sudo pacman -S tesseract tesseract-data-deu",
+    "PDF/X-4 braucht Ghostscript {p0} oder neuer, installiert ist {p1}. "
+    "PDF/X-3 geht auch mit dieser Version.":
+        "PDF/X-4 needs Ghostscript {p0} or newer, {p1} is installed. "
+        "PDF/X-3 also works with this version.",
     "Ghostscript nicht gefunden.\nInstallation:  sudo pacman -S ghostscript":
         "Ghostscript not found.\nInstallation:  sudo pacman -S ghostscript",
     "Zusammengefuehrt": "Merged",

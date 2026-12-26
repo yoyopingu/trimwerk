@@ -89,7 +89,8 @@ directly.
 ### Python packages
 
 See [`requirements.txt`](requirements.txt). Derived from the actual imports:
-PyQt6, pypdf, pikepdf, pypdfium2, PyMuPDF, Pillow>=11.3, img2pdf, reportlab.
+PyQt6, pypdf, pikepdf, pypdfium2, PyMuPDF, Pillow>=11.3, img2pdf, reportlab,
+and cryptography, which pypdf needs for password-protected files.
 Pillow 11.3+ provides PFM reading and QOI encoding.
 
 ---
@@ -105,6 +106,7 @@ sudo pacman -S ghostscript poppler tesseract tesseract-data-deu tesseract-data-e
 
 # Python packages available in the official repos
 sudo pacman -S python-pyqt6 python-pypdf python-pikepdf python-pillow \
+               python-cryptography \
                python-reportlab python-pymupdf img2pdf
 
 # for the remaining packages, use the venv route below
@@ -120,6 +122,7 @@ sudo apt install ghostscript poppler-utils tesseract-ocr tesseract-ocr-deu \
 
 # Python packages
 sudo apt install python3-pyqt6 python3-pypdf python3-pikepdf python3-pil \
+                 python3-cryptography \
                  python3-reportlab python3-img2pdf
 pip install pypdfium2 'PyMuPDF>=1.24.12,<2'
 ```
@@ -320,6 +323,7 @@ distribution installs them:
 | PyMuPDF | AGPL-3.0 (or commercial) |
 | pikepdf | MPL-2.0 |
 | pypdf, pypdfium2, reportlab | BSD (pypdfium2 also Apache-2.0) |
+| cryptography | Apache-2.0 or BSD |
 | Pillow | MIT-CMU |
 | img2pdf | LGPL-3.0 |
 | Ghostscript, called as a program | AGPL-3.0 (or commercial) |

@@ -24,6 +24,7 @@ import contextlib
 import logging
 import os
 import shutil
+import subprocess
 import tempfile
 
 from tools.i18n import tr
@@ -72,6 +73,16 @@ def require_ghostscript():
             "Ghostscript nicht gefunden.\n"
             "Installation:  sudo pacman -S ghostscript"))
     return gs_bin
+
+
+def ghostscript_version():
+    """Like (10, 7, 1), or () when it cannot be asked."""
+    try:
+        answer = subprocess.run([ghostscript_binary(), "--version"], timeout=10,
+                                capture_output=True, text=True)
+        return tuple(int(part) for part in answer.stdout.strip().split("."))
+    except (OSError, TypeError, ValueError, subprocess.SubprocessError):
+        return ()
 
 
 def plan_chunks(n_pages, cpu_count=None):
