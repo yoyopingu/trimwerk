@@ -29,8 +29,8 @@ from tools.render.region import cached_page_size_pt, page_size_pt
 from tools.jobs import Progress, null_progress, submit
 from tools.viewer.box_overlay import paint_boxes
 
-_NUP_EDGE_MM = 3
-_NUP_GAP_MM = 6
+_NUP_EDGE_MM = 0
+_NUP_GAP_MM = 0
 
 
 def _screen_rect(box, height, sx, sy):
@@ -353,6 +353,7 @@ class CropResizePanel(BasePanel):
         self._nup_edges = Insets(tr("Blattränder"))
         for field in self._nup_edges.fields:
             field.setValue(_NUP_EDGE_MM)
+        self._nup_edges.link.setChecked(True)
         self._nup_edges.changed.connect(self._update_preview)
         options.addWidget(self._nup_edges)
         labels = (tr("Horizontaler Abstand"), tr("Vertikaler Abstand"))
@@ -361,6 +362,8 @@ class CropResizePanel(BasePanel):
             field.setValue(_NUP_GAP_MM)
         options.addLayout(field_pair(labels, (self.gap_h, self.gap_v)))
         self.link_gaps = QCheckBox(tr("Beide Abstände gleich"))
+        self.link_gaps.setChecked(True)
+        self.gap_v.setEnabled(False)
         self.link_gaps.toggled.connect(self._gap_link_changed)
         self.gap_h.valueChanged.connect(self._gap_link_changed)
         self.gap_v.valueChanged.connect(self._update_preview)
@@ -736,10 +739,10 @@ class CropResizePanel(BasePanel):
         with QSignalBlocker(self.out_fmt):
             self.out_fmt.landscape.setChecked(False)
         self.out_fmt.landscape.hide()
-        self._nup_edges.link.setChecked(False)
+        self._nup_edges.link.setChecked(True)
         for field in self._nup_edges.fields:
             field.setValue(_NUP_EDGE_MM)
-        self.link_gaps.setChecked(False)
+        self.link_gaps.setChecked(True)
         for field in (self.cols, self.rows):
             field.setValue(2)
         for field in (self.gap_h, self.gap_v):

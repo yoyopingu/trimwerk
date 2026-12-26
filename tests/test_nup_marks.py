@@ -126,6 +126,14 @@ def test_nup_reads_visible_sheet_geometry_in_one_background_job():
         panel.close(); panel.deleteLater(); _app.processEvents()
 
 
+def _leave_room_for_marks(panel):
+    # Both groups are linked by default: one field sets them all.
+    panel._nup_edges.fields[0].setValue(3)
+    panel.gap_h.setValue(6)
+    assert [edge.value() for edge in panel._nup_edges.fields] == [3] * 4
+    assert panel.gap_v.value() == 6
+
+
 def test_nup_combines_independent_piece_and_stock_formats_with_marks():
     source = _source("nup-mark-combined.pdf")
     state = _open(source)
@@ -134,8 +142,9 @@ def test_nup_combines_independent_piece_and_stock_formats_with_marks():
     panel = _nup_panel()
     try:
         panel.rows.setValue(1)
-        assert [edge.value() for edge in panel._nup_edges.fields] == [3] * 4
-        assert (panel.gap_h.value(), panel.gap_v.value()) == (6, 6)
+        assert [edge.value() for edge in panel._nup_edges.fields] == [0] * 4
+        assert (panel.gap_h.value(), panel.gap_v.value()) == (0, 0)
+        _leave_room_for_marks(panel)
         assert not panel._press_marks.isChecked()
         custom = tr("Benutzerdefiniert (mm)")
         for selector, size in ((panel._media_format, (80, 60)),
@@ -228,6 +237,7 @@ def test_nup_uses_the_trimbox_pattern_for_both_mark_toggles():
     _open(source)
     panel = _nup_panel()
     try:
+        _leave_room_for_marks(panel)
         panel.rows.setValue(1)
         panel.src_combo.setCurrentIndex(1)
         panel.trim.button.click()
@@ -255,8 +265,9 @@ def test_nup_uses_the_trimbox_pattern_for_both_mark_toggles():
         panel.gap_h.setValue(9)
         panel._nup_edges.fields[0].setValue(12)
         panel._reset_values()
-        assert (panel.gap_h.value(), panel.gap_v.value()) == (6, 6)
-        assert [edge.value() for edge in panel._nup_edges.fields] == [3] * 4
+        assert (panel.gap_h.value(), panel.gap_v.value()) == (0, 0)
+        assert [edge.value() for edge in panel._nup_edges.fields] == [0] * 4
+        assert panel._nup_edges.link.isChecked() and panel.link_gaps.isChecked()
         assert panel._mark_pattern.currentData() == "guides"
     finally:
         panel.close(); panel.deleteLater(); _app.processEvents()
@@ -272,6 +283,7 @@ def test_nup_shortens_corner_marks_before_the_next_piece():
     try:
         panel.rows.setValue(1)
         panel.src_combo.setCurrentIndex(1)
+        _leave_room_for_marks(panel)
         panel.gap_h.setValue(2.5)
         panel.crop_marks.setChecked(True)
         panel.full_scale.setChecked(True)

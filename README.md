@@ -394,8 +394,9 @@ Clear that checkbox to arrange the original pages from the Page Manager.
 Switch between **Page** and **Sheet** to inspect a piece or navigate the
 imposed sheets. The pattern chosen in **Finished size** applies to both
 N-Up mark options. Piece marks follow individual trim edges and sheet marks
-follow the outside of the grid. The defaults are 3 mm sheet margins and
-6 mm gutters. Leave room for marks when choosing stock and gutters.
+follow the outside of the grid. Sheet margins and gutters
+start at 0, with all margins and both gutters linked. Marks need room, so
+enter margins for sheet marks and gutters for piece marks.
 The grid uses the Page Manager selection in displayed order. **All PDF pages**
 includes the entire document, as does leaving the selection empty. Run writes
 the assembled PDF in one export.

@@ -40,12 +40,8 @@ class Insets(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
-        row = QHBoxLayout()
-        row.addWidget(QLabel(title))
-        row.addStretch()
+        layout.addWidget(QLabel(title))
         self.link = QCheckBox(tr("Alle gleich"))
-        row.addWidget(self.link)
-        layout.addLayout(row)
         labels = (tr("Links"), tr("Oben"), tr("Rechts"), tr("Unten"))
         self.fields = tuple(measurement(label, -2000 if signed else 0) for label in labels)
         # A linked inset is one measurement. Keep the same editor so a
@@ -62,6 +58,8 @@ class Insets(QWidget):
         self._grid.setColumnStretch(0, 1)
         self._grid.setColumnStretch(1, 1)
         layout.addLayout(self._grid)
+        # Under its fields and flush left, like every other option in Layout.
+        layout.addWidget(self.link)
         for field in self.fields:
             field.valueChanged.connect(self._edited)
         self.link.toggled.connect(self._link_edges)
