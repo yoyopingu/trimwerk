@@ -5,7 +5,8 @@ Python 3.9+ (PyQt6), shells out to Ghostscript, poppler, tesseract,
 LibreOffice and CUPS. German is the source language; English is a translation
 layer. License is GPL-3.0-only (PyQt6 requires it) — do not weaken it.
 
-`README.md` has the full architecture and install notes. This file is the
+`README.md` has the full architecture and install notes,
+`docs/how-folio-works.md` a one-page introduction in plain words. This file is the
 short version plus the rules that keep an edit from undoing a previous fix.
 Read the comment above the function you are about to change: the reasons are
 written there, and a lot of them exist because the obvious version was wrong.
@@ -30,6 +31,10 @@ Run from the repository root. Tests are headless (`QT_QPA_PLATFORM=offscreen`),
 build their own PDFs, and import the source tree in place. After a change, run
 the module you touched — not the whole suite, unless the change is
 cross-cutting. `tests/test_hygiene.py` is the one to run when you move imports.
+GitHub runs the suite after every push (`.github/workflows/tests.yml`); Linux
+has to pass, Windows may fail until it is supported. A new system program or
+library that the tests need goes into that file too.
+The version is stated in `tools/version.py` only.
 After verification, commit completed work before reporting it done. Keep any
 unrelated changes out of that commit.
 
@@ -633,5 +638,6 @@ tools/panels/            sidebar tools + shared helpers
 tools/shell/             window, style, settings, single-instance
 plugins/                 dropped-in BasePanel subclasses
 tests/                   tests/run.py is the pytest-free runner
-docs/                    print-dialog concept, i18n notes
+docs/                    how-folio-works, print-dialog concept, i18n notes
+.github/workflows/       the automatic test run
 ```

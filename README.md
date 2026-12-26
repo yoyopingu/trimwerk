@@ -8,10 +8,10 @@ printer.
 Written in Python with PyQt6. The interface ships in German and English
 (Einstellungen ▸ Sprache).
 
-![Folio](docs/screenshot.png)
+![The Layout view with a flyer, its bleed and cut marks](docs/screenshot.png)
 
-> **Screenshot placeholder** — drop a PNG at `docs/screenshot.png` and this
-> renders. Nothing else depends on it.
+The version is **0**: Folio is used for real work, but it is not declared
+finished yet.
 
 ---
 
@@ -105,7 +105,7 @@ sudo pacman -S ghostscript poppler tesseract tesseract-data-deu tesseract-data-e
 
 # Python packages available in the official repos
 sudo pacman -S python-pyqt6 python-pypdf python-pikepdf python-pillow \
-               python-reportlab img2pdf
+               python-reportlab python-pymupdf img2pdf
 
 # for the remaining packages, use the venv route below
 paru -S python-pypdfium2
@@ -202,7 +202,7 @@ python3 tests/run.py zoom render   # only modules whose name matches
 pytest tests/test_render.py        # if you have pytest
 ```
 
-Both runners see the same 112 tests. `tests/run.py` exists because the
+Both runners see the same tests. `tests/run.py` exists because the
 interpreter this app runs on has PyQt6, pypdfium2, pikepdf and reportlab but
 not necessarily pytest, and a suite the app's own machine cannot run is not
 much of a suite.
@@ -214,7 +214,7 @@ over. Both runners are affected, so it is the app or its libraries in a process
 that has built and destroyed the whole GUI a hundred times over, not the
 runner.
 
-A single module has never been seen to crash, under either runner. So
+A single module almost never does; `test_printing_dialog` has been seen to. So
 `python3 tests/run.py` with no arguments runs **one process per module**:
 8 clean runs out of 8, against 5 out of 8 for the same tests in one process.
 `--one-process` keeps the old behaviour, because the next person to look at
@@ -227,6 +227,10 @@ The tests are grouped by subject — `test_viewer_zoom.py`, `test_printing.py`,
 `test_render.py` and so on — over `tests/support.py`, which holds the
 QApplication, the fixture PDFs and the helpers more than one subject uses.
 
+GitHub runs the whole suite after every push and for every pull request
+(`.github/workflows/tests.yml`). The Linux run has to pass. The Windows run may
+fail: it shows what is missing for a Windows version, which does not exist yet.
+
 It tests the source tree in place, so run it from the repository root. Tests
 that need an external binary (OCR) skip themselves and say so when it is
 missing.
@@ -234,6 +238,8 @@ missing.
 ---
 
 ## Architecture
+
+[How Folio works](docs/how-folio-works.md) is the one-page introduction.
 
 Four layers, and imports only ever point downwards.
 
@@ -304,6 +310,27 @@ This is not a preference. The app links PyQt6, which Riverbank distributes under
 the GPL v3, so a distributable combined work has to be GPL-compatible. If you
 would rather allow later versions of the GPL, change the `license` field in
 `pyproject.toml` to `GPL-3.0-or-later`; the licence text is the same either way.
+
+Folio does not contain these components, except for the fonts. `pip` or your
+distribution installs them:
+
+| Component | Licence |
+| --- | --- |
+| PyQt6 | GPL-3.0 (or commercial) |
+| PyMuPDF | AGPL-3.0 (or commercial) |
+| pikepdf | MPL-2.0 |
+| pypdf, pypdfium2, reportlab | BSD (pypdfium2 also Apache-2.0) |
+| Pillow | MIT-CMU |
+| img2pdf | LGPL-3.0 |
+| Ghostscript, called as a program | AGPL-3.0 (or commercial) |
+| poppler, called as a program | GPL |
+| tesseract, called as a program | Apache-2.0 |
+| LibreOffice, called as a program | MPL-2.0 |
+| OCRmyPDF, optional, called as a program | MPL-2.0 |
+| Liberation fonts, shipped in `tools/bundled_fonts/` | SIL OFL 1.1 |
+
+GPL-3.0 and AGPL-3.0 may be combined; section 13 of both licences covers it.
+Whoever offers the combination over a network also has to offer its source.
 
 ### Print orientation
 
