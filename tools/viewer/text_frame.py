@@ -134,6 +134,7 @@ class TextFrame(QGraphicsView):
     cursorChanged = pyqtSignal()
     placed = pyqtSignal(bool)       # moved or resized; True once the drag has ended
     dragging = pyqtSignal()
+    refused = pyqtSignal()          # turned so that it does not fit the page
     released = pyqtSignal()         # the frame was clicked: hold the field as an object
     command = pyqtSignal(str)
     menu = pyqtSignal(object)
@@ -191,6 +192,7 @@ class TextFrame(QGraphicsView):
         self.fixed = False          # the field already has a width of its own
         self.units = getattr(self, "units", 1.)
         self._press = self._drag = None
+        self._fits = True
 
     # ── the document ─────────────────────────────────────────────────────────
 
@@ -551,7 +553,10 @@ class TextFrame(QGraphicsView):
             before, now = start - centre, point - centre
             turn = math.degrees(math.atan2(now.y(), now.x()) - math.atan2(before.y(), before.x()))
             self.angle = snapped(angle + turn, straight)
+            self._fits = self._has_room()
             self.shift = shift + middle - QTransform().rotate(self.angle).map(box.center())
+            if self._fits:
+                self._move_to(self.shift)
         else:
             self._resize(part.lower(), box, shift, QTransform().rotate(-self.angle).map(delta))
             return
@@ -581,8 +586,20 @@ class TextFrame(QGraphicsView):
         press, self._press = self._press, None
         moved, self._drag = self._drag, None
         if press is not None and moved:
-            self.placed.emit(True)
+            if self._fits:
+                self.placed.emit(True)
+            else:
+                self.shift, self.angle, self._fits = press[2], press[5], True
+                self.placed.emit(False)
+                self.place()
+                self.refused.emit()
         return bool(moved)
+
+    def _has_room(self):
+        """Whether the field fits on the page at this angle. Letters beyond the
+        edge would be lost with the next change."""
+        shape = QTransform().rotate(self.angle).mapRect(self.box())
+        return shape.width() <= self.page[0] + .01 and shape.height() <= self.page[1] + .01
 
     def _move_to(self, shift):
         # Keep the whole field on the page, or its middle if it is larger.

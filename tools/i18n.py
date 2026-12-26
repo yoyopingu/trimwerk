@@ -1852,6 +1852,7 @@ _EN: dict[str, str] = {
         "Drag or use the arrow keys to move the object, the corners to change its size, and the handles at the sides to change only its width or height. The round handle turns it.",
     "{n} Elemente ausgewählt. Ziehen oder Pfeiltasten verschieben sie zusammen, die Ecken ändern die Größe, der runde Griff dreht sie.":
         "{n} elements selected. Drag them or use the arrow keys to move them together, the corners to change their size, and the round handle to turn them.",
+    "So gedreht passt der Text nicht auf die Seite.": "Turned like this, the text does not fit on the page.",
     "+ Text": "+ Text",
     "+ Bild": "+ Image",
     "Text hinzufügen": "Add text",

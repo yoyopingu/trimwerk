@@ -342,6 +342,11 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   elements are scaled together, text among them only by the corners
   (`FieldGroup.texts`) and not past the edge of the page, and `_scaled_style` keeps the stored font size true.
   Shift keeps a drag straight.
+- Letters beyond the edge of the page are not found again, and the next change
+  loses them. Turning moves text back onto the page and is refused if it does
+  not fit (`_bring_text_back`, `TextFrame._has_room`).
+- A replacement image goes into the place of the old one, but which side is up
+  comes from the frame: a scan often lies sideways on a page that is turned.
 - A field that Folio wrote carries `/FolioStyle`: alignment, spacing, lists,
   column width and the text as it was typed, none of which a PDF records. It is
   trusted only while the letters on the page are still the same

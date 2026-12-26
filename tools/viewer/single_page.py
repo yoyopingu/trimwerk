@@ -24,7 +24,7 @@ from PyQt6.QtWidgets import (QFileDialog, QWidget, QVBoxLayout, QHBoxLayout, QGr
                              QCheckBox, QDialog, QInputDialog, QLabel, QMenu,
                              QPushButton, QSizePolicy)
 from PyQt6.QtCore import Qt, pyqtSignal, QTimer, QPointF, QRect, QRectF, QEvent
-from PyQt6.QtGui import QKeySequence, QPixmap, QUndoCommand, QUndoStack
+from PyQt6.QtGui import QKeySequence, QPixmap, QPolygonF, QTransform, QUndoCommand, QUndoStack
 from PyQt6 import sip
 from tools.colorspace import (cached_page_colorspaces, describe,
                               document_revision, page_colorspaces,
@@ -248,6 +248,7 @@ class SinglePageView(GuideHost, QWidget):
         frame = self._text_editor.input
         frame.dragging.connect(self._show_text_lift)
         frame.placed.connect(self._field_dragged)
+        frame.refused.connect(self._turn_refused)
         frame.released.connect(lambda: self._text_command("hold"))
         frame.menu.connect(self._open_text_menu)
         self._view.repainted.connect(self._text_repainted)
@@ -302,6 +303,7 @@ class SinglePageView(GuideHost, QWidget):
         self._text_group = self._view.text_group
         self._text_group.dragging.connect(self._show_text_lift)
         self._text_group.placed.connect(self._group_dragged)
+        self._text_group.refused.connect(self._turn_refused)
         self._crop_btn = self._navigation.crop
         self._crop_btn.toggled.connect(self._set_quick_crop_mode)
         self._view.crop_selected.connect(self._apply_quick_crop)
@@ -1970,6 +1972,15 @@ class SinglePageView(GuideHost, QWidget):
         return tuple(value * size for value, size in
                      zip(self._text_regions[index]["box"], (width, height) * 2))
 
+    def _text_outline(self, index):
+        """The field along its own direction: its box is larger if it is turned."""
+        frame = self._text_regions[index]["frame"]
+        if abs(math.remainder(frame["angle"], 90)) < .01:
+            x0, y0, x1, y1 = self._text_points(index)
+            return QPolygonF(QRectF(x0, y0, x1 - x0, y1 - y0))
+        along = QTransform().translate(*frame["origin"]).rotate(frame["angle"])
+        return along.map(QPolygonF(QRectF(0, 0, frame["width"], frame["height"])))
+
     # ── several fields ───────────────────────────────────────────────────────
 
     def _select_text(self, indices):
@@ -1986,7 +1997,8 @@ class SinglePageView(GuideHost, QWidget):
         self._text_lingers = False
         self._clear_text_group()
         self._text_group.open(indices, [self._text_points(i) for i in indices], self._text_page,
-                              resizable=True, texts=[number for number, i in enumerate(indices) if i not in objects],
+                              resizable=True, texts={number: self._text_outline(i) for number, i in enumerate(indices)
+                                     if i not in objects},
                               frame=self._text_regions[indices[0]]["matrix"] if len(indices) == 1 else None)
         self._text_group.pictures = [(*ghost, number) for number, i in enumerate(indices)
                                      if (ghost := self._ghost_text(i))[0]]
@@ -2054,6 +2066,9 @@ class SinglePageView(GuideHost, QWidget):
         if shown:
             self._render()
             self._linger()
+
+    def _turn_refused(self):
+        self._text_editor.message(tr("So gedreht passt der Text nicht auf die Seite."))
 
     def _group_dragged(self, finished):
         if finished:

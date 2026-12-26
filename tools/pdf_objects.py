@@ -531,8 +531,14 @@ class PageContent:
             and part.kind not in ("text", "mark") else None, splice=(at, pieces)))
 
     def _fitted(self, part, picture):
-        """A form drawn where an image was, as large as fits, in its middle."""
+        """A form drawn where an image was, as large as fits, in its middle.
+
+        `picture` is the form and the frame of the old one. A scan often lies
+        sideways on a page that is turned to be read, so which side of its area
+        is up is told by the frame and not by the area itself.
+        """
         name, operands = self.code[part.start]
+        picture, frame = picture
         ctm, before, box = self.levels[-1].ctm, [], (0., 0., 1., 1.)
         if part.kind == "form":
             form = self._resource("XObject", operands[0])
@@ -540,11 +546,24 @@ class PageContent:
             ctm, before = multiply(matrix, ctm), [_step("cm", *matrix)]
         x0, y0, x1, y1 = _placed(_numbers(picture.get("/Matrix", IDENTITY)), _numbers(picture.BBox))
         across, up = math.hypot(ctm[0], ctm[1]), math.hypot(ctm[2], ctm[3])
-        size = min((box[2] - box[0]) * across / (x1 - x0), (box[3] - box[1]) * up / (y1 - y0))
-        sx, sy = size / across, size / up
+        def along(axis, length, side):
+            return (ctm[axis] * side[0] + ctm[axis + 1] * side[1]) / length
+        right, top = frame[:2], (-frame[2], -frame[3])
+        sideways = abs(along(0, across, right)) < abs(along(2, up, right))
+        width, height = (box[2] - box[0]) * across, (box[3] - box[1]) * up
+        if sideways:
+            size = min(height / (x1 - x0), width / (y1 - y0))
+            turn = (0., math.copysign(size / up, along(2, up, right)),
+                    math.copysign(size / across, along(0, across, top)), 0.)
+        else:
+            size = min(width / (x1 - x0), height / (y1 - y0))
+            turn = (math.copysign(size / across, along(0, across, right)), 0.,
+                    0., math.copysign(size / up, along(2, up, top)))
+        middle = (x0 + x1) / 2, (y0 + y1) / 2
         return [_step("q"), *before,
-                _step("cm", sx, 0., 0., sy, (box[0] + box[2] - (x0 + x1) * sx) / 2,
-                      (box[1] + box[3] - (y0 + y1) * sy) / 2),
+                _step("cm", *turn,
+                      (box[0] + box[2]) / 2 - middle[0] * turn[0] - middle[1] * turn[2],
+                      (box[1] + box[3]) / 2 - middle[0] * turn[1] - middle[1] * turn[3]),
                 _step("Do", self._add_resource("XObject", picture)), _step("Q")]
 
     def keep_text(self):

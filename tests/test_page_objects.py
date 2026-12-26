@@ -467,3 +467,72 @@ def test_text_grows_with_what_is_selected_with_it():
         assert text["text"] == "On the box" and .98 < text["box"][2] < 1.001, text["box"]
     finally:
         editor.close()
+
+
+def test_turning_does_not_push_text_off_the_page():
+    source = os.path.join(_TMP, "objects_turn_room.pdf")
+    canvas = Canvas(source, pagesize=(400, 500))
+    canvas.setFillColorRGB(1, .9, .4)
+    canvas.rect(20, 400, 340, 60, fill=1, stroke=0)
+    canvas.setFillColorRGB(0, 0, 0)
+    canvas.setFont("Helvetica", 24)
+    canvas.drawString(30, 420, "A line across the page")
+    canvas.setFont("Helvetica", 12)
+    for i in range(30):                 # taller than the page is wide
+        canvas.drawString(60, 380 - 13 * i, f"Line {i}")
+    canvas.save()
+    editor = _Editor(source)
+    try:
+        single, view = editor.single, editor.single._view
+        group, refused = view.text_group, []
+        group.refused.connect(lambda: refused.append(1))
+
+        def texts():
+            return [region["text"] for region in single._text_regions if region["text"]]
+        everything = texts()
+        _drag(view, editor.at(5, 20), editor.at(395, 110))
+        editor.idle()
+        assert len(group.indices) == 2
+        group.turn(90)
+        editor.idle()
+        assert sorted(texts()) == sorted(everything) and not refused
+        boxes = [region["box"] for region in single._text_regions if region["text"]]
+        assert all(min(box) > -.001 and max(box) < 1.001 for box in boxes), boxes
+        QTest.keyClick(view, Qt.Key.Key_Z, CTRL)
+        editor.idle()
+        # All of it is too tall to lie on its side: it stays as it was.
+        QTest.keyClick(view, Qt.Key.Key_A, CTRL)
+        editor.idle()
+        count, before = single._quick_crop_undo.count(), group.full
+        _swing(group, view, 90)
+        editor.idle()
+        assert refused and group.full == before and group.active
+        assert "Seite" in editor.panel.status.text() and single._quick_crop_undo.count() == count
+        group.turn(-90)
+        editor.idle()
+        assert len(refused) == 2 and group.full == before and texts() == everything
+    finally:
+        editor.close()
+
+
+def test_a_replacement_image_stands_upright_on_a_turned_page():
+    picture = os.path.join(_TMP, "objects_two.png")
+    image = Image.new("RGB", (60, 40), (255, 0, 0))
+    image.paste((0, 0, 255), (0, 20, 60, 40))       # red above blue
+    image.save(picture)
+    source = os.path.join(_TMP, "objects_replace_turned.pdf")
+    canvas = Canvas(source, pagesize=(400, 500))
+    canvas.drawImage(picture, 100, 200, 90, 90)
+    canvas.save()
+    for rotation in (0, 90, 180, 270):
+        scan, _ = _step(source, rotation=rotation)
+        result, page = _step(source, objects=_chosen(scan, 0), picture=picture, rotation=rotation)
+        box = _points(result["scan"], result["fields"][0] - len(result["scan"]["regions"]))
+        with pymupdf.open(page) as doc:
+            doc[0].set_rotation(rotation)
+            pixels = doc[0].get_pixmap()
+            x = (box[0] + box[2]) / 2
+            above, below = (pixels.pixel(round(x), round(box[1] + (box[3] - box[1]) * part))
+                            for part in (.25, .75))
+        assert above == (255, 0, 0) and below == (0, 0, 255), (rotation, box, above, below)
+        assert abs((box[2] - box[0]) / (box[3] - box[1]) - 1.5) < .02, (rotation, box)

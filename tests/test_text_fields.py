@@ -6,7 +6,7 @@ from unittest.mock import patch
 import pikepdf
 import pymupdf
 from PyQt6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt
-from PyQt6.QtGui import QMouseEvent
+from PyQt6.QtGui import QMouseEvent, QTransform
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication
 from pypdf import PdfReader
@@ -560,5 +560,39 @@ def test_a_field_at_the_top_of_the_page_can_be_turned():
         assert QRectF(single._view.rect()).contains(knob)
         assert field._part_at(knob) == "turn"
         assert QRectF(field.geometry()).contains(knob)
+    finally:
+        editor.close()
+
+
+def test_a_field_turned_at_the_edge_stays_on_the_page():
+    editor = _Editor(_source("field_turn_room.pdf"))
+    try:
+        single, field = editor.single, editor.field
+        edge = single._view.text_region_rect(0).topLeft().toPoint() - QPoint(5, 0)
+        QTest.mouseClick(single._view, LEFT, pos=edge)
+        editor.idle()
+        field.begin_drag(QPointF(100, 100))
+        field.drag_to(QPointF(-900, -900))
+        field.end_drag()
+        editor.idle()
+        turn, centre = field._handles()["turn"], field._to_canvas().map(field.box().center())
+        away = turn - centre
+        field.begin_drag(turn, "turn")
+        field.drag_to(centre + QTransform().rotate(90).map(away))
+        field.end_drag()
+        editor.idle()
+        region = single._text_regions[editor.panel.region]
+        assert region["text"] == "Headline" and abs(region["frame"]["angle"] - 90) < .1
+        assert min(region["box"]) > -.001, region["box"]
+        # Turned on, it lies flat again, and this page is too narrow for that.
+        refused = []
+        field.refused.connect(lambda: refused.append(1))
+        field.page = field.box().width() / 2, 500.
+        before = field.angle, QPointF(field.shift)
+        turn, centre = field._handles()["turn"], field._to_canvas().map(field.box().center())
+        field.begin_drag(turn, "turn")
+        field.drag_to(centre + QTransform().rotate(90).map(turn - centre))
+        field.end_drag()
+        assert refused and (field.angle, field.shift) == before
     finally:
         editor.close()

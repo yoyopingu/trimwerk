@@ -20,6 +20,7 @@ _SIDES = [(x, y) for y in (-1, 0, 1) for x in (-1, 0, 1) if x or y]
 class FieldGroup(QObject):
     dragging = pyqtSignal()
     placed = pyqtSignal(bool)       # changed; True once the drag has ended
+    refused = pyqtSignal()          # turned so that its text does not fit the page
 
     def __init__(self, canvas):
         super().__init__(canvas)
@@ -34,7 +35,8 @@ class FieldGroup(QObject):
         self.page = (1., 1.)
         self.reset()
         self.resizable = False
-        self.texts = ()             # the numbers of those that are text
+        self.texts = ()             # the outline of each text in it, on the page
+        self._fits = True
         self._turn_side = None
         self.cropping = False
         self.text_shown = False     # the page has let go of the elements
@@ -78,12 +80,14 @@ class FieldGroup(QObject):
         self.matrix = self.base.inverted()[0] * value
 
     def open(self, indices, boxes, page, resizable=False, frame=None,
-             texts=()):
-        """`frame`: of a single one, the matrix that puts the unit square there."""
+             texts=None):
+        """`frame`: of a single one, the matrix that puts the unit square there.
+        `texts`: {number: outline} of those that are text, which may lie at an
+        angle in their box."""
         self.clear()
         self.indices, self.page = tuple(indices), page
         self.boxes = [QRectF(QPointF(*box[:2]), QPointF(*box[2:])) for box in boxes]
-        self.resizable, self.texts = resizable, tuple(texts)
+        self.resizable, self.texts = resizable, dict(texts or {})
         if frame is not None:
             a, b, c, d, x, y = frame
             width, height = max(math.hypot(a, b), .01), max(math.hypot(c, d), .01)
@@ -237,15 +241,31 @@ class FieldGroup(QObject):
             before, now = (back.map(at) - centre for at in (start, point))
             turn = math.degrees(math.atan2(now.y(), now.x()) - math.atan2(before.y(), before.x()))
             standing = math.degrees(math.atan2(matrix.m12(), matrix.m11()))
-            self._turn(matrix, centre, snapped(standing + turn, straight) - standing)
+            self._fits = self._turn(matrix, centre, snapped(standing + turn, straight) - standing)
         else:
             inside = QTransform(matrix.m11(), matrix.m12(), matrix.m21(), matrix.m22(), 0, 0)
             self._resize(matrix, box, part, inside.inverted()[0].map(delta))
         self.canvas.update()
 
     def _turn(self, matrix, centre, angle):
+        """Returns whether the text among them has room on the page like this."""
         self.full = (matrix * QTransform.fromTranslate(-centre.x(), -centre.y())
                      * QTransform().rotate(angle) * QTransform.fromTranslate(centre.x(), centre.y()))
+        return self._bring_text_back()
+
+    def _bring_text_back(self):
+        """Move all of it as far as its text sticks out of the page, or return
+        False. Letters out there are not found again, and the next change would
+        lose them."""
+        shape = QRectF()
+        for number, outline in self.texts.items():
+            shape = shape.united(self.full.map(self.own[number].map(outline)).boundingRect())
+        if shape.width() > self.page[0] + .01 or shape.height() > self.page[1] + .01:
+            return False
+        self.full = self.full * QTransform.fromTranslate(
+            max(0., -shape.left()) - max(0., shape.right() - self.page[0]),
+            max(0., -shape.top()) - max(0., shape.bottom() - self.page[1]))
+        return True
 
     def _resize(self, matrix, box, part, delta):
         x, y = part
@@ -276,9 +296,8 @@ class FieldGroup(QObject):
         """How many times larger the text can get. Letters beyond the edge of
         the page are not found again, and the next change would lose them."""
         start, most = matrix.map(fixed), math.inf
-        for number in self.texts:
-            shape = matrix.map(QPolygonF(self.own[number].mapRect(self.boxes[number])))
-            for corner in shape:
+        for number, outline in self.texts.items():
+            for corner in matrix.map(self.own[number].map(outline)):
                 for size, at, to in ((self.page[0], start.x(), corner.x()),
                                      (self.page[1], start.y(), corner.y())):
                     if abs(to - at) > .01:
@@ -289,7 +308,12 @@ class FieldGroup(QObject):
         press, self._press = self._press, None
         moved, self._drag = self._drag, None
         if press is not None and moved:
-            self.placed.emit(True)
+            if self._fits:
+                self.placed.emit(True)
+            else:
+                self.full, self._fits = press[2], True
+                self.canvas.update()
+                self.refused.emit()
         return bool(moved)
 
     def nudge(self, dx, dy):
@@ -311,8 +335,12 @@ class FieldGroup(QObject):
     # ── by command ───────────────────────────────────────────────────────────
 
     def turn(self, angle):
-        self._turn(self.full, self.full.map(self._around().center()), angle)
-        self._done()
+        before = self.full
+        if self._turn(before, before.map(self._around().center()), angle):
+            self._done()
+        else:
+            self.full = before
+            self.refused.emit()
 
     def flip(self, across, down):
         centre = self.full.map(self._around().center())

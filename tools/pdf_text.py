@@ -494,9 +494,7 @@ def _edit_objects(fitz, work, snapshot, rotation, request):
                       for frame, matrix in zip(frames, place["matrices"][-len(numbers):])]
         if request["picture"]:
             path, picture_size = _picture_page(work, request["picture"])
-            # It is drawn upright on the page as stored, not as displayed.
-            frames = [_fitted_frame(frames[0], picture_size[::-1] if is_quarter_turned(rotation)
-                                    else picture_size)]
+            frames = [_fitted_frame(frames[0], picture_size)]
         idents = [_with_frame(ident, multiply(frame, inverted(shown)))
                   for ident, frame in zip(idents, frames)]
         if request["arrange"]:
@@ -512,7 +510,8 @@ def _edit_objects(fitz, work, snapshot, rotation, request):
             if request["picture"]:
                 with pikepdf.open(path) as source:
                     picture = pdf.copy_foreign(source.pages[0].as_form_xobject())
-                    content.change(numbers, matrices, idents, picture=picture)
+                    content.change(numbers, matrices, idents,
+                                   picture=(picture, multiply(frames[0], inverted(shown))))
             else:
                 content.change(numbers, matrices, idents, crop)
         pdf.save(changed)
