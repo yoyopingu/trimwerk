@@ -286,19 +286,22 @@ class PressBoxes:
         ink = _intersection(base, transform_rect(area, artwork)) or base
         bleed = _inset(base, (-amount,) * 4)
         left = bottom = 0
-        if media_target is None:
+        # A BleedBox already refused on this sheet is shown on this sheet. On a
+        # grown one it would seem to fit, and the noted areas would be off.
+        grows = media_target is None and not problems
+        if grows:
             room = MARK_ROOM_MM * MM_TO_PT if self.marks else 0
             left, bottom = max(0, room - bleed[0]), max(0, room - bleed[1])
             width = left + max(width, bleed[2] + room)
             height = bottom + max(height, bleed[3] + room)
         fits = min(bleed[0], bleed[1], width - bleed[2], height - bleed[3]) >= -ROUNDING_PT
-        if media_target is not None and not fits:
+        if not grows and not fits:
             refuse(problems, tr("Die BleedBox passt nicht in die Blattgröße."),
                    bleed, (0.0, 0.0, width, height))
         shift = (1, 0, 0, 1, left, bottom)
         base, ink, bleed = (transform_rect(box, shift) for box in (base, ink, bleed))
         outer = (0.0, 0.0, width, height)
-        if media_target is None or fits:
+        if grows or fits:
             bleed = _intersection(bleed, outer) or bleed
         trim = base
         if self.trim_size is not None:

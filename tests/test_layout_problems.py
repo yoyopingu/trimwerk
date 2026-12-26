@@ -58,6 +58,36 @@ def test_a_bleedbox_wider_than_the_sheet_is_shown_and_marked_beside_it():
         _dispose(panel)
 
 
+def test_nested_boxes_that_are_both_too_large_leave_the_page_clear():
+    for bleed, trim, mirror in (((230, 320), (250, 340), 0), ((230, 320), (250, 300), 0),
+                                ((230, 297), (250, 297), 0), ((220, 307), (240, 330), 5)):
+        panel = _panel()
+        try:
+            _custom(panel._crop_format, *bleed)
+            _custom(panel._trim_format, *trim)
+            panel._mirror_bleed.setValue(mirror)
+            _refused(panel, "Blattgröße", "TrimBox")
+            image = panel._render_preview(600, 700, 1)[0].toImage()
+            left, top, right, bottom = panel._pane._overhang
+            width, height = image.width() - left - right, image.height() - top - bottom
+            scale = width / 210
+            red = lambda x, y: _reddish(image, left + x * scale, top + y * scale)
+            # On the sheet nothing is wrong, right up to its edges ...
+            for x in (4, 60, 105, 150, 206):
+                for y in (4, 80, 150, 220, 293):
+                    assert not red(x, y), (bleed, trim, mirror, x, y)
+            # ... and beside it both boxes are marked, on opposite sides alike.
+            outer = [(w + 2 * mirror - s) / 2 for w, s in zip(bleed, (210, 297))]
+            over = [(t - s) / 2 for t, s in zip(trim, (210, 297))]
+            for reach in (outer, over):
+                if reach[0] > 2:
+                    assert red(-reach[0] + 1, 148) and red(210 + reach[0] - 1, 148)
+                if reach[1] > 2:
+                    assert red(105, -reach[1] + 1) and red(105, 297 + reach[1] - 1)
+        finally:
+            _dispose(panel)
+
+
 def test_every_refusal_of_the_export_is_marked_in_the_preview():
     cases = {
         "bleed over sheet": lambda p: _custom(p._crop_format, 250, 320),

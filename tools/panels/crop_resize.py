@@ -9,7 +9,7 @@ from tools.theme import INK, PAPER, _TV
 from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QHBoxLayout, QLabel,
                              QPushButton, QSpinBox, QWidget)
 from PyQt6.QtCore import Qt, QEvent, QRect, QRectF, QPointF, QSignalBlocker
-from PyQt6.QtGui import QBrush, QColor, QPainter, QPainterPath, QPen, QPixmap
+from PyQt6.QtGui import QBrush, QColor, QPainter, QPen, QPixmap, QRegion
 from PyQt6 import sip
 from tools.app_state import AppState
 from tools._base import BasePanel, make_separator
@@ -692,19 +692,32 @@ class CropResizePanel(BasePanel):
 
     def _paint_problems(self, painter, screen):
         """Mark what is wrong in red, over the page it is wrong with."""
-        path = QPainterPath()
-        path.setFillRule(Qt.FillRule.WindingFill)
+        # Regions rather than a QPainterPath: the marked frames of nested boxes
+        # share their edges, and QPainterPath.simplified() then loses some of
+        # them and fills the page between the others.
+        everything, outlines = QRegion(), QRegion()
         for problem in self._problems:
+            region = QRegion()
             for area in problem.areas:
-                path.addRect(screen(area))
-        if path.isEmpty():
+                rect = screen(area)
+                x, y = round(rect.left()), round(rect.top())
+                region += QRect(x, y, max(1, round(rect.right()) - x),
+                                max(1, round(rect.bottom()) - y))
+            # What is left after moving the shape inwards from every corner.
+            inner = region
+            for dx, dy in ((-2, -2), (-2, 2), (2, -2), (2, 2)):
+                inner = inner & region.translated(dx, dy)
+            everything += region
+            outlines += region - inner
+        if everything.isEmpty():
             return
-        path = path.simplified()
         painter.save()
-        painter.fillPath(path, QColor(*_PROBLEM_RED, 70))
-        painter.fillPath(path, QBrush(QColor(*_PROBLEM_RED, 170), Qt.BrushStyle.BDiagPattern))
-        painter.setPen(QPen(QColor(*_PROBLEM_RED), 2))
-        painter.drawPath(path)
+        bounds = everything.boundingRect()
+        painter.setClipRegion(everything)       # each spot once, however many overlap
+        painter.fillRect(bounds, QColor(*_PROBLEM_RED, 70))
+        painter.fillRect(bounds, QBrush(QColor(*_PROBLEM_RED, 170), Qt.BrushStyle.BDiagPattern))
+        painter.setClipRegion(outlines)
+        painter.fillRect(bounds, QColor(*_PROBLEM_RED))
         painter.restore()
 
     def _show_log(self):
