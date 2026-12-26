@@ -2,6 +2,7 @@
 import os
 import shutil
 from contextlib import contextmanager
+import tempfile
 from unittest.mock import patch
 
 from PIL import Image
@@ -180,16 +181,43 @@ def test_status_messages_reach_the_screen():
 def test_a_merge_that_cannot_be_assembled_can_be_tried_again():
     with _viewer() as (viewer, _tabs):
         widget = viewer.show_merge_tab([FX["normal"], FX["single"]])
-        with patch("tools.multi_open.merge_documents", side_effect=OSError("disk full")):
+        with patch("tools.multi_open.merge_documents", side_effect=OSError("disk full")), \
+             patch.object(QMessageBox, "warning") as warning:
             widget._confirm()
             assert _wait_for(lambda: not widget._busy)
         assert "disk full" in viewer._viewer_info.text()
+        assert "disk full" in warning.call_args.args[2]
         widget._confirm()
         assert _wait_for(lambda: viewer._current() is not None, timeout=10)
         assert viewer.tabs.count() == 1
         assert len(viewer._current().model.order) == 6
         assert viewer._current().save_suggestion == os.path.join(
             os.path.dirname(FX["normal"]), "zusammengefuehrt.pdf")
+
+
+def test_a_merge_past_the_page_limit_names_the_file_and_writes_nothing():
+    from tools.multi_open import merge_documents
+    with tempfile.TemporaryDirectory() as tmp, \
+         patch("tools.pagebox.MAX_DOCUMENT_PAGES", 5):
+        out = os.path.join(tmp, "merged.pdf")
+        try:
+            merge_documents([FX["normal"], FX["single"]], out)
+        except ValueError as exc:
+            assert os.path.basename(FX["single"]) in str(exc)
+        else:
+            raise AssertionError("six pages passed a limit of five")
+        assert not os.path.exists(out)
+
+
+def test_the_page_manager_view_stops_at_the_page_limit():
+    from tools.pagebox import write_view_pages
+    with patch("tools.pagebox.MAX_DOCUMENT_PAGES", 1):
+        try:
+            write_view_pages(None, [(FX["normal"], 0), (FX["normal"], 1)])
+        except ValueError as exc:
+            assert "2" in str(exc)
+        else:
+            raise AssertionError("two pages passed a limit of one")
 
 
 def test_a_late_render_keeps_the_place_the_wheel_is_holding():

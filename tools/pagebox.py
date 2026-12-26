@@ -329,6 +329,13 @@ def _keep_layers(writer, readers):
                         [*target.get(key, ArrayObject()).get_object(), *addition[key].get_object()])
 
 
+# pypdf writes all pages of a document into one flat /Kids array and, from 7.x,
+# refuses to read an array of more than 100,000 entries. A longer document was
+# written without complaint and then failed with "Reached maximum array element
+# count" in whatever opened it next.
+MAX_DOCUMENT_PAGES = 100_000
+
+
 def write_view_pages(writer, sources, rotations=None, check=None, *, require_all=True):
     """Write the pages a page manager shows into `writer`.
 
@@ -350,6 +357,11 @@ def write_view_pages(writer, sources, rotations=None, check=None, *, require_all
     """
     from pypdf import PdfReader
     from pypdf.generic import NameObject
+    if len(sources) > MAX_DOCUMENT_PAGES:
+        from tools.i18n import tr
+        raise ValueError(tr(
+            'Das Dokument hätte {p0} Seiten. Höchstens {p1} Seiten sind möglich.'
+        ).format(p0=len(sources), p1=MAX_DOCUMENT_PAGES))
     if rotations is None:
         rotations = [0] * len(sources)
     if len(rotations) != len(sources):

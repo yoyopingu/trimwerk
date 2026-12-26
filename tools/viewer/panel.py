@@ -933,6 +933,8 @@ class PageViewerPanel(QWidget):
         def error(exc):
             logging.error("merge failed", exc_info=exc)
             self._conversion_failed(merge_widget, tr('Fehler: {p0}').format(p0=exc))
+            # The toolbar line alone cuts a long reason off.
+            QMessageBox.warning(self, tr("Zusammenführen nicht möglich"), str(exc))
 
         merge_widget_dir = merge_widget.tmp_dir
         return submit(work, owner=merge_widget, name="convert-files",

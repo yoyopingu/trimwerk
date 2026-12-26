@@ -275,16 +275,27 @@ def convert_files(paths, out_dir, job=None):
 def merge_documents(paths, out_path, job=None):
     """Join whole PDFs, forms included, into `out_path`. Runs on a pool job."""
     from pypdf import PdfReader, PdfWriter
-    from tools.pagebox import check_form_field_collisions
+    from tools.pagebox import MAX_DOCUMENT_PAGES, check_form_field_collisions
     with contextlib.closing(PdfWriter()) as writer:
         # Append whole documents, not individual pages: add_page
         # drops the catalog's AcroForm and its editable fields.
         field_names = set()
         field_owners = {}
+        total = 0
         for path in paths:
             if job is not None and job.cancelled:
                 raise Cancelled()
             with PdfReader(path, strict=False) as reader:
+                # Checked before appending: the rest of a long list would
+                # take minutes and memory for a file nothing can open.
+                total += len(reader.pages)
+                if total > MAX_DOCUMENT_PAGES:
+                    raise ValueError(tr(
+                        'Zu viele Seiten zum Zusammenführen: Mit „{p0}“ sind es '
+                        '{p1}, höchstens {p2} sind möglich. Bitte in mehreren '
+                        'Teilen zusammenführen.'
+                    ).format(p0=os.path.basename(path), p1=total,
+                             p2=MAX_DOCUMENT_PAGES))
                 names = set((reader.get_fields() or {}).keys())
                 duplicates = field_names & names
                 if duplicates:
