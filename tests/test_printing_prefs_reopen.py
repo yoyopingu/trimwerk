@@ -27,6 +27,7 @@ def test_the_dialog_reopens_on_what_was_used_last():
 
     A printer without remembered settings opens one-sided."""
     import tools.printing.dialog as dialog_mod
+    from tools.printing import printers
     from tools.printing import prefs
 
     queue = ("PageSize/Media Size: *A4 Letter A3\n"
@@ -39,7 +40,7 @@ def test_the_dialog_reopens_on_what_was_used_last():
         # _on_printer_changed when it does, which would undo the stand-in queue
         # set up below.
         _settle_queries(dlg)
-        dialog_mod._QUEUE_INFO_CACHE.clear()
+        printers.QUEUE_INFO.clear()
         dlg.printer_combo.blockSignals(True)
         dlg.printer_combo.clear()
         dlg.printer_combo.addItem("office", "office")

@@ -8,6 +8,7 @@ def test_a_remembered_setting_survives_qt_disagreeing_with_it():
     overwritten the same way — which is why the two-sided setting in particular
     never came back: Qt reports duplex for most office printers."""
     import tools.printing.dialog as dialog_mod
+    from tools.printing import printers
     from PyQt6.QtPrintSupport import QPrinter
     from PyQt6.QtGui import QPageSize
     from tools.printing import prefs
@@ -23,7 +24,7 @@ def test_a_remembered_setting_survives_qt_disagreeing_with_it():
     try:
         with _fake_qt_printer(QPageSize.PageSizeId.Letter,
                               QPrinter.DuplexMode.DuplexNone), _stub_queue(queue):
-            dialog_mod._QUEUE_INFO_CACHE.clear()
+            printers.QUEUE_INFO.clear()
             tab, dlg = _print_dialog(3, "remembered_tab.pdf")
             _settle_queries(dlg)
             dlg.printer_combo.blockSignals(True)

@@ -9,6 +9,7 @@ def test_the_queue_answer_does_not_overwrite_a_deliberate_choice():
     or the sides in the meantime, the answer must fill in blanks rather than
     undo them."""
     import tools.printing.dialog as dialog_mod
+    from tools.printing import printers
     from tools.printing import prefs
 
     queue = ("PageSize/Media Size: *A4 Letter A3\n"
@@ -18,7 +19,7 @@ def test_the_queue_answer_does_not_overwrite_a_deliberate_choice():
     try:
         _settle_queries(dlg)                       # the real printer list, out of the way
         with _stub_queue(queue):
-            dialog_mod._QUEUE_INFO_CACHE.clear()
+            printers.QUEUE_INFO.clear()
             dlg.printer_combo.blockSignals(True)
             dlg.printer_combo.clear()
             dlg.printer_combo.addItem("office", "office")
@@ -42,6 +43,7 @@ def test_the_queue_answer_does_not_overwrite_a_deliberate_choice():
 
 def test_queue_answer_does_not_restore_over_handling_edits():
     import tools.printing.dialog as dialog_mod
+    from tools.printing import printers
     from tools.printing import prefs
 
     queue = "PageSize/Media Size: *A4 Letter A3\n"
@@ -54,7 +56,7 @@ def test_queue_answer_does_not_restore_over_handling_edits():
             "tile_pct": 200, "paper": "A4",
         })
         with _stub_queue(queue):
-            dialog_mod._QUEUE_INFO_CACHE.clear()
+            printers.QUEUE_INFO.clear()
             dlg.printer_combo.blockSignals(True)
             dlg.printer_combo.clear()
             dlg.printer_combo.addItem("office", "office")

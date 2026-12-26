@@ -1,0 +1,153 @@
+"""
+Which printers there are and what each of them can do.
+
+Everything the dialog has to ask the system about a queue is here: CUPS through
+`lpstat` and `lpoptions`, Qt for the page sizes and the printable area. Another
+way of printing, such as the one Windows has, belongs beside these answers and
+not in the dialog.
+"""
+import logging
+
+from PyQt6.QtGui import QPageLayout, QPageSize
+
+from tools import paper
+from tools.printing.spool import (_run_capturing, custom_paper_key, paper_size_pt,
+                                  paper_sources, printer_options, queue_defaults)
+
+# Not a CUPS queue. Acrobat's "Adobe PDF": it sits in the printer list, and
+# Drucken writes the job to a PDF file instead of sending it to lp.
+PDF_PRINTER = "folio"
+
+QUEUE_INFO = {}              # printer -> {"sources": ..., "defaults": ...}
+LISTED = None                # (names:list[str], default:str) — last enumeration seen.
+                             # Only ever a head start: every dialog open
+                             # re-enumerates and replaces it if it has changed.
+
+
+def _qt_page_sizes():
+    """The paper names the print dialog uses, as Qt's page-size ids.
+
+    One table, read in both directions — the reverse of it is what turns the
+    queue's default back into a name for the combo. It used to be written out
+    twice, once each way, and the lp->Qt copy spelled the ids `QPrinter.PageSize`,
+    which is PyQt5: PyQt6 moved them to QPageSize.PageSizeId. That copy was only
+    reached when Ghostscript had already failed, so it sat there raising
+    AttributeError for anyone who got that far.
+    """
+    ids = QPageSize.PageSizeId
+    return {"A4": ids.A4, "A3": ids.A3, "A5": ids.A5, "Letter": ids.Letter,
+            "Legal": ids.Legal, "B4": ids.B4, "B5": ids.B5,
+            "Executive": ids.Executive, "Folio": ids.Folio}
+
+
+def cups_printers():
+    """(names, default) from CUPS. Slow, and safe off the GUI thread."""
+    names, default = [], ""
+    try:
+        # 15s: enumerating queues, which is local and near-instant —
+        # generous headroom for a CUPS server having a slow moment.
+        r = _run_capturing(["lpstat", "-e"], timeout=15)
+        names = [ln.strip() for ln in r.stdout.splitlines() if ln.strip()]
+    except Exception:
+        logging.debug("lpstat -e failed; trying Qt", exc_info=True)
+    try:
+        # 10s: the same query as above, one line instead of a list.
+        r = _run_capturing(["lpstat", "-d"], timeout=10)
+        out = r.stdout.strip()
+        if ":" in out:
+            cand = out.split(":", 1)[1].strip()
+            if cand in names:
+                default = cand
+    except Exception:
+        logging.debug("lpstat -d failed; no system default", exc_info=True)
+    return names, default
+
+
+def qt_printers():
+    """(names, default) from Qt. The native print classes belong on the GUI thread."""
+    from PyQt6.QtPrintSupport import QPrinterInfo
+    return QPrinterInfo.availablePrinterNames(), QPrinterInfo.defaultPrinterName()
+
+
+def ask_queue(printer_name, job):
+    """The queue's trays and defaults, or None once `job` is cancelled."""
+    options = printer_options(printer_name)
+    if job.cancelled:
+        return None
+    return {"sources": paper_sources(printer_name, options=options),
+            "defaults": queue_defaults(printer_name, options=options)}
+
+
+def find(printer_name):
+    """Qt's description of a queue, or None when there is none."""
+    from PyQt6.QtPrintSupport import QPrinterInfo
+    if not printer_name or printer_name in ("lp", "none"):
+        return None
+    info = QPrinterInfo.printerInfo(printer_name)
+    return None if info.isNull() else info
+
+
+def fallback_papers():
+    """Shown when the queue reports nothing to enumerate — which is every
+    driverless press, including the one this came up on.
+
+    The operator's own list, so a sheet added in Einstellungen can be named
+    here too. It used to be five entries ending at A3, so the stock
+    actually in the machine could not be picked at all.
+    """
+    return [(paper.label(name), name) for name in paper.sizes()]
+
+
+def queue_papers(info):
+    """The queue's own sizes as (label, key), or [] when it names none."""
+    qt_to_lp = {v: k for k, v in _qt_page_sizes().items()}
+    shop_sizes = paper.custom_sizes()
+    entries = {}
+    try:
+        for size in info.supportedPageSizes():
+            key = qt_to_lp.get(size.id(), size.name())
+            mm = size.size(QPageSize.Unit.Millimeter)
+            # A queue can use the same label as a shop size for different
+            # stock. Its measured dimensions, not the local label, describe
+            # this queue entry.
+            unknown = paper_size_pt(key) is None
+            clashes = size.id() not in qt_to_lp and key in shop_sizes
+            if (unknown or clashes) and mm.width() > 0 and mm.height() > 0:
+                key = custom_paper_key(round(mm.width(), 1), round(mm.height(), 1))
+            entries.setdefault(
+                key, f"{size.name()}  ({mm.width():.0f} × {mm.height():.0f} mm)")
+    except Exception:
+        logging.debug("printer reported no usable page sizes; "
+                      "falling back to the built-in list", exc_info=True)
+        return []
+    return [(label, key) for key, label in entries.items()]
+
+
+def hardware_margin(info):
+    """The strip the printer cannot reach, in mm; 3 mm when it won't say."""
+    from PyQt6.QtPrintSupport import QPrinter
+    try:
+        layout = QPrinter(info, QPrinter.PrinterMode.ScreenResolution).pageLayout()
+        sheet = layout.fullRect(QPageLayout.Unit.Millimeter)
+        area = layout.paintRect(QPageLayout.Unit.Millimeter)
+        return max(0.0, min(abs(area.left() - sheet.left()),
+                            abs(area.top() - sheet.top()),
+                            abs(sheet.right() - area.right()),
+                            abs(sheet.bottom() - area.bottom())))
+    except Exception:
+        logging.warning("Hardware margin detection failed", exc_info=True)
+        return 3.0
+
+
+def printer_dpi(printer_name):
+    """The queue's resolution. GUI thread only: QPrinter is not for workers."""
+    try:
+        from PyQt6.QtPrintSupport import QPrinter, QPrinterInfo
+        mode = QPrinter.PrinterMode.HighResolution
+        if printer_name and printer_name not in ("lp", "none", PDF_PRINTER):
+            info = QPrinterInfo.printerInfo(printer_name)
+            if not info.isNull():
+                return QPrinter(info, mode).resolution()
+        return QPrinter(mode).resolution()
+    except Exception:
+        return 600   # laser-printer safe default

@@ -45,8 +45,10 @@ Imports only point downwards.
    `page_editing` (the pen mode of that page), `page_colour`, `page_grid`,
    `manage` (in-memory page-manager edits), `merge`, `tab`, `tab_base`,
    `panel`, `rulers`, `shortcuts`.
-3. **`tools/printing/`** — `dialog` (what / on what / how), `preview` (draws
-   the sheet), `handling` (poster, n-up, booklet PDFs; no Qt), `content`
+3. **`tools/printing/`** — `dialog` (what / on what / how), `panes` (its groups
+   of controls; each knows only its own), `printers` (which queues exist and
+   what they can do: every question to CUPS or Qt about a printer),
+   `qt_output` (page images through `QPrinter`), `preview` (draws the sheet), `handling` (poster, n-up, booklet PDFs; no Qt), `content`
    (Comments & Forms), `job` (a `PrintRequest` captured from the dialog, and
    the worker that carries it out; no widgets), `spool` (Ghostscript + `lp`,
    or Qt; no widgets — this is what gets tested when the shop is billed for
@@ -468,14 +470,14 @@ settings right, text tabs for Größe / Poster / Mehrere / Broschüre, no Page
 Setup, no odd/even subset, copy order as `1,2,3,1,2,3` vs `1,1,2,2,3,3`).
 The live dialog has moved on purpose. Do not revert these to match the HTML:
 
-- No hover tips. Nothing in `tools/printing/dialog.py` calls `setToolTip`.
+- No hover tips. Nothing in `dialog.py` or `panes.py` calls `setToolTip`.
 - No Farbraum dropdown. Kommentare & Formulare sits in the sheet-options
   footer. Graustufen on a real printer is a CUPS option; the spooled file
   keeps its colour so the job can be re-routed. Print to PDF is the
   exception: gray is baked into the file, because the file is the output.
 - **Feste Größe** percent is not in `prefs.REMEMBERED`. `PrintDialog.done`
   sets it back to 100. Do not restore it from saved settings.
-- **In PDF drucken** (`PDF_PRINTER` in `dialog.py`) is not a queue. It is
+- **In PDF drucken** (`PDF_PRINTER` in `printers.py`) is not a queue. It is
   always in the printer list. Drucken asks for a path; `build_print_pdf`
   writes the vector job and `write_raster_pdf` writes it when Als Bitmap is
   on. Copies, duplex and the tray are disabled for that target. Fit, Shrink
@@ -583,6 +585,8 @@ The live dialog has moved on purpose. Do not revert these to match the HTML:
 - Enter prints (`_make_enter_print`). The preview's page arrows are
   `QPushButton`s and would otherwise become the dialog's default button.
   A focused Abbrechen still cancels.
+- The controls belong to `panes.py`; `PrintDialog._build_settings` gives them
+  their names on the dialog.
 - Tests reach into the dialog by attribute name (`scale_fit`, `printer_combo`,
   `paper_combo`, `handling`, …). Grep `tests/` before renaming one.
 - Form fields: `prepare_print_pdf` in `content.py`. Ghostscript ignores

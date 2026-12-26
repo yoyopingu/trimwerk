@@ -8,92 +8,27 @@ itself is tools/printing/spool.py; this decides what to ask it for.
 import logging
 import os
 import weakref
-from PyQt6.QtWidgets import (QButtonGroup, QWidget, QVBoxLayout, QHBoxLayout,
-                             QPushButton, QTabBar, QSizePolicy, QComboBox,
-                             QGridLayout, QRadioButton,
-                             QLabel, QFrame, QApplication, QScrollArea, QDialog,
-                             QSpinBox, QLineEdit, QCheckBox, QGroupBox, QProgressBar,
-                             QMessageBox)
-from PyQt6.QtCore import Qt, pyqtSignal, QTimer, QSize, QRect, QRectF, QSizeF
-from PyQt6.QtGui import (QPageLayout, QPixmap, QPainter, QPen, QColor,
-                         QIcon, QPainterPath, QPageSize)
+from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
+                             QLabel, QFrame, QApplication, QDialog,
+                             QProgressBar, QMessageBox)
+from PyQt6.QtCore import Qt, pyqtSignal, QTimer
 from tools.i18n import tr
 from tools.jobs import cancel_owner, submit
 from tools.pdf_access import submit_with_unlocked_sources
-from tools.printing.preview import _PrintPreview
-from tools.printing.progress import PageProgress, page_update
-from tools.render.images import pil_to_qimage
-from tools.printing import prefs
-from tools.printing.content import (
-    DOCUMENT, DOCUMENT_AND_MARKUPS, DOCUMENT_AND_STAMPS, FORM_FIELDS_ONLY)
-from tools.printing.handling import FIXED, size_scale
+from tools.printing import prefs, printers, qt_output
+from tools.printing.content import DOCUMENT
+from tools.printing.handling import FIXED
 from tools.printing.job import JobReporter, PrintJob, PrintRequest
-from tools.printing.spool import (PAPER_PRINTER_DEFAULT, _run_capturing,
-                                  custom_paper_key, paper_size_pt,
-                                  paper_sources, printer_options, queue_defaults,
-                                  raster_image)
+from tools.printing.panes import (
+    LOADING_PRINTER_DEFAULTS, ActionBar, HandlingBox, PageRange, PrinterFields,
+    SettingsScroll, SheetOptions, booklet_sheet_count)
+from tools.printing.preview import _PrintPreview
+from tools.printing.printers import PDF_PRINTER
+from tools.printing.progress import PageProgress
+from tools.printing.spool import paper_size_pt
 from tools.viewer.model import _positions_to_str
 from tools.viewer.tab_base import owning_tab
 from tools.theme import _TV
-
-
-_ORIENT_ICONS = {}
-
-
-def _orient_icon(kind, on):
-    """20×18 stroke icon for auto / portrait / landscape, concept `.orient`."""
-    key = (kind, bool(on), _TV["acc"], _TV["dim"])
-    cached = _ORIENT_ICONS.get(key)
-    if cached is not None:
-        return cached
-    pm = QPixmap(20, 18)
-    pm.fill(QColor(0, 0, 0, 0))
-    p = QPainter(pm)
-    p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    color = QColor(_TV["acc"] if on else _TV["dim"])
-    pen = QPen(color, 1.6)
-    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-    p.setPen(pen)
-    p.setBrush(Qt.BrushStyle.NoBrush)
-    if kind == 1:       # Hochformat
-        p.drawRoundedRect(QRectF(6, 2, 8, 14), 1.2, 1.2)
-    elif kind == 2:     # Querformat
-        p.drawRoundedRect(QRectF(2, 5, 16, 9), 1.2, 1.2)
-    else:               # Automatisch: page + two rotate ticks
-        p.drawRoundedRect(QRectF(6, 3, 8, 11), 1.0, 1.0)
-        left = QPainterPath()
-        left.moveTo(3, 8)
-        left.quadTo(3, 3, 6, 3)
-        p.drawPath(left)
-        p.drawLine(3, 5, 3, 8)
-        p.drawLine(3, 8, 6, 8)
-        right = QPainterPath()
-        right.moveTo(17, 10)
-        right.quadTo(17, 15, 14, 15)
-        p.drawPath(right)
-        p.drawLine(17, 13, 17, 10)
-        p.drawLine(17, 10, 14, 10)
-    p.end()
-    icon = QIcon(pm)
-    _ORIENT_ICONS[key] = icon
-    return icon
-
-
-def _qt_page_sizes():
-    """The paper names this dialog uses, as Qt's page-size ids.
-
-    One table, read in both directions — the reverse of it is what turns the
-    queue's default back into a name for the combo. It used to be written out
-    twice, once each way, and the lp->Qt copy spelled the ids `QPrinter.PageSize`,
-    which is PyQt5: PyQt6 moved them to QPageSize.PageSizeId. That copy was only
-    reached when Ghostscript had already failed, so it sat there raising
-    AttributeError for anyone who got that far.
-    """
-    ids = QPageSize.PageSizeId
-    return {"A4": ids.A4, "A3": ids.A3, "A5": ids.A5, "Letter": ids.Letter,
-            "Legal": ids.Legal, "B4": ids.B4, "B5": ids.B5,
-            "Executive": ids.Executive, "Folio": ids.Folio}
 
 
 def _is_gone(obj):
@@ -118,46 +53,6 @@ def _is_gone(obj):
         return False
 
 
-_QUEUE_INFO_CACHE = {}       # printer -> {"sources": ..., "defaults": ...}
-_LOADING_PRINTER_DEFAULTS = "Drucker-Standardeinstellungen werden geladen…"
-
-# Not a CUPS queue. Acrobat's "Adobe PDF": it sits in the printer list, and
-# Drucken writes the job to a PDF file instead of sending it to lp.
-PDF_PRINTER = "folio"
-_PRINTER_LIST_CACHE = None   # (names:list[str], default:str) — last enumeration seen.
-                             # Only ever a head start: every dialog open
-                             # re-enumerates and replaces it if it has changed.
-
-
-class _SettingsScroll(QScrollArea):
-    """The dialog's settings pane, minus the mouse wheel.
-
-    Scrolling the pane slid the controls out from under the cursor while
-    the operator was reaching for the preview, where the wheel now walks
-    the pages instead. The scrollbars stay: on a short screen the pane's
-    content is taller than the viewport, and the last row is reached by
-    dragging one — which is what _content_height() keeps possible by
-    raising the pane's minimum to its size hint.
-    """
-
-    def wheelEvent(self, e):
-        e.accept()   # handled by doing nothing: the pane stays put
-
-
-class _HandlingTabs(QTabBar):
-    """The Größe / Poster / Mehrere / Broschüre strip, minus the wheel.
-
-    QTabBar changes the current tab on a wheel event on its own, so the
-    gesture switched handling modes while the operator was reaching for
-    the preview — the pane's own _SettingsScroll never even saw the
-    event, because the tab bar consumed it first. The tabs stay clickable;
-    only the wheel is taken away.
-    """
-
-    def wheelEvent(self, e):
-        e.accept()   # handled by doing nothing: the tab stays selected
-
-
 class _ProgressPopup(QDialog):
     """The print-progress popup, with Esc wired to the job's cancellation.
 
@@ -178,73 +73,6 @@ class _ProgressPopup(QDialog):
             self._on_cancel()
             return
         super().keyPressEvent(event)
-
-
-def _shrinkable(box, chars=14):
-    """Let a combo shrink instead of forcing the dialog past the screen.
-
-    The default policy sizes the box to its longest entry and then refuses to
-    go narrower, which is what pushed the dpi box and the right-hand sheet
-    options off a small monitor.
-    """
-    box.setSizeAdjustPolicy(
-        QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-    box.setMinimumContentsLength(chars)
-
-
-def _field_label(text):
-    """Field label: left-aligned, flush to the preview."""
-    label = QLabel(text)
-    label.setStyleSheet(
-        f"color:{_TV['text']};background:transparent;font-size:13px;")
-    label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-    label.setWordWrap(False)
-    return label
-
-
-def _pane_label(text):
-    label = QLabel(text)
-    label.setStyleSheet(f"color:{_TV['text']};background:transparent;")
-    return label
-
-
-def _flush(layout, spacing):
-    """No margins of its own: the box around it already has them."""
-    layout.setContentsMargins(0, 0, 0, 0)
-    layout.setSpacing(spacing)
-    return layout
-
-
-def _packed_row(widgets):
-    row = _flush(QHBoxLayout(), 16)
-    for widget in widgets:
-        row.addWidget(widget)
-    row.addStretch()
-    return row
-
-
-def _spin(low, high, value, width, suffix=""):
-    """The compact number box this dialog uses (see the 30 px rule in _setup)."""
-    box = QSpinBox()
-    box.setRange(low, high)
-    box.setValue(value)
-    box.setSuffix(suffix)
-    box.setFixedWidth(width)
-    box.setFixedHeight(30)
-    return box
-
-
-def _booklet_sheet_count(pages):
-    """Sheets in one saddle-stitched signature: four pages to a sheet."""
-    return max(1, (pages + 3) // 4)
-
-
-def _handling_pane(name, spacing=8):
-    """A tab's options, see-through so the group box shows behind them."""
-    pane = QWidget()
-    pane.setObjectName(name)
-    pane.setStyleSheet(f"QWidget#{name}{{background:transparent;}}")
-    return pane, _flush(QVBoxLayout(pane), spacing)
 
 
 class PrintDialog(QDialog):
@@ -291,6 +119,8 @@ class PrintDialog(QDialog):
     # imposed job could never include — they are not in the page count)
     _print_finished = pyqtSignal(object, int, object, object)
     _print_failed   = pyqtSignal(str)
+
+    PAPER_CUSTOM = SheetOptions.PAPER_CUSTOM
 
     def __init__(self, pdf_path, model, parent=None):
         super().__init__(parent, Qt.WindowType.Dialog)
@@ -442,23 +272,14 @@ class PrintDialog(QDialog):
             preview.setFixedWidth(want)
 
     def _scale_buttons(self):
-        """The three scaling modes, in the order the rest of the code numbers
-        them: 0 fit, 1 fixed size, 2 shrink only."""
-        return (self.scale_fit, self.scale_fixed, self.scale_shrink)
+        return self._size_pane.buttons()
 
     def _scale_index(self):
         """Which mode is chosen, as the index spool.py expects."""
-        checked = self._scale_group.checkedId()
-        return checked if checked >= 0 else 0
+        return self._size_pane.index()
 
     def _set_scale_index(self, index):
-        if isinstance(index, int) and 0 <= index < 3:
-            self._scale_buttons()[index].setChecked(True)
-
-    def _sync_scale_pct(self):
-        """The percentage only means anything beside "Feste Größe"."""
-        on = self.scale_fixed.isChecked()
-        self.scale_pct.setEnabled(on)
+        self._size_pane.set_index(index)
 
     @property
     def collate(self) -> bool:
@@ -468,32 +289,18 @@ class PrintDialog(QDialog):
     @property
     def orient_idx(self) -> int:
         """0 auto, 1 portrait, 2 landscape — what preview and spool already use."""
-        i = self._orient_group.checkedId()
-        return i if i >= 0 else 0
+        return self._sheet.orient_idx
 
     def _set_orient_idx(self, index):
-        if isinstance(index, int) and 0 <= index < 3:
-            self._orient_btns[index].setChecked(True)
-            self._sync_orient_icons()
-
-    def _sync_orient_icons(self, *_):
-        if _is_gone(self):
-            return
-        on = self.orient_idx
-        for i, btn in enumerate(self._orient_btns):
-            if _is_gone(btn):
-                return
-            btn.setIcon(_orient_icon(i, i == on))
+        self._sheet.set_orient_idx(index)
 
     def _on_handling_tab(self, idx):
-        modes = ("size", "poster", "nup", "booklet")
-        self.handling = modes[idx] if 0 <= idx < 4 else "size"
-        for mode, pane in self._handling_panes.items():
-            pane.setVisible(mode == self.handling)
+        self.handling = HandlingBox.MODES[idx] if 0 <= idx < 4 else "size"
+        self._handling_box.show_pane(self.handling)
         self._sync_preview()
 
     def _set_handling(self, mode):
-        modes = ("size", "poster", "nup", "booklet")
+        modes = HandlingBox.MODES
         if mode not in modes:
             mode = "size"
         idx = modes.index(mode)
@@ -501,28 +308,13 @@ class PrintDialog(QDialog):
             self._handling_bar.setCurrentIndex(idx)
         else:
             self.handling = mode
-            for name, pane in self._handling_panes.items():
-                pane.setVisible(name == mode)
+            self._handling_box.show_pane(mode)
 
     def _handling_opts(self):
         """Poster / n-up / booklet controls, as the preview composites them."""
-        n = len(self.model.order)
-        return {
-            "tile_pct": self.poster_pct.value(),
-            "overlap_mm": self.poster_overlap.value(),
-            "cut_marks": self.poster_cutmarks.isChecked(),
-            "labels": self.poster_labels.isChecked(),
-            "count": self.nup_count.currentData() or 4,
-            "order": self.nup_order.currentData() or "h",
-            "border": self.nup_border.isChecked(),
-            "nup_rotate": self.nup_rotate.isChecked(),
-            "side": self.booklet_side.currentData() or "both",
-            "bind": self.booklet_bind.currentData() or "left",
-            "sheet_from": self.booklet_from.value(),
-            "sheet_to": self.booklet_to.value(),
-            "booklet_rotate": self.booklet_rotate.isChecked(),
-            "page_count": n,
-        }
+        panes = self._handling_panes
+        return {**panes["poster"].options(), **panes["nup"].options(),
+                **panes["booklet"].options(), "page_count": len(self.model.order)}
 
     def _imposition_paper(self):
         """Resolvable stock for an imposed sheet, or "" when it is unknown."""
@@ -557,8 +349,11 @@ class PrintDialog(QDialog):
         # ── Dialog layout: [ preview | divider | settings ] on top, a pinned
         #    action bar at the bottom that is ALWAYS visible (outside the scroll
         #    area, so the Print button never gets clipped on short screens).
-        outer = _flush(QVBoxLayout(self), 0)
-        root = _flush(QHBoxLayout(), 0)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        root = QHBoxLayout()
+        root.setSpacing(0)
         outer.addLayout(root, 1)
 
         # Left: preview panel
@@ -573,8 +368,8 @@ class PrintDialog(QDialog):
             f"QFrame{{background:{_TV['border']};border:none;}}")
         root.addWidget(div)
 
-        # Right: scrollable settings (scrollbars only — see _SettingsScroll)
-        scroll = _SettingsScroll()
+        # Right: scrollable settings (scrollbars only — see SettingsScroll)
+        scroll = SettingsScroll()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         # AsNeeded, not always off. The settings row is wider than a small
@@ -603,11 +398,12 @@ class PrintDialog(QDialog):
 
         # Filename lives in the window title (`Drucken — datei.pdf`), not as a
         # heading in this pane — that is how the concept dialog is laid out.
-        rl.addLayout(self._build_printer_fields())
-        rl.addWidget(self._build_page_range())
-        rl.addWidget(self._build_handling())
+        fields, pages, handling = self._build_settings()
+        rl.addLayout(fields)
+        rl.addWidget(pages)
+        rl.addWidget(handling)
         rl.addStretch(1)
-        outer.addWidget(self._build_action_bar())
+        outer.addWidget(self._action_bar)
 
         self._settings_touched = False
         self._applying = False
@@ -636,421 +432,54 @@ class PrintDialog(QDialog):
 
         self._make_enter_print()
 
-    def _build_printer_fields(self):
-        """The grid on top: printer, copies and colour."""
-        # Left-aligned, flush to the preview — not right-aligned against the
-        # controls. 128px is enough for these three words and still lines the
-        # controls up; 176px left a hole that pushed Bitmap and dpi off a
-        # small screen.
-        fields = QGridLayout()
-        fields.setContentsMargins(0, 0, 0, 0)
-        fields.setHorizontalSpacing(10)
-        fields.setVerticalSpacing(8)
-        fields.setColumnMinimumWidth(0, 128)
-        fields.setColumnStretch(0, 0)
-        fields.setColumnStretch(1, 1)
-        for row in range(3):
-            fields.setRowMinimumHeight(row, 32)
+    def _build_settings(self):
+        """The groups of controls, top to bottom, and the names used for them here."""
+        fields = PrinterFields()
+        self.printer_combo = fields.printer_combo
+        self.bitmap_check, self.bitmap_dpi = fields.bitmap_check, fields.bitmap_dpi
+        self.copies_spin, self.color_combo = fields.copies_spin, fields.color_combo
+        self._collate_sorted = fields.collate_sorted
+        self._collate_grouped = fields.collate_grouped
 
-        fields.addWidget(_field_label(tr("Drucker")), 0, 0)
-        printer_row = _flush(QHBoxLayout(), 10)
-        self.printer_combo = QComboBox()
-        _shrinkable(self.printer_combo, 10)
-        self._hw_margin_mm = 3.0
-        printer_row.addWidget(self.printer_combo, 1)
-        self.bitmap_check = QCheckBox(tr("Als Bitmap"))
-        printer_row.addWidget(self.bitmap_check)
-        self.bitmap_dpi = QComboBox()
-        for dpi in (150, 300, 600, 1200):
-            self.bitmap_dpi.addItem(f"{dpi} dpi", dpi)
-        self.bitmap_dpi.setCurrentIndex(1)          # 300 dpi
-        self.bitmap_dpi.setFixedWidth(96)
-        self.bitmap_dpi.setEnabled(False)
-        self.bitmap_dpi.setStyleSheet(
-            f"QComboBox:disabled{{color:{_TV['dim']};}}")
-        self.bitmap_check.toggled.connect(self.bitmap_dpi.setEnabled)
-        printer_row.addWidget(self.bitmap_dpi)
-        fields.addLayout(printer_row, 0, 1)
+        pages = PageRange(len(self.model.order), self._selected_pages_text())
+        self.radio_all, self.radio_current = pages.radio_all, pages.radio_current
+        self.radio_range, self.range_edit = pages.radio_range, pages.range_edit
+        self.reverse_check = pages.reverse_check
 
-        fields.addWidget(_field_label(tr("Kopien")), 1, 0)
-        copies_row = _flush(QHBoxLayout(), 10)
-        self.copies_spin = _spin(1, 999, 1, 56)
-        copies_row.addWidget(self.copies_spin)
-        self._collate_sorted = QRadioButton("1,2,3,1,2,3")
-        self._collate_grouped = QRadioButton("1,1,2,2,3,3")
-        self._collate_group = QButtonGroup(self)
-        self._collate_group.addButton(self._collate_sorted, 1)
-        self._collate_group.addButton(self._collate_grouped, 0)
-        self._collate_sorted.setChecked(True)
-        copies_row.addWidget(self._collate_sorted)
-        copies_row.addWidget(self._collate_grouped)
-        copies_row.addStretch()
-        fields.addLayout(copies_row, 1, 1)
-
-        fields.addWidget(_field_label(tr("Farbe")), 2, 0)
-        self.color_combo = QComboBox()
-        # "Drucker-Standard" sends no colour option at all, so the queue's own
-        # setting decides — that is what lets a job be re-routed or configured
-        # from somewhere else. Every other PDF viewer on Linux behaves this way.
-        self.color_combo.addItem(tr("Drucker-Standard"), "auto")
-        self.color_combo.addItem(tr("Farbe"),            "color")
-        self.color_combo.addItem(tr("Graustufen"),       "mono")
-        _shrinkable(self.color_combo, 12)
-        fields.addWidget(self.color_combo, 2, 1)
-
-        return fields
-
-    def _build_page_range(self):
-        """ZU DRUCKENDE SEITEN: all, the one on screen, or a typed range."""
-        n = len(self.model.order)
-        pages_box = QGroupBox(tr("ZU DRUCKENDE SEITEN"))
-        pages_row = QHBoxLayout(pages_box)
-        pages_row.setContentsMargins(12, 8, 12, 6)
-        pages_row.setSpacing(18)
-        self.radio_all     = QRadioButton(tr("Alle  (1 – {n})").format(n=n))
-        self.radio_current = QRadioButton(tr("Aktuelle"))
-        self.radio_range   = QRadioButton(tr("Bereich"))
-        self.radio_all.setChecked(True)
-        pages_row.addWidget(self.radio_all)
-        pages_row.addWidget(self.radio_current)
-        pages_row.addWidget(self.radio_range)
-        self.range_edit = QLineEdit()
-        self.range_edit.setPlaceholderText(tr("z.B.  1-3, 5, 7-9"))
-        # Preferred width stays the concept's 148, but the field may shrink.
-        # Locked at 148 it was the widest row in the dialog, so on a small
-        # screen the dpi box and the right-hand sheet options slid out of view.
-        self.range_edit.setMinimumWidth(88)
-        self.range_edit.setMaximumWidth(168)
-        self.range_edit.setEnabled(False)
-        # Start from whatever is picked in "Seiten verwalten", written the same
-        # way its own selection field writes it — _positions_to_str is shared,
-        # so the two read identically rather than merely similarly. A pick here
-        # is also what gets printed: the dialog opens on "Bereich" with those
-        # pages, because selecting pages in the manager and then silently
-        # printing the whole file is the surprise this replaces. Nothing
-        # selected there means nothing here, and the radio stays on "Alle":
-        # the field is ready if you want a range, not chosen on your behalf.
-        picked_pages = self._selected_pages_text()
-        self.range_edit.setText(picked_pages)
-        self.radio_range.toggled.connect(self.range_edit.setEnabled)
-        if picked_pages:
-            # Checked after the connection above, so the field enables with it.
-            # _sync_preview_pages is not connected yet at this point — the
-            # explicit call at the end of _setup() picks the selection up for
-            # the preview as well.
-            self.radio_range.setChecked(True)
-        pages_row.addWidget(self.range_edit)
-        self.reverse_check = QCheckBox(tr("Umgekehrt"))
-        pages_row.addWidget(self.reverse_check)
-        pages_row.addStretch()
-        return pages_box
-
-    def _build_handling(self):
-        """The four ways to lay pages on sheets, over the options they share."""
-        handling_box = QGroupBox(
-            tr("SEITENGRÖSSE & HANDHABUNG").replace("&", "&&"))
-        hl = QVBoxLayout(handling_box)
-        hl.setContentsMargins(12, 10, 12, 10)
-        hl.setSpacing(10)
-
+        box = self._handling_box = HandlingBox(len(self.model.order))
         self.handling = "size"
-        self._handling_bar = _HandlingTabs()
-        self._handling_bar.setObjectName("printHTabs")
-        self._handling_bar.setExpanding(True)
-        self._handling_bar.setDrawBase(False)
-        self._handling_bar.setDocumentMode(True)
-        self._handling_bar.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        self._handling_bar.setStyleSheet(
-            f"QTabBar#printHTabs{{background:{_TV['input_bg']};"
-            f"border:1px solid {_TV['input_brd']};border-radius:6px;}}"
-            f"QTabBar#printHTabs::tab{{background:{_TV['input_bg']};"
-            f"color:{_TV['dim']};border:none;"
-            f"border-right:1px solid {_TV['input_brd']};"
-            f"min-height:28px;padding:5px 8px;font-size:13px;}}"
-            f"QTabBar#printHTabs::tab:last{{border-right:0;}}"
-            f"QTabBar#printHTabs::tab:selected{{background:{_TV['sel_bg']};"
-            f"color:{_TV['text']};font-weight:bold;"
-            f"border-top:2px solid {_TV['acc']};}}"
-            f"QTabBar#printHTabs::tab:hover{{background:{_TV['hover']};"
-            f"color:{_TV['text']};}}")
-        for label in (tr("Größe"), tr("Poster"), tr("Mehrere"), tr("Broschüre")):
-            self._handling_bar.addTab(label)
-        hl.addWidget(self._handling_bar)
+        self._handling_bar, self._handling_panes = box.bar, box.panes
+        size = self._size_pane = box.panes["size"]
+        self.scale_fit, self.scale_fixed = size.scale_fit, size.scale_fixed
+        self.scale_shrink, self.scale_pct = size.scale_shrink, size.scale_pct
+        poster = box.panes["poster"]
+        self.poster_pct, self.poster_overlap = poster.poster_pct, poster.poster_overlap
+        self.poster_cutmarks, self.poster_labels = poster.poster_cutmarks, poster.poster_labels
+        nup = box.panes["nup"]
+        self.nup_count, self.nup_order = nup.nup_count, nup.nup_order
+        self.nup_border, self.nup_rotate = nup.nup_border, nup.nup_rotate
+        booklet = box.panes["booklet"]
+        self.booklet_side, self.booklet_bind = booklet.booklet_side, booklet.booklet_bind
+        self.booklet_from, self.booklet_to = booklet.booklet_from, booklet.booklet_to
+        self.booklet_rotate = booklet.booklet_rotate
 
-        pane_host = QWidget()
-        pane_host.setObjectName("printPaneHost")
-        # The app sheet paints every QWidget with the window background, which
-        # is darker than the group box. Without this the scale options sat in
-        # a dark band that looked like a hole in the group.
-        pane_host.setStyleSheet(
-            "QWidget#printPaneHost{background:transparent;}")
-        ph = _flush(QVBoxLayout(pane_host), 0)
-        self._handling_panes = {
-            "size": self._build_size_pane(), "poster": self._build_poster_pane(),
-            "nup": self._build_nup_pane(), "booklet": self._build_booklet_pane()}
-        for pane in self._handling_panes.values():
-            pane.setMinimumHeight(84)
-            ph.addWidget(pane)
-            pane.hide()
-        self._size_pane = self._handling_panes["size"]
-        self._size_pane.show()
-        hl.addWidget(pane_host)
-        self._handling_bar.currentChanged.connect(self._on_handling_tab)
-        hl.addWidget(self._build_sheet_options())
-        return handling_box
-
-    def _build_size_pane(self):
-        pane, size_col = _handling_pane("printSizePane", 2)
-        size_col.setContentsMargins(0, 2, 0, 2)
-        self.scale_fit    = QRadioButton(tr("Anpassen"))
-        self.scale_fixed  = QRadioButton(tr("Feste Größe"))
-        self.scale_shrink = QRadioButton(tr("Verkleinern"))
-        self._scale_group = QButtonGroup(self)
-        for i, btn in enumerate(self._scale_buttons()):
-            self._scale_group.addButton(btn, i)
-            btn.setMinimumHeight(24)
-        self.scale_fit.setChecked(True)
-        self.scale_pct = _spin(10, 400, 100, 84, " %")
-        size_col.addWidget(self.scale_fit)
-        fixed_row = _flush(QHBoxLayout(), 8)
-        fixed_row.addWidget(self.scale_fixed, 0, Qt.AlignmentFlag.AlignVCenter)
-        fixed_row.addWidget(self.scale_pct, 0, Qt.AlignmentFlag.AlignVCenter)
-        fixed_row.addStretch()
-        size_col.addLayout(fixed_row)
-        size_col.addWidget(self.scale_shrink)
-        self._scale_group.idToggled.connect(lambda _i, _on: self._sync_scale_pct())
-        self._sync_scale_pct()
-        return pane
-
-    def _build_poster_pane(self):
-        pane, col = _handling_pane("printPosterPane")
-        self.poster_pct = _spin(10, 400, 200, 78, " %")
-        self.poster_overlap = _spin(0, 50, 3, 78, " mm")
-        col.addLayout(_packed_row([
-            _pane_label(tr("Kachel-Skalierung")), self.poster_pct,
-            _pane_label(tr("Überlappung")), self.poster_overlap]))
-        self.poster_cutmarks = QCheckBox(tr("Schnittmarken"))
-        self.poster_cutmarks.setChecked(True)
-        self.poster_labels = QCheckBox(tr("Kachel beschriften"))
-        col.addLayout(_packed_row([self.poster_cutmarks, self.poster_labels]))
-        return pane
-
-    def _build_nup_pane(self):
-        pane, col = _handling_pane("printNupPane")
-        self.nup_count = QComboBox()
-        for c in (2, 4, 6, 9, 16):
-            self.nup_count.addItem(str(c), c)
-        self.nup_count.setCurrentIndex(1)          # 4
-        self.nup_count.setFixedWidth(64)
-        self.nup_order = QComboBox()
-        self.nup_order.addItem(tr("Horizontal"), "h")
-        self.nup_order.addItem(tr("Horizontal umgekehrt"), "hr")
-        self.nup_order.addItem(tr("Vertikal"), "v")
-        self.nup_order.addItem(tr("Vertikal umgekehrt"), "vr")
-        self.nup_order.setMaximumWidth(220)
-        _shrinkable(self.nup_order, 12)
-        col.addLayout(_packed_row([
-            _pane_label(tr("Seiten / Bogen")), self.nup_count,
-            _pane_label(tr("Reihenfolge")), self.nup_order]))
-        self.nup_border = QCheckBox(tr("Seitenrahmen"))
-        self.nup_border.setChecked(True)
-        self.nup_rotate = QCheckBox(tr("Automatisch drehen"))
-        self.nup_rotate.setChecked(True)
-        col.addLayout(_packed_row([self.nup_border, self.nup_rotate]))
-        return pane
-
-    def _build_booklet_pane(self):
-        pane, col = _handling_pane("printBookletPane")
-        self.booklet_side = QComboBox()
-        self.booklet_side.addItem(tr("Beide Seiten"), "both")
-        self.booklet_side.addItem(tr("Nur Vorderseite"), "front")
-        self.booklet_side.addItem(tr("Nur Rückseite"), "back")
-        self.booklet_side.setMinimumWidth(148)
-        _shrinkable(self.booklet_side, 12)
-        self.booklet_bind = QComboBox()
-        self.booklet_bind.addItem(tr("Links"), "left")
-        self.booklet_bind.addItem(tr("Rechts"), "right")
-        self.booklet_bind.setMinimumWidth(148)
-        _shrinkable(self.booklet_bind, 8)
-        col.addLayout(_packed_row([
-            _pane_label(tr("Bogen")), self.booklet_side,
-            _pane_label(tr("Bindung")), self.booklet_bind]))
-        sheets = _booklet_sheet_count(len(self.model.order))
-        self.booklet_from = _spin(1, sheets, 1, 56)
-        self.booklet_to = _spin(1, sheets, sheets, 56)
-        self.booklet_rotate = QCheckBox(tr("Automatisch drehen"))
-        self.booklet_rotate.setChecked(True)
-        col.addLayout(_packed_row([
-            _pane_label(tr("Blätter")), self.booklet_from,
-            QLabel(tr("bis")), self.booklet_to, self.booklet_rotate]))
-        return pane
-
-    def _build_sheet_options(self):
-        """Orientation, stock, tray, sides and Comments & Forms: whatever the
-        handling, the sheet still needs these."""
-        footer = QWidget()
-        footer.setObjectName("printSheetOpts")
-        footer.setStyleSheet(
-            f"QWidget#printSheetOpts{{background:transparent;"
-            f"border-top:1px solid {_TV['border']};}}")
-        fg = QGridLayout(footer)
-        fg.setContentsMargins(0, 8, 0, 0)
-        fg.setHorizontalSpacing(8)
-        fg.setVerticalSpacing(8)
-        fg.setColumnMinimumWidth(0, 110)
-        fg.setColumnStretch(1, 1)
-        fg.setColumnStretch(2, 1)
-
-        orient_row = _flush(QHBoxLayout(), 4)
-        self._orient_group = QButtonGroup(self)
-        self._orient_group.setExclusive(True)
-        self._orient_btns = []
-        for i, name in enumerate((
-                tr("Automatisch"), tr("Hochformat"), tr("Querformat"))):
-            b = QPushButton()
-            b.setCheckable(True)
-            b.setObjectName("printOrientBtn")
-            b.setFixedSize(34, 30)
-            b.setIconSize(QSize(20, 18))
-            # Name for assistive tech only. A tooltip here is the hover
-            # popup this dialog does not show.
-            b.setAccessibleName(name)
-            b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-            self._orient_group.addButton(b, i)
-            self._orient_btns.append(b)
-            orient_row.addWidget(b)
-        orient_row.addStretch()
-        self._orient_btns[0].setChecked(True)
-        footer.setStyleSheet(
-            footer.styleSheet() +
-            f"QPushButton#printOrientBtn{{background:{_TV['input_bg']};"
-            f"color:{_TV['dim']};border:1px solid {_TV['input_brd']};"
-            f"border-radius:5px;padding:4px;}}"
-            f"QPushButton#printOrientBtn:checked{{border-color:{_TV['acc']};"
-            f"color:{_TV['acc']};background:{_TV['sel_bg']};}}"
-            f"QPushButton#printOrientBtn:hover{{border-color:{_TV['acc']};}}")
-        self._sync_orient_icons()
-        self._orient_group.idToggled.connect(self._sync_orient_icons)
-        fg.addLayout(orient_row, 0, 0)
-
-        paper_row = _flush(QHBoxLayout(), 8)
-        self.paper_combo = QComboBox()
-        _shrinkable(self.paper_combo, 12)
-        paper_row.addWidget(self.paper_combo, 1)
-        self.paper_w_mm = QSpinBox()
-        self.paper_w_mm.setRange(10, 2000); self.paper_w_mm.setValue(320)
-        self.paper_w_mm.setSuffix(" mm"); self.paper_w_mm.setFixedWidth(80)
-        self.paper_h_mm = QSpinBox()
-        self.paper_h_mm.setRange(10, 2000); self.paper_h_mm.setValue(450)
-        self.paper_h_mm.setSuffix(" mm"); self.paper_h_mm.setFixedWidth(80)
-        self._paper_x = QLabel("×")
-        for w in (self.paper_w_mm, self._paper_x, self.paper_h_mm):
-            w.setVisible(False)
-            paper_row.addWidget(w)
-        self.paper_combo.currentIndexChanged.connect(self._sync_custom_paper)
-        fg.addLayout(paper_row, 0, 1)
-
-        self.source_combo = QComboBox()
-        self.source_combo.addItem(tr("Fach: Standard"), None)
-        _shrinkable(self.source_combo, 12)
-        self.source_combo.setEnabled(False)
+        sheet = self._sheet = box.sheet
+        self._orient_btns = sheet.orient_btns
+        self.paper_combo = sheet.paper_combo
+        self.paper_w_mm, self.paper_h_mm = sheet.paper_w_mm, sheet.paper_h_mm
+        self.source_combo, self.comments_combo = sheet.source_combo, sheet.comments_combo
+        self.duplex_check, self.duplex_edge_combo = sheet.duplex_check, sheet.duplex_edge_combo
+        self._duplex_loading = sheet.duplex_loading
         self._source_keyword = None
-        fg.addWidget(self.source_combo, 0, 2)
+        self._hw_margin_mm = 3.0
 
-        self.duplex_check = QCheckBox(tr("Beidseitig"))
-        fg.addWidget(self.duplex_check, 1, 0)
-
-        self.duplex_edge_combo = QComboBox()
-        self.duplex_edge_combo.addItem(tr("Lange Seite (Buch)"),       "long")
-        self.duplex_edge_combo.addItem(tr("Kurze Seite (Notizblock)"), "short")
-        _shrinkable(self.duplex_edge_combo, 14)
-        self.duplex_edge_combo.setEnabled(False)
-        self.duplex_check.toggled.connect(self.duplex_edge_combo.setEnabled)
-        fg.addWidget(self.duplex_edge_combo, 1, 1)
-        self._duplex_loading = QLabel(tr(_LOADING_PRINTER_DEFAULTS))
-        self._duplex_loading.setObjectName("dimLabel")
-        self._duplex_loading.setWordWrap(True)
-        self._duplex_loading.hide()
-        fg.addWidget(self._duplex_loading, 1, 0, 1, 2)
-        for control in (self.duplex_check, self.duplex_edge_combo):
-            policy = control.sizePolicy()
-            policy.setRetainSizeWhenHidden(True)
-            control.setSizePolicy(policy)
-
-        # Acrobat's "Comments & Forms": which of the interactive layer goes
-        # on paper. Default is "Dokument" — the page and the filled-in
-        # fields, no review comments — which is what a print shop almost
-        # always wants, and what Acrobat itself opens on. It sits here, with
-        # the sheet options, rather than up in the printer grid: the same
-        # slot the colour-space dropdown had.
-        self.comments_combo = QComboBox()
-        self.comments_combo.addItem(tr("Dokument"), DOCUMENT)
-        self.comments_combo.addItem(tr("Dokument und Markierungen"),
-                                    DOCUMENT_AND_MARKUPS)
-        self.comments_combo.addItem(tr("Dokument und Stempel"),
-                                    DOCUMENT_AND_STAMPS)
-        self.comments_combo.addItem(tr("Nur Formularfelder"),
-                                    FORM_FIELDS_ONLY)
-        _shrinkable(self.comments_combo, 12)
-        fg.addWidget(self.comments_combo, 1, 2)
-        return footer
-
-    def _build_action_bar(self):
-        """Status and buttons, always visible."""
-        # Lives in the dialog's vertical layout, OUTSIDE the scroll area, so the
-        # Print button is never clipped when the settings don't fit the height.
-        bottom = QWidget()
-        self._action_bar = bottom
-        bottom.setObjectName("printActionBar")
-        bottom.setStyleSheet(
-            f"QWidget#printActionBar{{background:{_TV['panel_bg']};"
-            f"border-top:1px solid {_TV['border']};}}")
-        bl = QHBoxLayout(bottom)
-        bl.setContentsMargins(18, 10, 18, 12)
-        bl.setSpacing(8)
-        # Fixed, and tall enough for the button's own min-height plus these
-        # margins. A bar of 52px let the 32px button plus its padding paint
-        # past the window edge, which is the bottom looking cut off.
-        bottom.setSizePolicy(QSizePolicy.Policy.Expanding,
-                             QSizePolicy.Policy.Fixed)
-
-        self.status_lbl = QLabel("")
-        self.status_lbl.setObjectName("dimLabel")
-        self.status_lbl.setTextFormat(Qt.TextFormat.PlainText)
-        self.status_lbl.setWordWrap(True)
-        # Concept `.actions`: status left, Abbrechen + Drucken right, one row.
-        # Stretch keeps the buttons pinned while a long unembedded-fonts
-        # notice can still wrap.
-        self.status_lbl.setMinimumHeight(16)
-        bl.addWidget(self.status_lbl, 1)
-
-        cancel_btn = self.cancel_btn = QPushButton(tr("Abbrechen"))
-        cancel_btn.setObjectName("secondaryBtn")
-        cancel_btn.clicked.connect(self.close)
-        bl.addWidget(cancel_btn)
-        print_btn = QPushButton(tr("  Drucken  "))
-        self.print_btn = print_btn
-        print_btn.setObjectName("actionBtn")
-        print_btn.setMinimumWidth(112)
-        print_btn.clicked.connect(self._do_print)
-        bl.addWidget(print_btn)
-        # sizeHint already includes the stylesheet's padding. The margins
-        # above are on top of that. A short fixed bar clipped the buttons.
-        bottom.setMinimumHeight(
-            max(print_btn.sizeHint().height(), cancel_btn.sizeHint().height())
-            + 10 + 12)
-        return bottom
-
-    def _handling_signals(self):
-        """What each handling control says when it changes."""
-        return (
-            self.poster_pct.valueChanged, self.poster_overlap.valueChanged,
-            self.poster_cutmarks.toggled, self.poster_labels.toggled,
-            self.nup_count.currentIndexChanged, self.nup_order.currentIndexChanged,
-            self.nup_border.toggled, self.nup_rotate.toggled,
-            self.booklet_side.currentIndexChanged, self.booklet_bind.currentIndexChanged,
-            self.booklet_from.valueChanged, self.booklet_to.valueChanged,
-            self.booklet_rotate.toggled)
+        bar = self._action_bar = ActionBar()
+        self.status_lbl = bar.status_lbl
+        self.cancel_btn, self.print_btn = bar.cancel_btn, bar.print_btn
+        self.cancel_btn.clicked.connect(self.close)
+        self.print_btn.clicked.connect(self._do_print)
+        self._handling_bar.currentChanged.connect(self._on_handling_tab)
+        return fields, pages, box
 
     def _connect_settings(self):
         """Keep the preview current, and remember that the operator chose.
@@ -1059,9 +488,10 @@ class PrintDialog(QDialog):
         itself up is neither an edit nor a dozen redraws.
         """
         seen_on_paper = (
-            *self._handling_signals(),
-            self._scale_group.idToggled, self.scale_pct.valueChanged,
-            self._orient_group.idToggled, self.paper_combo.currentIndexChanged,
+            *(signal for name in ("poster", "nup", "booklet")
+              for signal in self._handling_panes[name].signals()),
+            self._size_pane.group.idToggled, self.scale_pct.valueChanged,
+            self._sheet.orient_group.idToggled, self.paper_combo.currentIndexChanged,
             self.paper_w_mm.valueChanged, self.paper_h_mm.valueChanged,
             self.comments_combo.currentIndexChanged)
         for signal in seen_on_paper:
@@ -1135,7 +565,7 @@ class PrintDialog(QDialog):
         # Booklet sheet ranges refer to the selected signature, not to
         # the source file's page count. Keep an "all sheets" endpoint
         # following the new selection, and clamp explicit endpoints.
-        total = _booklet_sheet_count(len(pages))
+        total = booklet_sheet_count(len(pages))
         end = self.booklet_to.value()
         all_sheets = end == self.booklet_to.maximum()
         for spin in (self.booklet_from, self.booklet_to):
@@ -1169,8 +599,8 @@ class PrintDialog(QDialog):
         # once so the dialog is usable immediately, then enumerate anyway. A
         # printer plugged in while the app was running used to be invisible
         # until a restart, because this returned here and never asked again.
-        if _PRINTER_LIST_CACHE is not None:
-            names, default = _PRINTER_LIST_CACHE
+        if printers.LISTED is not None:
+            names, default = printers.LISTED
             self._apply_printer_list(names, default)
         else:
             # Print to PDF does not need the queue list. It is usable while
@@ -1183,62 +613,24 @@ class PrintDialog(QDialog):
 
         self_ref = weakref.ref(self)
 
-        def _bg(job):
-            names, default = [], ""
-            try:
-                # 15s: enumerating queues, which is local and near-instant —
-                # generous headroom for a CUPS server having a slow moment.
-                r = _run_capturing(["lpstat", "-e"], timeout=15)
-                names = [ln.strip() for ln in r.stdout.splitlines() if ln.strip()]
-            except Exception:
-                logging.debug("lpstat -e failed; trying Qt", exc_info=True)
-            try:
-                # 10s: the same query as above, one line instead of a list.
-                r = _run_capturing(["lpstat", "-d"], timeout=10)
-                out = r.stdout.strip()
-                if ":" in out:
-                    cand = out.split(":", 1)[1].strip()
-                    if cand in names:
-                        default = cand
-            except Exception:
-                logging.debug("lpstat -d failed; no system default", exc_info=True)
-            return names, default
-
         def apply_list(result):
             obj = self_ref()
             if obj is None or _is_gone(obj) or obj._closing:
                 return
             names, default = result
             if not names:
-                # The native print classes belong on the GUI thread.
-                from PyQt6.QtPrintSupport import QPrinterInfo
-                names = QPrinterInfo.availablePrinterNames()
-                default = QPrinterInfo.defaultPrinterName()
+                names, default = printers.qt_printers()
             obj._on_printers_enumerated(names, default)
 
-        submit(_bg, owner=self, name="printer-list", on_done=apply_list)
-
-    PAPER_CUSTOM = "__custom__"      # combo entry, not a media name
+        submit(lambda _job: printers.cups_printers(), owner=self,
+               name="printer-list", on_done=apply_list)
 
     def _sync_custom_paper(self):
-        """Show the two millimetre boxes only for "Benutzerdefiniert"."""
-        on = self.paper_combo.currentData() == self.PAPER_CUSTOM
-        for w in (self.paper_w_mm, self._paper_x, self.paper_h_mm):
-            w.setVisible(on)
+        self._sheet.sync_custom_paper()
 
     def selected_paper(self):
-        """The media name for the job, or "" to leave the paper alone.
-
-        "" is not a size and is never sent: the queue keeps whatever it is set
-        to. That is the right answer far more often than naming one — the
-        operator has already loaded the stock and picked the tray, and a size
-        named here can only agree with that or override it wrongly.
-        """
-        data = self.paper_combo.currentData()
-        if data == self.PAPER_CUSTOM:
-            return custom_paper_key(self.paper_w_mm.value(),
-                                    self.paper_h_mm.value())
-        return data or ""
+        """The media name for the job, or "" to leave the paper alone."""
+        return self._sheet.selected_paper()
 
     def prints_as_bitmap(self):
         """Whether this job is rasterised here rather than sent as a PDF.
@@ -1371,20 +763,13 @@ class PrintDialog(QDialog):
             self.source_combo.removeItem(1)
         if not printer_name or printer_name in ("lp", "none"):
             return
-        cached = _QUEUE_INFO_CACHE.get(printer_name)
+        cached = printers.QUEUE_INFO.get(printer_name)
         if cached is not None and not self._use_system_printer_defaults:
             self._apply_queue_info(printer_name, cached)
             return
         self_ref = weakref.ref(self)
         request = self._queue_request = object()
         self._set_duplex_defaults_loading(self._use_system_printer_defaults)
-
-        def _ask(job):
-            options = printer_options(printer_name)
-            if job.cancelled:
-                return
-            return {"sources": paper_sources(printer_name, options=options),
-                    "defaults": queue_defaults(printer_name, options=options)}
 
         def _done(info):
             # A plain callable connected to the job's signal is not tied to
@@ -1399,8 +784,8 @@ class PrintDialog(QDialog):
                 obj._set_duplex_defaults_loading(False)
                 obj._clear_printer_defaults_status()
 
-        submit(_ask, owner=self, name="queue-info", on_done=_done,
-               on_error=lambda _: _done({}))
+        submit(lambda job: printers.ask_queue(printer_name, job), owner=self,
+               name="queue-info", on_done=_done, on_error=lambda _: _done({}))
 
     def _set_duplex_defaults_loading(self, loading):
         # An unchecked placeholder looks like a one-sided setting. Reveal the
@@ -1411,14 +796,14 @@ class PrintDialog(QDialog):
         self._on_preview_availability(self._preview_ready)
 
     def _clear_printer_defaults_status(self):
-        if self.status_lbl.text() == tr(_LOADING_PRINTER_DEFAULTS):
+        if self.status_lbl.text() == tr(LOADING_PRINTER_DEFAULTS):
             self.status_lbl.clear()
 
     def _apply_queue_info(self, printer_name, info):
         if info.get("sources") or info.get("defaults"):
             # A queue that did not answer is not a queue without trays. Kept,
             # one lpoptions timeout hid the trays until the program restarted.
-            _QUEUE_INFO_CACHE[printer_name] = info
+            printers.QUEUE_INFO[printer_name] = info
         if printer_name != self.printer_combo.currentData():
             return                       # the user picked another printer
         self._applying = True
@@ -1458,7 +843,7 @@ class PrintDialog(QDialog):
             # edit made since the switch is flagged, and an answer that took a
             # second to arrive may not undo it.
             if not self._duplex_touched:
-                self._set_sides(info.get("defaults") or {})
+                self._sheet.set_sides(info.get("defaults") or {})
         elif not self._settings_touched:
             self._restore_saved(printer_name)
         self._sync_preview()
@@ -1605,7 +990,7 @@ class PrintDialog(QDialog):
         dialog stuck on the placeholder has to take the answer."""
         listed = [self.printer_combo.itemData(i)
                   for i in range(self.printer_combo.count())]
-        if _PRINTER_LIST_CACHE == (list(names), default) and \
+        if printers.LISTED == (list(names), default) and \
                 listed == [PDF_PRINTER] + list(names):
             return
         current = self.printer_combo.currentData()
@@ -1621,8 +1006,7 @@ class PrintDialog(QDialog):
 
     def _apply_printer_list(self, names, default, keep=None):
         """Populate the combo from an enumerated printer list (GUI thread)."""
-        global _PRINTER_LIST_CACHE
-        _PRINTER_LIST_CACHE = (list(names), default)
+        printers.LISTED = (list(names), default)
         was_selected = self.printer_combo.currentData()
 
         try:
@@ -1666,19 +1050,6 @@ class PrintDialog(QDialog):
                 and not self._settings_touched):
             self._on_printer_changed()
 
-    # Fallback paper list used when printer reports no supported sizes
-    @property
-    def _FALLBACK_PAPERS(self):
-        """Shown when the queue reports nothing to enumerate — which is every
-        driverless press, including the one this came up on.
-
-        The operator's own list, so a sheet added in Einstellungen can be named
-        here too. It used to be five entries ending at A3, so the stock
-        actually in the machine could not be picked at all.
-        """
-        from tools.paper import label, sizes
-        return [(label(name), name) for name in sizes()]
-
     def _is_pdf_printer(self):
         return self.printer_combo.currentData() == PDF_PRINTER
 
@@ -1713,7 +1084,7 @@ class PrintDialog(QDialog):
         self._settings_touched = False
 
     def _configure_pdf_printer_now(self):
-        self._fill_paper_combo(self._FALLBACK_PAPERS)
+        self._sheet.offer_papers(printers.fallback_papers())
         self._hw_margin_mm = 0.0
         self.duplex_check.setChecked(False)
         self._apply_pdf_target_limits()
@@ -1765,74 +1136,6 @@ class PrintDialog(QDialog):
         paths.update(path for path, _index in self.model.foreign_src.values())
         return {os.path.realpath(path) for path in paths if path}
 
-    def _fill_paper_combo(self, entries):
-        """Offer (label, key) entries, opening on "leave the paper alone"."""
-        self.paper_combo.blockSignals(True)
-        self.paper_combo.clear()
-        # First, and selected by default: leave the paper alone. A press with
-        # SRA3 loaded was being told "media=A4" on every job, because this
-        # list had no way to say "the one that is already in there" — and, for
-        # a driverless queue that reports no sizes at all, no way to name SRA3
-        # either. The colour control has worked this way all along.
-        # Not "Drucker-Standard": that reads as "look up the printer's default
-        # size and send it", which is the thing this exists to stop — and was,
-        # until recently, exactly what happened.
-        self.paper_combo.addItem(tr("Wie im Drucker eingestellt"),
-                                 PAPER_PRINTER_DEFAULT)
-        for label, key in entries:
-            self.paper_combo.addItem(label, key)
-        # Last: a size no list here has. A driverless press reports nothing to
-        # enumerate, so without this there is no way to name the sheet it is
-        # actually running.
-        self.paper_combo.addItem(tr("Benutzerdefiniert…"), self.PAPER_CUSTOM)
-        self.paper_combo.blockSignals(False)
-        # The selection moved without a signal. The millimetre boxes otherwise
-        # stayed beside "Wie im Drucker eingestellt" after leaving a printer
-        # with a custom sheet, showing a size the job would not use.
-        self._sync_custom_paper()
-
-    @staticmethod
-    def _queue_papers(info):
-        """The queue's own sizes as (label, key), or [] when it names none."""
-        from tools.paper import custom_sizes
-        qt_to_lp = {v: k for k, v in _qt_page_sizes().items()}
-        shop_sizes = custom_sizes()
-        entries = {}
-        try:
-            for size in info.supportedPageSizes():
-                key = qt_to_lp.get(size.id(), size.name())
-                mm = size.size(QPageSize.Unit.Millimeter)
-                # A queue can use the same label as a shop size for different
-                # stock. Its measured dimensions, not the local label, describe
-                # this queue entry.
-                unknown = paper_size_pt(key) is None
-                clashes = size.id() not in qt_to_lp and key in shop_sizes
-                if (unknown or clashes) and mm.width() > 0 and mm.height() > 0:
-                    key = custom_paper_key(round(mm.width(), 1), round(mm.height(), 1))
-                entries.setdefault(
-                    key, f"{size.name()}  ({mm.width():.0f} × {mm.height():.0f} mm)")
-        except Exception:
-            logging.debug("printer reported no usable page sizes; "
-                          "falling back to the built-in list", exc_info=True)
-            return []
-        return [(label, key) for key, label in entries.items()]
-
-    @staticmethod
-    def _hardware_margin(info):
-        """The strip the printer cannot reach, in mm; 3 mm when it won't say."""
-        from PyQt6.QtPrintSupport import QPrinter
-        try:
-            layout = QPrinter(info, QPrinter.PrinterMode.ScreenResolution).pageLayout()
-            paper = layout.fullRect(QPageLayout.Unit.Millimeter)
-            area = layout.paintRect(QPageLayout.Unit.Millimeter)
-            return max(0.0, min(abs(area.left() - paper.left()),
-                                abs(area.top() - paper.top()),
-                                abs(paper.right() - area.right()),
-                                abs(paper.bottom() - area.bottom())))
-        except Exception:
-            logging.warning("Hardware margin detection failed", exc_info=True)
-            return 3.0
-
     def _take_pending_printers(self):
         """Apply a printer list that arrived while the old target was in use."""
         if self._pending_printer_list is None:
@@ -1863,17 +1166,13 @@ class PrintDialog(QDialog):
 
     def _configure_queue(self, printer_name):
         """Offer what this queue can do, starting from its own defaults."""
-        from PyQt6.QtPrintSupport import QPrinterInfo
-
         # Coming back from Print to PDF, which had greyed these out.
         self.copies_spin.setEnabled(True)
         self._collate_sorted.setEnabled(True)
         self._collate_grouped.setEnabled(True)
-        info = (QPrinterInfo.printerInfo(printer_name)
-                if printer_name and printer_name not in ("lp", "none") else None)
-        valid = info is not None and not info.isNull()
-        self._fill_paper_combo(
-            (self._queue_papers(info) if valid else []) or self._FALLBACK_PAPERS)
+        info = printers.find(printer_name)
+        self._sheet.offer_papers(
+            (printers.queue_papers(info) if info else []) or printers.fallback_papers())
 
         # Restore saved sides on open. After a switch the controls stay hidden
         # while the queue supplies its default; start from simplex so a queue
@@ -1884,7 +1183,7 @@ class PrintDialog(QDialog):
                  else prefs.for_printer(printer_name))
         self._applying = True
         try:
-            self._set_sides(saved)
+            self._sheet.set_sides(saved)
         finally:
             self._applying = False
 
@@ -1904,7 +1203,7 @@ class PrintDialog(QDialog):
         self.color_combo.blockSignals(False)
 
         # Determines how the preview and the baked-in Fit / Shrink behave.
-        self._hw_margin_mm = self._hardware_margin(info) if valid else 3.0
+        self._hw_margin_mm = printers.hardware_margin(info) if info else 3.0
 
         self._sync_preview()
         # Everything above was the dialog setting itself up, not the user.
@@ -1914,15 +1213,6 @@ class PrintDialog(QDialog):
         # The cached answer can apply synchronously, including saved
         # preferences. Load it after building the destination's controls.
         self._load_queue_info(printer_name)
-
-    def _set_sides(self, values):
-        """Apply duplex settings, one-sided unless they say otherwise."""
-        self.duplex_check.setChecked(values.get("duplex") is True)
-        edge = "short" if values.get("duplex_edge") == "short" else "long"
-        self.duplex_edge_combo.setCurrentIndex(self.duplex_edge_combo.findData(edge))
-        # setChecked() only emits toggled() when the state changes, so an
-        # already-unchecked box would leave the edge combo stale.
-        self.duplex_edge_combo.setEnabled(self.duplex_check.isChecked())
 
     def comments_forms_mode(self):
         """Acrobat Comments & Forms choice, as the spooler names it."""
@@ -2044,7 +1334,7 @@ class PrintDialog(QDialog):
             self.source_combo.setEnabled(self.source_combo.count() > 1)
             self.bitmap_dpi.setEnabled(self.bitmap_check.isChecked())
             self.range_edit.setEnabled(self.radio_range.isChecked())
-            self._sync_scale_pct()
+            self._size_pane.sync_pct()
             self._apply_pdf_target_limits()
             self._sync_orientation_controls()
             self._preview._update_nav_label()
@@ -2056,7 +1346,7 @@ class PrintDialog(QDialog):
         if not printer_name or printer_name == "none":
             return tr("Kein Drucker verfügbar.")
         if self._queue_request is not None:
-            return tr(_LOADING_PRINTER_DEFAULTS)
+            return tr(LOADING_PRINTER_DEFAULTS)
         if self.handling != "size" and not self._imposition_paper():
             return tr("Poster, Mehrere und Broschüre benötigen ein bekanntes "
                       "Papierformat. Bitte eine Papiergröße wählen.")
@@ -2078,20 +1368,6 @@ class PrintDialog(QDialog):
                           "letting the print attempt report it", exc_info=True)
         return None
 
-    @staticmethod
-    def _printer_dpi(printer_name):
-        """The queue's resolution. GUI thread only: QPrinter is not for workers."""
-        try:
-            from PyQt6.QtPrintSupport import QPrinter, QPrinterInfo
-            mode = QPrinter.PrinterMode.HighResolution
-            if printer_name and printer_name not in ("lp", "none", PDF_PRINTER):
-                info = QPrinterInfo.printerInfo(printer_name)
-                if not info.isNull():
-                    return QPrinter(info, mode).resolution()
-            return QPrinter(mode).resolution()
-        except Exception:
-            return 600   # laser-printer safe default
-
     def _print_request(self, pages, save_pdf):
         """The job as the controls describe it now, for a worker to carry out."""
         printer_name = self.printer_combo.currentData()
@@ -2109,7 +1385,7 @@ class PrintDialog(QDialog):
             comments_forms=self.comments_forms_mode(),
             handling=self.handling, handling_opts=self._handling_opts(),
             as_bitmap=self.prints_as_bitmap(),
-            raster_dpi=self._raster_dpi(self._printer_dpi(printer_name)),
+            raster_dpi=self._raster_dpi(printers.printer_dpi(printer_name)),
             hw_margin_mm=0.0 if save_pdf else self._hw_margin_mm,
             save_pdf=save_pdf)
 
@@ -2362,63 +1638,6 @@ class PrintDialog(QDialog):
         finally:
             handoff.done.set()
 
-    def _open_qt_printer(self, copies, color_mode, collate, duplex, duplex_edge,
-                         printer_name, paper_key, orient_idx, render_dpi, first_page):
-        """A QPrinter set up for this job, or RuntimeError when it is gone."""
-        from PyQt6.QtPrintSupport import QPrinter, QPrinterInfo
-        if printer_name and printer_name not in ("lp", "none"):
-            info = QPrinterInfo.printerInfo(printer_name)
-            if info.isNull():
-                raise RuntimeError(tr("Drucker »{name}« ist nicht verfügbar.").format(
-                    name=printer_name))
-            printer = QPrinter(info, QPrinter.PrinterMode.HighResolution)
-        else:
-            printer = QPrinter(QPrinter.PrinterMode.HighResolution)
-
-        # The pages were rasterised for a device of this many dots per inch,
-        # and are about to be drawn a dot to a pixel — so the device has to
-        # agree, or they land at the wrong size: 300 dpi of pixels drawn on a
-        # 1200 dpi device came out at a quarter size in a corner of the sheet.
-        if render_dpi:
-            printer.setResolution(int(render_dpi))
-
-        printer.setCopyCount(copies)
-        printer.setCollateCopies(collate)
-        # Set it either way: leaving it alone means the printer's own default
-        # decides, so a queue defaulted to duplex ignored the box being
-        # unticked. Same bug as the lp path, same fix.
-        printer.setDuplex(
-            (QPrinter.DuplexMode.DuplexShortSide if duplex_edge == "short"
-             else QPrinter.DuplexMode.DuplexLongSide) if duplex
-            else QPrinter.DuplexMode.DuplexNone)
-        # Qt's per-printer colour default is unreliable for CUPS queues: a
-        # colour press can be reported as GrayScale. The raster is RGB;
-        # accepting Qt's guess here is what made "Als Bitmap" turn it black and
-        # white even with "Drucker-Standard" selected. Honour a real monochrome
-        # queue default when CUPS reports one; otherwise preserve the colour
-        # pixels. Explicit Graustufen still wins.
-        defaults = _QUEUE_INFO_CACHE.get(printer_name, {}).get("defaults") or {}
-        qt_color = (defaults.get("color_mode", "color")
-                    if color_mode == "auto" else color_mode)
-        printer.setColorMode(QPrinter.ColorMode.GrayScale if qt_color == "mono"
-                             else QPrinter.ColorMode.Color)
-
-        # Orientation belongs here: QPainter.begin starts the first page, and
-        # setting it afterwards is too late for some backends.
-        sheet = paper_size_pt(paper_key)
-        if sheet is not None:
-            # The raster already encodes the selected logical orientation in
-            # portrait feed coordinates.
-            printer.setPageSize(QPageSize(QSizeF(*sorted(sheet)), QPageSize.Unit.Point))
-            printer.setPageOrientation(QPageLayout.Orientation.Portrait)
-        elif orient_idx in (1, 2):
-            printer.setPageOrientation(
-                QPageLayout.Orientation.Landscape if orient_idx == 2
-                else QPageLayout.Orientation.Portrait)
-        else:
-            printer.setPageOrientation(first_page)
-        return printer
-
     def _qt_send_to_printer(self, rendered, skipped, pages, copies, color_mode,
                              collate, duplex, duplex_edge, printer_name,
                              paper_key, orient_idx, render_dpi=None,
@@ -2427,74 +1646,16 @@ class PrintDialog(QDialog):
         if _is_gone(self) or self._print_cancelled:
             return          # the operator stopped this job; sending now would
                             # put on paper what Abbrechen just took back
-        painting = False
         try:
-            printer = self._open_qt_printer(
-                copies, color_mode, collate, duplex, duplex_edge, printer_name,
-                paper_key, orient_idx, render_dpi, rendered[0][1])
-            painter = QPainter()
-            if reporter is not None:
-                reporter.begin_handoff()
-            if not painter.begin(printer):
-                raise RuntimeError(tr("QPainter konnte nicht gestartet werden."))
-            painting = True
-            try:
-                self._draw_raster_pages(
-                    printer, painter, rendered, [p for p in pages if p + 1 not in skipped],
-                    known_sheet=paper_size_pt(paper_key) is not None,
-                    turn_pages=orient_idx == 0, scale_idx=scale_idx)
-                self._on_print_status(tr("Sende an Drucker…"))
-            finally:
-                ended = painter.end()
-            if not ended:
-                raise RuntimeError(tr("Druckauftrag konnte nicht abgeschlossen werden."))
+            qt_output.send(
+                rendered, [p for p in pages if p + 1 not in skipped], copies,
+                color_mode, collate, duplex, duplex_edge, printer_name, paper_key,
+                orient_idx, render_dpi, scale_idx=scale_idx,
+                sheets=self.handling != "size", report=self._on_print_status,
+                begin_handoff=reporter.begin_handoff if reporter is not None else None)
         except Exception as e:
-            message = tr("Qt-Druckfehler: {e}").format(e=e)
-            if painting:
-                # Ending the painter submits whatever was drawn, so part of
-                # the job can already be in the queue.
-                message = tr(
-                    "Druckfehler: Die Übergabe an den Drucker "
-                    "ist nicht bestätigt. Bitte die Druckerwarteschlange "
-                    "prüfen, bevor der Auftrag erneut gesendet wird.\n") + message
-            self._on_print_failed(message)
+            self._on_print_failed(str(e))
         else:
             # Outside the try: the pages are at the printer, and trouble in
             # reporting that must not come out as a failed print to repeat.
             self._finish(pages, copies, skipped, dropped)
-
-    def _draw_raster_pages(self, printer, painter, rendered, kept, *,
-                           known_sheet, turn_pages, scale_idx):
-        """Centre each page image on its sheet, a dot to a pixel."""
-        stage = "Seite wird an den Drucker übergeben…"
-        sheets = self.handling != "size"
-        for i, (image, orientation, _width, _height) in enumerate(rendered):
-            page_update(self._on_print_status, "output", kept, i, stage, steps=0,
-                        sheet=sheets)
-            if i:
-                if not known_sheet and turn_pages:
-                    printer.setPageOrientation(orientation)
-                if not printer.newPage():
-                    raise RuntimeError(tr("Neue Druckseite konnte nicht begonnen werden."))
-
-            with raster_image(image) as pixels:
-                picture = pil_to_qimage(pixels)
-            # The device's real margins can differ from the preview estimate,
-            # especially after changing orientation. Fixed oversize pages must
-            # crop equally on both sides.
-            layout = printer.pageLayout()
-            area = (layout.fullRectPixels(printer.resolution()) if printer.fullPage()
-                    else layout.paintRectPixels(printer.resolution()))
-            width, height = picture.width(), picture.height()
-            if not known_sheet and scale_idx != FIXED:
-                # With the paper left to the printer the page was rasterised at
-                # its own size, because no sheet was known. The device knows
-                # its sheet: fit here, where the vector path asks CUPS to.
-                # Without this an A3 page on an A4 queue printed its middle.
-                factor = size_scale((width, height), (area.width(), area.height()),
-                                    scale_idx, 100)
-                width, height = round(width * factor), round(height * factor)
-            painter.drawImage(QRect((area.width() - width) // 2,
-                                    (area.height() - height) // 2, width, height), picture)
-            page_update(self._on_print_status, "output", kept, i, stage, 1,
-                        sheet=sheets)

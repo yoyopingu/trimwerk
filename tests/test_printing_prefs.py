@@ -1,7 +1,7 @@
 """Printing: prefs behavior."""
 from unittest.mock import patch
 
-from tools.printing import dialog, prefs
+from tools.printing import dialog, prefs, printers
 
 
 def test_a_remembered_tray_survives_being_stored_and_read_back():
@@ -45,7 +45,7 @@ class _PrinterListHarness:
 
 
 def test_printer_list_refresh_keeps_the_selected_target_if_it_survives():
-    with patch.object(dialog, "_PRINTER_LIST_CACHE", None), \
+    with patch.object(printers, "LISTED", None), \
             patch.object(dialog.prefs, "last_printer", return_value=""):
         dlg = _PrinterListHarness()
         dlg._apply_printer_list(["Officejet"], "")
@@ -66,7 +66,7 @@ def test_printer_list_refresh_keeps_the_selected_target_if_it_survives():
 
 
 def test_a_refresh_cannot_redirect_an_edited_or_active_job():
-    with patch.object(dialog, "_PRINTER_LIST_CACHE", None), \
+    with patch.object(printers, "LISTED", None), \
             patch.object(dialog.prefs, "last_printer", return_value=""):
         for editing, printing in ((True, False), (False, True)):
             dlg = _PrinterListHarness()
@@ -177,7 +177,7 @@ def test_switching_and_saving_keep_the_dialog_honest():
     tab, dlg = _print_dialog(1, "target_rules.pdf")
     try:
         _settle_queries(dlg)
-        with patch.object(dialog, "_QUEUE_INFO_CACHE", {}), \
+        with patch.object(printers, "QUEUE_INFO", {}), \
                 patch.object(dialog, "submit") as submit:
             dlg._apply_printer_list(["office", "press"], "office", keep="office")
             dlg.paper_combo.setCurrentIndex(dlg.paper_combo.findData(dlg.PAPER_CUSTOM))
@@ -188,7 +188,7 @@ def test_switching_and_saving_keep_the_dialog_honest():
 
             # lpoptions timed out: that is not an answer to remember.
             submit.call_args.kwargs["on_error"](TimeoutError())
-            assert "press" not in dialog._QUEUE_INFO_CACHE
+            assert "press" not in printers.QUEUE_INFO
 
             # Both old queues are gone from the refreshed list. Moving between
             # them must not lose the list that names the new one.

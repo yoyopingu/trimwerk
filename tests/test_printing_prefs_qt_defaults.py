@@ -18,6 +18,7 @@ def test_the_queue_wins_over_qt_on_every_open_not_just_the_first():
     reports none, and the remembered job is restored by an open, not by a
     switch."""
     import tools.printing.dialog as dialog_mod
+    from tools.printing import printers
     from PyQt6.QtPrintSupport import QPrinter
     from PyQt6.QtGui import QPageSize
     from tools.printing import prefs
@@ -25,7 +26,7 @@ def test_the_queue_wins_over_qt_on_every_open_not_just_the_first():
     queue = ("PageSize/Media Size: *A4 Letter A3\n"
              "Duplex/2-Sided Printing: *None DuplexNoTumble DuplexTumble\n")
     prefs.forget()
-    dialog_mod._QUEUE_INFO_CACHE.clear()
+    printers.QUEUE_INFO.clear()
     opened = []
     try:
         with _fake_qt_printer(QPageSize.PageSizeId.Letter,
@@ -75,12 +76,12 @@ def test_the_queue_wins_over_qt_on_every_open_not_just_the_first():
                 assert dlg.duplex_edge_combo.isHidden()
                 assert not dlg._duplex_loading.isHidden()
                 dlg._do_print()
-                assert dlg.status_lbl.text() == dialog_mod.tr(dialog_mod._LOADING_PRINTER_DEFAULTS)
+                assert dlg.status_lbl.text() == dialog_mod.tr(dialog_mod.LOADING_PRINTER_DEFAULTS)
                 duplex_default = {"defaults": {"duplex": True, "duplex_edge": "short"}}
                 queued[0](duplex_default)
                 assert dlg.duplex_check.isHidden(), "a stale answer ended loading"
                 queued[2](duplex_default)
-                assert dlg.status_lbl.text() != dialog_mod.tr(dialog_mod._LOADING_PRINTER_DEFAULTS)
+                assert dlg.status_lbl.text() != dialog_mod.tr(dialog_mod.LOADING_PRINTER_DEFAULTS)
                 assert dlg._duplex_loading.isHidden()
                 assert not dlg.duplex_check.isHidden()
                 assert not dlg.duplex_edge_combo.isHidden()
@@ -136,12 +137,13 @@ def test_a_switch_back_resets_the_printer_to_its_system_default():
     by a switch, which is why the operator's choice stays in prefs while the
     switch ignores it."""
     import tools.printing.dialog as dialog_mod
+    from tools.printing import printers
     from tools.printing import prefs
 
     prefs.forget()
-    dialog_mod._QUEUE_INFO_CACHE.clear()
-    old_list = dialog_mod._PRINTER_LIST_CACHE
-    dialog_mod._PRINTER_LIST_CACHE = None
+    printers.QUEUE_INFO.clear()
+    old_list = printers.LISTED
+    printers.LISTED = None
     tab, dlg = _print_dialog(3, "untick_tab.pdf")
     queued = []
     try:
@@ -190,7 +192,7 @@ def test_a_switch_back_resets_the_printer_to_its_system_default():
             # what the next *open* restores.
             assert prefs.for_printer("press").get("duplex") is False
     finally:
-        dialog_mod._PRINTER_LIST_CACHE = old_list
+        printers.LISTED = old_list
         prefs.forget()
         dlg.close()
         dlg.deleteLater(); tab.deleteLater()

@@ -13,12 +13,12 @@ def test_bitmap_print_does_not_inherit_a_false_grayscale_default():
     from PyQt6.QtPrintSupport import QPrinter
     from PyQt6.QtGui import QPageLayout
     from PIL import Image
-    from tools.printing import dialog as dialog_mod
+    from tools.printing import printers
 
     tab, dlg = _print_dialog(1, "bitmap_colour.pdf")
     real_qprinter = QtPS.QPrinter
     queue = "bitmap-colour-test"
-    old_info = dialog_mod._QUEUE_INFO_CACHE.get(queue)
+    old_info = printers.QUEUE_INFO.get(queue)
     rendered = [(Image.new("RGB", (300, 300), (240, 40, 30)),
                  QPageLayout.Orientation.Portrait, 300, 300)]
     output = {}
@@ -38,7 +38,7 @@ def test_bitmap_print_does_not_inherit_a_false_grayscale_default():
 
     def is_colour(defaults, name):
         output["path"] = os.path.join(_TMP, name)
-        dialog_mod._QUEUE_INFO_CACHE[queue] = {"defaults": defaults}
+        printers.QUEUE_INFO[queue] = {"defaults": defaults}
         dlg._qt_send_to_printer(rendered, [], [0], 1, "auto", True,
                                 False, "long", queue, "A4", 1, 150)
         doc = pdfium.PdfDocument(output["path"])
@@ -57,9 +57,9 @@ def test_bitmap_print_does_not_inherit_a_false_grayscale_default():
             assert not is_colour({"color_mode": "mono"}, "bitmap_auto_mono.pdf")
     finally:
         if old_info is None:
-            dialog_mod._QUEUE_INFO_CACHE.pop(queue, None)
+            printers.QUEUE_INFO.pop(queue, None)
         else:
-            dialog_mod._QUEUE_INFO_CACHE[queue] = old_info
+            printers.QUEUE_INFO[queue] = old_info
         dlg.close(); dlg.deleteLater(); tab.deleteLater(); _app.processEvents()
     assert not failures, failures
 

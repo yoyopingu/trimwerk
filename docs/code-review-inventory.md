@@ -96,6 +96,9 @@ No past work has been promoted to a complete review without evidence.
 - [x] `tools/printing/__init__.py` — 2026-12-25, startup and translation pass.
 - [x] `tools/printing/content.py` — 2026-12-25; see print content, OCR and prepress verification pass in progress record.
 - [x] `tools/printing/dialog.py` — 2026-12-25; see print dialog and spooler pass in progress record.
+- [ ] `tools/printing/panes.py` — moved out of dialog.py unchanged on 2026-12-26.
+- [ ] `tools/printing/printers.py` — moved out of dialog.py unchanged on 2026-12-26.
+- [ ] `tools/printing/qt_output.py` — moved out of dialog.py unchanged on 2026-12-26.
 - [x] `tools/printing/handling.py` — 2026-12-25; see imposition and document ownership pass in progress record.
 - [x] `tools/printing/job.py` — 2026-12-25, new; see print dialog and spooler pass in progress record.
 - [x] `tools/printing/prefs.py` — 2026-12-25; see printer preferences pass in progress record.
@@ -137,6 +140,8 @@ No past work has been promoted to a complete review without evidence.
 - [x] `tools/viewer/merge.py` — 2026-12-25; see PDF/X and merge view pass in progress record.
 - [x] `tools/viewer/model.py` — 2026-12-25; see document pipeline pass in progress record.
 - [x] `tools/viewer/navigation.py` — 2026-12-25; see viewer controls pass in progress record.
+- [ ] `tools/viewer/page_colour.py` — moved out of single_page.py unchanged on 2026-12-26.
+- [ ] `tools/viewer/page_editing.py` — moved out of single_page.py unchanged on 2026-12-26.
 - [x] `tools/viewer/page_grid.py` — 2026-12-25, print preview, window and manager pass.
 - [x] `tools/viewer/panel.py` — 2026-12-25; see viewer host and single-page pass in progress record.
 - [x] `tools/viewer/rulers.py` — 2026-12-25; see page boxes, guides and theme pass in progress record.

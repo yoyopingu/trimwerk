@@ -253,11 +253,12 @@ Four layers, and imports only ever point downwards.
 `tab`, `panel`.
 
 **`tools/printing/` — putting it on paper.** `dialog` decides what to print, on
-what, and how; `preview` draws the sheet as the printer will produce it; `spool`
-is the sending — Ghostscript and lp, or Qt. `spool` takes a path, a page model
-and the settings, and touches no widget, which is what lets it be tested
-directly: it is the part that has to be right when the shop is billing for the
-output.
+what, and how; `panes` holds its controls; `printers` asks the system which
+printers there are and what they can do; `preview` draws the sheet as the
+printer will produce it; `spool` is the sending through Ghostscript and lp;
+`qt_output` the way through Qt. `spool` takes a path, a page model and the
+settings, and touches no widget, which is what lets it be tested directly: it
+is the part that has to be right when the shop is billing for the output.
 
 **`tools/panels/` — the tools.** One module per sidebar entry —
 booklet, compress, crop/scale, page numbers, export, greyscale, forms,

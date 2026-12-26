@@ -68,16 +68,16 @@ def test_the_preview_wheel_walks_the_pages_like_the_arrows():
 
 
 def test_the_settings_pane_does_not_scroll_on_the_wheel():
-    from tools.printing.dialog import _SettingsScroll
+    from tools.printing.panes import SettingsScroll
 
     # The scroll is driven from the viewport (wheel -> viewportEvent ->
     # QScrollArea::wheelEvent), so the event goes there. A plain QScrollArea
     # is the control: it must scroll, proving the fixture produces scrolling
     # and that the subclass — not an inert setup — is what prevents it.
-    pane = _tall_scroll(_SettingsScroll)
+    pane = _tall_scroll(SettingsScroll)
     control = _tall_scroll(QScrollArea)
     pb, cb = pane.verticalScrollBar(), control.verticalScrollBar()
-    assert pb.maximum() > 0, f"no scroll range on _SettingsScroll ({pb.maximum()})"
+    assert pb.maximum() > 0, f"no scroll range on SettingsScroll ({pb.maximum()})"
     assert cb.maximum() > 0, f"no scroll range on the control ({cb.maximum()})"
     pb.setValue(0); cb.setValue(0)          # room to scroll down
     p0, c0 = pb.value(), cb.value()
@@ -95,7 +95,7 @@ def test_the_settings_pane_does_not_scroll_on_the_wheel():
 
 
 def test_the_handling_tabs_do_not_switch_on_the_wheel():
-    from tools.printing.dialog import _HandlingTabs
+    from tools.printing.panes import HandlingTabs
     from tests.printing_support import _print_dialog
 
     # A plain QTabBar switches the current tab on the wheel by itself —
@@ -106,7 +106,7 @@ def test_the_handling_tabs_do_not_switch_on_the_wheel():
     tab, dlg = _print_dialog(2, "tabs_wheel.pdf")
     try:
         bar = dlg._handling_bar
-        assert isinstance(bar, _HandlingTabs), type(bar)
+        assert isinstance(bar, HandlingTabs), type(bar)
         assert bar.count() == 4
         before = bar.currentIndex()
         for _ in range(3):
@@ -127,7 +127,7 @@ def test_the_handling_tabs_do_not_switch_on_the_wheel():
 
 
 def test_the_dialog_wires_the_settings_pane_to_the_wheel_safe_scroll():
-    from tools.printing.dialog import _SettingsScroll
+    from tools.printing.panes import SettingsScroll
     from tests.printing_support import _print_dialog
 
     # A real dialog, the way test_the_print_button_is_fully_inside_a_short_
@@ -135,8 +135,8 @@ def test_the_dialog_wires_the_settings_pane_to_the_wheel_safe_scroll():
     # the pane, and the dialog machinery here does not fault on its own.
     tab, dlg = _print_dialog(2, "wheel_dlg.pdf")
     try:
-        sa = dlg.findChild(_SettingsScroll)
-        assert sa is not None, "the dialog settings pane is not a _SettingsScroll"
+        sa = dlg.findChild(SettingsScroll)
+        assert sa is not None, "the dialog settings pane is not a SettingsScroll"
         # The pane attribute is the content widget; the scroll area is its
         # parent. Both have to be the real pair the dialog builds.
         assert sa.widget() is dlg._settings_pane, \
