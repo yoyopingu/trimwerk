@@ -351,14 +351,14 @@ cut marks print. The coloured guides stay on screen.
    until you edit the BleedBox dimensions. The output
    page's MediaBox and CropBox remain the sheet size; the BleedBox is stored
    as the PDF BleedBox inside that sheet.
-   **Add mirrored bleed** is for a file that ends at the cut edge. It mirrors
-   the edge of the artwork outwards (3 mm per side by default), always outside
-   the original BleedBox or page edge. That original edge becomes the finished
-   size. Another **Finished size** moves the cut line without touching the
-   artwork; tick **Scale page to finished size** to resize it instead, for
-   example A4 to A6. Leave the paper size on **Original size** to get a sheet
-   that just holds the bleed, plus 5 mm for cut marks if they are on. Text or
-   a frame right at the edge is mirrored too, so check the preview.
+   **Mirrored bleed** (0 by default) is for a file that ends at the cut edge.
+   It mirrors the edge of the artwork outwards by that much per side, outside
+   the BleedBox size set above it. That size becomes the finished size, so an
+   A4 page with 3 mm gives a 216 × 303 mm bleed around an A4 trim. The two
+   settings are independent: choose A6 as the BleedBox and 3 mm mirrored bleed
+   to scale the page to A6 and still have bleed. With the paper on **Original
+   size** the sheet grows to hold it, plus 5 mm for cut marks if they are on.
+   Text or a frame right at the edge is mirrored too, so check the preview.
 3. In **Finished size**, the TrimBox starts 3 mm inside the BleedBox on every
    side by default. The **Breite** and **Höhe** fields show its current dimensions
    and stay in sync with the format selector. Editing either field selects

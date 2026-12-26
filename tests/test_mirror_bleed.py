@@ -42,10 +42,10 @@ def _boxes(**kwargs):
                       marks=kwargs.pop("marks", None), **kwargs)
 
 
-def _export(src, boxes=None, *, margins=(0,) * 4, media=None, amount=3):
+def _export(src, *, margins=(0,) * 4, media=None, bleed=None, amount=3, **boxes):
     out = src[:-4] + "_out.pdf"
-    write_press_boxes(src, out, None, margins, media, ("mirror", amount * MM),
-                      boxes or _boxes(), null_progress())
+    write_press_boxes(src, out, None, margins, media, bleed,
+                      _boxes(mirror=amount * MM, **boxes), null_progress())
     return out
 
 
@@ -95,9 +95,12 @@ def test_mirrored_bleed_follows_a_turned_page():
 
 def test_slug_outside_the_declared_bleed_is_never_mirrored_or_printed():
     out = _export(_quadrants("mirror_slug.pdf", slug=10, declared=True))
-    assert _mm(PdfReader(out).pages[0].mediabox) == [0, 0, 106, 66]
+    # The slug has room for the added bleed, so the sheet stays as it is.
+    page = PdfReader(out).pages[0]
+    assert _mm(page.mediabox) == [0, 0, 120, 80] and _mm(page.bleedbox) == [7, 7, 113, 73]
     image = _render(out)
-    assert _near(_at(image, 1, 1), RED) and _near(_at(image, 105, 65), YELLOW)
+    assert _near(_at(image, 8, 8), RED) and _near(_at(image, 112, 72), YELLOW)
+    assert _near(_at(image, 3, 40), (255, 255, 255))
 
 
 def test_bleed_is_added_outside_a_declared_trimbox_too():
@@ -109,7 +112,7 @@ def test_bleed_is_added_outside_a_declared_trimbox_too():
     page = PdfReader(_export(src)).pages[0]
     assert _mm(page.bleedbox) == [0, 0, 106, 66] and _mm(page.trimbox) == [3, 3, 103, 63]
     # Entering the declared size moves the line back; the artwork stays put.
-    out = _export(src, _boxes(trim_size=(94 * MM, 54 * MM)))
+    out = _export(src, trim_size=(94 * MM, 54 * MM))
     assert _mm(PdfReader(out).pages[0].trimbox) == [6, 6, 100, 60]
     image = _render(out)
     assert _near(_at(image, 52.5, 20), RED) and _near(_at(image, 53.5, 20), GREEN)
@@ -137,9 +140,10 @@ def test_a_box_entered_at_the_size_on_show_means_the_same_edge():
         pixmap, reason = panel._render_preview(400, 500, 1)
         assert pixmap is not None, reason
         assert press().trim == press().bleed == (0, 0, 595, 842)
-        panel._crop_format.set_format(tr("Gespiegelten Beschnitt hinzufügen"))
+        panel._mirror_bleed.setValue(3)
         layout = press()
         assert all(abs(a - b) < .001 for a, b in zip(layout.trim, layout.ink))
+        panel._mirror_bleed.setValue(0)
         panel._crop_format.set_format("A4")
         assert press().bleed == (0, 0, 595, 842)
         # The size fields resize around the source box while Unverändert.
@@ -166,18 +170,31 @@ def test_mirrored_page_does_not_contain_itself():
         assert not pdf.check_pdf_syntax()
 
 
-def test_mirrored_bleed_with_another_finished_size_marks_and_stock():
+def test_mirrored_bleed_is_independent_of_the_bleedbox_size_and_stock():
     src = _quadrants("mirror_sizes.pdf")
-    half = _boxes(trim_size=(50 * MM, 30 * MM), crop_scale="fit", scale_to_trim=True)
-    assert _mm(PdfReader(_export(src, half)).pages[0].mediabox) == [0, 0, 56, 36]
+    # The BleedBox setting scales the page as it always did; the mirror adds.
+    half = {"bleed": ("size", (50 * MM, 30 * MM)), "crop_scale": "fit"}
+    page = PdfReader(_export(src, **half)).pages[0]
+    assert _mm(page.mediabox) == [0, 0, 100, 60]
+    assert _mm(page.bleedbox) == [22, 12, 78, 48] and _mm(page.trimbox) == [25, 15, 75, 45]
+    out = _export(src, media=("size", (56 * MM, 36 * MM)), **half)
+    assert _mm(PdfReader(out).pages[0].bleedbox) == [0, 0, 56, 36]
+    image = _render(out)
+    assert _near(_at(image, 1, 1), RED) and _near(_at(image, 55, 35), YELLOW)
+    # "Wie Blattgröße": inside a fixed sheet, around one that follows the page.
+    page = PdfReader(_export(src, bleed=("media", None), crop_scale="fit",
+                             media=("size", (100 * MM, 60 * MM)))).pages[0]
+    assert _mm(page.bleedbox) == [0, 0, 100, 60] and _mm(page.trimbox) == [3, 3, 97, 57]
+    page = PdfReader(_export(src, bleed=("media", None), crop_scale="fit")).pages[0]
+    assert _mm(page.bleedbox) == [0, 0, 106, 66] and _mm(page.trimbox) == [3, 3, 103, 63]
     # Marks get paper of their own when the sheet follows the page.
-    page = PdfReader(_export(src, _boxes(marks="guides"))).pages[0]
+    page = PdfReader(_export(src, marks="guides")).pages[0]
     assert _mm(page.mediabox) == [0, 0, 116, 76] and _mm(page.trimbox) == [8, 8, 108, 68]
     page = PdfReader(_export(src, media=("size", (200 * MM, 100 * MM)))).pages[0]
     assert _mm(page.trimbox) == [50, 20, 150, 80]
-    # A positive Rand cuts first, a negative one adds paper outside the bleed.
+    # A positive Rand cuts first; a negative one is room the bleed can use.
     page = PdfReader(_export(src, margins=(0, 0, 10 * MM, -4 * MM))).pages[0]
-    assert _mm(page.mediabox) == [0, 0, 100, 66] and _mm(page.trimbox) == [3, 3, 93, 63]
+    assert _mm(page.mediabox) == [0, 0, 97, 66] and _mm(page.trimbox) == [3, 3, 93, 63]
     try:
         _export(src, media=("size", (100 * MM, 60 * MM)))
     except ValueError as exc:
@@ -189,7 +206,7 @@ def test_mirrored_bleed_with_another_finished_size_marks_and_stock():
 def test_nup_pieces_keep_their_mirrored_bleed():
     src = _quadrants("mirror_nup.pdf")
     out = src[:-4] + "_out.pdf"
-    preparation = PagePreparation((0,) * 4, None, ("mirror", 3 * MM), _boxes())
+    preparation = PagePreparation((0,) * 4, None, None, _boxes(mirror=3 * MM))
     settings = NUpSettings(2, 1, 1, (0,) * 4, (10 * MM, 0), None, "actual", True, False,
                            preparation)
     write_nup(src, out, [0], 0, settings, null_progress())
@@ -207,8 +224,9 @@ def test_layout_preview_matches_the_mirrored_export():
     panel.resize(1000, 740)
     panel.show()
     try:
-        panel._crop_format.set_format(tr("Gespiegelten Beschnitt hinzufügen"))
-        assert not panel._mirror_row.isHidden() and not panel._crop_scale.isEnabled()
+        panel.sheet.button.click()
+        assert panel._mirror_bleed.isVisible() and panel._mirror_bleed.value() == 0
+        panel._mirror_bleed.setValue(3)
         for zoom in (1, 12):
             pixmap, _ = panel._render_preview(530, 330, zoom)
             image = pixmap.toImage()
@@ -227,18 +245,18 @@ def test_layout_preview_matches_the_mirrored_export():
         panel._run_action()
         assert _wait_for(lambda: opened == [out])
         assert _mm(PdfReader(out).pages[0].trimbox) == [3, 3, 103, 63]
-        for field, value in zip(panel._trim_size, (50, 30)):
-            field.setValue(value)
-        assert panel._render_preview(530, 330, 1)[0] is not None
-        assert "106 × 66" in panel.sheet.size_label.text() and not panel._crop_scale.isEnabled()
-        panel._scale_to_trim.setChecked(True)
-        assert panel._render_preview(530, 330, 1)[0] is not None
-        assert "56 × 36" in panel.sheet.size_label.text() and panel._crop_scale.isEnabled()
-        # Typing a size leaves the mode; Reset restores the untouched page.
+        # Neither setting changes the other.
+        for amount, total in ((5, "110 × 70"), (3, "106 × 66")):
+            panel._mirror_bleed.setValue(amount)
+            assert panel._render_preview(530, 330, 1)[0] is not None
+            assert [f.value() for f in panel._bleed_size] == [100, 60]
+            assert total in panel.sheet.size_label.text()
         panel._bleed_size[0].setValue(90)
-        assert panel._crop_target[0] == "size" and panel._mirror_row.isHidden()
-        panel._mirror_bleed.setValue(5)
+        assert panel._render_preview(530, 330, 1)[0] is not None
+        assert panel._mirror_bleed.value() == 3 and "96 × 66" in panel.sheet.size_label.text()
+        panel._crop_format.set_format(tr("Wie Blattgröße"))
+        assert panel._mirror_bleed.value() == 3
         panel._reset.click()
-        assert panel._crop_target is None and panel._mirror_bleed.value() == 3
+        assert panel._crop_target is None and panel._mirror_bleed.value() == 0
     finally:
         _dispose(panel)

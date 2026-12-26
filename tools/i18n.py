@@ -105,13 +105,9 @@ _EN: dict[str, str] = {
     "Blattgröße": "Sheet size",
     "Unverändert": "Unchanged",
     "Wie Blattgröße": "Same as sheet size",
-    "Gespiegelten Beschnitt hinzufügen": "Add mirrored bleed",
-    "Beschnitt je Seite": "Bleed per side",
-    "Spiegelt den Rand des Motivs nach außen. Die bisherige Kante wird zum Endformat.":
-        "Mirrors the edge of the artwork outwards. The previous edge becomes the finished size.",
-    "Seite auf Endformat skalieren": "Scale page to finished size",
-    "Skaliert das Motiv auf das gewählte Endformat, statt nur die Schnittlinie zu verschieben.":
-        "Scales the artwork to the chosen finished size instead of only moving the cut line.",
+    "Gespiegelter Beschnitt": "Mirrored bleed",
+    "Zusätzlich je Seite, außerhalb der Größe oben. Der Rand des Motivs wird nach außen gespiegelt, die Größe oben wird zum Endformat.":
+        "Added per side, outside the size above. The edge of the artwork is mirrored outwards, and the size above becomes the finished size.",
     "+ schneidet ab, − erweitert das Papier.":
         "+ crops, − extends the paper.",
     "Inhalt skalieren": "Scale content",
