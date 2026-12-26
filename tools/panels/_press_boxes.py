@@ -23,6 +23,19 @@ MARK_ROOM_MM = 5
 # Mirrored strips reach this far (points) under the artwork, so that no white
 # hairline shows where a viewer or a RIP antialiases the two clip edges.
 _SEAM_PT = .25
+# The size fields show whole millimetres, and most "A4" files are 595 x 842 pt,
+# 0.1 mm less than A4. A box entered at the size on show may exceed the box
+# around it by that rounding; it then means the same edge.
+ROUNDING_PT = .5 * MM_TO_PT + .001
+
+
+def _too_large(size, room):
+    return size > room + ROUNDING_PT
+
+
+def _same_edge(size, edge):
+    """`edge` when `size` reads the same in the fields, else `size`."""
+    return edge if abs(size - edge) <= ROUNDING_PT else size
 
 
 def resolve_sheet(pw, ph, media_margins, media_target):
@@ -132,6 +145,7 @@ class PressBoxes:
     trim_offset: tuple = None
     crop_scale: str = None
     bleed_size: tuple = None
+    scale_to_trim: bool = False     # mirrored bleed only
 
     @property
     def has_boxes(self):
@@ -143,10 +157,10 @@ class PressBoxes:
         bw, bh = width, height
         if bleed_target is not None and bleed_target[0] == "size":
             bw, bh = bleed_target[1]
-            if bw > width + 0.001 or bh > height + 0.001:
+            if _too_large(bw, width) or _too_large(bh, height):
                 raise ValueError(tr("Die BleedBox passt nicht in die Blattgröße."))
             # A standard size can differ from a source sheet by PDF rounding.
-            bw, bh = min(bw, width), min(bh, height)
+            bw, bh = _same_edge(bw, width), _same_edge(bh, height)
         return bw, bh, ((width - bw) / 2, (height - bh) / 2)
 
     def on_sheet(self, width, height, source_width, source_height, margins, bleed_target,
@@ -173,32 +187,41 @@ class PressBoxes:
                            origin=origin, source_offset=(dx, dy), outer_sheet=outer)
 
     def mirrored(self, source_width, source_height, margins, media_target, amount, declared):
-        """Grow a bleed of `amount` outwards from the finished page.
+        """Add `amount` of mirrored bleed outside the artwork's own edge.
 
-        The finished size is the declared TrimBox, or the visible page. The
-        declared BleedBox limits the artwork: bleed the file really has is
-        used, and marks or notes in its slug are never mirrored.
+        That edge is the declared BleedBox, or the visible page, so marks and
+        notes in a slug are never mirrored. It is also the default finished
+        size. A declared TrimBox does not count as bleed that is already
+        there: the operator asked for bleed and has to get it. Another
+        finished size only moves the cut line, unless `scale_to_trim` is set.
         Returns the sheet size and the layout.
         """
         page = (0.0, 0.0, source_width, source_height)
-        ink, finished = declared or (page, page)
+        ink = declared[0] if declared is not None else page
         top, bottom, left, right = margins
         if media_target is None:
             # Positive Ränder still cut the page, before its bleed is made.
-            cut = (max(left, 0), max(bottom, 0),
-                   source_width - max(right, 0), source_height - max(top, 0))
-            ink, finished = _intersection(ink, cut), _intersection(finished, cut)
-            if ink is None or finished is None or min(
-                    finished[2] - finished[0], finished[3] - finished[1]) < 1:
+            ink = _intersection(ink, (
+                max(left, 0), max(bottom, 0),
+                source_width - max(right, 0), source_height - max(top, 0)))
+            if ink is None or min(ink[2] - ink[0], ink[3] - ink[1]) < 1:
                 raise ValueError(tr("Ränder zu groß — von der Seite bleibt nichts übrig."))
-        fw, fh = finished[2] - finished[0], finished[3] - finished[1]
-        tw, th = self.trim_size or (fw, fh)
-        sx, sy = tw / fw, th / fh
-        if self.crop_scale == "cut":
-            sx = sy = max(sx, sy)
-        elif self.crop_scale != "stretch":
-            sx = sy = min(sx, sy)
-        bw, bh = tw + 2 * amount, th + 2 * amount
+        iw, ih = ink[2] - ink[0], ink[3] - ink[1]
+        tw, th = self.trim_size or (iw, ih)
+        sx = sy = 1.0
+        if self.scale_to_trim:
+            sx, sy = tw / iw, th / ih
+            if self.crop_scale == "cut":
+                sx = sy = max(sx, sy)
+            elif self.crop_scale != "stretch":
+                sx = sy = min(sx, sy)
+            bw, bh = tw + 2 * amount, th + 2 * amount
+        else:
+            bw, bh = iw + 2 * amount, ih + 2 * amount
+            # The size on show is rounded. Entering it means the edge itself.
+            tw, th = _same_edge(tw, iw), _same_edge(th, ih)
+            if _too_large(tw, bw) or _too_large(th, bh):
+                raise ValueError(tr("Die TrimBox passt nicht in die BleedBox."))
         if media_target is None:
             # The sheet wraps the bleed. Negative Ränder add paper around it.
             room = MARK_ROOM_MM * MM_TO_PT if self.marks else 0
@@ -206,15 +229,14 @@ class PressBoxes:
             width, height = bw + left + right, bh + top + bottom
         else:
             width, height, _ = resolve_sheet(source_width, source_height, margins, media_target)
-            if bw > width + .001 or bh > height + .001:
+            if _too_large(bw, width) or _too_large(bh, height):
                 raise ValueError(tr("Die BleedBox passt nicht in die Blattgröße."))
-            left, bottom = max(0, (width - bw) / 2), max(0, (height - bh) / 2)
+            left, bottom = (width - bw) / 2, (height - bh) / 2
         outer = (0.0, 0.0, width, height)
+        cx, cy = left + bw / 2, bottom + bh / 2
         bleed = _intersection((left, bottom, left + bw, bottom + bh), outer)
-        trim = _inset(bleed, (amount,) * 4)
-        artwork = (sx, 0, 0, sy,
-                   (trim[0] + trim[2]) / 2 - (finished[0] + finished[2]) / 2 * sx,
-                   (trim[1] + trim[3]) / 2 - (finished[1] + finished[3]) / 2 * sy)
+        trim = _intersection((cx - tw / 2, cy - th / 2, cx + tw / 2, cy + th / 2), bleed)
+        artwork = (sx, 0, 0, sy, cx - (ink[0] + ink[2]) / 2 * sx, cy - (ink[1] + ink[3]) / 2 * sy)
         marks = _trim_mark_segments(trim, bleed, outer, self.marks) if self.marks else ()
         return (width, height), PressLayout(bleed, trim, artwork, marks,
                                             transform_rect(ink, artwork))
@@ -230,6 +252,9 @@ class PressBoxes:
             cx = (bleed[0] + bleed[2]) / 2
             cy = (bleed[1] + bleed[3]) / 2
             bleed = (cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2)
+            if not (_too_large(bw, outer[2] - outer[0]) or _too_large(bh, outer[3] - outer[1])):
+                # Only the rounded part; anything further out is refused below.
+                bleed = tuple(_same_edge(edge, limit) for edge, limit in zip(bleed, outer))
         if self.trim_offset is not None:
             # A job specified as "A4 plus 3 mm" fixes the finished size and
             # grows bleed outwards. Centre the finished piece on each sheet.
@@ -239,13 +264,14 @@ class PressBoxes:
             trim = (x, y, x + tw, y + th)
             bleed = _inset(trim, tuple(-edge for edge in self.trim))
         elif self.trim_size is not None:
-            tw, th = self.trim_size
+            tw = _same_edge(self.trim_size[0], bleed[2] - bleed[0])
+            th = _same_edge(self.trim_size[1], bleed[3] - bleed[1])
             x = (bleed[0] + bleed[2] - tw) / 2
             y = (bleed[1] + bleed[3] - th) / 2
             # Avoid declaring a TrimBox outside BleedBox by a rounding error.
             trim = (max(bleed[0], x), max(bleed[1], y),
                     min(bleed[2], x + tw), min(bleed[3], y + th))
-            if tw > bleed[2] - bleed[0] + 0.001 or th > bleed[3] - bleed[1] + 0.001:
+            if _too_large(tw, bleed[2] - bleed[0]) or _too_large(th, bleed[3] - bleed[1]):
                 raise ValueError(tr("Die TrimBox passt nicht in die BleedBox."))
         else:
             trim = _inset(bleed, self.trim)

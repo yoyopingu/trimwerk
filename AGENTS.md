@@ -304,17 +304,23 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   fields from the 3 mm inset geometry; editing either field selects Custom and
   centres the absolute size inside BleedBox. There are no per-edge TrimBox
   editors and no add-bleed-to-finished-size option.
-- "Fehlenden Beschnitt spiegeln" in the BleedBox selector is the bleed target
-  `("mirror", points)`; `PressBoxes.mirrored()` owns its geometry. The finished
-  size is the declared TrimBox (or the visible page, or the chosen TrimBox
-  format, which scales the page) and bleed grows outwards from it. With the
+- "Gespiegelten Beschnitt hinzufügen" in the BleedBox selector is the bleed target
+  `("mirror", points)`; `PressBoxes.mirrored()` owns its geometry. It always
+  adds that much outside the declared BleedBox (or the visible page), and that
+  old edge is the default finished size. Do not count a declared TrimBox as
+  bleed already present: a file with trim 3 mm inside then got nothing. A
+  TrimBox size only moves the cut line; "Seite auf Endformat skalieren"
+  scales the page to it. With the
   sheet on "Wie Vorlage" the sheet wraps the bleed, positive Ränder cut the
   page first, negative ones add paper, and cut marks get 5 mm of their own.
-  Only bleed the artwork does not reach is mirrored, at the declared BleedBox,
-  so real bleed survives and slug marks are never repeated. Page preview, N-Up
+  Slug marks outside the declared BleedBox are never repeated. Page preview, N-Up
   preview and both exports draw `artwork_passes()`; do not add a second list.
   Reflections stay vector. qpdf reads a page form's content lazily: copy it
   before the page draws that form, or the form contains itself and PDFium hangs.
+- Size fields show whole millimetres. A box that exceeds the one around it by
+  no more than that rounding (`ROUNDING_PT`) is clamped to it, not refused: a
+  595 x 842 pt page reads 210 x 297 mm and has to accept a 210 x 297 trim.
+  A TrimBox within that rounding of the BleedBox or mirrored edge is that edge.
 - The viewer's rough-crop tool is the icon in `DocumentNavigation` (hidden in
   shared `PreviewPane`s). `PdfPageCanvas` turns the drag into fractions of the
   displayed page; `SinglePageView` asks whether to apply the crop to the

@@ -100,19 +100,59 @@ def test_slug_outside_the_declared_bleed_is_never_mirrored_or_printed():
     assert _near(_at(image, 1, 1), RED) and _near(_at(image, 105, 65), YELLOW)
 
 
-def test_real_bleed_is_kept_and_only_the_missing_part_is_mirrored():
-    src = _quadrants("mirror_partial.pdf", slug=1)
+def test_bleed_is_added_outside_a_declared_trimbox_too():
+    # Folio's own exports declare a TrimBox 3 mm inside the page.
+    src = _quadrants("mirror_trimmed.pdf")
     with pikepdf.open(src, allow_overwriting_input=True) as pdf:
-        pdf.pages[0].obj["/TrimBox"] = pikepdf.Array([MM, MM, 101 * MM, 61 * MM])
+        pdf.pages[0].obj["/TrimBox"] = pikepdf.Array([3 * MM, 3 * MM, 97 * MM, 57 * MM])
         pdf.save(src)
-    image = _render(_export(src))
-    # 1 mm of the file's own grey bleed, mirrored to 2 mm, then the artwork.
-    grey = (128, 128, 128)
-    assert _near(_at(image, 2.5, 20), grey) and _near(_at(image, 1.5, 20), grey)
-    assert _near(_at(image, .5, 20), RED) and _near(_at(image, 3.5, 20), RED)
-    # A page that already has enough is drawn once.
+    page = PdfReader(_export(src)).pages[0]
+    assert _mm(page.bleedbox) == [0, 0, 106, 66] and _mm(page.trimbox) == [3, 3, 103, 63]
+    # Entering the declared size moves the line back; the artwork stays put.
+    out = _export(src, _boxes(trim_size=(94 * MM, 54 * MM)))
+    assert _mm(PdfReader(out).pages[0].trimbox) == [6, 6, 100, 60]
+    image = _render(out)
+    assert _near(_at(image, 52.5, 20), RED) and _near(_at(image, 53.5, 20), GREEN)
+    # Artwork that already covers the area is drawn once.
     clip, ink = (0, 0, 10, 10), (-1, -1, 11, 11)
     assert artwork_passes((1, 0, 0, 1, 0, 0), clip, ink) == [((1, 0, 0, 1, 0, 0), clip)]
+
+
+def test_a_box_entered_at_the_size_on_show_means_the_same_edge():
+    # 595 x 842 pt is 209.9 mm wide and shown as 210.
+    path = os.path.join(_TMP, "short_a4.pdf")
+    c = canvas.Canvas(path, pagesize=(595, 842))
+    c.rect(0, 0, 595, 842, fill=1)
+    c.save()
+    _open(path)
+    panel = CropResizePanel()
+    try:
+        assert panel._render_preview(400, 500, 1)[0] is not None
+
+        def press():
+            return panel._page_preparation().geometry(595, 842, ((0, 0, 595, 842),) * 2)[2]
+
+        for field, value in zip(panel._trim_size, (210, 297)):
+            field.setValue(value)
+        pixmap, reason = panel._render_preview(400, 500, 1)
+        assert pixmap is not None, reason
+        assert press().trim == press().bleed == (0, 0, 595, 842)
+        panel._crop_format.set_format(tr("Gespiegelten Beschnitt hinzufügen"))
+        layout = press()
+        assert all(abs(a - b) < .001 for a, b in zip(layout.trim, layout.ink))
+        panel._crop_format.set_format("A4")
+        assert press().bleed == (0, 0, 595, 842)
+        # The size fields resize around the source box while Unverändert.
+        panel._crop_format.set_format(tr("Unverändert"))
+        panel._bleed_size[0].setValue(200)
+        panel._bleed_size[0].setValue(210)
+        assert panel._bleed_override and press().bleed == (0, 0, 595, 842)
+        # A real difference is still refused.
+        panel._trim_size[0].setValue(211)
+        pixmap, reason = panel._render_preview(400, 500, 1)
+        assert pixmap is None and "TrimBox" in reason
+    finally:
+        _dispose(panel)
 
 
 def test_mirrored_page_does_not_contain_itself():
@@ -128,7 +168,7 @@ def test_mirrored_page_does_not_contain_itself():
 
 def test_mirrored_bleed_with_another_finished_size_marks_and_stock():
     src = _quadrants("mirror_sizes.pdf")
-    half = _boxes(trim_size=(50 * MM, 30 * MM), crop_scale="fit")
+    half = _boxes(trim_size=(50 * MM, 30 * MM), crop_scale="fit", scale_to_trim=True)
     assert _mm(PdfReader(_export(src, half)).pages[0].mediabox) == [0, 0, 56, 36]
     # Marks get paper of their own when the sheet follows the page.
     page = PdfReader(_export(src, _boxes(marks="guides"))).pages[0]
@@ -167,7 +207,7 @@ def test_layout_preview_matches_the_mirrored_export():
     panel.resize(1000, 740)
     panel.show()
     try:
-        panel._crop_format.set_format(tr("Fehlenden Beschnitt spiegeln"))
+        panel._crop_format.set_format(tr("Gespiegelten Beschnitt hinzufügen"))
         assert not panel._mirror_row.isHidden() and not panel._crop_scale.isEnabled()
         for zoom in (1, 12):
             pixmap, _ = panel._render_preview(530, 330, zoom)
@@ -187,6 +227,13 @@ def test_layout_preview_matches_the_mirrored_export():
         panel._run_action()
         assert _wait_for(lambda: opened == [out])
         assert _mm(PdfReader(out).pages[0].trimbox) == [3, 3, 103, 63]
+        for field, value in zip(panel._trim_size, (50, 30)):
+            field.setValue(value)
+        assert panel._render_preview(530, 330, 1)[0] is not None
+        assert "106 × 66" in panel.sheet.size_label.text() and not panel._crop_scale.isEnabled()
+        panel._scale_to_trim.setChecked(True)
+        assert panel._render_preview(530, 330, 1)[0] is not None
+        assert "56 × 36" in panel.sheet.size_label.text() and panel._crop_scale.isEnabled()
         # Typing a size leaves the mode; Reset restores the untouched page.
         panel._bleed_size[0].setValue(90)
         assert panel._crop_target[0] == "size" and panel._mirror_row.isHidden()

@@ -277,7 +277,7 @@ class CropResizePanel(BasePanel):
 
     def _build_sheet_controls(self):
         self._crop_format = PaperFormatSelector(
-            before=[tr("Unverändert"), tr("Fehlenden Beschnitt spiegeln"),
+            before=[tr("Unverändert"), tr("Gespiegelten Beschnitt hinzufügen"),
                     tr("Wie Blattgröße")], always_show_dimensions=True)
         self.sheet.form.addWidget(self._crop_format)
         self._bleed_size = (self._crop_format.width_mm, self._crop_format.height_mm)
@@ -292,11 +292,16 @@ class CropResizePanel(BasePanel):
         amount.addWidget(QLabel(tr("Beschnitt je Seite")))
         amount.addWidget(self._mirror_bleed)
         mirror.addLayout(amount)
-        hint = QLabel(tr("Die Seite behält ihr Endformat. Der Rand des Motivs wird nach "
-                         "außen gespiegelt, wo der Beschnitt fehlt."))
+        hint = QLabel(tr("Spiegelt den Rand des Motivs nach außen. Die bisherige Kante "
+                         "wird zum Endformat."))
         hint.setObjectName("dimLabel")
         hint.setWordWrap(True)
         mirror.addWidget(hint)
+        self._scale_to_trim = QCheckBox(tr("Seite auf Endformat skalieren"))
+        self._scale_to_trim.setToolTip(tr(
+            "Skaliert das Motiv auf das gewählte Endformat, statt nur die Schnittlinie zu verschieben."))
+        self._scale_to_trim.toggled.connect(self._crop_format_changed)
+        mirror.addWidget(self._scale_to_trim)
         self._mirror_row.hide()
         self.sheet.form.addWidget(self._mirror_row)
         self._crop_scale = QComboBox()
@@ -558,7 +563,7 @@ class CropResizePanel(BasePanel):
             # The sheet itself is the BleedBox area; the content scaling mode
             # decides how the page is fitted into it.
             self._crop_target = ("media", None)
-        elif special == tr("Fehlenden Beschnitt spiegeln"):
+        elif special == tr("Gespiegelten Beschnitt hinzufügen"):
             self._crop_target = ("mirror", self._mirror_bleed.value() * MM_TO_PT)
         elif size is not None:
             self._crop_target = None if self._bleed_override else ("size", size)
@@ -576,9 +581,9 @@ class CropResizePanel(BasePanel):
 
     def _bleed_scales_content(self):
         if self._mirrors_bleed():
-            # The bleed is added around the page; only another finished size
-            # scales it.
-            return self._trim_format.target_size_pt() is not None
+            # The bleed is added around the page as it is.
+            return (self._scale_to_trim.isChecked()
+                    and self._trim_format.target_size_pt() is not None)
         return self._crop_target is not None or self._bleed_override
 
     def _bleed_size_changed(self, *_):
@@ -645,7 +650,8 @@ class CropResizePanel(BasePanel):
             marks=pattern,
             trim_size=trim_size,
             crop_scale=self._crop_scale_mode(),
-            bleed_size=bleed_size)
+            bleed_size=bleed_size,
+            scale_to_trim=self._mirrors_bleed() and self._bleed_scales_content())
 
     def _page_preparation(self):
         return PagePreparation(
@@ -776,6 +782,8 @@ class CropResizePanel(BasePanel):
         self._crop_scale.setEnabled(False)
         with QSignalBlocker(self._mirror_bleed):
             self._mirror_bleed.setValue(DEFAULT_TRIM_MM)
+        with QSignalBlocker(self._scale_to_trim):
+            self._scale_to_trim.setChecked(False)
         self._mirror_row.hide()
         self._crop_edges.link.setChecked(False)
         for field in self._crop_edges.fields:
