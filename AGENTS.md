@@ -341,7 +341,15 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   field written gets a form XObject of its own, marked `/FolioField`: that is
   what keeps a copy lying on other text a separate field. Find fields with
   `_scan`, not with `_regions` alone.
-- Several fields are a `FieldGroup` (`tools/viewer/text_group.py`), painted by the
+- Images and drawings are found and moved in the page's own instruction list
+  (`tools/pdf_objects.py`, pikepdf only). They stay where they are in that list,
+  so their stacking order holds: the graphics state is rebuilt around them. Do
+  not move them by drawing a copy on top. What was moved is marked
+  `/FolioObject` and stays one element. A pattern lies on the page, not on what
+  it fills, so its matrix has to be changed as well.
+- In the viewer, objects follow the text fields in `_text_regions` and are
+  told apart by `region.get("object")`.
+- Several fields, or any object, are a `FieldGroup` (`tools/viewer/text_group.py`), painted by the
   canvas. One child process handles all of them (`region` is a list): one undo
   step, one page file. The field numbers are new after every change, so go on
   with `_text_written`, never with the old ones.

@@ -70,7 +70,8 @@ class PageTextEditor(QWidget):
         super().__init__(parent)
         self.canvas = canvas
         self.original = self.region = None
-        self.group = 0          # how many fields are selected together
+        self.group = 0          # how many elements are selected as objects
+        self.objects = False    # and whether there are others than text fields
         self._font_ids = []
         self._page_fonts = {}
         self.setObjectName("pageTextEditor")
@@ -79,7 +80,7 @@ class PageTextEditor(QWidget):
         self.setFixedWidth(208)
         layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(10)
-        title = QLabel(tr("Text bearbeiten"))
+        title = QLabel(tr("Seite bearbeiten"))
         title.setObjectName("textEditorTitle")
         layout.addWidget(title)
         self.status = QLabel()
@@ -147,7 +148,7 @@ class PageTextEditor(QWidget):
         layout.addWidget(self.fields)
         layout.addStretch()
         self.copy_field = QPushButton(tr("Textfeld kopieren"))
-        self.paste_field = QPushButton(tr("Textfeld einfügen"))
+        self.paste_field = QPushButton(tr("Einfügen"))
         self.delete_field = QPushButton(tr("Textfeld löschen"))
         for button, name in ((self.copy_field, "copy"), (self.paste_field, "paste"),
                              (self.delete_field, "delete")):
@@ -245,8 +246,9 @@ class PageTextEditor(QWidget):
     def set_editing(self, enabled):
         self.input.set_editing(enabled)
         if not enabled:
-            self.message(tr("Ziehen oder Pfeiltasten verschieben das Textfeld, die Griffe ändern "
-                            "die Breite. Klick in den Text zum Bearbeiten."))
+            self.message(tr("Ziehen oder Pfeiltasten verschieben das Textfeld, die Ecken ändern "
+                            "die Größe, die Griffe an den Seiten die Breite. Klick in den Text "
+                            "zum Bearbeiten."))
         elif not self.has_draft():
             self.message("")
         self._sync_controls()
@@ -276,11 +278,15 @@ class PageTextEditor(QWidget):
             self.input.picture_box = QRectF(x0, y0, x1 - x0, y1 - y0)
         self.input.place()
 
-    def set_group(self, count):
+    def set_group(self, count, objects=False):
         self.group = count
-        if count:
-            self.message(tr("{n} Textfelder ausgewählt. Ziehen oder Pfeiltasten verschieben sie "
-                            "zusammen.").format(n=count))
+        self.objects = objects
+        if count == 1:
+            self.message(tr("Ziehen oder Pfeiltasten verschieben das Objekt, die Ecken ändern "
+                            "die Größe. Mit Umschalt lässt es sich verzerren."))
+        elif count:
+            self.message(tr("{n} Elemente ausgewählt. Ziehen oder Pfeiltasten verschieben sie "
+                            "zusammen, die Ecken ändern die Größe.").format(n=count))
         self._sync_controls()
         AppState.get().history_changed.emit()
 
@@ -548,7 +554,8 @@ class PageTextEditor(QWidget):
         self._change(**{"bold" if self.sender() is self.bold else "italic": checked})
 
     def moved(self):
-        return not self.input.shift.isNull() or self.input.set_width is not None
+        return (not self.input.shift.isNull() or self.input.set_width is not None
+                or self.input.scale != 1)
 
     def has_draft(self):
         return self.region is not None and (self.moved() or self._formats() != self.original_formats)
@@ -563,14 +570,26 @@ class PageTextEditor(QWidget):
             self._reflow(force=True)
         self._sync_controls()
 
+    def names(self):
+        """What the actions are called for what is selected."""
+        if self.group > 1:
+            return {"cut": tr("Elemente ausschneiden"), "copy": tr("Elemente kopieren"),
+                    "delete": tr("Elemente löschen")}
+        if self.group and self.objects:
+            return {"cut": tr("Objekt ausschneiden"), "copy": tr("Objekt kopieren"),
+                    "delete": tr("Objekt löschen")}
+        return {"cut": tr("Textfeld ausschneiden"), "copy": tr("Textfeld kopieren"),
+                "delete": tr("Textfeld löschen")}
+
     def _sync_controls(self):
         opened = self.region is not None
         self.tools.setVisible(opened)
         self.actions.setVisible(opened and self.input.editing)
         self.copy_field.setVisible(opened or self.group > 0)
         self.delete_field.setVisible(opened or self.group > 0)
-        self.copy_field.setText(tr("Textfelder kopieren") if self.group else tr("Textfeld kopieren"))
-        self.delete_field.setText(tr("Textfelder löschen") if self.group else tr("Textfeld löschen"))
+        names = self.names()
+        self.copy_field.setText(names["copy"])
+        self.delete_field.setText(names["delete"])
         self.paste_field.setEnabled(copied_field() is not None)
         self._sync_format()
         self.apply.setEnabled(not self.input.isReadOnly() and self.has_draft())
@@ -588,10 +607,12 @@ class PageTextEditor(QWidget):
         formats = self._formats()
         place = None
         if self.moved():
-            shift = self.input.shift
-            place = {"shift": (shift.x(), shift.y()), "width": self.input.wrap}
+            shift, origin, scale = self.input.shift, self.input.origin, self.input.scale
+            place = {"shift": (shift.x(), shift.y()), "anchor": (origin.x(), origin.y()),
+                     "scale": (scale, scale), "width": self.input.wrap * scale}
         if formats == self.original_formats and self.input.set_width is None:
             return None, None, place
+        formats = [(*run[:5], run[5] * self.input.scale, run[6]) for run in formats]
         return "".join(run[0] for run in formats), formats, place
 
     def _run_command(self, name):

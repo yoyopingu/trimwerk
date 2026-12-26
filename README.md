@@ -434,17 +434,25 @@ A click beside the field applies the change, as do **Ctrl+Enter**, turning the
 page and saving. **Esc** discards it. **Ctrl+Z** and **Ctrl+Y** undo and redo,
 first within the open field and then field by field.
 
-A text field can also be handled as an object. Take it by its edge to:
+Text fields, images and drawings can also be handled as objects. Take a text
+field by its edge, an image or a drawing anywhere, to:
 
 - move it with the mouse or the arrow keys (**Shift** for bigger steps);
-- change its width with the handles on its left and right. The text wraps anew;
+- change its size with the corners. Images and drawings can be stretched with
+  **Shift** held;
+- change the width of a text field with the handles on its left and right. The
+  text wraps anew;
 - copy, cut and paste it with **Ctrl+C**, **Ctrl+X** and **Ctrl+V**, also onto
   another page or into another document;
 - delete it with **Del**.
 
-To handle several fields together, start beside the texts and draw a rectangle
-over them. **Shift** or **Ctrl** and a click adds a field or takes it out, and
-**Ctrl+A** selects all. They are moved, copied and deleted like a single one.
+To handle several together, start beside them and draw a rectangle over them.
+**Shift** or **Ctrl** and a click adds one or takes it out, and **Ctrl+A**
+selects all. Something that fills more than a quarter of the page counts as
+background: a click selects it, and only then can it be dragged.
+
+An object stays in front of and behind the same things when it is moved. Lines
+and shapes that touch each other are one drawing.
 
 The panel and the right mouse button offer the same. Moving and copying keep
 the letters exactly as they are in the PDF.

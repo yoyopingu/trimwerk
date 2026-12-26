@@ -154,6 +154,8 @@ class PdfPageCanvas(GuideSurface, QWidget):
             return -1
         matches = []
         for i, region in enumerate(self._text_regions):
+            if region.get("object"):
+                continue
             for rank, bounds in ((0, region["lines"]), (1, (region["box"],))):
                 for box in bounds:
                     rect = self._text_rect(box, sheet)
@@ -167,9 +169,37 @@ class PdfPageCanvas(GuideSurface, QWidget):
         if sheet is None or self._pixmap is None or self._text_region_at(point) >= 0:
             return -1
         for i, region in enumerate(self._text_regions):
-            if self._text_rect(region["box"], sheet).adjusted(-EDGE, -EDGE, EDGE, EDGE).contains(point):
+            if (not region.get("object") and self._text_rect(region["box"], sheet)
+                    .adjusted(-EDGE, -EDGE, EDGE, EDGE).contains(point)):
                 return i
         return -1
+
+    def _object_at(self, point):
+        """The smallest image or drawing under the pointer. Text on it goes first."""
+        sheet = self._sheet_rect()
+        if sheet is None or self._pixmap is None or not sheet.contains(point):
+            return -1
+        matches = []
+        for i, region in enumerate(self._text_regions):
+            if region.get("object"):
+                rect = self._text_rect(region["box"], sheet)
+                if rect.adjusted(-3, -3, 3, 3).contains(point):
+                    matches.append((rect.width() * rect.height(), i))
+        return min(matches, default=(0, -1))[1]
+
+    def element_at(self, point):
+        for find in (self._text_region_at, self._text_frame_at, self._object_at):
+            if (index := find(point)) >= 0:
+                return index
+        return -1
+
+    def _is_backdrop(self, index):
+        """Whether an element fills so much of the page that a drag on it is
+        rather meant to draw a rectangle. A click still selects it."""
+        if index < 0 or not self._text_regions[index].get("object"):
+            return False
+        x0, y0, x1, y1 = self._text_regions[index]["box"]
+        return (x1 - x0) * (y1 - y0) > .25
 
     # The rectangle is kept in fractions of the page, so that scrolling or
     # zooming while it is drawn does not shift the corner it started from.
@@ -194,10 +224,18 @@ class PdfPageCanvas(GuideSurface, QWidget):
         return area is not None
 
     def text_regions_in(self, area):
-        """The fields with a line of text that `area` touches."""
-        return [i for i, region in enumerate(self._text_regions)
-                if any(area.intersects(QRectF(QPointF(*box[:2]), QPointF(*box[2:])))
-                       for box in region["lines"])]
+        """The texts and objects that `area` touches, but not what lies behind it."""
+        found = []
+        for i, region in enumerate(self._text_regions):
+            boxes = [QRectF(QPointF(*box[:2]), QPointF(*box[2:])) for box in region["lines"]]
+            if region.get("object"):
+                hit = (area.contains(boxes[0]) if self._is_backdrop(i) else
+                       area.intersects(boxes[0]) and not boxes[0].contains(area))
+            else:
+                hit = any(area.intersects(box) for box in boxes)
+            if hit:
+                found.append(i)
+        return found
 
     def _paint_text_regions(self, painter):
         if not self._text_edit_mode or not self._text_regions:
@@ -217,6 +255,8 @@ class PdfPageCanvas(GuideSurface, QWidget):
             if not rect.intersects(QRectF(self.rect())):
                 continue
             active = i == self._text_hovered or i in touched
+            if region.get("object") and not active:
+                continue            # a drawing can be hundreds of them
             # Dense pages remain readable while every target is discoverable.
             colour.setAlpha(235 if active else 100)
             fill = QColor(colour)
@@ -412,16 +452,22 @@ class PdfPageCanvas(GuideSurface, QWidget):
         if self._crop_mode:
             shape = Qt.CursorShape.CrossCursor
         elif self._text_edit_mode:
-            index = edge = -1
+            index = edge = shape_at = -1
             grouped = point is not None and self.text_group.contains(QPointF(point))
             if point is not None and not grouped:
                 index = self._text_region_at(QPointF(point))
                 edge = self._text_frame_at(QPointF(point)) if index < 0 else -1
-            if max(index, edge) != self._text_hovered:
-                self._text_hovered = max(index, edge)
+                if index < 0 and edge < 0:
+                    shape_at = self._object_at(QPointF(point))
+                    if self._is_backdrop(shape_at):
+                        shape_at = -1
+            if max(index, edge, shape_at) != self._text_hovered:
+                self._text_hovered = max(index, edge, shape_at)
                 self.update()
             shape = (Qt.CursorShape.IBeamCursor if index >= 0 else
-                     Qt.CursorShape.SizeAllCursor if edge >= 0 or grouped else Qt.CursorShape.ArrowCursor)
+                     self.text_group.cursor_at(QPointF(point)) if grouped else
+                     Qt.CursorShape.SizeAllCursor if max(edge, shape_at) >= 0 else
+                     Qt.CursorShape.ArrowCursor)
         else:
             guide = self._drag_guide
             if guide is None and point is not None and not self._dragging:
@@ -447,21 +493,27 @@ class PdfPageCanvas(GuideSurface, QWidget):
     def mousePressEvent(self, e):
         if self._text_edit_mode and e.button() == Qt.MouseButton.LeftButton:
             point = e.position()
-            index, edge = self._text_region_at(point), self._text_frame_at(point)
-            if e.modifiers() & (Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.ControlModifier):
-                if max(index, edge) >= 0:
+            index, found = self._text_region_at(point), self.element_at(point)
+            backdrop = self._is_backdrop(found)
+            adds = e.modifiers() & (Qt.KeyboardModifier.ShiftModifier
+                                    | Qt.KeyboardModifier.ControlModifier)
+            # Shift on a corner stretches. Elsewhere it adds to the selection.
+            if self.text_group.contains(point) and (
+                    not adds or self.text_group.corner_at(point) is not None):
+                self.text_group.begin_drag(point)
+                self.text_drag = self.text_group
+            elif adds:
+                if found >= 0 and not backdrop:
                     self.text_field_toggled.emit(point)
                 else:
                     self._begin_text_area(point, True)
-            elif self.text_group.contains(point):
-                self.text_group.begin_drag(point)
-                self.text_drag = self.text_group
-            elif edge >= 0:
-                self.text_frame_pressed.emit(edge, point)
-            else:
+            elif index >= 0:
                 self.text_edit_clicked.emit(index, point)
-                if index < 0:
-                    self._begin_text_area(point, False)
+            elif found >= 0 and not backdrop:
+                self.text_frame_pressed.emit(found, point)
+            else:
+                self.text_edit_clicked.emit(-1, point)
+                self._begin_text_area(point, False)
             return
         if self._crop_mode and e.button() == Qt.MouseButton.LeftButton:
             sheet = self._sheet_rect()
@@ -489,7 +541,8 @@ class PdfPageCanvas(GuideSurface, QWidget):
     def mouseMoveEvent(self, e):
         if self._text_edit_mode:
             if self.text_drag is not None:
-                self.text_drag.drag_to(e.position())
+                self.text_drag.drag_to(
+                    e.position(), bool(e.modifiers() & Qt.KeyboardModifier.ShiftModifier))
             elif self._text_area is not None:
                 start, _, add = self._text_area
                 self._text_area = start, self._page_fraction(e.position()), add
@@ -521,15 +574,18 @@ class PdfPageCanvas(GuideSurface, QWidget):
                 held, self.text_drag = self.text_drag, None
                 if not held.end_drag() and held is self.text_group:
                     # A plain click picks one of them out.
-                    point = e.position()
-                    self.text_edit_clicked.emit(
-                        max(self._text_region_at(point), self._text_frame_at(point)), point)
+                    self.text_edit_clicked.emit(self.element_at(e.position()), e.position())
             elif self._text_area is not None:
                 area, add = self._text_area_rect(), self._text_area[2]
                 self.cancel_text_area()
                 size = self._text_rect(area.getCoords(), self._sheet_rect() or QRectF())
                 if size.width() + size.height() >= QApplication.startDragDistance():
                     self.text_area_selected.emit(area, add)
+                elif (index := self.element_at(e.position())) >= 0:
+                    if add:
+                        self.text_field_toggled.emit(e.position())
+                    else:
+                        self.text_edit_clicked.emit(index, e.position())
             return
         if self._crop_mode and e.button() == Qt.MouseButton.LeftButton:
             start, end = self._crop_start, self._crop_end
@@ -599,8 +655,7 @@ class PdfPageCanvas(GuideSurface, QWidget):
     def contextMenuEvent(self, e):
         if self._text_edit_mode:
             point = QPointF(e.pos())
-            self.text_menu_requested.emit(
-                max(self._text_region_at(point), self._text_frame_at(point)), point, e.globalPos())
+            self.text_menu_requested.emit(self.element_at(point), point, e.globalPos())
             return
         menu = QMenu(self)
         sel  = self._selected_text()

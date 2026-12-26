@@ -122,7 +122,8 @@ class _Editor:
         self.idle()
 
     def texts(self):
-        return sorted(region["text"] for region in self.single._text_regions)
+        return sorted(region["text"] for region in self.single._text_regions
+                      if not region.get("object"))
 
     def close(self):
         self.viewer.close()
@@ -146,7 +147,7 @@ def test_typing_happens_on_the_page_and_a_click_beside_it_applies():
         corner = editor.at(395, 5)
         blue = single._view.grab().toImage().pixelColor(corner)
         inside = box.center().toPoint()
-        inside.setX(round(box.right()) - 3)
+        inside.setX(round(box.right()) - 14)      # clear of the corner handle
         assert single._view.grab().toImage().pixelColor(inside + QPoint(0, round(box.height() / 2) - 5)) == blue
         # A longer line runs on into the paragraph, and the short last line too.
         cursor = field.textCursor()
@@ -251,7 +252,8 @@ def test_a_rectangle_selects_fields_to_move_copy_and_delete_together():
         group = view.text_group
 
         def origins():
-            return {region["text"]: region["frame"]["origin"] for region in single._text_regions}
+            return {region["text"]: region["frame"]["origin"] for region in single._text_regions
+                    if not region.get("object")}
         start = origins()
         editor.drag(view, editor.at(380, 20), editor.at(60, 135))
         assert len(group.indices) == 2 and not field.isVisible()
@@ -291,7 +293,7 @@ def test_a_rectangle_selects_fields_to_move_copy_and_delete_together():
 
         QTest.keyClick(view, Qt.Key.Key_A, CTRL)
         editor.idle()
-        assert len(group.indices) == 4
+        assert len(group.indices) == 5      # and the blue area behind them
         QTest.keyClick(view, Qt.Key.Key_Escape)
         assert not group.active and single._navigation.pen.isChecked()
     finally:

@@ -1,0 +1,254 @@
+"""Images and drawings as objects: found, moved, scaled, copied and deleted."""
+import os
+from pathlib import Path
+
+import pikepdf
+import pymupdf
+from PIL import Image, ImageChops
+from PyQt6.QtCore import QEvent, QPoint, QPointF, Qt
+from PyQt6.QtGui import QMouseEvent
+from PyQt6.QtTest import QTest
+from reportlab.pdfgen.canvas import Canvas
+
+from tests.support import _TMP, _app
+from tests.test_text_fields import CTRL, LEFT, _Editor, _step
+
+SHIFT = Qt.KeyboardModifier.ShiftModifier
+
+
+def _source(name):
+    """Bottom to top: background, clipped photo, turned logo, box with text, gradient."""
+    photo = os.path.join(_TMP, "object_photo.png")
+    Image.linear_gradient("L").convert("RGB").resize((90, 60)).save(photo)
+    path = os.path.join(_TMP, name)
+    canvas = Canvas(path, pagesize=(400, 500))
+    canvas.setFillColorRGB(.9, .95, 1)
+    canvas.rect(0, 0, 400, 500, fill=1, stroke=0)
+    canvas.saveState()
+    shape = canvas.beginPath()
+    shape.roundRect(40, 380, 120, 80, 12)
+    canvas.clipPath(shape, stroke=0, fill=0)
+    canvas.drawImage(photo, 30, 370, 140, 100)
+    canvas.restoreState()
+    canvas.saveState()
+    canvas.translate(300, 420)
+    canvas.rotate(30)
+    canvas.setFillColorRGB(.8, .1, .1)
+    canvas.circle(0, 0, 40, fill=1)
+    canvas.setLineWidth(4)
+    canvas.line(-20, 0, 20, 0)
+    canvas.restoreState()
+    canvas.setFillColorRGB(1, .9, .4)
+    canvas.rect(60, 150, 280, 90, fill=1, stroke=0)
+    canvas.setFillColorRGB(0, 0, 0)
+    canvas.setFont("Helvetica", 24)
+    canvas.drawString(80, 185, "On the box")
+    canvas.saveState()
+    shape = canvas.beginPath()
+    shape.rect(60, 40, 280, 40)
+    canvas.clipPath(shape, stroke=0, fill=0)
+    canvas.linearGradient(60, 40, 340, 40, ("#118811", "#ffff00"))
+    canvas.restoreState()
+    canvas.save()
+    return path
+
+
+BACKGROUND, PHOTO, LOGO, BOX, GRADIENT = range(5)
+
+
+def _look(path, rotation=0):
+    with pymupdf.open(path) as doc:
+        doc[0].set_rotation((doc[0].rotation + rotation) % 360)
+        pixels = doc[0].get_pixmap(dpi=72)
+        return Image.frombytes("RGB", (pixels.width, pixels.height), pixels.samples)
+
+
+def _differ(a, b):
+    return sum(ImageChops.difference(a.convert("L"), b.convert("L")).histogram()[24:])
+
+
+def _chosen(scan, *numbers):
+    return [(number, scan["objects"][number]["key"]) for number in numbers]
+
+
+def _points(scan, number, rotation=0):
+    width, height = scan["page"]
+    return [value * size for value, size in zip(scan["objects"][number]["box"], (width, height) * 2)]
+
+
+def test_objects_are_found_as_they_look_and_come_back_unchanged():
+    source = _source("objects.pdf")
+    scan = _step(source)[0]
+    assert len(scan["objects"]) == 5
+    # The photo is only as large as its rounded frame lets it show.
+    for number, expected in ((PHOTO, (40, 40, 160, 120)), (LOGO, (259.5, 39.5, 340.5, 120.5)),
+                             (BOX, (60, 260, 340, 350)), (GRADIENT, (60, 420, 340, 460))):
+        assert all(abs(a - b) < .6 for a, b in zip(_points(scan, number), expected)), number
+    for rotation in (0, 90, 180, 270):
+        scan = _step(source, rotation=rotation)[0]
+        there, page = _step(source, objects=_chosen(scan, 1, 2, 3, 4), rotation=rotation,
+                            place={"shift": (9, 14)})
+        assert _differ(_look(source, rotation), _look(page, rotation)) > 500
+        for number in (1, 2, 3, 4):
+            moved = [b - a for a, b in zip(_points(scan, number), _points(there["scan"], number))]
+            assert all(abs(a - b) < .01 for a, b in zip(moved, (9, 14, 9, 14)))
+        _, page = _step(page, objects=_chosen(there["scan"], 1, 2, 3, 4), rotation=rotation,
+                        place={"shift": (-9, -14)})
+        assert _differ(_look(source, rotation), _look(page, rotation)) == 0
+
+
+def test_an_object_keeps_its_place_between_the_others():
+    source = _source("objects_order.pdf")
+    scan = _step(source)[0]
+    result, page = _step(source, objects=_chosen(scan, PHOTO), place={"shift": (30, 200)})
+    look = _look(page)
+    before = _look(source)
+    assert look.getpixel((100, 252)) != before.getpixel((100, 252))     # the photo, above the box
+    assert look.getpixel((100, 270)) == before.getpixel((100, 270))     # the box still covers it
+    assert result["fields"] == [len(result["scan"]["regions"]) + PHOTO]
+
+
+def test_scaling_takes_clip_and_gradient_along():
+    source = _source("objects_scale.pdf")
+    scan = _step(source)[0]
+    place = {"shift": (0, 0), "anchor": (60, 460), "scale": (.5, .5)}
+    result, page = _step(source, objects=_chosen(scan, GRADIENT), place=place)
+    assert all(abs(a - b) < .1 for a, b in
+               zip(_points(result["scan"], GRADIENT), (60, 440, 200, 460)))
+    before, after = _look(source), _look(page)
+    for x in (64, 130, 196):        # the same colours in half the space
+        assert all(abs(a - b) < 6 for a, b in zip(
+            before.getpixel((60 + (x - 60) * 2, 440)), after.getpixel((x, 450))))
+
+
+def test_a_deleted_image_is_not_left_in_the_file():
+    source = _source("objects_delete.pdf")
+    scan = _step(source)[0]
+    result, page = _step(source, None, "", objects=_chosen(scan, PHOTO))
+    assert len(result["scan"]["objects"]) == 4
+    with pikepdf.open(page) as pdf:
+        assert not [obj for obj in pdf.objects
+                    if isinstance(obj, pikepdf.Stream) and obj.get("/Subtype") == "/Image"]
+
+
+def test_text_and_objects_are_copied_and_moved_together():
+    source = _source("objects_mixed.pdf")
+    scan = _step(source)[0]
+    lift, page = _step(source, [0], None, ["On the box"], objects=_chosen(scan, BOX, PHOTO), lift=True)
+    assert len(lift["art"]["fields"]) == 3 and not lift["art"]["fields"][2]["object"]
+    assert not pymupdf.open(page)[0].get_text().strip()
+    paste = {**lift["art"], "path": str(Path(lift["pending"].name) / "field.pdf"), "at": (50, 60)}
+    result, _ = _step(source, paste=paste)
+    assert len(result["scan"]["regions"]) == 2 and len(result["scan"]["objects"]) == 7
+    assert len(result["fields"]) == 3
+    result, _ = _step(source, [0], None, ["On the box"], objects=_chosen(scan, BOX),
+                      place={"shift": (0, 0), "anchor": (60, 350), "scale": (.5, .5)})
+    assert abs(result["scan"]["regions"][0]["size"] - 12) < .1
+
+
+def test_a_page_wrapped_in_a_form_is_taken_apart():
+    source, wrapped = _source("objects_plain.pdf"), os.path.join(_TMP, "objects_wrapped.pdf")
+    with pymupdf.open(source) as art, pymupdf.open() as doc:
+        doc.new_page(width=400, height=500).show_pdf_page(pymupdf.Rect(0, 0, 400, 500), art, 0)
+        doc.save(wrapped)
+    scan = _step(wrapped)[0]
+    assert len(scan["objects"]) == 5
+    _, page = _step(wrapped, objects=_chosen(scan, *range(5)), place={"shift": (0, 0)})
+    assert _differ(_look(wrapped), _look(page)) == 0
+
+
+def _drag(widget, start, end, modifiers=Qt.KeyboardModifier.NoModifier):
+    QTest.mousePress(widget, LEFT, modifiers, start)
+    for part in (.4, 1):
+        at = QPointF(start + (end - start) * part)
+        # QTest cannot hold a key down while the pointer moves.
+        _app.sendEvent(widget, QMouseEvent(
+            QEvent.Type.MouseMove, at, widget.mapToGlobal(at), LEFT, LEFT, modifiers))
+    QTest.mouseRelease(widget, LEFT, modifiers, end)
+
+
+def test_objects_are_dragged_scaled_and_stretched_on_the_page():
+    editor = _Editor(_source("objects_drag.pdf"))
+    try:
+        single, view = editor.single, editor.single._view
+        group = view.text_group
+
+        def box(i=0):
+            return [value * size for value, size in
+                    zip(single._text_regions[group.indices[i]]["box"], (400, 500, 400, 500))]
+
+        _drag(view, editor.at(100, 80), editor.at(130, 200))
+        editor.idle()
+        start = box()
+        assert abs(start[0] - 70) < 2 and abs(start[1] - 160) < 2
+        assert single._quick_crop_undo.count() == 1
+
+        corner = group._handles()[True, True].toPoint()
+        _drag(view, corner, corner + editor.at(160, 100) - editor.at(100, 60))
+        editor.idle()
+        larger = box()
+        assert abs(larger[0] - start[0]) < .1 and abs(larger[1] - start[1]) < .1
+        width, height = larger[2] - larger[0], larger[3] - larger[1]
+        assert abs(width - 180) < 3 and abs(width / height - 1.5) < .01
+
+        corner = group._handles()[True, True].toPoint()
+        _drag(view, corner, corner + editor.at(100, 60) - editor.at(160, 60), SHIFT)
+        editor.idle()
+        stretched = box()
+        assert abs(stretched[2] - stretched[0] - 120) < 3
+        assert abs(stretched[3] - stretched[1] - height) < .5
+
+        # A drag on the background draws a rectangle, a click selects it.
+        _drag(view, editor.at(385, 290), editor.at(150, 360))
+        editor.idle()
+        assert [single._text_regions[i]["text"] for i in group.indices] == ["On the box", ""]
+        QTest.mouseClick(view, LEFT, pos=editor.at(390, 490))
+        editor.idle()
+        assert box() == [0, 0, 400, 500]
+        QTest.keyClick(view, Qt.Key.Key_Delete)
+        editor.idle()
+        assert sum(bool(region.get("object")) for region in single._text_regions) == 4
+        for _ in range(4):
+            QTest.keyClick(view, Qt.Key.Key_Z, CTRL)
+        editor.idle()
+        assert not single.model.foreign_src
+    finally:
+        editor.close()
+
+
+def test_a_corner_scales_text_open_or_held():
+    editor = _Editor(_source("objects_text.pdf"))
+    try:
+        single, field, view = editor.single, editor.field, editor.single._view
+        QTest.mouseClick(view, LEFT, pos=editor.at(140, 310))
+        editor.idle()
+        for typed in (True, False):
+            if typed:
+                QTest.keyClick(field, Qt.Key.Key_End)
+                QTest.keyClicks(field, "!")
+            size = single._text_regions[0]["size"]
+            corner = field._handles()["bottomRight"].toPoint() - field.pos()
+            reach = field.box().width() * field.pixels_per_point()
+            _drag(field.viewport(), corner,
+                  corner - _across(field, reach / 2))
+            assert abs(field.scale - .5) < .03
+            if typed:
+                QTest.keyClick(field, Qt.Key.Key_Return, CTRL)
+            editor.idle()
+            (region,) = [region for region in single._text_regions if not region.get("object")]
+            assert region["text"] == "On the box!"
+            assert abs(region["size"] - size / 2) < size * .02
+            assert abs(region["frame"]["origin"][0] - 80) < 1
+            if typed:
+                edge = view.text_region_rect(0).topLeft().toPoint() - QPoint(5, 0)
+                QTest.mouseClick(view, LEFT, pos=edge)
+                editor.idle()
+                assert field.isVisible() and not field.editing
+    finally:
+        editor.close()
+
+
+def _across(field, width):
+    """The diagonal of the field's frame that is `width` wide."""
+    box = field.box()
+    return QPointF(width, width * box.height() / box.width()).toPoint()

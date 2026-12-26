@@ -1858,19 +1858,24 @@ class SinglePageView(GuideHost, QWidget):
             self._run_text_job("scan")
 
     def _show_text_regions(self, scan):
-        self._text_regions = scan["regions"]
+        width, height = scan["page"]
+        # Objects follow the text fields and are numbered on from them.
+        self._text_regions = scan["regions"] + [
+            {**part, "object": True, "text": "", "lines": [part["box"]],
+             "frame": {"origin": (part["box"][0] * width, part["box"][1] * height)}}
+            for part in scan["objects"]]
         self._text_families = scan["families"]
         self._text_page = scan["page"]
         self._view.set_text_regions(self._text_regions)
         self._text_hint()
 
     def _text_hint(self):
-        hint = (tr("In einen Text klicken, um ihn zu bearbeiten. Am Rand anfassen, um das "
-                   "Textfeld zu verschieben. Neben den Texten ein Rechteck aufziehen, um "
-                   "mehrere auszuwählen.") if self._text_regions
-                else tr("Keine bearbeitbaren Textbereiche auf dieser Seite."))
+        hint = (tr("In einen Text klicken, um ihn zu bearbeiten. Textfelder am Rand anfassen, "
+                   "um sie zu verschieben, Bilder und Grafiken direkt. Daneben ein Rechteck "
+                   "aufziehen, um mehrere auszuwählen.") if self._text_regions
+                else tr("Nichts Bearbeitbares auf dieser Seite."))
         if self.has_unsaved_text():
-            hint = tr("Text geändert. Mit Strg+S speichern.") + "  " + hint
+            hint = tr("Seite geändert. Mit Strg+S speichern.") + "  " + hint
         self._text_editor.message(hint)
 
     # ── picking a field ──────────────────────────────────────────────────────
@@ -1894,7 +1899,8 @@ class SinglePageView(GuideHost, QWidget):
             if index != self._text_editor.region:
                 self._close_text_field()
         elif self._text_group.active:
-            if self._text_editor.input.isReadOnly():
+            if (self._text_editor.input.isReadOnly()
+                    or (index,) == self._text_group.indices):
                 return
             if self.finish_text(lambda: self._click_text_at(spot)):
                 return
@@ -1903,12 +1909,16 @@ class SinglePageView(GuideHost, QWidget):
 
     def _click_text_at(self, spot):
         point = self._text_point(spot)
-        self._pick_text(self._view._text_region_at(point), point)
+        self._pick_text(self._view.element_at(point), point)
 
     def _pick_text(self, index, point=None, hold=False):
         """Open a field for typing, or `hold` it as an object."""
         editor = self._text_editor
         if not 0 <= index < len(self._text_regions) or editor.input.isReadOnly():
+            return
+        if self._text_regions[index].get("object"):
+            if not self.has_unapplied_text():
+                self._select_text([index])
             return
         if index != editor.region:
             if self.has_unapplied_text():
@@ -1957,20 +1967,23 @@ class SinglePageView(GuideHost, QWidget):
         indices = sorted({i for i in indices if 0 <= i < len(self._text_regions)})
         self._close_text_field()
         self._close_text_group()
-        if len(indices) == 1:
+        objects = [i for i in indices if self._text_regions[i].get("object")]
+        if len(indices) == 1 and not objects:
             self._pick_text(indices[0], hold=True)
-        if len(indices) < 2:
+            return
+        if not indices:
             return
         self._text_lingers = False
         self._clear_text_group()
-        self._text_group.open(indices, [self._text_points(i) for i in indices], self._text_page)
+        self._text_group.open(indices, [self._text_points(i) for i in indices], self._text_page,
+                              free=len(objects) == len(indices))
         self._text_group.pictures = [ghost for i in indices if (ghost := self._ghost_text(i))[0]]
         self._text_editor.input.close_field()
-        self._text_editor.set_group(len(indices))
+        self._text_editor.set_group(len(indices), bool(objects))
         self._view.setFocus()
         self._text_wishes = []
         self._request_text("lift", index=indices,
-                           scale=self._text_group._scale() * self.devicePixelRatioF())
+                           scale=self._text_group.pixels_per_point() * self.devicePixelRatioF())
 
     def _selected_text_fields(self):
         if self._text_group.active:
@@ -1985,8 +1998,7 @@ class SinglePageView(GuideHost, QWidget):
 
         def toggle(chosen):
             at = self._text_point(spot)
-            index = max(self._view._text_region_at(at), self._view._text_frame_at(at))
-            self._select_text(set(chosen) ^ {index})
+            self._select_text(set(chosen) ^ {self._view.element_at(at)})
         # Applying a draft numbers the fields anew.
         if not self.finish_text(lambda: toggle(self._text_written)):
             toggle(self._selected_text_fields())
@@ -2015,7 +2027,7 @@ class SinglePageView(GuideHost, QWidget):
             return
         self._move_timer.stop()
         shown = self._text_lift_shown
-        self._text_group.shift = QPointF()
+        self._text_group.reset()
         if shown:
             self._text_group.finish()
             self._text_editor.set_group(0)
@@ -2063,7 +2075,7 @@ class SinglePageView(GuideHost, QWidget):
         return True
 
     def _grab_text(self, index, point):
-        """The pointer took hold of a field's edge, open or not."""
+        """The pointer took hold of a field's edge, open or not, or of an object."""
         editor = self._text_editor
         if editor.input.isReadOnly():
             return
@@ -2072,13 +2084,14 @@ class SinglePageView(GuideHost, QWidget):
 
             def again():
                 at = self._text_point(spot)
-                self._pick_text(self._view._text_frame_at(at), hold=True)
+                self._pick_text(self._view.element_at(at), hold=True)
             if self.finish_text(again):
                 return
             self._select_text([index])
-        if editor.region == index:
-            editor.input.begin_drag(point)
-            self._view.text_drag = editor.input
+        if self._selected_text_fields() == (index,):
+            held = self._text_group if self._text_group.active else editor.input
+            held.begin_drag(point)
+            self._view.text_drag = held
 
     def _text_menu(self, index, point, where):
         if self._text_editor.input.isReadOnly():
@@ -2090,7 +2103,7 @@ class SinglePageView(GuideHost, QWidget):
 
     def _open_text_menu(self, where, spot=None):
         editor, menu = self._text_editor, QMenu(self)
-        opened, several = bool(self._selected_text_fields()), self._text_group.active
+        opened, names = bool(self._selected_text_fields()), editor.names()
         if editor.region is not None and editor.input.editing:
             for label, name in ((tr("Ausschneiden"), "cut_text"), (tr("Kopieren"), "copy_text"),
                                 (tr("Einfügen"), "paste_text")):
@@ -2099,14 +2112,11 @@ class SinglePageView(GuideHost, QWidget):
                 action.triggered.connect(getattr(editor.input, name))
             menu.addAction(tr("Alles auswählen")).triggered.connect(editor.input.selectAll)
             menu.addSeparator()
-        for label, name in (
-                (tr("Textfelder ausschneiden") if several else tr("Textfeld ausschneiden"), "cut"),
-                (tr("Textfelder kopieren") if several else tr("Textfeld kopieren"), "copy"),
-                (tr("Textfelder löschen") if several else tr("Textfeld löschen"), "delete")):
-            action = menu.addAction(label)
+        for name in ("cut", "copy", "delete"):
+            action = menu.addAction(names[name])
             action.setEnabled(opened)
             action.triggered.connect(lambda _checked, name=name: self._text_command(name))
-        paste = menu.addAction(tr("Textfeld einfügen"))
+        paste = menu.addAction(tr("Einfügen"))
         paste.setEnabled(copied_field() is not None)
         paste.triggered.connect(lambda: self._paste_text(spot))
         menu.exec(where)
@@ -2137,10 +2147,11 @@ class SinglePageView(GuideHost, QWidget):
         elif self._text_lift is not None:
             art = self._text_lift["art"]
             if art is None:
-                editor.message(tr("Dieses Textfeld kann nicht kopiert werden."))
+                editor.message(tr("Diese Auswahl kann nicht kopiert werden."))
                 return
             copy_field(os.path.join(self._text_lift["pending"].name, "field.pdf"), art,
-                       "\n".join(self._text_regions[i]["text"] for i in chosen), self._text_key[0])
+                       "\n".join(self._text_regions[i]["text"] for i in chosen
+                                 if self._text_regions[i]["text"]), self._text_key[0])
             if name == "cut":
                 self._text_command("delete")
 
@@ -2169,7 +2180,7 @@ class SinglePageView(GuideHost, QWidget):
                 step += 1
         x = max(0, min(x, width - (x1 - x0)))
         y = max(0, min(y, height - (y1 - y0)))
-        self._text_editor.message(tr("Textfeld wird eingefügt …"))
+        self._text_editor.message(tr("Wird eingefügt …"))
         self._close_text_field()
         self._close_text_group()
         self._text_editor.input.setReadOnly(True)
@@ -2290,10 +2301,9 @@ class SinglePageView(GuideHost, QWidget):
             return
         self._text_then = then
         if self._text_group.active:
-            shift = self._text_group.shift
             editor.set_busy(True)
             self._request_text("edit", index=list(self._text_group.indices),
-                               place={"shift": (shift.x(), shift.y())})
+                               place=self._text_group.place())
             return
         replacement, formats, place = editor.request()
         editor.set_busy(True)
@@ -2324,7 +2334,7 @@ class SinglePageView(GuideHost, QWidget):
         # belong to the new page by then.
         self._quick_crop_undo.push(_PageSourceCommand(
             self, self.model, {uid: self.model.foreign_src.get(uid)}, {uid: (path, 0)},
-            tr("Text bearbeiten"), tr("Text geändert. Mit Strg+S speichern."), text_edit=True))
+            tr("Seite bearbeiten"), tr("Seite geändert. Mit Strg+S speichern."), text_edit=True))
         if self._text_key == self._editable_text_key():
             self._show_text_regions(result["scan"])
             self._linger()
@@ -2362,7 +2372,12 @@ class SinglePageView(GuideHost, QWidget):
         index = request.get("index")
         if isinstance(index, int):
             index = [index]
-        expected = [self._text_regions[i]["text"] for i in index] if index is not None else None
+        fields, objects = None, []
+        if index is not None:
+            texts = sum(not region.get("object") for region in self._text_regions)
+            fields = [i for i in index if i < texts]
+            objects = [(i - texts, self._text_regions[i]["key"]) for i in index if i >= texts]
+        expected = [self._text_regions[i]["text"] for i in fields or ()]
 
         def current():
             return (not sip.isdeleted(self) and self._text_generation == generation
@@ -2400,7 +2415,8 @@ class SinglePageView(GuideHost, QWidget):
                 self._commit_text(result)
             else:
                 self._text_failed({
-                    "unsupported": tr("Dieser PDF-Text kann nicht sicher ersetzt werden."),
+                    "unsupported": tr("Dieser PDF-Text kann nicht sicher ersetzt werden.") if not objects
+                                   else tr("Diese Auswahl kann nicht sicher geändert werden."),
                     "face": tr("Schriftschnitt nicht verfügbar oder nicht einbettbar. Andere Schriftart wählen."),
                     "characters": tr("Für einige Zeichen fehlt eine passende Schrift."),
                     "too-long": tr("Der Ersatztext passt nicht in den verfügbaren Platz."),
@@ -2409,9 +2425,10 @@ class SinglePageView(GuideHost, QWidget):
 
         def work(task):
             return run_text_edit(
-                task, source, index, request.get("replacement"), expected,
+                task, source, fields, request.get("replacement"), expected,
                 size=request.get("scale"), formats=request.get("formats"),
-                place=request.get("place"), lift=kind == "lift", paste=request.get("paste"))
+                place=request.get("place"), lift=kind == "lift", paste=request.get("paste"),
+                objects=objects)
 
         self._text_kind = kind
         self._text_job = submit_with_unlocked_sources(

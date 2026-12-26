@@ -154,7 +154,7 @@ class DocumentNavigation(QWidget):
         layout.setContentsMargins(5, 10, 5, 10)
         layout.setSpacing(3)
 
-        self.pen = NavigationButton("pen", tr("Text bearbeiten")) if text_edit else None
+        self.pen = NavigationButton("pen", tr("Text und Objekte bearbeiten")) if text_edit else None
         if self.pen is not None:
             self.pen.setCheckable(True)
             layout.addWidget(self.pen, 0, Qt.AlignmentFlag.AlignHCenter)

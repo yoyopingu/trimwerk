@@ -1,8 +1,8 @@
 """Edit a text field where it stands on the page.
 
 The page underneath is shown without the field's text. This widget draws that
-text in the same place, size and turn, with a frame to move it by and handles
-to change its width. It knows screen pixels and points; which PDF is behind it
+text in the same place, size and turn, with a frame to move it by, handles at
+the sides to change its width and at the corners to scale it. It knows screen pixels and points; which PDF is behind it
 is the page view's business.
 """
 from PyQt6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, pyqtSignal
@@ -17,7 +17,8 @@ from tools.theme import _TV
 
 SOFT_BREAK = QTextFormat.Property.UserProperty.value + 20    # on the line after it
 EDGE = 8            # pixels around the text that take hold of the frame
-_HANDLE = 4
+HANDLE = 4
+CORNERS = "topLeft", "topRight", "bottomLeft", "bottomRight"
 _KEYS = QKeySequence.StandardKey
 _EDIT_KEYS = (_KEYS.Copy, _KEYS.Cut, _KEYS.Paste, _KEYS.SelectAll, _KEYS.Undo, _KEYS.Redo,
               _KEYS.Bold, _KEYS.Italic, _KEYS.Delete, _KEYS.Backspace)
@@ -136,6 +137,7 @@ class TextFrame(QGraphicsView):
         self.rtl = False
         self.page = (1., 1.)
         self.shift = QPointF()
+        self.scale = 1.
         self.set_width = None       # chosen with a handle
         self.units = getattr(self, "units", 1.)
         self._press = self._drag = None
@@ -265,7 +267,7 @@ class TextFrame(QGraphicsView):
         scale = sheet.width() / self.page[0]
         at = (self.origin + self.shift) * scale
         return (QTransform().translate(sheet.x() + at.x(), sheet.y() + at.y())
-                .rotate(self.angle).scale(scale, scale))
+                .rotate(self.angle).scale(scale * self.scale, scale * self.scale))
 
     def box(self):
         """The frame, in points along the text."""
@@ -325,7 +327,8 @@ class TextFrame(QGraphicsView):
     def _picture_rect(self):
         sheet = self.canvas._sheet_rect()
         scale = sheet.width() / self.page[0]
-        box = self.picture_box.translated(self.shift)
+        start = self.picture_box.topLeft() - self.origin
+        box = QRectF(self.origin + self.shift + start * self.scale, self.picture_box.size() * self.scale)
         return QRectF(sheet.x() + box.x() * scale, sheet.y() + box.y() * scale,
                       box.width() * scale, box.height() * scale)
 
@@ -334,21 +337,28 @@ class TextFrame(QGraphicsView):
         middle = box.center().y()
         to_canvas = self._to_canvas()
         return {"left": to_canvas.map(QPointF(box.left(), middle)),
-                "right": to_canvas.map(QPointF(box.right(), middle))}
+                "right": to_canvas.map(QPointF(box.right(), middle)),
+                **{corner: to_canvas.map(getattr(box, corner)()) for corner in CORNERS}}
 
     def _part_at(self, point):
         """What a canvas position takes hold of."""
-        for name, handle in self._handles().items():
-            if (point - handle).manhattanLength() <= EDGE + 2:
-                return name
         back, ok = self._to_canvas().inverted()
         box = self.box()
         inside = back.map(point)
+        distance, name = min(((point - handle).manhattanLength(), name)
+                             for name, handle in self._handles().items())
+        # The first and last letters lie close to the corners. A click on them
+        # sets the caret.
+        well_in = 3 / max(self.pixels_per_point() * self.scale, .01)
+        if distance <= EDGE + 2 and not (
+                name in CORNERS and self.editing
+                and box.adjusted(well_in, well_in, -well_in, -well_in).contains(inside)):
+            return name
         # A little slack, or a click at the first letter would grab the frame.
-        slack = 2 / max(self.pixels_per_point(), .01)
+        slack = 2 / max(self.pixels_per_point() * self.scale, .01)
         if ok and box.adjusted(-slack, -slack, slack, slack).contains(inside):
             return "text"
-        margin = EDGE / max(self.pixels_per_point(), .01)
+        margin = EDGE / max(self.pixels_per_point() * self.scale, .01)
         return "frame" if ok and box.adjusted(-margin, -margin, margin, margin).contains(inside) else ""
 
     def drawForeground(self, painter, rect):
@@ -357,7 +367,8 @@ class TextFrame(QGraphicsView):
                 painter.drawPixmap(self._picture_rect(), self.picture, QRectF(self.picture.rect()))
             return
         colour = QColor(_TV["acc"])
-        if self.picture is not None and not self._shows_text() and (self.text_shown or not self.shift.isNull()):
+        if self.picture is not None and not self._shows_text() and (
+                self.text_shown or not self.shift.isNull() or self.scale != 1):
             # Until the page has let go of the text there are two of them.
             painter.setOpacity(1 if self.text_shown else .5)
             painter.drawPixmap(self._picture_rect(), self.picture, QRectF(self.picture.rect()))
@@ -369,7 +380,7 @@ class TextFrame(QGraphicsView):
         painter.setPen(QPen(colour, 1))
         painter.setBrush(QColor("white"))
         for point in self._handles().values():
-            painter.drawRect(QRectF(point.x() - _HANDLE, point.y() - _HANDLE, 2 * _HANDLE, 2 * _HANDLE))
+            painter.drawRect(QRectF(point.x() - HANDLE, point.y() - HANDLE, 2 * HANDLE, 2 * HANDLE))
 
     # ── mouse ────────────────────────────────────────────────────────────────
 
@@ -383,7 +394,8 @@ class TextFrame(QGraphicsView):
         elif part == "text":
             shape = Qt.CursorShape.IBeamCursor
         elif part:
-            turn = round(self.angle / 45) % 4
+            slant = 0 if part not in CORNERS else 45 if part in ("topLeft", "bottomRight") else -45
+            turn = round((self.angle + slant) / 45) % 4
             shape = (Qt.CursorShape.SizeHorCursor, Qt.CursorShape.SizeFDiagCursor,
                      Qt.CursorShape.SizeVerCursor, Qt.CursorShape.SizeBDiagCursor)[turn]
         self.viewport().setCursor(QCursor(shape))
@@ -391,13 +403,13 @@ class TextFrame(QGraphicsView):
     def begin_drag(self, point, part="frame"):
         """Take hold at a canvas position. The canvas also calls this, for a
         field that is not open yet."""
-        self._press = point, part, QPointF(self.shift), self.box(), self.wrap
+        self._press = point, part, QPointF(self.shift), self.box(), self.wrap, self.scale
         self._drag = False
 
-    def drag_to(self, point):
+    def drag_to(self, point, _free=False):
         if self._press is None or self._read_only:
             return
-        start, part, shift, box, wrap = self._press
+        start, part, shift, box, wrap, scale = self._press
         if not self._drag:
             if (point - start).manhattanLength() < QApplication.startDragDistance():
                 return
@@ -406,8 +418,10 @@ class TextFrame(QGraphicsView):
         delta = (point - start) / max(self.pixels_per_point(), .01)
         if part in ("frame", "text"):
             self._move_to(shift + delta)
+        elif part in CORNERS:
+            self._scale_to(part, box, shift, scale, QTransform().rotate(-self.angle).map(delta))
         else:
-            along = QTransform().rotate(-self.angle).map(delta).x()
+            along = QTransform().rotate(-self.angle).map(delta).x() / self.scale
             least = self._longest_word()
             if part == "right":
                 width, moved = max(least, box.width() + along), box.left()
@@ -415,7 +429,7 @@ class TextFrame(QGraphicsView):
                 width = max(least, box.width() - along)
                 moved = box.left() + box.width() - width
             # The box starts at the wrap area's edge from here on.
-            self.shift = shift + QTransform().rotate(self.angle).map(QPointF(moved, 0))
+            self.shift = shift + QTransform().rotate(self.angle).map(QPointF(moved * self.scale, 0))
             self.set_width = self.wrap = width
             self.item.setTextWidth(width * self.units)
         self.placed.emit(False)
@@ -428,9 +442,32 @@ class TextFrame(QGraphicsView):
             self.placed.emit(True)
         return bool(moved)
 
+    def _scale_to(self, corner, box, shift, scale, delta):
+        """Larger or smaller as a whole. The opposite corner stays where it is."""
+        opposite = {"topLeft": "bottomRight", "bottomRight": "topLeft",
+                    "topRight": "bottomLeft", "bottomLeft": "topRight"}[corner]
+        fixed = getattr(box, opposite)()
+        out = getattr(box, corner)() - fixed
+        reach = out * scale + delta
+        # The nearest point on the diagonal, so that either direction counts.
+        wanted = ((reach.x() * out.x() + reach.y() * out.y())
+                  / max(out.x() ** 2 + out.y() ** 2, .01))
+        turned = QTransform().rotate(self.angle)
+        least = min(scale, 4 / max(box.height(), .1))
+        corner_at = self.origin + shift + turned.map(fixed) * scale
+        across = turned.map(out)
+        most = 100.
+        for at, way, size in ((corner_at.x(), across.x(), self.page[0]),
+                              (corner_at.y(), across.y(), self.page[1])):
+            if abs(way) > .01:
+                most = min(most, ((size if way > 0 else 0) - at) / way)
+        self.scale = max(least, min(wanted, max(most, scale)))
+        self.shift = shift + turned.map(fixed) * (scale - self.scale)
+
     def _move_to(self, shift):
         # Keep the whole field on the page, or its middle if it is larger.
-        shape = QTransform().rotate(self.angle).mapRect(self.box()).translated(self.origin)
+        shape = (QTransform().rotate(self.angle).scale(self.scale, self.scale)
+                 .mapRect(self.box()).translated(self.origin))
         values = []
         for low, high, size, value in ((shape.left(), shape.right(), self.page[0], shift.x()),
                                        (shape.top(), shape.bottom(), self.page[1], shift.y())):

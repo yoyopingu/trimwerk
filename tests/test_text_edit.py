@@ -83,7 +83,7 @@ def test_pen_edits_the_displayed_copy_and_saves_it_with_its_form():
         QTest.mouseClick(single._navigation.pen, Qt.MouseButton.LeftButton)
         assert editor.isVisible() and not editor.input.isVisible()
         assert _settle(viewer, lambda: single._text_job is None)
-        assert len(single._text_regions) == 2, editor.status.text()
+        assert sum(not region.get("object") for region in single._text_regions) == 2
         assert editor.geometry().right() < single._view.mapTo(single, QPoint()).x()
         assert _settle(viewer, lambda: single._stand_in_is_current() and single._render_task is None)
         sheet = single._view._sheet_rect()

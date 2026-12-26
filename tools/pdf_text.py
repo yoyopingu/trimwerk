@@ -24,21 +24,25 @@ from pypdf import PdfWriter
 
 from tools.fonts import Face, catalog, font_key as _font_key, read_face
 from tools.jobs import Progress
+from tools.pdf_objects import PageContent, displayed, inverted, multiply
 from tools.pagebox import is_quarter_turned, register_content_source, write_view_pages
 
 
+_UNREADABLE = (pikepdf.PdfError, ValueError, KeyError, IndexError, TypeError, AttributeError)
 _sources = None
 
 
 def run_text_edit(job, source, region=None, replacement=None, expected=None, size=None, formats=None,
-                  *, place=None, lift=False, paste=None):
+                  *, place=None, lift=False, paste=None, objects=()):
     """Run one step of a text edit on a page, in a child process.
 
     Without a region: list the text fields. `region` is the number of one, or
     a list with their texts in `expected` to lift, move or delete several.
     `lift` takes them off the page and returns what the editor needs to show
-    them in place. `place` moves them by a distance in displayed points and can
-    give a single one a width. `paste` adds fields that an earlier lift wrote.
+    them in place. `place` scales them about an `anchor` and moves them by a
+    `shift`, in displayed points, and can give a single one a `width`. `paste`
+    adds what an earlier lift wrote. `objects` are the numbers and keys of
+    images and drawings to treat along with the fields.
     """
     path, index, rotation = source
     if isinstance(region, int):
@@ -49,7 +53,7 @@ def run_text_edit(job, source, region=None, replacement=None, expected=None, siz
             "source": (os.path.abspath(path), index, rotation),
             "region": region, "replacement": replacement,
             "expected": expected, "size": size, "formats": formats,
-            "place": place, "lift": lift, "paste": paste,
+            "place": place, "lift": lift, "paste": paste, "objects": list(objects),
         }), encoding="utf-8")
         report = Progress(job)
         result = report.run([sys.executable, "-m", "tools.pdf_text", directory],
@@ -225,13 +229,14 @@ def _shown_frame(fitz, page, rotation, region, local):
             "width": local.width, "height": local.height}
 
 
-def _describe(fitz, page, rotation):
+def _describe(fitz, page, rotation, path, index=0):
+    objects = _describe_objects(fitz, page, rotation, path, index)
     page, _, regions = _scan(fitz, page)
     faces, _ = catalog()
     families = {key[0] for key in faces}
     families.update(_family(style[0]) for region in regions for _, style in region["runs"])
     return {"status": "ready", "families": sorted(families, key=str.casefold),
-            "page": _shown_size(page, rotation), "regions": [
+            "page": _shown_size(page, rotation), "objects": objects, "regions": [
         {"text": region["text"], "box": _display_box(fitz, page, rotation, region["box"]),
          "lines": [_display_box(fitz, page, rotation, line["box"]) for line in region["lines"]],
          "runs": [(text, _family(style[0]), bool(style[2] & 16), bool(style[2] & 2))
@@ -241,6 +246,55 @@ def _describe(fitz, page, rotation):
          "id": region.get("id"),
          "frame": _shown_frame(fitz, page, rotation, region, region["local"])}
         for region in regions]}
+
+
+def _describe_objects(fitz, page, rotation, path, index):
+    """The images and drawings, or none if the page's code makes no sense."""
+    try:
+        with pikepdf.open(path) as pdf:
+            elements = PageContent(pdf, pdf.pages[index]).elements
+    except _UNREADABLE:
+        return []
+    return [{"key": element["key"], "id": element["id"],
+             "box": _display_box(fitz, page, rotation,
+                                 fitz.Rect(element["box"]) * page.transformation_matrix)}
+            for element in elements]
+
+
+def _edit_objects(fitz, work, snapshot, rotation, request):
+    """Take the chosen objects off the page, or move them.
+
+    Returns (changed page, their new ids, clips of the copies in objects.pdf),
+    or None if the page has changed since they were chosen.
+    """
+    with fitz.open(snapshot) as doc:
+        page = doc[0]
+        page.set_rotation(0)
+        to_page = tuple(page.transformation_matrix)
+        size, limits = (page.rect.width, page.rect.height), page.rect
+    changed = work / "objects-changed.pdf"
+    numbers = [number for number, _ in request["objects"]]
+    idents, clips = [uuid4().hex for _ in numbers], []
+    with pikepdf.open(snapshot) as pdf:
+        content = PageContent(pdf, pdf.pages[0])
+        elements = content.elements
+        if any(not 0 <= number < len(elements) or elements[number]["key"] != key
+               for number, key in request["objects"]):
+            return None
+        if request["lift"]:
+            with pikepdf.new() as alone:
+                for number, copy in zip(numbers, content.alone(numbers)):
+                    alone.pages.append(copy)
+                    box = fitz.Rect(elements[number]["box"]) * fitz.Matrix(*to_page)
+                    clips.append((box + (-1, -1, 1, 1)) & limits)
+                alone.save(work / "objects.pdf")
+        place, matrix = request["place"], None
+        if place and not request["lift"]:
+            shown = displayed(size, rotation, to_page)
+            matrix = multiply(multiply(shown, _place_matrix(place)), inverted(shown))
+        content.change(numbers, matrix, idents)
+        pdf.save(changed)
+    return changed, idents, clips
 
 
 def _placed_fields(page):
@@ -546,7 +600,7 @@ def _page_vector(fitz, rotation, vector):
 
 
 def _replacement_art(fitz, page, region, regions, replacement, art, obstacles, size, formats,
-                     move=None, width=None):
+                     move=None, width=None, scale=1.):
     if not replacement.strip():
         return None, "edited"
     area = _layout_area(fitz, page, region, regions, obstacles)
@@ -557,6 +611,7 @@ def _replacement_art(fitz, page, region, regions, replacement, art, obstacles, s
     if placed_by_hand:
         # The operator chose the place, so only the page itself limits it.
         delta = move * region["matrix"]
+        origin.y = area.y0 + (origin.y - area.y0) * scale
         origin += delta
         left, top = area.x0 + delta.x, area.y0 + delta.y
         extent = (page.rect * page.derotation_matrix) * region["matrix"]
@@ -775,14 +830,33 @@ def _isolate(fitz, page, regions):
     return doc
 
 
-def _place(page, rect, art, clip, angle, ident, number=0):
+def _text_alone(fitz, work, snapshot, chosen):
+    def isolated(path):
+        doc = fitz.open(path)
+        doc[0].set_rotation(0)
+        return _isolate(fitz, _without_annotations(doc[0]), chosen)
+
+    if fields := isolated(snapshot):
+        return fields
+    # Redaction leaves colour gradients and some artwork on the page.
+    stripped = work / "text-only.pdf"
+    try:
+        with pikepdf.open(snapshot) as pdf:
+            PageContent(pdf, pdf.pages[0]).keep_text()
+            pdf.save(stripped)
+    except _UNREADABLE:
+        return None
+    return isolated(stripped)
+
+
+def _place(page, rect, art, clip, angle, ident, number=0, key="FolioField"):
     """Show part of another document's page here, as a field of its own."""
     before = {name for _, name, parent, _ in page.get_xobjects() if not parent}
-    page.show_pdf_page(rect, art, number, rotate=angle, clip=clip)
+    page.show_pdf_page(rect, art, number, rotate=angle, clip=clip, keep_proportion=False)
     doc = page.parent
     (xref,) = [xref for xref, name, parent, _ in page.get_xobjects()
                if not parent and name not in before]
-    doc.xref_set_key(xref, "FolioField", f"({ident})")
+    doc.xref_set_key(xref, key, f"({ident})")
 
 
 def _field_bounds(fitz, page, region):
@@ -798,17 +872,40 @@ def _shown_box(page, rotation, rect):
     return x0, y0, x1, y1
 
 
-def _save_fields(fitz, work, page, fields, chosen, rotation, scale):
+def _from_shown(fitz, page, rotation, box):
+    corners = [_turned((x / size[0], y / size[1]), -rotation)
+               for size in (_shown_size(page, rotation),) for x, y in (box[:2], box[2:])]
+    rect = fitz.Rect(*(value * size for corner in corners
+                       for value, size in zip(corner, (page.rect.width, page.rect.height))))
+    rect.normalize()
+    return rect
+
+
+def _place_matrix(place):
+    """Scaling and moving, as a matrix on the displayed page."""
+    (sx, sy), (x, y), (dx, dy) = (place.get(key, default) for key, default in
+                                  (("scale", (1, 1)), ("anchor", (0, 0)), ("shift", (0, 0))))
+    return sx, 0, 0, sy, x - x * sx + dx, y - y * sy + dy
+
+
+def _placed_rect(fitz, page, rotation, rect, place):
+    sx, _, _, sy, dx, dy = _place_matrix(place)
+    x0, y0, x1, y1 = _shown_box(page, rotation, rect)
+    return _from_shown(fitz, page, rotation,
+                       (x0 * sx + dx, y0 * sy + dy, x1 * sx + dx, y1 * sy + dy))
+
+
+def _save_fields(fitz, work, page, fields, clips, rotation, scale):
     """The fields on their own: a page each to paste, and pictures to drag."""
     art, files = [], ["field.pdf"]
-    for i, (field, region) in enumerate(zip(fields, chosen)):
-        clip = _field_bounds(fitz, page, region)
+    for i, (field, (clip, is_object)) in enumerate(zip(fields, clips)):
         name = f"field{i}.png"
         zoom = min(scale or 2, 3000 / max(clip.width, clip.height, 1))
         field.get_pixmap(matrix=fitz.Matrix(zoom, zoom).prerotate(rotation), clip=clip,
                          alpha=True).save(work / name)
         files.append(name)
-        art.append({"box": _shown_box(page, rotation, clip), "clip": tuple(clip), "picture": name})
+        art.append({"box": _shown_box(page, rotation, clip), "clip": tuple(clip), "picture": name,
+                    "object": is_object})
     fields.save(work / "field.pdf", garbage=3, deflate=True)
     return {"rotation": rotation % 360, "fields": art}, files
 
@@ -841,39 +938,21 @@ def _paste(fitz, page, rotation, paste, idents):
     place given in displayed points."""
     boxes = [field["box"] for field in paste["fields"]]
     left, top = min(box[0] for box in boxes), min(box[1] for box in boxes)
-    shown_width, shown_height = _shown_size(page, rotation)
     with fitz.open(paste["path"]) as art:
         for number, (field, ident) in enumerate(zip(paste["fields"], idents)):
             x0, y0, x1, y1 = field["box"]
             dx, dy = paste["at"][0] - left, paste["at"][1] - top
-            corners = [_turned(((x + dx) / shown_width, (y + dy) / shown_height), -rotation)
-                       for x, y in ((x0, y0), (x1, y1))]
-            rect = fitz.Rect(*(value * size for corner in corners
-                               for value, size in zip(corner, (page.rect.width, page.rect.height))))
-            rect.normalize()
+            rect = _from_shown(fitz, page, rotation, (x0 + dx, y0 + dy, x1 + dx, y1 + dy))
             _place(page, rect, art, fitz.Rect(field["clip"]),
-                   (rotation - paste["rotation"]) % 360, ident, number)
+                   (rotation - paste["rotation"]) % 360, ident, number,
+                   "FolioObject" if field["object"] else "FolioField")
 
 
-def _edit(fitz, work, request):
-    path, index, rotation = request["source"]
-    replacement = request["replacement"]
-    if request["region"] is None and request["paste"] is None:
-        with fitz.open(path) as doc:
-            page = doc[index]
-            rotation += page.rotation
-            page.set_rotation(0)
-            return _describe(fitz, _without_annotations(page), rotation)
-
-    paste = request["paste"]
-    place = request["place"]
-    snapshot = work / "source.pdf"
-    with closing(PdfWriter()) as writer:
-        if not write_view_pages(writer, [(path, index)], require_all=False):
-            return {"status": "unsupported"}
-        writer.write(snapshot)
+def _edit_text(fitz, work, request, snapshot, rotation, response, files, idents, object_clips):
+    """The part of a step that MuPDF does. Fills `response`, `files` and
+    `idents`, writes page.pdf and returns (what went wrong or None, rotation)."""
+    replacement, paste, place = request["replacement"], request["paste"], request["place"]
     content = work / "content.pdf"
-    files, response = ["page.pdf"], {"status": "edited"}
     with fitz.open(snapshot) as doc, fitz.open() as art:
         page = doc[0]
         rotation += page.rotation
@@ -888,34 +967,39 @@ def _edit(fitz, work, request):
         # existing redaction annotations and intersecting links.
         page = _without_annotations(page)
         if paste is not None:
-            idents = [uuid4().hex for _ in paste["fields"]]
+            idents += [uuid4().hex for _ in paste["fields"]]
             _paste(fitz, page, rotation, paste, idents)
         else:
             page, blocks, regions = _scan(fitz, page)
-            wanted = request["region"]
+            wanted = request["region"] or []
             if any(not 0 <= i < len(regions) or regions[i]["text"] != text
-                   for i, text in zip(wanted, request["expected"])):
-                return {"status": "unsupported"}
+                   for i, text in zip(wanted, request["expected"] or ())):
+                return "unsupported", rotation
             chosen = [regions[i] for i in wanted]
-            idents = [uuid4().hex for _ in chosen]
+            fresh = [uuid4().hex for _ in chosen]
+            idents += fresh
             move = _page_vector(fitz, rotation, place["shift"]) if place else None
             # Moving or copying takes the glyphs along as they are.
             whole = replacement is None or request["lift"]
             fields = None
-            if whole:
-                alone = fitz.open(snapshot)
-                alone[0].set_rotation(0)
-                fields = _isolate(fitz, _without_annotations(alone[0]), chosen)
+            if whole and chosen:
+                fields = _text_alone(fitz, work, snapshot, chosen)
                 if fields is None and not request["lift"]:
-                    return {"status": "unsupported"}
+                    return "unsupported", rotation
             shape = None
             if request["lift"]:
-                response = {"status": "lifted", "art": None}
-                if fields is not None:
-                    response["art"], more = _save_fields(fitz, work, page, fields, chosen,
+                response |= {"status": "lifted", "art": None}
+                if fields is not None or not chosen:
+                    clips = [(clip, True) for clip in object_clips]
+                    clips += [(_field_bounds(fitz, page, region), False) for region in chosen]
+                    # Objects first, for the text on them to stay on them.
+                    copies = fitz.open(work / "objects.pdf") if object_clips else fields
+                    if object_clips and fields is not None:
+                        copies.insert_pdf(fields)
+                    response["art"], more = _save_fields(fitz, work, page, copies, clips,
                                                          rotation, request["size"])
                     files += more
-                if len(chosen) == 1:
+                if len(chosen) == 1 and not object_clips:
                     layout, more = _save_layout(fitz, work, page, chosen[0], regions,
                                                 obstacles, rotation)
                     response |= layout
@@ -923,38 +1007,91 @@ def _edit(fitz, work, request):
             elif not whole and replacement:
                 shape, status = _replacement_art(
                     fitz, page, chosen[0], regions, replacement, art, obstacles, request["size"],
-                    request["formats"], move, place and place.get("width"))
+                    request["formats"], move, place and place.get("width"), place["scale"][0] if place and "scale" in place else 1.)
                 if status != "edited":
-                    return {"status": status}
-            page = _remove_regions(fitz, page, chosen, blocks)
+                    return status, rotation
+            if chosen:
+                page = _remove_regions(fitz, page, chosen, blocks)
             if page is None:
-                return {"status": "unsupported"}
+                return "unsupported", rotation
             if shape is not None:
                 destination, angle, clip = shape
                 art.subset_fonts()
-                _place(page, destination, art, clip, angle, idents[0])
+                _place(page, destination, art, clip, angle, fresh[0])
             elif whole and not request["lift"]:
-                for number, (region, ident) in enumerate(zip(chosen, idents)):
+                for number, (region, ident) in enumerate(zip(chosen, fresh)):
                     clip = _field_bounds(fitz, page, region)
-                    _place(page, clip + (move.x, move.y, move.x, move.y), fields, clip, 0,
+                    _place(page, _placed_rect(fitz, page, rotation, clip, place), fields, clip, 0,
                            ident, number)
         doc.save(content)
     with pikepdf.open(snapshot) as target, pikepdf.open(content) as edited:
         source_page = edited.pages[0]
-        parts = edited.make_indirect(pikepdf.Dictionary(
-            Contents=source_page.Contents, Resources=source_page.Resources))
-        parts = target.copy_foreign(parts)
+        parts = pikepdf.Dictionary(
+            Contents=source_page.Contents, Resources=source_page.Resources)
+        layers = edited.Root.get("/OCProperties")
+        if layers is not None:
+            parts.Layers = layers
+        parts = target.copy_foreign(edited.make_indirect(parts))
         target.pages[0].Contents = parts.Contents
         target.pages[0].Resources = parts.Resources
+        if layers is not None:
+            # The content names its own copies of the layers, annotations the
+            # ones from before. Either would show if it were not listed.
+            before = target.Root.get("/OCProperties")
+            for new, old, keys in ((parts.Layers, before, ("/OCGs",)),
+                                   (parts.Layers.D, before.D, ("/OFF", "/ON"))):
+                for key in keys:
+                    if key in old:
+                        new[key] = pikepdf.Array([*new.get(key, ()), *old[key]])
+            target.Root.OCProperties = parts.Layers
         target.save(work / "page.pdf")
+    return None, rotation
+
+
+def _edit(fitz, work, request):
+    path, index, rotation = request["source"]
+    if request["region"] is None and request["paste"] is None and not request["objects"]:
+        with fitz.open(path) as doc:
+            page = doc[index]
+            rotation += page.rotation
+            page.set_rotation(0)
+            return _describe(fitz, _without_annotations(page), rotation, path, index)
+
+    paste = request["paste"]
+    snapshot = work / "source.pdf"
+    with closing(PdfWriter()) as writer:
+        if not write_view_pages(writer, [(path, index)], require_all=False):
+            return {"status": "unsupported"}
+        writer.write(snapshot)
+    files, response = ["page.pdf"], {"status": "edited"}
+    idents, object_clips = [], []
+    if request["objects"]:
+        with fitz.open(snapshot) as doc:
+            turn = rotation + doc[0].rotation
+        edited = _edit_objects(fitz, work, snapshot, turn, request)
+        if edited is None:
+            return {"status": "unsupported"}
+        snapshot, idents, object_clips = edited
+    if request["objects"] and not request["region"] and not request["lift"] and paste is None:
+        # Nothing for MuPDF to do.
+        os.replace(snapshot, work / "page.pdf")
+        with fitz.open(work / "page.pdf") as doc:
+            rotation += doc[0].rotation
+    else:
+        status, rotation = _edit_text(fitz, work, request, snapshot, rotation, response, files,
+                                      idents, object_clips)
+        if status:
+            return {"status": status}
     if response["status"] == "edited":
         # The page's fields as they are now save the editor another round trip.
         with fitz.open(work / "page.pdf") as doc:
             page = doc[0]
             page.set_rotation(0)
-            response["scan"] = _describe(fitz, _without_annotations(page), rotation)
-        response["fields"] = [i for i, region in enumerate(response["scan"]["regions"])
-                              if region["id"] in idents]
+            response["scan"] = _describe(fitz, _without_annotations(page), rotation,
+                                         work / "page.pdf")
+        # Counted through, with the objects after the text fields.
+        response["fields"] = [i for i, part in enumerate(
+            response["scan"]["regions"] + response["scan"]["objects"]) if part["id"] in idents]
     return {**response, "files": files}
 
 
