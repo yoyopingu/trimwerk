@@ -9,7 +9,7 @@ in the [README](../README.md#architecture), the rules for changes are in
 
 ```
  tools/shell/     the window, menus, settings
- tools/panels/    the tools in the sidebar      (Crop / Scale, Booklet, OCR …)
+ tools/panels/    the tools                     (Crop / Scale, Booklet, OCR …)
  tools/printing/  the print dialog, and sending the job
  tools/viewer/    tabs, the page on screen, the page manager, the editor
  tools/render/    turns PDF pages into pictures
@@ -19,7 +19,7 @@ A part uses the ones below it. That keeps the consequences of a change small: th
 drawing of pages knows nothing of the print dialog, so work on the dialog leaves
 it alone. There are a few deliberate shortcuts upwards. A tab opens the print
 dialog, printing borrows the arithmetic for booklets and several pages per sheet
-from the tools, and two tools read the settings. A test makes sure that no
+from the tools, and two tools and the viewer read the settings. A test makes sure that no
 modules depend on each other in a circle.
 
 ## A file from opening to saving
@@ -70,8 +70,8 @@ is right on the other.
 
 - **Driver**: the printer maker's program inside Windows. Only the driver knows
   about stapling or paper types. Folio keeps its settings as one closed parcel:
-  it changes the labels it can read (paper, tray, sides, colour, copies) and
-  passes the rest on untouched.
+  it changes the labels it can read (paper, orientation, sides, colour, copies)
+  and passes the rest on untouched. The tray is chosen in the driver's window.
 
 - **Refactoring**: changing how the code is arranged without changing what it
   does. It is done before a larger addition, so that the addition has a clear

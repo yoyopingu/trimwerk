@@ -50,7 +50,9 @@ Imports only point downwards.
    `page_editing` (the pen mode of that page), `page_colour`, `page_grid`,
    `manage` (in-memory page-manager edits), `merge`, `tab`, `tab_base`,
    `search`, `search_marks`, `links`, `bookmarks`, `bookmark_presenter`, `cutting`, `cut_column`, `cut_frame`,
-   `panel`, `rulers`, `shortcuts`.
+   `panel`, `rulers`, `shortcuts`, `navigation`, `options_column`, `document_tabs`,
+   `start_page`, `waiting`, `box_overlay`, `text_frame`, `text_group`,
+   `text_editor`.
 3. **`tools/printing/`** — `dialog` (what / on what / how), `panes` (its groups
    of controls; each knows only its own), `printers` (which queues exist and
    what they can do: every question to CUPS or Qt about a printer),
@@ -118,7 +120,7 @@ Imports only point downwards.
   empty, and the job sends no `media` option. Guessing A4 is how an SRA3 job
   printed an A4 area. Poster, N-Up and booklet are the exception that needs a
   real sheet: they refuse to print until the operator selects a resolvable
-  stock from the paper dropdown. Queue-only sizes keep
+  stock from the paper dropdown (on Windows the sheet is the driver's). Queue-only sizes keep
   their measured dimensions as a `Custom.…` key; source-sized fallback is never
   allowed for imposed output.
 - A page copied in the page manager is a second entry for the *same* source

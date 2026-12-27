@@ -43,10 +43,18 @@ finished yet.
   the job cannot ask for one size out of a tray holding another. The preview
   then shows the page alone — no sheet, no bleed marks — because none of that
   is known until a size is named. The spooled
-  job is verified against what was requested.
+  job is verified against what was requested. The dialog also prints posters,
+  several pages per sheet and booklets, can send pages as pictures (**Als
+  Bitmap**) and can write the job to a PDF file (**In PDF drucken**).
+- On Windows the paragraph above differs: paper size and tray are set in the
+  driver's own window (**Eigenschaften…**), as in other Windows programs, and
+  the dialog says which sheet that is. Settings only the driver knows, such as
+  stapling, are set there too and hold while the print dialog is open. The
+  printer interface takes RGB only, so CMYK is converted on the way.
 
-**Tools** (left sidebar; an open tool takes the list's place, ← brings it back.
-Crop/Scale is **Layout** in the toolbar.)
+**Tools** (listed at the left; an open tool takes the list's place, ← brings it
+back). Three are reached elsewhere: Crop/Scale and Booklet are the two sides of
+**Layout** in the toolbar, Greyscale is the second side of **Seiten verwalten**.
 
 | Tool | What it does |
 | --- | --- |
@@ -80,7 +88,9 @@ fail with a message telling you what is missing.
 | poppler (`pdftoppm`, `pdftocairo`, `pdftotext`, `pdftohtml`) | OCR rendering; image, vector, text/web and EPUB export | yes, for those conversions |
 | `tesseract` + language data | OCR | yes, for OCR |
 | `soffice` (LibreOffice) | opening Office/text/vector files; saving Office documents, presentations and drawings | only for those formats |
-| CUPS (`lp`, `lpstat`) | printing on Linux; Windows prints through the printer's driver | only for printing |
+| CUPS (`lp`, `lpstat`, `lpoptions`) | printing on Linux; Windows prints through the printer's driver | only for printing |
+| `ipptool` (Debian/Ubuntu: `cups-ipp-utils`) | on Linux, asking a printer about its trays and duplex default | no; without it these are not read |
+| `fc-list` (fontconfig) | on Linux, offering installed fonts in the text editor and page numbers | no |
 | `ocrmypdf` | optional OCR back end — adds true deskew and PDF/A | optional |
 
 Without `ocrmypdf`, OCR still produces searchable PDFs by driving `tesseract`
@@ -206,8 +216,10 @@ resize it.
 The app is single-instance: launching it again while a window is open hands the
 files to that window instead of starting a second copy.
 
-`install.sh` / `uninstall.sh` install a desktop entry and launcher for a
-system-wide setup; they are optional and not needed to run from the repo.
+`install.sh` / `uninstall.sh` install a copy of Folio for the current user, with
+a desktop entry and a `folio` command; they are optional and not needed to run
+from the repo. `install.sh` installs the system programs and Python packages it
+needs, except LibreOffice and `ipptool`.
 
 ### When something goes wrong
 
@@ -307,9 +319,10 @@ Four layers, and imports only ever point downwards.
 **`tools/viewer/` — showing it.** One module per part: `model`, `canvas`,
 `single_page`, `page_editing`, `page_colour`, `page_grid`, `manage`, `merge`,
 `tab`, `panel`, `options_column` (shared by the page manager and the sort view),
-`navigation` (the column at the right edge), `search`, `cutting` (with
-`cut_column` and `cut_frame`: trimming edges) and `waiting` (the tab of a document
-that cannot be shown yet, or not at all).
+`navigation` (the column at the right edge), `search`, `links`, `bookmarks` (with
+`bookmark_presenter`), `rulers`, `shortcuts`, `text_frame` and `text_group` (the
+pen mode's text), `cutting` (with `cut_column` and `cut_frame`: trimming edges)
+and `waiting` (the tab of a document that cannot be shown yet, or not at all).
 
 **`tools/printing/` — putting it on paper.** `dialog` decides what to print, on
 what, and how; `panes` holds its controls; `printers` asks the system which
@@ -341,20 +354,23 @@ And the rest of `tools/`:
 
 | Module | Responsibility |
 | --- | --- |
-| `_base.py` | `BasePanel`, the contract every tool panel follows — current-file bar, log box, the run button, and `run_async()` for off-thread work. Also `displayed_pdf()`, which flattens the page manager's in-memory edits into a temp PDF so tools operate on what the user sees rather than what is on disk. |
+| `_base.py` | `BasePanel`, the contract every tool panel follows — head, options, message line, the run button, and `run_async()` for off-thread work. Also `displayed_pdf()`, which flattens the page manager's in-memory edits into a temp PDF so tools operate on what the user sees rather than what is on disk. |
 | `jobs.py` | The one mechanism for background work: owned, cancellable, and waited for at shutdown. `Progress` is what a worker body is handed — a progress reporter that also carries the Stop flag and can run a subprocess that dies with it. |
 | `app_state.py` | Small singleton holding the current document, page model and page, plus the signals other parts subscribe to (`pdf_changed`, `result_ready`, `status_message`). How a tool finds the open file without asking for one. |
 | `input_formats.py` / `multi_open.py` | Input capabilities from Pillow and LibreOffice registries; shared file-dialog filters and PDF conversion through img2pdf, Ghostscript and LibreOffice. |
 | `theme.py` | The live palette every widget paints with, and the switch between light and dark. Shared by the viewer, the panels, the print dialog and the window, so it belongs to none of them. |
 | `colorspace.py` | Which colour spaces a page uses, read from the file's structure — declared spaces, image spaces, and the colour operators in the content streams, recursing into Form XObjects. Shared by the viewer's label, the Farbprofil tool and the greyscale scan, which each used to have their own copy and disagree. Read through one open of the file for the whole document, not one per page: opening a 500-page PDF costs 83 ms and reading every page out of it 181 ms, so asking page by page made a long document slow to browse precisely because it was long. |
 | `i18n.py` | `tr()` and the German→English string table. German source strings are the keys. |
+| `system.py` | What Linux and Windows do differently outside printing: folders, finding programs, how to install a missing one. |
+| `export.py` | The formats of **Save As** and **Datei exportieren**, and their converters. |
+| `document_data.py` | Keeps bookmarks, title, attachments, page numbering and named targets when pages are written anew. |
 | `paper.py` | The paper sizes the application offers, in one place — built-ins plus whatever the shop adds in Einstellungen ▸ Papierformate. Every size dropdown in the app is built from it: the tools, the print dialog and its fallback list. There were three separate tables before, and they had drifted: the tools reached A0 and had never heard of SRA3. Hiding a size takes it off the dropdowns without stopping it resolving, so a job saved with one keeps working. |
 | `logging_setup.py` | The log files and everything that feeds them: rotation, the exception hooks for the main thread and every worker thread, Qt's own message handler, and `faulthandler` for native crashes. Installed from `app.py` before the panels are imported, so a failure while importing them is still recorded. Deliberately Qt-free — it hands failures to a registered reporter rather than drawing anything itself. |
 | `shell/crash_report.py` | The other half: the dialog that shows a failure to the user, the plain-language guesses at its cause, and the report of a native crash the previous run died of. Marshals onto the GUI thread, since the thread that failed is rarely the one that may build a widget. |
 | `plugin_manager.py` | Discovers `BasePanel` subclasses in `plugins/`, and the panel for installing them. |
 
 Drop a `.py` file defining a `BasePanel` subclass with a `PLUGIN_NAME` into
-`plugins/` and it appears in the sidebar on next start.
+`plugins/` and it appears in the tool list on next start.
 
 ---
 
@@ -625,7 +641,7 @@ and is outside this tool's editing support.
 ### Save and convert
 
 Opening files converts supported inputs to PDF, including from the command
-line, drag and drop, the multi-file merge preview, and the image-to-PDF tool:
+line, drag and drop and the multi-file merge preview:
 
 - Images: the installed Pillow readers determine the list, including JPEG,
   PNG, TIFF, GIF, WebP, JPEG 2000, AVIF, QOI, PSD, icons, portable bitmaps,
