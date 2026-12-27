@@ -119,12 +119,12 @@ class GuideSurface:
                 else Qt.CursorShape.SplitHCursor)
 
     def _hover_guide(self, point):
-        """Remember which pinned guide is pointed at; None when the pointer
-        has left."""
+        """Remember which guide is pointed at, to draw it thicker and, if it is
+        pinned, with its distances. None when the pointer has left."""
         guide = self._drag_guide
         if guide is None and point is not None:
             guide = self._guide_at(point)
-        hover = (guide, QPointF(point)) if guide and guide[2] and point is not None else None
+        hover = (guide, QPointF(point)) if guide and point is not None else None
         if hover != self._hover:
             self._hover = hover
             self.update()
@@ -162,9 +162,10 @@ class GuideSurface:
 
     def _paint_guides(self, p):
         for pinned, colour in ((False, GUIDE_COLOUR), (True, dimensions.PINNED_COLOUR)):
-            p.setPen(QPen(colour, 1))
             for axis in ("h", "v"):
-                for pos in self._guide_store(axis, pinned):
+                for i, pos in enumerate(self._guide_store(axis, pinned)):
+                    held = self._hover is not None and self._hover[0] == (axis, i, pinned)
+                    p.setPen(QPen(colour, 2 if held else 1))
                     self._paint_line(p, axis, pos)
         if self._preview is not None:
             axis, pos, pinned = self._preview
@@ -191,7 +192,7 @@ class GuideSurface:
             if 0 <= position <= extent:
                 points[axis].append(position)
                 focus = (axis, position, None)
-        elif self._hover is not None:
+        elif self._hover is not None and self._hover[0][2]:
             (axis, index, _), pointer = self._hover
             if index < len(points[axis]):
                 focus = (axis, points[axis][index], pointer)
