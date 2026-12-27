@@ -143,7 +143,7 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .list{padding:8px;overflow:auto;flex:1}
 
 /* The tools, as the main thing on this side. The tile's colour says what kind
-   of work it is, in the four inks: cyan arranges pages, magenta adds content,
+   of work it is, in the four inks: magenta adds content,
    yellow checks and converts colour, black puts files out. */
 .tool{width:100%;height:54px;padding:0 10px 0 8px;display:flex;align-items:center;gap:12px;border-radius:var(--R);text-align:left}
 .tile{width:38px;height:38px;border-radius:var(--R);display:grid;place-items:center;flex:none;background:var(--t);color:var(--ti)}
@@ -309,6 +309,10 @@ svg.p{display:block;background:#fff}
 [data-theme=dark] .inks .tile{background:var(--ti)}[data-theme=dark] .pv p,[data-theme=dark] .pv .n{color:var(--ink)}
 #over{align-items:start}#over .w{flex:none;aspect-ratio:1360/860}
 
+/* booklet */
+.wh.dim{opacity:.45}.wh.dim button:disabled,.wh.dim input:disabled{opacity:1}.c:has(input:disabled){opacity:.45;cursor:default}
+.booksum p{margin:0 0 2px;color:var(--mid)}.booksum .no{color:var(--bad);font-weight:600}
+
 /* page manager: greyscale side */
 /* The frame says what a page becomes. Two colours only: neutral for grey,
    petrol for colour. Soft and thin is Folio's own finding, strong and thick
@@ -322,7 +326,7 @@ svg.p{display:block;background:#fff}
 .card span.gs{white-space:nowrap;color:var(--mid)}.card span.gs b{color:var(--ink);font-weight:600}.byhand span.gs{color:var(--ink);font-weight:600}.from span.gs{color:var(--soft-ink)}
 .gkey::before{content:"";width:12px;height:12px;border-radius:3px;box-shadow:inset 0 0 0 3px var(--k);flex:none}
 .grid.pickgrey{user-select:none}
-#side.mg .mswitch{flex:none;margin:12px 18px 4px;display:grid;grid-template-columns:1fr 1fr}.mswitch button{height:32px;font-weight:600}
+.mswitch{flex:none;margin:12px 18px 4px;display:grid;grid-template-columns:1fr 1fr}.mswitch.wide{grid-template-columns:3fr 2fr}.mswitch button{height:32px;font-weight:600}
 .gkey{display:flex;align-items:center;gap:7px;font-weight:600;margin-bottom:4px}.gkey small{margin-left:auto;font-weight:400;font-size:12px;color:var(--mid)}
 .pagesf{display:block;width:100%;height:32px;min-height:32px;max-height:55px;box-sizing:border-box;padding:6px 11px;line-height:19px;resize:none;border:1px solid var(--edge);border-radius:var(--r);background:var(--field);color:var(--ink);font:inherit;line-height:19px;overflow:auto;margin-bottom:8px}
 .under{padding:0 0 3px 27px}.under.off{opacity:.38}.under label{display:flex;justify-content:space-between;color:var(--mid);font-size:12px;line-height:17px}.under output{color:var(--ink);font-variant-numeric:tabular-nums}.sl{display:flex;align-items:center;gap:7px;height:21px;font-size:12px;color:var(--low)}.sl input{flex:1;min-width:0}
@@ -401,12 +405,12 @@ const blank={src:-1,rot:0};
 
 /* state */
 let uid=0;const mk=(src,rot=0)=>({src,rot,id:++uid});
-const S={mode:'view',clip:[],nth:0,split:1,tool:null,page:0,zoom:1,fit:false,grey:false,from:null,rulers:false,lrul:true,lv:'sheet',mem:{},w:220,theme:'light',acc:'blue',over:true,gm:'Datei',box:'media',print:false,sheet:0,checked:false,
+const S={mode:'view',clip:[],nth:0,split:1,tool:null,page:0,zoom:1,fit:false,grey:false,book:false,from:null,rulers:false,lrul:true,lv:'sheet',mem:{},w:220,theme:'light',acc:'blue',over:true,gm:'Datei',box:'media',print:false,sheet:0,checked:false,
  pages:D.map((_,i)=>mk(i)),sel:new Set(),undo:[],redo:[],tab:0,dirty:false,anchor:0,pp:0};
 const F={paper:'Wie Vorlage',scale:100,ml:0,mr:0,mt:0,mb:0,bfmt:'Unverändert',bw:210,bh:297,mir:0,tfmt:'Abstände zur BleedBox',tw:204,th:291,eq:false,marks:false,nup:false,cols:2,rows:2,gap:0,
- booknorm:true,pos:'Unten Mitte',start:1,skip:0,size:10,dist:20,tolOne:20,tolShare:20,share:1.500,how:'share',
+ booknorm:true,bpaper:'Wie Quellseite × 2',bq:true,bsw:420,bsh:297,pos:'Unten Mitte',start:1,skip:0,size:10,dist:20,tolOne:20,tolShare:20,share:1.500,how:'share',
  printer:'In PDF drucken',copies:1,sort:'a',range:'all',rng:'1-4',rev:false,hand:'size',fit:'fit',pct:100,psize:'Wie im Drucker eingestellt',duplex:false,ori:'auto'};
-const TOOLS=[['book','Broschüre / Ausschießen','c','Seiten für Hefte anordnen'],['hash','Seitenzahlen','c','Auf jede Seite stempeln'],0,['scan','OCR – Texterkennung','m','Scans durchsuchbar machen'],['form','Formulare / Reduzieren','m','Felder ausfüllen und einbetten'],0,['check','Druckvorstufenprüfung','y','Auf Drucktauglichkeit prüfen'],['drop','Farbprofil / CMYK','y','Profil prüfen und umwandeln'],0,['out','Datei exportieren','k','PDF/X, TIFF, Word und mehr'],['zip','Komprimieren','k','Dateigröße verringern'],['plug','Plugin-Manager','k','Eigene Werkzeuge verwalten']];
+const TOOLS=[['hash','Seitenzahlen','m','Auf jede Seite stempeln'],['scan','OCR – Texterkennung','m','Scans durchsuchbar machen'],['form','Formulare / Reduzieren','m','Felder ausfüllen und einbetten'],0,['check','Druckvorstufenprüfung','y','Auf Drucktauglichkeit prüfen'],['drop','Farbprofil / CMYK','y','Profil prüfen und umwandeln'],0,['out','Datei exportieren','k','PDF/X, TIFF, Word und mehr'],['zip','Komprimieren','k','Dateigröße verringern'],['plug','Plugin-Manager','k','Eigene Werkzeuge verwalten']];
 const tile=t=>`<span class="tile t${t[2]}">${ic(t[0])}</span>`;
 const PAPER={'Wie Vorlage':[210,297],'A4':[210,297],'SRA4':[225,320],'A3':[297,420],'SRA3':[320,450]};
 
@@ -422,7 +426,6 @@ const txt=(k,ph)=>`<input class="f" id="f-${k}" data-f="${k}" placeholder="${ph}
 
 const lead=t=>`<p class="lead">${t}</p>`;
 const FORM={
- book:()=>['Ausführen',grp('Ausgabeformat',sel('bpaper',['Wie Quellseite × 2 (automatisch)','A3','SRA3'])+chk('bq','Querformat',1)+'<p class="hint">Der Bogen, auf den gedruckt wird. Zwei Seiten liegen nebeneinander darauf, A3 quer nimmt also zwei A4-Seiten auf.</p>')+grp('Seiten normalisieren',chk('booknorm','Vor dem Ausschießen normalisieren')+'<p class="hint">Alle Seiten werden auf ihre Hälfte des Bogens gebracht. Proportionen bleiben erhalten, der Rand wird aufgefüllt.</p>')],
  hash:()=>['Ausführen',lead('Seitenzahlen auf jede Seite stempeln.')+grp('Einstellungen',row('Position',sel('pos',['Unten Mitte','Unten links','Unten rechts','Oben Mitte','Oben links','Oben rechts']))+row('Präfix',txt('pre','z. B. Seite'))+row('Suffix',txt('suf','z. B. / {gesamt}'))+row('Startnummer',num('start'))+row('Erste N Seiten überspringen',num('skip'))+row('Schriftart',sel('font',['Helvetica','Times','Courier']))+row('',`<div class="line">${chk('bold','Fett')}${chk('ital','Kursiv')}</div>`)+row('Schriftgröße',num('size','pt'))+row('Abstand vom Rand',num('dist','pt')))],
  scan:()=>['Ausführen',lead('Gescannte PDFs durchsuchbar machen.')+`<div class="res"><span class="ok">${ic('tick')}</span><div>tesseract<small>Erzeugt durchsuchbare PDFs. Sprachpakete: afr, deu, eng</small></div></div><div class="res"><span class="warn">${ic('warn')}</span><div>ocrmypdf fehlt<small>Optional, bringt echtes Begradigen und PDF/A</small></div></div>`+grp('Einstellungen',row('Sprache',sel('lang',['Deutsch (deu)','Englisch (eng)','Afrikaans (afr)']))+chk('desk','Seiten begradigen',1)+chk('skipt','Seiten mit Text überspringen',1))],
  form:()=>['Ausführen',lead('Formularfelder ausfüllen und einbetten.')+'<button class="btn wide" data-a="demo">Felder laden</button>'+grp('Formularfelder','<p class="hint">Noch keine Felder geladen.</p><div style="height:120px"></div>')+chk('flat','Nach dem Speichern reduzieren (für Druck)',1)],
@@ -445,7 +448,7 @@ function strip(){
 /* The same screen light and dark. A click opens it full size. */
 function over(){
  const o=$('#over');o.hidden=!S.over;$('#app').hidden=S.over;if(!S.over){o.innerHTML='';return}
- const h=[S.print?'print':S.mode,S.acc,...(S.mode=='manage'?[S.grey?'grey':'sel']:[])].join();
+ const h=[S.print?'print':S.mode,S.acc,...(S.mode=='manage'?[S.grey?'grey':'sel']:S.mode=='layout'&&S.book?['book']:[])].join();
  o.innerHTML=Object.entries(DS).map(([k,d])=>`<figure><figcaption><b>${d}</b></figcaption><div class="w"><iframe tabindex="-1" title="${d}" src="?embed=${k}#one,${h},${k}"></iframe><button data-a="theme:${k}" aria-label="${d} groß ansehen"></button></div></figure>`).join('');fitOver();
 }
 const fitOver=()=>document.querySelectorAll('#over .w').forEach(w=>{const f=w.firstChild,k=w.clientWidth/1360;f.style.transform=`scale(${k})`;f.style.height=Math.ceil(w.clientHeight/k)+'px'});
@@ -460,16 +463,36 @@ const inset=(k,c,t,s,u,html)=>`<div class="box${S.box==k?' open':''}"><button da
 const mm=(a,b)=>`${+a.toFixed(1)} × ${+b.toFixed(1)} mm`.replaceAll('.',',');
 function piece(){const[a,b]=PAPER[F.paper],m=F.paper=='Wie Vorlage'?2*F.mir:0;return[Math.max(20,a+m+F.ml+F.mr),Math.max(20,b+m+F.mt+F.mb)]}
 function sheet(){const[a,b]=piece();return F.nup?[a*F.cols+F.gap*(F.cols-1),b*F.rows+F.gap*(F.rows-1)]:[a,b]}
-/* what Layout shows: the N-Up sheet, or the single page that goes onto it */
-const onSheet=()=>F.nup&&S.lv=='sheet',shown=()=>onSheet()?sheet():piece();
-const isGrid=()=>S.mode=='manage',ruled=()=>S.mode=='layout'?S.lrul:S.rulers&&S.tool!='book';
+/* Broschüre is the other side of Layout. It takes the pages as they are, puts
+   two on each side of a sheet and orders them so that the stack folds. */
+const isBook=()=>S.mode=='layout'&&S.book,AUTO='Wie Quellseite × 2';
+const pageSize=p=>p.rot%180?[297,210]:[210,297];
+const bookPage=()=>[Math.max(...S.pages.map(p=>pageSize(p)[0])),Math.max(...S.pages.map(p=>pageSize(p)[1]))];
+function bookSheet(){if(F.bpaper==AUTO){const[w,h]=bookPage();return[2*w,h]}if(F.bpaper=='Benutzerdefiniert')return[F.bsw,F.bsh];const[a,b]=PAPER[F.bpaper];return F.bq?[b,a]:[a,b]}
+const bookFits=()=>{const[w,h]=bookPage(),[a,b]=bookSheet();return F.booknorm||w<=a/2+.5&&h<=b+.5};
+function bookArt(){
+ const[w,h]=bookSheet(),{l,r}=spread(S.sheet);let g='';
+ [l,r].forEach((i,n)=>{if(i>=S.pages.length)return;const p=S.pages[i],[a,b]=pageSize(p),k=F.booknorm?Math.min(w/2/a,h/b):1;g+=pg(p,`x="${(n+.5)*w/2-a*k/2}" y="${h/2-b*k/2}" width="${a*k}" height="${b*k}"`)});
+ return g+`<path d="M${w/2} 0v${h}" stroke="#888" stroke-width="1.500" stroke-dasharray="6 5" vector-effect="non-scaling-stroke"/>`+(bookFits()?'':`<rect x="1" y="1" width="${w-2}" height="${h-2}" fill="none" stroke="var(--bad)" stroke-width="4" vector-effect="non-scaling-stroke"/>`);
+}
+function booklet(){
+ const n=S.pages.length,sheets=Math.ceil(n/4),pad=sheets*4-n,own=F.bpaper=='Benutzerdefiniert',off=(on,h)=>on?h:h.replaceAll('<input','<input disabled').replaceAll('<button','<button disabled'),ok=bookFits(),[w,h]=bookPage();
+ if(!own)[F.bsw,F.bsh]=bookSheet();
+ return `<div class="scroll">${grp('Ausgabeformat',row('Bogen',sel('bpaper',[AUTO,'A4','SRA4','A3','SRA3','Benutzerdefiniert']))+`<div class="wh${own?'':' dim'}"><span>B</span>${off(own,num('bsw','mm'))}<span>H</span>${off(own,num('bsh','mm'))}</div>`+off(F.bpaper!=AUTO&&!own,chk('bq','Querformat',1))+'<p class="hint">Der Bogen, auf den gedruckt wird. Zwei Seiten liegen nebeneinander darauf, A3 quer nimmt also zwei A4-Seiten auf.</p>')}${grp('Seiten normalisieren',chk('booknorm','Vor dem Ausschießen normalisieren')+'<p class="hint">Alle Seiten werden auf ihre Hälfte des Bogens gebracht. Proportionen bleiben erhalten, der Rand wird aufgefüllt.</p>')}</div>
+  <div class="foot top booksum">${ok?`<p>${n} Seiten auf ${sheets} ${sheets==1?'Bogen':'Bögen'}, beidseitig.${pad?` ${pad==1?'Eine Seite bleibt':pad+' Seiten bleiben'} am Ende leer.`:''}</p>`:`<p class="no">Der Bogen ist zu klein. In Originalgröße braucht er mindestens ${mm(2*w,h)}.</p>`}</div><div class="foot"><button class="btn" data-a="bookreset">Zurücksetzen</button><span class="grow"></span><button class="btn pri" data-a="demo" ${ok?'':'disabled'}>Broschüre erstellen …</button></div>`;
+}
+/* what Layout shows: a booklet sheet, the N-Up sheet, or the single page that goes onto it */
+const onSheet=()=>F.nup&&S.lv=='sheet'&&!S.book,shown=()=>isBook()?bookSheet():onSheet()?sheet():piece();
+const isGrid=()=>S.mode=='manage',ruled=()=>S.mode=='layout'?S.lrul:S.rulers;
 const LOG={hash:'Bereit.'};
 function side(){
  const el=$('#side');el.className=S.mode=='manage'?'mg':S.tool||S.mode=='layout'?'form':'';$('#body').className=S.mode=='manage'?'manage':empty()?'empty':'';
  const old=el.querySelector('.scroll')?.scrollTop||0;
  if(S.mode=='manage'){el.innerHTML=manage();el.querySelectorAll('.pagesf').forEach(t=>t.style.height=Math.min(55,t.scrollHeight+2)+'px');el.querySelector('.scroll').scrollTop=old;return}
  if(S.mode=='layout'){const p=piece(),m=2*F.mir;
-  el.innerHTML=`<div class="head flat"><h2>Zuschneiden / Skalieren</h2></div><div class="scroll">`+
+  const sw=`<div class="seg mswitch wide" role="group" aria-label="Art des Layouts">${[[0,'Zuschneiden / Skalieren'],[1,'Broschüre']].map(([k,t])=>`<button data-a="book:${k}" class="${+S.book==k?'on':''}" aria-pressed="${+S.book==k}">${t}</button>`).join('')}</div>`;
+  if(S.book){el.innerHTML=sw+booklet();el.querySelector('.scroll').scrollTop=old;return}
+  el.innerHTML=sw+`<div class="scroll">`+
   inset('media','var(--low)','Papierformat','Blattgröße',mm(...p),row('Format',sel('paper',Object.keys(PAPER)))+row('Skalierung',num('scale','%'))+'<h3 class="sub">Ränder</h3><div class="two">'+[['ml','Links'],['mr','Rechts'],['mt','Oben'],['mb','Unten']].map(([k,l])=>`<div><label for="f-${k}">${l}</label>${num(k,'mm')}</div>`).join('')+`</div>${chk('eq','Alle gleich')}<p class="hint">+ erweitert das Papier, − schneidet ab.</p>`)+
   inset('bleed','var(--bleed)','Beschnitt','BleedBox',mm(F.bw+m,F.bh+m),row('Format',sel('bfmt',['Unverändert','Wie Blattgröße','Benutzerdefiniert']))+`<div class="wh"><span>B</span>${num('bw','mm')}<span>H</span>${num('bh','mm')}</div>`+row('Inhalt skalieren',sel('bfit',['Proportional skalieren','Skalieren und beschneiden','Skalieren und verzerren']))+row('Gespiegelter Beschnitt',num('mir','mm'))+'<p class="hint">Zusätzlich je Seite, außerhalb der Größe oben. Der Rand des Motivs wird nach außen gespiegelt.</p>')+
   inset('trim','var(--trim)','Endformat','TrimBox',mm(F.tw,F.th),row('Format',sel('tfmt',['Abstände zur BleedBox','A4','A5','Benutzerdefiniert']))+`<div class="wh"><span>B</span>${num('tw','mm')}<span>H</span>${num('th','mm')}</div>`+chk('marks','Schnittmarken hinzufügen')+row('Muster',sel('mk',['Eckmarken mit Schnitthilfen (1 mm)','Eckmarken'])))+
@@ -534,7 +557,6 @@ function stage(){
   /* all pages at once: smaller until they fit, but still recognisable */
   if(S.fit){const el=v.firstChild;let w=S.w;while(w>MINW&&v.scrollHeight>v.clientHeight)el.style.setProperty('--w',(w-=4)+'px')}
   v.scrollTop=top;return}
- if(S.tool=='book'){const w=Math.min(fitW(),fitH()*420/297)*S.zoom,s=spread(S.sheet);v.innerHTML=`<div class="mid">${two(s.l,s.r,`style="width:${w}px"`)}</div>`;mat();return}
  const p=at(S.page);
  if(S.mode=='layout'){
   const[w,h]=shown(),k=Math.min(fitW()/w,fitH()/h)*S.zoom;let g='';
@@ -543,7 +565,7 @@ function stage(){
    return R(F.bw+2*F.mir,F.bh+2*F.mir,'#cc2f45')+R(F.tw,F.th,'#0a8f66')+m};
   const place=(q,x,y,s)=>pg({...q,rot:0},`x="${x}" y="${y}" width="${210*s}" height="${297*s}"`)+boxes(x,y,s);
   const s=F.scale/100,[pw,ph]=piece(),one=(q,x,y)=>place(q,x+(pw+F.ml-F.mr-210*s)/2,y+(ph+F.mt-F.mb-297*s)/2,s);
-  if(onSheet())for(let i=0;i<F.cols*F.rows;i++)g+=one(at(S.page+i),(i%F.cols)*(pw+F.gap),(i/F.cols|0)*(ph+F.gap));else g=one(p,0,0);
+  if(isBook())g=bookArt();else if(onSheet())for(let i=0;i<F.cols*F.rows;i++)g+=one(at(S.page+i),(i%F.cols)*(pw+F.gap),(i/F.cols|0)*(ph+F.gap));else g=one(p,0,0);
   v.innerHTML=`<div class="mid${ruled()?' rul':''}"><svg class="sheet" id="sh" style="width:${w*k}px;overflow:hidden" viewBox="0 0 ${w} ${h}">${g}</svg></div>`;if(ruled())geo={k};
  }else{
   const q=p.rot%180!=0,w=q?297:210,h=q?210:297,k=Math.min(fitW()/w,fitH()/h)*S.zoom;
@@ -554,7 +576,7 @@ function stage(){
  }
  v.scrollTop=top;v.scrollLeft=left;mat();rule();
 }
-function mat(){const m=$('#view .mid'),p=m?.querySelector('.sheet');if(!p)return;const a=m.getBoundingClientRect(),b=p.getBoundingClientRect(),k=b.width/(S.tool=='book'?420:S.mode=='layout'?shown()[0]:at(S.page).rot%180?297:210);
+function mat(){const m=$('#view .mid'),p=m?.querySelector('.sheet');if(!p)return;const a=m.getBoundingClientRect(),b=p.getBoundingClientRect(),k=b.width/(S.mode=='layout'?shown()[0]:at(S.page).rot%180?297:210);
  m.style.setProperty('--g',k*(k<1.300?20:10)+'px');m.style.setProperty('--gx',b.left-a.left+'px');m.style.setProperty('--gy',b.top-a.top+'px')}
 function rule(){
  const v=$('#view');v.querySelectorAll('.ruler').forEach(e=>e.remove());if(!geo)return;
@@ -565,43 +587,41 @@ function rule(){
 }
 function status(){
  const el=$('#status'),ra=$('#rail'),e=empty(),g=S.mode=='manage';el.hidden=e;ra.hidden=false;
- const bk=S.tool=='book',n=bk?Math.ceil(S.pages.length/4)*2:S.pages.length,cur=bk?S.sheet:S.page,q=at(S.page).rot%180!=0;
- const info=S.mode=='manage'?S.grey?[`${n} Seiten`,`SW: ${n-greyNums()[2]}`,`Farbe: ${greyNums()[2]}`,...(S.from!=null?[`Bereich ab Seite ${S.pages.findIndex(p=>p.id==S.from)+1}: jetzt die letzte Seite anklicken`]:[])]:[`${n} Seiten`,`${S.sel.size} ausgewählt`]:bk?[`Blatt ${(cur>>1)+1} / ${n/2}, ${cur%2?'Rückseite':'Vorderseite'}`,'420 × 297 mm']:S.mode=='layout'?[`Seite ${cur+1} / ${n}`,`MediaBox ${mm(...shown())}`,`BleedBox ${mm(F.bw+2*F.mir,F.bh+2*F.mir)}`,`TrimBox ${mm(F.tw,F.th)}`]:[`${q?'297 × 210':'210 × 297'} mm`,'RGB'];
+ const bk=isBook(),n=bk?Math.ceil(S.pages.length/4)*2:S.pages.length,cur=bk?S.sheet:S.page,q=at(S.page).rot%180!=0;
+ const info=S.mode=='manage'?S.grey?[`${n} Seiten`,`SW: ${n-greyNums()[2]}`,`Farbe: ${greyNums()[2]}`,...(S.from!=null?[`Bereich ab Seite ${S.pages.findIndex(p=>p.id==S.from)+1}: jetzt die letzte Seite anklicken`]:[])]:[`${n} Seiten`,`${S.sel.size} ausgewählt`]:bk?[`Bogen ${(cur>>1)+1} / ${n/2}, ${cur%2?'Rückseite':'Vorderseite'}`,(({l,r})=>`Seiten ${[l,r].map(i=>i<S.pages.length?i+1:'leer').join(' und ')}`)(spread(cur)),mm(...bookSheet())]:S.mode=='layout'?[`Seite ${cur+1} / ${n}`,`MediaBox ${mm(...shown())}`,`BleedBox ${mm(F.bw+2*F.mir,F.bh+2*F.mir)}`,`TrimBox ${mm(F.tw,F.th)}`]:[`${q?'297 × 210':'210 × 297'} mm`,'RGB'];
  el.innerHTML=`<div>${info.map(t=>`<span>${t}</span>`).join('')}</div><div><span>Stadtgarten_Programm.pdf</span></div>`;
  /* Each view has tools of its own at the top. They stay there and are greyed out
-    where they make no sense: a booklet sheet is
-    no page to edit, and without N-Up there is no sheet. Below, page and zoom are
-    the same everywhere. */
- const off=e||bk||g,no=off&&!e?' (hier nicht verfügbar)':'';
- const own=S.mode=='manage'?'':S.mode=='layout'?btn('rulers','ruler','Lineale (Strg+R)',S.lrul)+'<hr>'+btn('lv:page','one','Einzelne Seite zeigen',!onSheet())+btn('lv:sheet','grid',F.nup?'Druckbogen zeigen':'Druckbogen zeigen (N-Up ist aus)',onSheet(),!F.nup)
-  :btn('demo','text','Text und Objekte bearbeiten'+no,0,off)+btn('rulers','ruler','Lineale (Strg+R)'+no,S.rulers&&!off,off)+btn('demo','crop','Grob zuschneiden'+no,0,off);
+    where they make no sense: without N-Up there is no sheet, and a booklet is
+    nothing but sheets. Below, page and zoom are the same everywhere. */
+ const own=S.mode=='manage'?'':S.mode=='layout'?btn('rulers','ruler','Lineale (Strg+R)',S.lrul)+'<hr>'+btn('lv:page','one',bk?'Einzelne Seite zeigen (hier nicht verfügbar)':'Einzelne Seite zeigen',!bk&&!onSheet(),bk)+btn('lv:sheet','grid',F.nup||bk?'Druckbogen zeigen':'Druckbogen zeigen (N-Up ist aus)',bk||onSheet(),!bk&&!F.nup)
+  :btn('demo','text','Text und Objekte bearbeiten',0,e)+btn('rulers','ruler','Lineale (Strg+R)',S.rulers&&!e,e)+btn('demo','crop','Grob zuschneiden',0,e);
  ra.innerHTML=own+`<span class="grow"></span>${btn('go:-1','up',g?'Vorherige Seiten':'Vorherige Seite')}${g?'<output class="rng" id="pgno" aria-label="Angezeigte Seiten"></output>':`<input type="text" id="pgno" aria-label="Seite" ${e?'disabled':''}>`}<small>von ${e?0:n}</small>${btn('go:1','down',g?'Nächste Seiten':'Nächste Seite')}<hr>`+(g?`<span>&nbsp;</span>${btn('thumb:30','plus','Vorschaubilder vergrößern')}${btn('thumb:-30','minus','Vorschaubilder verkleinern')}${btn('fit','fitall',S.fit?'Vorherige Größe':'Alle Seiten zeigen',S.fit)}`
   :`${btn('zoom:+','plus','Vergrößern',0,e)}<span id="pct"></span>${btn('zoom:-','minus','Verkleinern',0,e)}<button class="t" data-a="zoom:real" title="Originalgröße (Strg+1)" ${e?'disabled':''}>1:1</button>`);pct();pos();
 }
 /* Where in the document we are. A grid scrolls through itself; a page view
    has all pages on one track, each as high as the zoomed page. */
-const count=()=>S.tool=='book'?Math.ceil(S.pages.length/4)*2:S.pages.length;
-const where=()=>{const v=$('#view'),V=v.clientHeight,H=v.scrollHeight;return isGrid()?{T:H,V,P:v.scrollTop}:{T:count()*H,V,H,P:(S.tool=='book'?S.sheet:S.page)*H+v.scrollTop}};
+const count=()=>isBook()?Math.ceil(S.pages.length/4)*2:S.pages.length;
+const where=()=>{const v=$('#view'),V=v.clientHeight,H=v.scrollHeight;return isGrid()?{T:H,V,P:v.scrollTop}:{T:count()*H,V,H,P:(isBook()?S.sheet:S.page)*H+v.scrollTop}};
 const cards=()=>{const v=$('#view'),a=v.getBoundingClientRect().top-v.scrollTop;return[...v.querySelectorAll('.card')].map(c=>c.getBoundingClientRect().top-a-22)};
 /* first and last page of a grid that are on screen, at least by half */
 const seen=()=>{const v=$('#view').getBoundingClientRect(),q=[...document.querySelectorAll('#view .ph')].map(p=>{const b=p.getBoundingClientRect();return(Math.min(b.bottom,v.bottom)-Math.max(b.top,v.top))/b.height}),m=Math.min(.5,Math.max(...q))-.001;return[q.findIndex(x=>x>=m),q.findLastIndex(x=>x>=m)]};
 function moveTo(P){
  const v=$('#view'),w=where();P=Math.max(0,Math.min(w.T-w.V,P));
- if(!isGrid()){const n=Math.min(count()-1,Math.floor((P+w.V/2)/w.H)),k=S.tool=='book'?'sheet':'page';if(S[k]!=n){S[k]=n;stage();status()}P-=n*w.H}
+ if(!isGrid()){const n=Math.min(count()-1,Math.floor((P+w.V/2)/w.H)),k=isBook()?'sheet':'page';if(S[k]!=n){S[k]=n;stage();status()}P-=n*w.H}
  v.scrollTop=P;pos();
 }
 function pos(){
  const t=$('#track'),i=t.firstChild,f=$('#pgno'),e=empty(),up=$('#rail [data-a="go:-1"]'),dn=$('#rail [data-a="go:1"]');if(!f)return;
  const w=where(),L=t.clientHeight-6,none=e||w.T<=w.V+1,h=Math.max(30,L*w.V/w.T);i.hidden=none;i.style.height=h+'px';i.style.top=3+(L-h)*w.P/Math.max(1,w.T-w.V)+'px';
- const g=isGrid(),[n,m]=g?seen():[S.tool=='book'?S.sheet:S.page];
+ const g=isGrid(),[n,m]=g?seen():[isBook()?S.sheet:S.page];
  if(g)f.innerHTML=n==m?n+1:`${n+1}–<wbr>${m+1}`;else if(document.activeElement!=f)f.value=e?'':n+1;
- const l=t.lastChild;l.style.top=i.offsetTop+i.offsetHeight/2+'px';l.textContent=g?`${n==m?'Seite':'Seiten'} ${f.textContent}`:`${S.tool=='book'?'Bogenseite':'Seite'} ${n+1}`;t.setAttribute('aria-valuenow',n+1);t.setAttribute('aria-valuemax',count());
+ const l=t.lastChild;l.style.top=i.offsetTop+i.offsetHeight/2+'px';l.textContent=g?`${n==m?'Seite':'Seiten'} ${f.textContent}`:`${isBook()?'Bogenseite':'Seite'} ${n+1}`;t.setAttribute('aria-valuenow',n+1);t.setAttribute('aria-valuemax',count());
  up.disabled=e||(isGrid()?w.P<=1:n<1);dn.disabled=e||(isGrid()?w.P>=w.T-w.V-1:n>=count()-1);
 }
 /* every view keeps its own zoom and place */
-const key=()=>S.mode+(S.tool=='book'?S.tool:'');
+const key=()=>S.mode+(isBook()?'book':'');
 function swapView(f){S.mem[key()]={zoom:S.zoom,w:S.w,fit:S.fit,top:$('#view').scrollTop,left:$('#view').scrollLeft};f();const m=S.mem[key()]||{zoom:1,w:220,top:0,left:0};S.zoom=m.zoom;S.w=m.w;S.fit=!!m.fit;all();$('#view').scrollTo(m.left,m.top);pos()}
-const pct=()=>{if(isGrid())return;if(empty()){$('#pct').textContent='–';return}const s=$('#sh')||$('#view .sheet');if($('#pct'))$('#pct').textContent=s?Math.round(s.getBoundingClientRect().width/((S.tool=='book'?420:S.mode=='layout'?shown()[0]:at(S.page).rot%180?297:210)*96/25.4)*100)+'%':''};
+const pct=()=>{if(isGrid())return;if(empty()){$('#pct').textContent='–';return}const s=$('#sh')||$('#view .sheet');if($('#pct'))$('#pct').textContent=s?Math.round(s.getBoundingClientRect().width/((S.mode=='layout'?shown()[0]:at(S.page).rot%180?297:210)*96/25.4)*100)+'%':''};
 
 /* print */
 const list=()=>{let a=S.pages.map((_,i)=>i);if(F.range=='cur')a=[Math.min(S.page,a.length-1)];if(F.range=='rng')a=parse(F.rng);return F.rev?a.reverse():a};
@@ -646,7 +666,7 @@ const put=(k,v)=>{if(!EDGE.includes(k))v=Math.max(['copies','cols','rows','size'
  if(F.eq&&EDGE.includes(k))EDGE.forEach(e=>F[e]=v);if(k=='bw'||k=='bh')F.bfmt='Benutzerdefiniert';if(k=='tw'||k=='th')F.tfmt='Benutzerdefiniert';if((k=='bw'||k=='bh')&&F.tfmt[0]=='A'&&F.tfmt[1]=='b'){F.tw=F.bw-6;F.th=F.bh-6}};
 const fmt=k=>{if(k=='bfmt'&&F.bfmt!='Benutzerdefiniert'){[F.bw,F.bh]=F.bfmt[0]=='U'?[210,297]:piece();if(F.tfmt[1]=='b'){F.tw=F.bw-6;F.th=F.bh-6}}if(k=='tfmt'&&F.tfmt!='Benutzerdefiniert')[F.tw,F.th]=F.tfmt=='A4'?[210,297]:F.tfmt=='A5'?[148,210]:[F.bw-6,F.bh-6];if(k=='eq'&&F.eq)EDGE.forEach(e=>F[e]=F.ml)};
 const A={
- nop:()=>{},nup:()=>{F.nup=!F.nup;S.lv='sheet';all()},lv:k=>{S.lv=k;stage();status()},thumb:d=>{const w=parseInt($('#view .grid').style.getPropertyValue('--w')),n=seen()[0];S.fit=false;S.w=Math.max(MINW,Math.min(340,w+ +d));stage();$('#view').scrollTop=n?cards()[n]:0;status()},
+ nop:()=>{},book:k=>swapView(()=>{S.book=k=='1'}),bookreset:()=>{Object.assign(F,{bpaper:AUTO,bq:true,booknorm:true});all()},nup:()=>{F.nup=!F.nup;S.lv='sheet';all()},lv:k=>{S.lv=k;stage();status()},thumb:d=>{const w=parseInt($('#view .grid').style.getPropertyValue('--w')),n=seen()[0];S.fit=false;S.w=Math.max(MINW,Math.min(340,w+ +d));stage();$('#view').scrollTop=n?cards()[n]:0;status()},
  fit:()=>{const v=$('#view');if(S.fit=!S.fit)S.before=v.scrollTop;stage();v.scrollTop=S.fit?0:S.before;status()},
  demo:()=>toast('Im Konzept ohne Funktion'),
  jump:k=>{S.print=k=='print';if(k!='print')swapView(()=>{S.mode=k;S.tool=null});else{if(S.mode=='start')S.mode='view';all()}},
@@ -659,8 +679,8 @@ const A={
  reset:()=>{Object.assign(F,{paper:'Wie Vorlage',scale:100,ml:0,mr:0,mt:0,mb:0,eq:false,bfmt:'Unverändert',bw:210,bh:297,mir:0,tfmt:'Abstände zur BleedBox',tw:204,th:291,marks:false,nup:false});all()},
  run:()=>{if(S.tool=='check'){S.checked=!S.checked;side()}else A.demo()},
  go:d=>{if(isGrid()){const y=cards(),[a,b]=seen(),V=$('#view').clientHeight,half=document.querySelector('#view .ph').offsetHeight/2+36;
-  return moveTo(+d>0?y[b+1]??1e9:a?y.find(t=>t+V>=y[a-1]+half):0)}if(S.tool=='book')S.sheet=Math.max(0,Math.min(Math.ceil(S.pages.length/4)*2-1,S.sheet+ +d));else S.page=Math.max(0,Math.min(S.pages.length-1,S.page+ +d));stage();status()},
- zoom:k=>{if(k=='real'){const s=$('#sh')||$('#view .sheet'),r=s.getBoundingClientRect().width/((S.tool=='book'?420:S.mode=='layout'?shown()[0]:at(S.page).rot%180?297:210)*96/25.4);S.zoom/=r}else S.zoom=k=='fit'?1:S.zoom*(k=='+'?1.200:1/1.200);S.zoom=Math.max(.5,Math.min(4,S.zoom));stage();status()},
+  return moveTo(+d>0?y[b+1]??1e9:a?y.find(t=>t+V>=y[a-1]+half):0)}if(isBook())S.sheet=Math.max(0,Math.min(Math.ceil(S.pages.length/4)*2-1,S.sheet+ +d));else S.page=Math.max(0,Math.min(S.pages.length-1,S.page+ +d));stage();status()},
+ zoom:k=>{if(k=='real'){const s=$('#sh')||$('#view .sheet'),r=s.getBoundingClientRect().width/((S.mode=='layout'?shown()[0]:at(S.page).rot%180?297:210)*96/25.4);S.zoom/=r}else S.zoom=k=='fit'?1:S.zoom*(k=='+'?1.200:1/1.200);S.zoom=Math.max(.5,Math.min(4,S.zoom));stage();status()},
  grey:k=>{S.grey=k=='1';S.from=null;side();$('#side .scroll').scrollTop=0;stage();status()},
  greyreset:()=>{S.pages.forEach(p=>setGrey(p));S.from=null;side();stage();status()},
  convert:()=>{const n=greyNums()[0];toast(`${n} ${n==1?'Seite':'Seiten'} umgewandelt, Ergebnis in neuem Tab (Beispiel)`)},
@@ -693,7 +713,7 @@ addEventListener('click',e=>{const b=e.target.closest('[data-a]'),m=/^(menu:|mai
 addEventListener('mouseover',e=>{const b=e.target.closest?.('.gl button');if(b&&!b.classList.contains('on'))A.gm(b.dataset.a.slice(3))});
 addEventListener('change',e=>{const t=e.target,k=t.dataset.f;
  if(t.dataset.pages){const n=parse(t.value);if(n.length||!t.value.trim())setPages(t.dataset.pages,n);side();stage();status();return}
- if(t.id=='pgno'){A.go((parseInt(t.value)||1)-1-(S.tool=='book'?S.sheet:S.page));return}if(!k)return;
+ if(t.id=='pgno'){A.go((parseInt(t.value)||1)-1-(isBook()?S.sheet:S.page));return}if(!k)return;
  if(k=='nth'||k=='split')return;
  if(k=='pick'){const n=parse(t.value);if(n.length)S.sel=new Set(n.map(i=>S.pages[i].id));side();stage();status();if(n.length){const[a,b]=seen(),k=Math.min(...n);if(k<a||k>b)moveTo(cards()[k])}return}
  if(t.dataset.n){const v=parseFloat(t.value.replace(',','.'));if(isNaN(v)){t.value=F[k];return}put(k,v)}else{F[k]=t.type=='checkbox'?t.checked:t.value;fmt(k)}if(k=='range')S.pp=0;if(k=='rng')F.range='rng';
@@ -720,7 +740,7 @@ addEventListener('keydown',e=>{if(e.key=='Enter'&&e.target.dataset?.pages){e.pre
  if(S.mode=='manage'&&!S.print&&!S.over&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)){const k=e.key.toLowerCase(),x=e.ctrlKey||e.metaKey;
   const go=x&&e.shiftKey&&k=='z'?A.redo:x&&!e.shiftKey?{c:A.copy,x:A.cutp,v:A.paste}[k]:k=='backspace'?A.del:k=='escape'&&$('#pop').hidden?()=>A.mode('view'):null;if(go){e.preventDefault();return go()}}
  const f=/INPUT|SELECT|TEXTAREA/.test(e.target.tagName),c=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();
- if(k=='escape'){if(!$('#pop').hidden)shut();else if(S.print)A.closeprint();else if(S.tool)A.back();return}
+ if(k=='escape'){if(!$('#pop').hidden)shut();else if(S.print)A.closeprint();else if(S.tool)A.back();else if(isBook())A.book('0');return}
  if(c&&k=='p'){e.preventDefault();if(!empty())A.print();return}if(f||S.print||empty())return;
  if(c&&'zyads'.includes(k)&&!e.shiftKey){if(k=='a'||k=='d')if(S.mode!='manage')return;e.preventDefault();({z:A.undo,y:A.redo,a:()=>A.pick('all'),d:()=>A.pick('none'),s:A.save})[k]()}
  else if(k=='delete'&&S.mode=='manage')A.del();else if((k=='enter'||k==' ')&&e.target.matches('.card')){e.preventDefault();e.target.click()}
@@ -733,7 +753,7 @@ addEventListener('dragend',()=>{drag=null;document.querySelectorAll('.drop').for
 $('#view').addEventListener('scroll',()=>{rule();pos()});
 addEventListener('resize',()=>{if(S.over)return fitOver();stage();status()});
 /* #dark,layout or #light,tool=check opens a given state directly */
-for(const h of location.hash.slice(1).split(',')){if(['start','view','manage','layout'].includes(h))S.mode=h;if(h=='print')S.print=true;if(['light','dark'].includes(h)){S.theme=h;S.over=false}if(['folio','orange','green','mono'].includes(h))S.acc=h;if(h.startsWith('tool='))S.tool=h.slice(5);if(h=='grey')S.grey=true;if(h=='none')S.sel=new Set();if(h=='sel')S.sel=new Set([2,3]);if(h=='nup')F.nup=true;if(h=='one')S.over=false;if(h=='main')setTimeout(()=>A.main());if(['bleed','trim'].includes(h))S.box=h}
+for(const h of location.hash.slice(1).split(',')){if(['start','view','manage','layout'].includes(h))S.mode=h;if(h=='print')S.print=true;if(['light','dark'].includes(h)){S.theme=h;S.over=false}if(['folio','orange','green','mono'].includes(h))S.acc=h;if(h.startsWith('tool='))S.tool=h.slice(5);if(h=='grey')S.grey=true;if(h=='book')S.book=true;if(h=='none')S.sel=new Set();if(h=='sel')S.sel=new Set([2,3]);if(h=='nup')F.nup=true;if(h=='one')S.over=false;if(h=='main')setTimeout(()=>A.main());if(['bleed','trim'].includes(h))S.box=h}
 all();
 }
 </script>
