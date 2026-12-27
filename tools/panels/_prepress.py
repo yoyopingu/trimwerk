@@ -1,7 +1,7 @@
 """
 What a PDF brings with it that decides whether it can go on a press.
 
-Read-only: nothing here changes a file. "Druckvorstufenpruefung" turns these
+Read-only: nothing here changes a file. "Druckvorstufenprüfung" turns these
 into a report, and the PDF/X export uses the same answers to decide what to
 say about what it did — one module so the two can never disagree about
 whether a file was ready.
@@ -42,7 +42,7 @@ MAX_PAGES = 200
 # 1.3 file would be a version string outrunning its own document.
 PDFX_STANDARDS = {
     "x4": ("PDF/X-4", "PDF/X-4 — moderne Pressen, Transparenz bleibt erhalten"),
-    "x3": ("PDF/X-3:2002", "PDF/X-3 — aeltere RIPs, Transparenz wird reduziert"),
+    "x3": ("PDF/X-3:2002", "PDF/X-3 — ältere RIPs, Transparenz wird reduziert"),
 }
 DEFAULT_STANDARD = "x4"
 

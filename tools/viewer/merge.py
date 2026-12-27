@@ -561,7 +561,7 @@ class FileGrid(QWidget):
         if not self._selected: return tr("Keine Auswahl")
         sel = sorted(self._selected)
         if len(sel)==1: return tr('Datei {p0}').format(p0=sel[0] + 1)
-        return tr('{p0} Dateien ausgewaehlt').format(p0=len(sel))
+        return tr('{p0} Dateien ausgewählt').format(p0=len(sel))
 
 
 class MergeOrderWidget(QWidget):
@@ -627,13 +627,13 @@ class MergeOrderWidget(QWidget):
         picked = [self._grid.get_paths()[i] for i in sorted(self._grid._selected)
                   if 0 <= i < len(self._grid.get_paths())]
         if not picked:
-            self.status.setText(tr("Zuerst Dateien auswaehlen.")); return
+            self.status.setText(tr("Zuerst Dateien auswählen.")); return
         MergeOrderWidget._shared_clipboard = picked
         self.status.setText(tr('{p0} Datei(en) kopiert.').format(p0=len(picked)))
 
     def _cut(self):
         if not self._grid._selected:
-            self.status.setText(tr("Zuerst Dateien auswaehlen.")); return
+            self.status.setText(tr("Zuerst Dateien auswählen.")); return
         self._copy()
         self._save_history()
         self._grid.remove_selected()
@@ -648,16 +648,16 @@ class MergeOrderWidget(QWidget):
         self._save_history()
         self._grid.insert_paths(at, clip)
         self._on_order_changed()
-        self.status.setText(tr('{p0} Datei(en) eingefuegt.').format(p0=len(clip)))
+        self.status.setText(tr('{p0} Datei(en) eingefügt.').format(p0=len(clip)))
 
     def _undo(self):
         if not self._history:
-            self.status.setText(tr("Nichts rueckgaengig zu machen.")); return
+            self.status.setText(tr("Nichts rückgängig zu machen.")); return
         self._redo_stack.append((self._grid.get_paths(), set(self._grid._selected)))
         paths, sel = self._history.pop()
         self._grid.set_state(paths, sel)
         self._on_order_changed()
-        self.status.setText(tr("Rueckgaengig."))
+        self.status.setText(tr("Rückgängig."))
         AppState.get().history_changed.emit()
 
     def _redo(self):
@@ -712,14 +712,14 @@ class MergeOrderWidget(QWidget):
         # ── Links: Steuerung wie ManagePanel ─────────────────────────
         self._left_w = QWidget(); self._left_w.setObjectName("mergeLeftW")
         # Wide enough that the primary action still fits at the narrowest the
-        # splitter allows — "Zusammenfuehren (n)" needs ~200px of button.
+        # splitter allows — "Zusammenführen (n)" needs ~200px of button.
         self._left_w.setMinimumWidth(236)
         ol = QVBoxLayout(self._left_w); ol.setContentsMargins(0,0,0,0); ol.setSpacing(0)
 
         self._title_w = QWidget(); self._title_w.setObjectName("mergeTitleW")
         self._title_w.setFixedHeight(36)
         tl = QHBoxLayout(self._title_w); tl.setContentsMargins(10, 0, 10, 0)
-        self._title_lbl = QLabel(tr("Dateien oeffnen"))
+        self._title_lbl = QLabel(tr("Dateien öffnen"))
         tl.addWidget(self._title_lbl)
         ol.addWidget(self._title_w)
 
@@ -752,8 +752,8 @@ class MergeOrderWidget(QWidget):
         self._zoom_btns = []
         for text, tip, fn in [
                 ("−",   "Thumbnails verkleinern",  lambda: self._grid.zoom_out()),
-                ("+",   "Thumbnails vergroessern", lambda: self._grid.zoom_in()),
-                ("1:1", "Zoom zuruecksetzen",      lambda: self._grid.zoom_reset())]:
+                ("+",   "Thumbnails vergrößern", lambda: self._grid.zoom_in()),
+                ("1:1", "Zoom zurücksetzen",      lambda: self._grid.zoom_reset())]:
             b = QPushButton(text); b.setFixedSize(32, 26)
             b.setToolTip(tr(tip))
             b.clicked.connect(fn)
@@ -764,7 +764,7 @@ class MergeOrderWidget(QWidget):
         ll.addWidget(self._sep())
 
         self._section(ll, tr("Auswahl"))
-        ll.addWidget(self._btn(tr("Alle auswaehlen  (Strg+A)"),  lambda: self._grid.select_all()))
+        ll.addWidget(self._btn(tr("Alle auswählen  (Strg+A)"),  lambda: self._grid.select_all()))
         ll.addWidget(self._btn(tr("Auswahl aufheben  (Strg+D)"), lambda: self._grid.deselect_all()))
         ll.addWidget(self._sep())
 
@@ -777,8 +777,8 @@ class MergeOrderWidget(QWidget):
         ll.addWidget(self._btn(tr("Entfernen  (Entf)"),       self._remove))
         ll.addWidget(self._btn(tr("Kopieren  (Strg+C)"),      self._copy))
         ll.addWidget(self._btn(tr("Ausschneiden  (Strg+X)"),  self._cut))
-        ll.addWidget(self._btn(tr("Einfuegen  (Strg+V)"),     self._paste))
-        ll.addWidget(self._btn(tr("Rueckgaengig  (Strg+Z)"),  self._undo))
+        ll.addWidget(self._btn(tr("Einfügen  (Strg+V)"),     self._paste))
+        ll.addWidget(self._btn(tr("Rückgängig  (Strg+Z)"),  self._undo))
         ll.addWidget(self._sep())
 
         self._section(ll, tr("Datei-Info"))
@@ -793,12 +793,12 @@ class MergeOrderWidget(QWidget):
         # ── The two ways out, pinned below the scroll area ───────────────
         # These are what the view exists for, so they must never be scrolled
         # out of reach: at the bottom of the scrolling column they sat below
-        # the fold on a standard window and "Zusammenfuehren" was invisible
+        # the fold on a standard window and "Zusammenführen" was invisible
         # until the sidebar was scrolled.
         self._actions_w = QWidget(); self._actions_w.setObjectName("mergeActionsW")
         al = QVBoxLayout(self._actions_w)
         # No 22px right inset here: that one exists in the scroll area above to
-        # clear its scrollbar, and copying it made "Zusammenfuehren (n)" wider
+        # clear its scrollbar, and copying it made "Zusammenführen (n)" wider
         # than its button.
         al.setContentsMargins(10, 8, 10, 10); al.setSpacing(5)
 
@@ -807,17 +807,17 @@ class MergeOrderWidget(QWidget):
         self._total.setWordWrap(True)
         self._total.setObjectName("dimLabel")
         al.addWidget(self._total)
-        self._btn_go = QPushButton(tr("  Zusammenfuehren"))
+        self._btn_go = QPushButton(tr("  Zusammenführen"))
         self._btn_go.setObjectName("actionBtn")
         self._btn_go.setMinimumHeight(28)
         self._btn_go.clicked.connect(self._confirm)
         al.addWidget(self._btn_go)
-        self._btn_single = self._btn(tr("  Einzeln oeffnen"), self._do_open_separately)
+        self._btn_single = self._btn(tr("  Einzeln öffnen"), self._do_open_separately)
         al.addWidget(self._btn_single)
         self._btn_cancel = self._btn(tr("✗  Abbrechen"), self._do_cancel)
         al.addWidget(self._btn_cancel)
 
-        self.status = QLabel(tr("Drag & Drop zum Umsortieren  ·  Strg/Shift zum Mehrfachauswaehlen"))
+        self.status = QLabel(tr("Drag & Drop zum Umsortieren  ·  Strg/Shift zum Mehrfachauswählen"))
         self.status.setWordWrap(True)
         self.status.setStyleSheet("font-size:10px;min-height:32px;background:transparent;")
         al.addWidget(self.status)
@@ -931,8 +931,8 @@ class MergeOrderWidget(QWidget):
         txt = tr('{p0} Datei(en)').format(p0=n)
         if n_conv: txt += tr("  —  {p0} zu konvertieren").format(p0=n_conv)
         self._total.setText(txt)
-        self._btn_go.setText(tr('  Zusammenfuehren  ({p0})').format(p0=n))
-        self._btn_single.setText(tr('  Einzeln oeffnen  ({p0})').format(p0=n))
+        self._btn_go.setText(tr('  Zusammenführen  ({p0})').format(p0=n))
+        self._btn_single.setText(tr('  Einzeln öffnen  ({p0})').format(p0=n))
 
     def _update_preview_status(self, *_):
         self._preview_count.setText(tr('{p0} Dateien  ·  {p1} ausgewählt').format(
@@ -967,7 +967,7 @@ class MergeOrderWidget(QWidget):
         ext = os.path.splitext(path)[1].lower()
         self._inf_name.setText(os.path.basename(path))
         self._inf_type.setText(f"Typ: {self.FILE_KINDS.get(ext, ext.upper().lstrip('.'))}")
-        try: self._inf_size.setText(tr('Groesse: {p0:.0f} KB').format(p0=os.path.getsize(path) / 1024))
+        try: self._inf_size.setText(tr('Größe: {p0:.0f} KB').format(p0=os.path.getsize(path) / 1024))
         except Exception: self._inf_size.setText("")
         if ext == ".pdf":
             try:
@@ -997,7 +997,7 @@ class MergeOrderWidget(QWidget):
 
     def _remove(self):
         if not self._grid._selected:
-            self.status.setText(tr("Zuerst Dateien auswaehlen.")); return
+            self.status.setText(tr("Zuerst Dateien auswählen.")); return
         self._save_history()
         self._grid.remove_selected()
         self._on_order_changed()

@@ -88,7 +88,7 @@ class PdfTab(PdfTabBase):
                     n = len(reader.pages)
         except Exception as e:
             logging.error(f"PdfTab._load: {e}")
-            raise RuntimeError(tr('Die Datei ist beschaedigt oder keine gueltige PDF.\n{p0}')
+            raise RuntimeError(tr('Die Datei ist beschädigt oder keine gültige PDF.\n{p0}')
                                .format(p0=e)) from e
         if encrypted and n is None:
             # Only a file nothing can read without a password. A *restricted*
@@ -101,7 +101,7 @@ class PdfTab(PdfTabBase):
                 "Diese PDF ist passwortgeschützt.\n"
                 "Bitte zuerst entsperren (Passwort entfernen), dann erneut öffnen."))
         if n == 0:
-            raise RuntimeError(tr("Das PDF enthaelt keine Seiten."))
+            raise RuntimeError(tr("Das PDF enthält keine Seiten."))
         self.model = PageModel(n)
         self.single.load(self.pdf_path, self.model)
         AppState.get().page_model   = self.model

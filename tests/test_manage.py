@@ -659,7 +659,7 @@ def test_split_numbered_files_confirms_overwrite_and_uses_selected_view():
 
 
 def test_manage_open_as_tab_copies_or_moves():
-    """"Als neuen Tab oeffnen" asks whether the pages should stay. Moving them is
+    """"Als neuen Tab öffnen" asks whether the pages should stay. Moving them is
     what the removed "Nach Bereichen..." split was for, only driven by picking
     pages instead of typing ranges into a prompt."""
     from PyQt6.QtWidgets import QMessageBox
@@ -712,7 +712,7 @@ def test_manage_move_keeps_pages_when_result_tab_fails():
 
 
 def test_manage_inserts_several_files_at_once():
-    """"Aus Datei(en) einfuegen..." replaced the separate merge button, so it has
+    """"Aus Datei(en) einfügen..." replaced the separate merge button, so it has
     to accept more than one file and insert them after the selection."""
     from PyQt6.QtWidgets import QFileDialog
     from tools._base import ensure_view_snapshot
@@ -1455,7 +1455,7 @@ def _check_snapshot_shutdown_and_orphans():
 
 def test_a_tool_says_the_file_vanished_rather_than_that_none_is_open():
     """Pull out the stick a job came in on and every tool answered "Keine PDF
-    geoeffnet — open one first", about a document that was open and on screen.
+    geöffnet — open one first", about a document that was open and on screen.
     That is the one instruction which cannot help, and it describes a
     different problem than the one the operator has."""
     import os, shutil

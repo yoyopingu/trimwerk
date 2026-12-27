@@ -428,7 +428,7 @@ def _plain_render_ink(path, page=0, scale=1):
 
 
 def test_form_flatten_keeps_the_filled_values():
-    """"Reduzieren (fuer Druck)" used to be `del page["/Annots"]`, which deletes
+    """"Reduzieren (für Druck)" used to be `del page["/Annots"]`, which deletes
     the widget annotations — and the widget is where the value is *drawn*. The
     value stayed in the AcroForm dictionary, so the file still looked filled to
     anything inspecting fields, while the page printed blank. Ticking the box
@@ -719,7 +719,7 @@ def test_compress_refuses_a_damaged_result():
     for patch, expect in (
             (lambda pdf: pdf.pages.__delitem__(1), "Seitenzahl"),
             (lambda pdf: pdf.pages[1].contents_add(
-                pikepdf.Stream(pdf, b"0 g 0 0 3000 3000 re f")), "beschaedigt")):
+                pikepdf.Stream(pdf, b"0 g 0 0 3000 3000 re f")), "beschädigt")):
         try:
             compress(patch, tag="bad")
             assert False, "a damaged compression was accepted"

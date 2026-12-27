@@ -82,7 +82,7 @@ class _ProgressPopup(QDialog):
 class PrintDialog(QDialog):
     """
     Vollstaendiger Druckdialog mit allen gaengigen Optionen.
-    Verwendet Qt QPrinter wenn verfuegbar, sonst Ghostscript/lp als Fallback.
+    Verwendet Qt QPrinter wenn verfügbar, sonst Ghostscript/lp als Fallback.
     """
 
     def done(self, result_code):
@@ -732,7 +732,7 @@ class PrintDialog(QDialog):
         else:
             self.status_lbl.setText(tr(
                 "Achtung: Der Ausdruck wird anders aussehen als die Vorschau. "
-                "Die Schriften der Datei ueberstehen den Druckweg nicht. "
+                "Die Schriften der Datei überstehen den Druckweg nicht. "
                 "„Als Bitmap drucken“ druckt genau das, was die Vorschau "
                 "zeigt."))
 
@@ -1370,7 +1370,7 @@ class PrintDialog(QDialog):
             if current is None:
                 return invalid(tr(
                     "Aktuelle Seite kann nicht ermittelt werden — bitte "
-                    "»Alle Seiten« oder einen Bereich waehlen."))
+                    "»Alle Seiten« oder einen Bereich wählen."))
             return [current]
 
         text = self.range_edit.text().strip()

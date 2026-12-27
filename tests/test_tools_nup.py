@@ -625,7 +625,7 @@ def test_tools_see_the_page_manager():
     """Tools must process the document "Seiten verwalten" is showing. The page
     order, rotations and inserted pages live in an in-memory PageModel until the
     user saves; reading the file instead imposed the pre-edit document — and
-    since "Leere Seite einfuegen" appends the blank to the end of the file, it
+    since "Leere Seite einfügen" appends the blank to the end of the file, it
     surfaced as the back of the cover."""
     from tools._base import ensure_view_snapshot
     from tools.viewer.tab import PdfTab

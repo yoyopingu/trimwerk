@@ -187,7 +187,7 @@ def run_chunked(report, build_cmd, out, n_pages, *, timeout=None,
              for part, (first, last) in zip(parts, ranges)],
             timeout=timeout, text=True, errors="replace")
         if failed(results) is None:
-            report(tr("Seitenbereiche werden zusammengefuegt …"))
+            report(tr("Seitenbereiche werden zusammengefügt …"))
             # The operator may have cancelled just after the workers exited.
             # Do not start a potentially expensive assembly in that case.
             report.check()

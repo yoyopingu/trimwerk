@@ -103,7 +103,7 @@ class ManagePanel(QWidget):
 
         selection = self._menu(tr("Auswählen"))
         menu = selection.menu()
-        menu.addAction(tr("Alle auswaehlen  (Strg+A)"), self.grid.select_all)
+        menu.addAction(tr("Alle auswählen  (Strg+A)"), self.grid.select_all)
         self._clear_action = menu.addAction(
             tr("Auswahl aufheben  (Strg+D)"), self.grid.deselect_all)
         menu.addAction(tr("Auswahl umkehren"), self._invert_selection)
@@ -155,16 +155,16 @@ class ManagePanel(QWidget):
             lambda: self._paste_action.setEnabled(bool(ManagePanel._shared_clipboard)))
         self._copy_action = menu.addAction(tr("Kopieren  (Strg+C)"), self._copy)
         self._cut_action = menu.addAction(tr("Ausschneiden  (Strg+X)"), self._cut)
-        self._paste_action = menu.addAction(tr("Einfuegen  (Strg+V)"), self._paste)
-        self._delete_action = menu.addAction(tr("Loeschen  (Entf)"), self._delete)
+        self._paste_action = menu.addAction(tr("Einfügen  (Strg+V)"), self._paste)
+        self._delete_action = menu.addAction(tr("Löschen  (Entf)"), self._delete)
         menu.addSeparator()
-        menu.addAction(tr("Leere Seite einfuegen"), self._insert_blank)
-        menu.addAction(tr("Aus Datei(en) einfuegen..."), self._insert_from_file)
+        menu.addAction(tr("Leere Seite einfügen"), self._insert_blank)
+        menu.addAction(tr("Aus Datei(en) einfügen..."), self._insert_from_file)
         options.addWidget(edit)
 
         history = QHBoxLayout()
         self._undo_button = self._button(tr("Rückgängig"), self._undo)
-        self._undo_button.setToolTip(tr("Rueckgaengig  (Strg+Z)"))
+        self._undo_button.setToolTip(tr("Rückgängig  (Strg+Z)"))
         self._redo_button = self._button(tr("Wiederholen"), self._redo)
         self._redo_button.setToolTip(tr("Wiederholen (Strg+Y)"))
         history.addWidget(self._undo_button, 1)
@@ -177,7 +177,7 @@ class ManagePanel(QWidget):
         # Extract and save selection write the same PDF. Keep one visible
         # action with a name that makes both uses discoverable.
         self._export_action = menu.addAction(tr("Auswahl als PDF extrahieren …"), self._extract)
-        self._open_tab_action = menu.addAction(tr("Als neuen Tab oeffnen"), self._open_as_tab)
+        self._open_tab_action = menu.addAction(tr("Als neuen Tab öffnen"), self._open_as_tab)
         menu.addSeparator()
         menu.addAction(tr("Jede Seite als Datei"), self._split_each)
         menu.addAction(tr("Alle N Seiten..."), self._split_n)
@@ -187,8 +187,8 @@ class ManagePanel(QWidget):
         zoom = QHBoxLayout()
         for symbol, label, slot in (
             ("−", tr("Thumbnails verkleinern"), self.grid.zoom_out),
-            ("+", tr("Thumbnails vergroessern"), self.grid.zoom_in),
-            ("1:1", tr("Zoom zuruecksetzen"), self.grid.zoom_reset),
+            ("+", tr("Thumbnails vergrößern"), self.grid.zoom_in),
+            ("1:1", tr("Zoom zurücksetzen"), self.grid.zoom_reset),
         ):
             zoom.addWidget(self._button(symbol, slot, label))
         zoom.addStretch()
@@ -213,7 +213,7 @@ class ManagePanel(QWidget):
             ("↻", tr("Auswahl 90° im Uhrzeigersinn drehen"),
              lambda: self.grid.rotate_selected(90)),
             ("+", tr("Leere Seite nach der Auswahl einfügen"), self._insert_blank),
-            ("×", tr("Loeschen  (Entf)"), self._delete),
+            ("×", tr("Löschen  (Entf)"), self._delete),
         ):
             strip.addWidget(self._button(symbol, slot, label))
         self._page_actions.setFixedSize(self._page_actions.sizeHint())
@@ -430,11 +430,11 @@ class ManagePanel(QWidget):
 
     def _delete(self):
         if not self.model.selected:
-            self.status.setText(tr("Zuerst Seiten auswaehlen.")); return
+            self.status.setText(tr("Zuerst Seiten auswählen.")); return
         self._save_history()
         n = len(self.model.selected)
         self.grid.delete_selected()
-        self.status.setText(tr('{p0} Seite(n) geloescht.  Strg+Z = Rueckgaengig.').format(p0=n))
+        self.status.setText(tr('{p0} Seite(n) gelöscht.  Strg+Z = Rückgängig.').format(p0=n))
 
     @classmethod
     def keep_clipboard_source(cls, path, keep):
@@ -448,7 +448,7 @@ class ManagePanel(QWidget):
 
     def _copy(self):
         if not self.model.selected:
-            self.status.setText(tr("Zuerst Seiten auswaehlen.")); return
+            self.status.setText(tr("Zuerst Seiten auswählen.")); return
         # Store (pdf_path, orig_page_idx, rotation) in shared cross-tab clipboard
         ManagePanel._shared_clipboard = []
         for u in self.model.order:
@@ -459,24 +459,24 @@ class ManagePanel(QWidget):
                 ManagePanel._shared_clipboard.append((path, orig, rot))
         n = len(ManagePanel._shared_clipboard)
         self.status.setText(
-            tr('{p0} Seite(n) kopiert.  Strg+V = Einfuegen (auch in anderen Tabs).').format(p0=n))
+            tr('{p0} Seite(n) kopiert.  Strg+V = Einfügen (auch in anderen Tabs).').format(p0=n))
 
     def _cut(self):
         if not self.model.selected:
-            self.status.setText(tr("Zuerst Seiten auswaehlen.")); return
+            self.status.setText(tr("Zuerst Seiten auswählen.")); return
         self._copy()
         self._save_history()
         n = len(self.model.selected)
         self.grid.delete_selected()
         self.status.setText(
-            tr('{p0} Seite(n) ausgeschnitten.  Strg+V = Einfuegen.').format(p0=n))
+            tr('{p0} Seite(n) ausgeschnitten.  Strg+V = Einfügen.').format(p0=n))
 
     def _paste(self):
         if not ManagePanel._shared_clipboard:
-            self.status.setText(tr("Nichts zum Einfuegen.  Zuerst Strg+C.")); return
+            self.status.setText(tr("Nichts zum Einfügen.  Zuerst Strg+C.")); return
         self._insert_pages(ManagePanel._shared_clipboard)
         n = len(ManagePanel._shared_clipboard)
-        self.status.setText(tr('{p0} Seite(n) eingefuegt.').format(p0=n))
+        self.status.setText(tr('{p0} Seite(n) eingefügt.').format(p0=n))
 
     def _undo(self):
         self.history()
@@ -489,14 +489,14 @@ class ManagePanel(QWidget):
                                else (self._history, self._redo_stack))
         if not source:
             self.status.setText(tr("Nichts zum Wiederholen.") if redo else
-                                tr("Nichts zum Rueckgaengig."))
+                                tr("Nichts zum Rückgängig."))
             return
         self._record_current(destination)
         self._restore_snapshot(source.pop())
         self.grid._rebuild()
         self.grid.order_changed.emit()
         self.status.setText(tr("Wiederholt.") if redo else
-                            tr("Rueckgaengig.  Strg+Y = Wiederholen."))
+                            tr("Rückgängig.  Strg+Y = Wiederholen."))
         AppState.get().history_changed.emit()
 
     def history_state(self):
@@ -512,10 +512,10 @@ class ManagePanel(QWidget):
         "Nach Bereichen..." split button used to cover, and it is easier to do
         by picking the pages you want than by typing ranges into a prompt."""
         if not self.model.selected:
-            self.status.setText(tr("Zuerst Seiten auswaehlen.")); return
+            self.status.setText(tr("Zuerst Seiten auswählen.")); return
         box = QMessageBox(self)
-        box.setWindowTitle(tr("Als neuen Tab oeffnen"))
-        box.setText(tr('{p0} Seite(n) in einem neuen Tab oeffnen.').format(
+        box.setWindowTitle(tr("Als neuen Tab öffnen"))
+        box.setText(tr('{p0} Seite(n) in einem neuen Tab öffnen.').format(
             p0=len(self.model.selected)))
         box.setInformativeText(tr("Sollen die Seiten hier ebenfalls bleiben?"))
         keep = box.addButton(tr("Kopieren  (hier behalten)"),
@@ -580,7 +580,7 @@ class ManagePanel(QWidget):
                 self.grid.selection_changed.emit()
                 message = tr('{p0} Seite(n) in neuen Tab verschoben.')
             else:
-                message = tr('{p0} Seite(n) als neuer Tab geoeffnet.')
+                message = tr('{p0} Seite(n) als neuer Tab geöffnet.')
             self.status.setText(message.format(p0=n))
             return True
         except Exception as e:
@@ -655,7 +655,7 @@ class ManagePanel(QWidget):
                     path = out.name
 
             self._insert_pages([(path, 0, 0)])
-            self.status.setText(tr("Leere Seite eingefuegt."))
+            self.status.setText(tr("Leere Seite eingefügt."))
         except Exception as e:
             logging.exception("manage: _insert_blank failed")
             self.status.setText(tr('Fehler: {p0}').format(p0=e))
@@ -664,12 +664,12 @@ class ManagePanel(QWidget):
         """Insert the pages of one or more PDFs after the selection.
 
         Takes several files because this replaced the separate "PDFs
-        zusammenfuehren..." button, which asked the same question and inserted at
+        zusammenführen..." button, which asked the same question and inserted at
         the same place — the only difference was that it opened the result in a
         new tab instead of editing this one, which is not what a page manager is
         for."""
         paths, _ = QFileDialog.getOpenFileNames(
-            self, tr("PDF(s) einfuegen"), "", tr("PDF Dateien (*.pdf)"))
+            self, tr("PDF(s) einfügen"), "", tr("PDF Dateien (*.pdf)"))
         if not paths: return
         global _inserted_sources
         folder = None
@@ -695,7 +695,7 @@ class ManagePanel(QWidget):
                 return
             folder = None  # retained while pasted pages or history can use it
             self._insert_pages((path, index, 0) for path, index in ins_sources)
-            self.status.setText(tr('{p0} Seite(n) eingefuegt.').format(p0=n_ins))
+            self.status.setText(tr('{p0} Seite(n) eingefügt.').format(p0=n_ins))
         except Exception as e:
             if folder is not None:
                 shutil.rmtree(folder, ignore_errors=True)
@@ -712,7 +712,7 @@ class ManagePanel(QWidget):
     def _split_selection(self, title=None):
         """Save the selection without creating a tab; that has its own action."""
         if not self.model.selected:
-            self.status.setText(tr("Zuerst Seiten auswaehlen.")); return
+            self.status.setText(tr("Zuerst Seiten auswählen.")); return
         path, _ = QFileDialog.getSaveFileName(
             self, title or tr("Auswahl speichern als"), "", tr("PDF (*.pdf)"))
         if not path: return
@@ -729,7 +729,7 @@ class ManagePanel(QWidget):
             self.status.setText(tr('Fehler: {p0}').format(p0=e))
 
     def _split_each(self):
-        out_dir = QFileDialog.getExistingDirectory(self, tr("Zielordner waehlen"))
+        out_dir = QFileDialog.getExistingDirectory(self, tr("Zielordner wählen"))
         if not out_dir: return
         self._split_to_files(out_dir, 1, "seite")
 
@@ -738,7 +738,7 @@ class ManagePanel(QWidget):
         n, ok = QInputDialog.getInt(self, tr("Seiten pro Teil"),
                                     tr("Wie viele Seiten pro Datei?"), 1, 1, 9999)
         if not ok: return
-        out_dir = QFileDialog.getExistingDirectory(self, tr("Zielordner waehlen"))
+        out_dir = QFileDialog.getExistingDirectory(self, tr("Zielordner wählen"))
         if not out_dir: return
         self._split_to_files(out_dir, n, "teil")
 

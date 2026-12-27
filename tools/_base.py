@@ -108,7 +108,7 @@ def ensure_view_snapshot(base_path: str) -> str:
     order, the rotations, pages pulled in from other tabs and inserted blanks in
     an in-memory PageModel — the file only catches up when the user saves. A
     booklet built from a document whose pages had been reordered was therefore
-    imposed from the *old* order, and "Leere Seite einfuegen" (which appends the
+    imposed from the *old* order, and "Leere Seite einfügen" (which appends the
     blank to the end of the file and only records where it should appear) put
     that blank on the back of the cover.
 
@@ -669,10 +669,10 @@ class BasePanel(QWidget):
             # else all arrived as that same wrong sentence.
             raise ValueError(tr(
                 "Die Datei ist nicht mehr auffindbar:\n{p0}\n\n"
-                "Sie wurde verschoben, umbenannt oder geloescht — oder das "
+                "Sie wurde verschoben, umbenannt oder gelöscht — oder das "
                 "Laufwerk ist nicht mehr verbunden. Die Seitenansicht zeigt "
                 "noch den letzten Stand; zum Weiterarbeiten die Datei wieder "
-                "verfuegbar machen und neu oeffnen."
+                "verfügbar machen und neu öffnen."
             ).format(p0=path))
         # Central guard: a locked PDF cannot be processed and otherwise surfaces
         # as a cryptic library error (PasswordError / FileNotDecryptedError /
@@ -696,7 +696,7 @@ class BasePanel(QWidget):
         except Exception:
             empty = False      # unreadable for another reason: let the tool say so
         if empty:
-            raise ValueError(tr("Das PDF enthaelt keine Seiten."))
+            raise ValueError(tr("Das PDF enthält keine Seiten."))
         # Only now flatten the page manager's view: the guards above have to run
         # on the real file (an encrypted one can't be copied page by page).
         return ensure_view_snapshot(path)

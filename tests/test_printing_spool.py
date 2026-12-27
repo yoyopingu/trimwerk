@@ -161,7 +161,7 @@ def test_shrink_never_asks_for_something_that_enlarges():
 
 
 def test_a_fixed_size_forbids_the_printer_from_rescaling():
-    """Feste Groesse means the size in the box, at every percentage.
+    """Feste Größe means the size in the box, at every percentage.
 
     At anything but 100 % the content is scaled here and centred on the sheet,
     and the job used to carry no scaling option at all after that — leaving

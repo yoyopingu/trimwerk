@@ -299,7 +299,7 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report):
                 # extracted into one temp PDF and converted in a single Ghostscript run.
                 # Pages that are STILL damaged after the batch get an individual retry.
                 if damaged:
-                    report(tr("Beschaedigte Seiten isoliert nachkonvertieren …"))
+                    report(tr("Beschädigte Seiten isoliert nachkonvertieren …"))
                     fd, batch_tmp = tempfile.mkstemp(suffix=".pdf"); os.close(fd)
                     fd, batch_grey = tempfile.mkstemp(suffix=".pdf"); os.close(fd)
                     try:
@@ -393,7 +393,7 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report):
                 with contextlib.suppress(OSError): os.remove(out_tmp)
                 raise
         msg = (f"{n_conv} {tr('Seite(n) konvertiert (vektorbasiert)')}, "
-               f"{n - n_conv} {tr('unveraendert')}")
+               f"{n - n_conv} {tr('unverändert')}")
         if batch_repaired or repaired:
             total_retry = len(batch_repaired) + len(repaired)
             msg += "  — " + tr(
@@ -404,7 +404,7 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report):
             detail = ", ".join(f"{i + 1} ({why})" for i, why in sorted(damaged.items()))
             msg += ("\n⚠  " + tr(
                 'ACHTUNG: {p0} Seite(n) wurden bei der Konvertierung beschädigt '
-                'und blieben deshalb unveraendert farbig: {p1}').format(
+                'und blieben deshalb unverändert farbig: {p1}').format(
                     p0=len(damaged), p1=detail))
         return out, msg
     finally:
@@ -739,7 +739,7 @@ class GrayscalePanel(BasePanel):
         than a single setting that mysteriously moves on its own.
         """
         self._thr_hint.setText(
-            tr("Ab welchem Abstand ein Pixel als farbig zaehlt:")
+            tr("Ab welchem Abstand ein Pixel als farbig zählt:")
             if self.mode_ratio.isChecked() else
             tr("Abstand vom Grau pro Pixel:"))
 
@@ -836,7 +836,7 @@ class GrayscalePanel(BasePanel):
         """Scan the current document, or come back to it once the tool is free.
 
         A conversion still running when another document was opened used to end
-        up in run_async's "Vorgang laeuft bereits", raised inside a QTimer
+        up in run_async's "Vorgang läuft bereits", raised inside a QTimer
         callback where nothing turns it into a log line — so it surfaced as a
         traceback on the unhandled-exception hook, and the new document was
         never scanned at all.
@@ -857,7 +857,7 @@ class GrayscalePanel(BasePanel):
         self._update_preview_borders()
         self.log.clear_log()
         self.log.log(f"{len(self._grey_pages)} {tr('Seite(n) werden konvertiert')}, "
-                     f"{len(self._page_data)-len(self._grey_pages)} {tr('bleiben unveraendert')}")
+                     f"{len(self._page_data)-len(self._grey_pages)} {tr('bleiben unverändert')}")
 
     def _set_pending_card_image(self, label):
         """Keep a cold card numbered when zoom or theme rebuilds its pixmap."""
@@ -1055,7 +1055,7 @@ class GrayscalePanel(BasePanel):
         effective = (self._grey_pages | self._manual_sel) - self._manual_skip
         self.log.clear_log()
         self.log.log(f"{len(effective)} {tr('Seite(n) werden konvertiert')}  "
-                     f"(+{len(self._manual_sel)} {tr('erzwungen')}, -{len(self._manual_skip)} {tr('uebersprungen')})")
+                     f"(+{len(self._manual_sel)} {tr('erzwungen')}, -{len(self._manual_skip)} {tr('übersprungen')})")
 
     def _card_colour(self, i):
         """What page `i`'s border says will happen to it. The order is the

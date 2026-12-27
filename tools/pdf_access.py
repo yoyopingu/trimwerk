@@ -278,6 +278,6 @@ def ensure_openable(path, parent=None):
             # the prompt cannot fix them and hides the actionable error.
             logging.exception("unlocking %s failed", path)
             QMessageBox.critical(
-                parent, tr("Datei konnte nicht geoeffnet werden"),
+                parent, tr("Datei konnte nicht geöffnet werden"),
                 tr('{p0}\n\n{p1}').format(p0=os.path.basename(path), p1=exc))
             return None

@@ -293,7 +293,7 @@ def write_nup(src, out, pages, representative, settings, report):
     with pikepdf.open(src) as pdf:
         pages = list(pages)
         if not pages:
-            raise ValueError(tr("Keine Seiten ausgewaehlt."))
+            raise ValueError(tr("Keine Seiten ausgewählt."))
         for index in pages:
             require_source_page(index, len(pdf.pages))
         representative = representative if representative in pages else pages[0]

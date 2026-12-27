@@ -294,7 +294,7 @@ def nup_order(n, cols, rows, order):
 
 
 # The three scaling modes, in the order the dialog's radio buttons sit in
-# (tools/printing/dialog.py: An Seite anpassen / Feste Groesse / Auf
+# (tools/printing/dialog.py: An Seite anpassen / Feste Größe / Auf
 # bedruckbaren Bereich verkleinern).
 FIT, FIXED, SHRINK = 0, 1, 2
 

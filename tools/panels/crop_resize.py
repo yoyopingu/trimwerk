@@ -56,7 +56,7 @@ def _same_box(a, b):
 class CropResizePanel(BasePanel):
     TITLE         = "Zuschneiden / Skalieren"
     SUBTITLE      = ""
-    RUN_LABEL     = "Ausfuehren"
+    RUN_LABEL     = "Ausführen"
 
     def __init__(self, parent=None):
         self._media_target = None
@@ -1215,7 +1215,7 @@ class CropResizePanel(BasePanel):
         self._set_sheet_range(total, duplex=settings.order == 3)
         self._sel_info.setText(tr("{p0} Seiten").format(p0=len(positions)))
         if not total:
-            return None, tr("Keine Seiten ausgewaehlt.")
+            return None, tr("Keine Seiten ausgewählt.")
         pages = _nup_sheet_pages(len(positions), settings.cells, settings.order,
                                  self._sheet_index, settings.cols)
         sources = [self._preview_source(pdf_path, positions[i]) if i is not None else None
@@ -1371,7 +1371,7 @@ class CropResizePanel(BasePanel):
         if not pdf_path:
             self._sel_info.setText("")
             self._clear_navigation()
-            return None, tr("Keine PDF geoeffnet")
+            return None, tr("Keine PDF geöffnet")
         if not os.path.isfile(pdf_path):
             # Same distinction the run makes: a document is open, its file is
             # not there any more. "No PDF open" describes a different problem
@@ -1584,7 +1584,7 @@ class CropResizePanel(BasePanel):
         positions = None if self.apply_all.isChecked() else frozenset(
             pos for pos, _ in self._get_target_pages())
         if positions is not None and not positions:
-            raise ValueError(tr("Keine Seiten ausgewaehlt."))
+            raise ValueError(tr("Keine Seiten ausgewählt."))
         margins = tuple(mm * MM_TO_PT for mm in self._margins_mm())
         settings = self._press_settings()
         media_target = self._media_target
@@ -1604,7 +1604,7 @@ class CropResizePanel(BasePanel):
     def _run_nup(self, src_path):
         pages = self._preview_positions()
         if not pages:
-            raise ValueError(tr("Keine Seiten ausgewaehlt."))
+            raise ValueError(tr("Keine Seiten ausgewählt."))
         representative = self._nup_reference(pages)
         settings = self._nup_settings()
         out = self.save_pdf("N-Up PDF speichern als")

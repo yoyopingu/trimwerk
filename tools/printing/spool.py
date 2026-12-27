@@ -843,7 +843,7 @@ def _scaling_options(scale_idx):
         # 1.000). fit-to-page is deliberately NOT sent alongside it here: it
         # enlarges, which is the one thing this mode promises never to do.
         return ["print-scaling=auto-fit"]
-    # Feste Groesse: print it at the size asked for, whatever that is.
+    # Feste Größe: print it at the size asked for, whatever that is.
     return ["print-scaling=none"]
 
 
@@ -1076,7 +1076,7 @@ def print_via_gs(pdf_path, model, pages, copies, color_mode, collate, duplex,
     * Automatic orientation is baked into the PDF. Known stock uses canonical
       portrait axes throughout the physical job; landscape sources are turned
       in their content before any fitting. CUPS is told not to rotate again.
-    * "Feste Groesse" places each page at the requested percentage before
+    * "Feste Größe" places each page at the requested percentage before
       normalisation. Ghostscript must not clip the unscaled page first.
     """
     # None = the operator left the paper to the printer. There is then no

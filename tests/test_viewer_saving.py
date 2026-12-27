@@ -192,7 +192,7 @@ def test_a_merge_that_cannot_be_assembled_can_be_tried_again():
         assert viewer.tabs.count() == 1
         assert len(viewer._current().model.order) == 6
         assert viewer._current().save_suggestion == os.path.join(
-            os.path.dirname(FX["normal"]), "zusammengefuehrt.pdf")
+            os.path.dirname(FX["normal"]), "zusammengeführt.pdf")
 
 
 def test_a_merge_past_the_page_limit_names_the_file_and_writes_nothing():

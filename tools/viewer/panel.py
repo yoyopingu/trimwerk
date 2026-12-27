@@ -566,7 +566,7 @@ class PageViewerPanel(QWidget):
                                       file_dialog_filter)
         if not path:
             path, _ = QFileDialog.getOpenFileName(
-                self, tr("Datei oeffnen"), "", file_dialog_filter())
+                self, tr("Datei öffnen"), "", file_dialog_filter())
         if not path: return
 
         # Everything below assumes a readable file. Opening one that vanished
@@ -581,8 +581,8 @@ class PageViewerPanel(QWidget):
         ext = os.path.splitext(path)[1].lower()
         if ext not in ALL_EXTS:
             QMessageBox.warning(
-                self, tr("Format nicht unterstuetzt"),
-                tr('Folio kann "{p0}" nicht oeffnen.').format(p0=ext or "?"))
+                self, tr("Format nicht unterstützt"),
+                tr('Folio kann "{p0}" nicht öffnen.').format(p0=ext or "?"))
             return
 
         if ext in IMAGE_EXTS | OFFICE_EXTS | POSTSCRIPT_EXTS:
@@ -646,7 +646,7 @@ class PageViewerPanel(QWidget):
                 from tools.pdf_access import discard_unlocked_copy
                 discard_unlocked_copy(path)
             QMessageBox.critical(
-                self, tr("Datei konnte nicht geoeffnet werden"),
+                self, tr("Datei konnte nicht geöffnet werden"),
                 tr('{p0}\n\n{p1}').format(p0=os.path.basename(path), p1=e))
             return
         if newly_unlocked:
@@ -746,7 +746,7 @@ class PageViewerPanel(QWidget):
         except Exception as e:
             logging.exception("result tab failed: %s", path)
             QMessageBox.critical(
-                self, tr("Ergebnis konnte nicht geoeffnet werden"),
+                self, tr("Ergebnis konnte nicht geöffnet werden"),
                 tr('{p0}\n\n{p1}').format(p0=os.path.basename(path), p1=e))
             return
         self._insert_tab(tab, title, index)
@@ -913,7 +913,7 @@ class PageViewerPanel(QWidget):
         # whichever merge tab was cancelled first, taking the output another tab
         # was still using with it.
         widget.tmp_dir = delete_at_exit(tempfile.mkdtemp(prefix="folio_"))
-        idx = self.tabs.addTab(widget, tr("  📂  Dateien oeffnen  "), index=index)
+        idx = self.tabs.addTab(widget, tr("  📂  Dateien öffnen  "), index=index)
         self.tabs.setCurrentIndex(idx)
         self._update_toolbar()
 
@@ -997,10 +997,10 @@ class PageViewerPanel(QWidget):
     def _do_convert_and_merge(self, file_paths, merge_widget):
         """Konvertiert Dateien und fuegt sie zusammen."""
         def _on_done(pdfs, failures):
-            tab = self._open_result_tab(pdfs[0], tr("Zusammengefuehrt"))
+            tab = self._open_result_tab(pdfs[0], tr("Zusammengeführt"))
             if tab is None:
                 self._conversion_failed(
-                    merge_widget, tr("Ergebnis konnte nicht geoeffnet werden"), failures)
+                    merge_widget, tr("Ergebnis konnte nicht geöffnet werden"), failures)
                 return
             tab.save_suggestion = os.path.join(
                 os.path.dirname(os.path.abspath(file_paths[0])), os.path.basename(pdfs[0]))
@@ -1010,10 +1010,10 @@ class PageViewerPanel(QWidget):
 
         self._start_conversion(
             file_paths, merge_widget, _on_done,
-            merge_to=os.path.join(merge_widget.tmp_dir, "zusammengefuehrt.pdf"))
+            merge_to=os.path.join(merge_widget.tmp_dir, "zusammengeführt.pdf"))
 
     def _do_convert_and_open(self, file_paths, merge_widget):
-        """"Einzeln oeffnen" — same conversion as the merge, but every file
+        """"Einzeln öffnen" — same conversion as the merge, but every file
         becomes its own tab instead of one combined document."""
         def _on_done(pdfs, failures):
             self._remove_tab(merge_widget)
@@ -1037,7 +1037,7 @@ class PageViewerPanel(QWidget):
         for button in (self._manage_btn, self._layout_btn, self._print_btn):
             button.setEnabled(document)
         self._viewer_info.setText(
-            tr("Dateien sortieren, zusammenfuehren oder einzeln oeffnen")
+            tr("Dateien sortieren, zusammenführen oder einzeln öffnen")
             if isinstance(widget, MergeOrderWidget) else "")
 
     def _print_current(self):

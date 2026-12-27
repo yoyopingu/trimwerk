@@ -34,7 +34,7 @@ def _pattern(exts):
 
 def file_dialog_filter():
     """Filter string for every "open a file" dialog in the app."""
-    return (tr("Alle unterstuetzten Dateien") + f" ({_pattern(ALL_EXTS)});;"
+    return (tr("Alle unterstützten Dateien") + f" ({_pattern(ALL_EXTS)});;"
             + f"PDF ({_pattern(PDF_EXT)});;"
             + tr("Bilder") + f" ({_pattern(IMAGE_EXTS)});;"
             + tr("PostScript") + f" ({_pattern(POSTSCRIPT_EXTS)});;"
@@ -65,7 +65,7 @@ def convert_to_pdf(path, out_dir, report=None):
             if source.read(1024).lstrip().startswith(b'%PDF-'):
                 return path  # PDF-compatible Illustrator: preserve it directly.
     if kind is None:
-        raise RuntimeError(tr("Nicht unterstuetzt: {p0}").format(p0=os.path.basename(path)))
+        raise RuntimeError(tr("Nicht unterstützt: {p0}").format(p0=os.path.basename(path)))
     # Same-name inputs must not overwrite each other, and a stale PDF must not
     # disguise a failed conversion. Every input gets a fresh output directory.
     work_dir = os.path.abspath(tempfile.mkdtemp(prefix="input-", dir=out_dir))
