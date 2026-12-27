@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtCore import Qt, QEvent, pyqtSignal
 from tools.app_state import AppState, theme_color
+from tools.brand     import AppBrand
 from tools.controls  import IconButton
 from tools.i18n      import tr
 from tools.message_line import MessageLine
@@ -362,6 +363,9 @@ class BasePanel(QWidget):
             f"QWidget#toolColumnFooter{{background:{bg};{edge}}}")
         self._tool_header.setStyleSheet(
             f"QWidget#toolColumnHeader{{background:{bg};{edge}}}")
+        self._tool_brand.setStyleSheet(
+            f"QWidget#appFooter{{background:{bg};{edge}"
+            f"border-top:1px solid {t['edge']};}}")
         if splitter is not None:
             splitter.setStyleSheet(
                 f"QSplitter::handle{{background:{t['splitter']};}}")
@@ -520,6 +524,8 @@ class BasePanel(QWidget):
         rows.addLayout(btn_row)
         fl.addLayout(rows)
         hl.addWidget(footer)
+        self._tool_brand = AppBrand()
+        hl.addWidget(self._tool_brand)
         host.setMinimumWidth(scroll.minimumWidth())
         host.setMaximumWidth(scroll.maximumWidth())
         return host

@@ -268,6 +268,9 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   `BasePanel.use_side_switch()`) and not in the tool list either. Layout opens on
   the side that was used last. A sheet too small for the pages is still drawn;
   the reason stands above the button, which is off.
+- The bottom row is the same in every view: `AppBrand` (`tools/brand.py`) under the
+  column at the left, the `PreviewStatusBar` beside it, both 30 px high. A new
+  options column ends with an `AppBrand`, and no status bar runs below a column.
 - `PaperFormatSelector` always shows its size fields. They are grey and say how
   large the sheet is (`show_size()`), until "Benutzerdefiniert" is chosen. That
   brings back the size typed in last, so write other values after it.

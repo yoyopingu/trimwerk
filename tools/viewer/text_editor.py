@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
 
 from tools._base import make_separator
 from tools.app_state import AppState
+from tools.brand import AppBrand
 from tools.controls import IconButton
 from tools.font_picker import FontPicker, qt_font
 from tools.i18n import tr
@@ -172,6 +173,7 @@ class PageTextEditor(QWidget):
         self._build_objects(layout)
         layout.addStretch()
         self._build_foot(outer)
+        outer.addWidget(AppBrand())
         self.input = TextFrame(canvas)
         self.input.setAccessibleName(tr("Text im ausgewählten Bereich"))
         self.input.textChanged.connect(self._draft_changed)

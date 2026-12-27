@@ -134,10 +134,10 @@ QWidget#sidebar {{
 }}
 QWidget#appFooter {{
     background: transparent;
-    border-top: 1px solid {c["line"]};
+    border-top: 1px solid {c["edge"]};
 }}
 QLabel#appLogo {{ background: transparent; }}
-QLabel#appName {{ font-size: 14px; font-weight: 600; background: transparent; }}
+QLabel#appName {{ font-size: 13px; font-weight: 600; background: transparent; }}
 QLabel#appVersion {{
     color: {c["low"]}; font-size: 12px; background: transparent; border: none;
 }}

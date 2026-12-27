@@ -194,8 +194,11 @@ class SinglePageView(GuideHost, QWidget):
         _register_themed(self)
 
     def _setup(self):
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
+        # The column of the pen beside everything else, the status bar included.
+        beside = QHBoxLayout(self)
+        beside.setContentsMargins(0, 0, 0, 0)
+        beside.setSpacing(0)
+        layout = QVBoxLayout()
         layout.setSpacing(0)
 
         # Haupt-Bereich: Seite + rechte Leiste
@@ -209,7 +212,8 @@ class SinglePageView(GuideHost, QWidget):
         self._navigation = DocumentNavigation(text_edit=True)
         self._pen_btn = self._navigation.pen
         self.editing = PageEditing(self, self._view, self._pen_btn)
-        main.addWidget(self.editing.panel)
+        beside.addWidget(self.editing.panel)
+        beside.addLayout(layout, 1)
         self._view.setSizePolicy(
             QSizePolicy.Policy.Expanding,
             QSizePolicy.Policy.Expanding)

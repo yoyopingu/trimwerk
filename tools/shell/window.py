@@ -6,9 +6,10 @@ the workspace. Tools either add an
 options column beside the document or supply a specialized preview workspace.
 """
 import os
-from PyQt6.QtWidgets import QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QStackedWidget, QScrollArea, QFrame, QLabel, QFileDialog, QMessageBox
+from PyQt6.QtWidgets import QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QStackedWidget, QScrollArea, QFrame, QFileDialog, QMessageBox
 from PyQt6.QtCore import Qt, QTimer
 from tools._base import BasePanel
+from tools.brand import AppBrand
 from tools.i18n import tr
 from tools.viewer.panel import PageViewerPanel
 from tools.plugin_manager import PluginManagerPanel, discover_plugins
@@ -23,10 +24,8 @@ from tools.panels.ocr import OcrPanel
 from tools.panels.page_numbers import PageNumbersPanel
 from tools.panels.preflight import PreflightPanel
 from tools.shell.settings_window import SettingsWindow
-from tools.shell.style import app_icon
 from tools.shell.titlebar import TitleBar
 from tools.shell.tool_list import ToolButton
-from tools.version import VERSION
 
 
 # Listed in the order a job runs through the shop: arrange the pages, fix what
@@ -274,37 +273,7 @@ class MainWindow(QMainWindow):
             panel.back_requested.connect(lambda: self._switch(0))
         nav.addStretch()
 
-        # ── App brand at the bottom ────────────────────────────────────────────
-        # A footer row, not a dim footnote: the app icon, the app name in
-        # full-strength bold, and the pre-release version right beside it.
-        footer = QWidget(); footer.setObjectName("appFooter")
-        footer.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        fl = QHBoxLayout(footer)
-        fl.setContentsMargins(14, 8, 14, 10)
-        fl.setSpacing(8)
-
-        logo = QLabel(); logo.setObjectName("appLogo")
-        logo.setPixmap(app_icon().pixmap(28, 28))
-        logo.setFixedSize(28, 28)
-        logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        fl.addWidget(logo)
-
-        self._app_name_label = QLabel(tr("Folio"))
-        self._app_name_label.setObjectName("appName")
-        fl.addWidget(self._app_name_label)
-
-        # No stretch between name and version: the version sits tight against
-        # "Folio" so it reads as belonging to the app, not a separate control.
-        self._app_version_label = QLabel(f"v{VERSION}")
-        self._app_version_label.setObjectName("appVersion")
-        self._app_version_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        fl.addWidget(self._app_version_label)
-        # The stretch goes *after* the version. Between name and version it
-        # would pin the badge to the right; with no stretch at all the box
-        # layout spreads the spare width between the two labels instead.
-        fl.addStretch(1)
-
-        sb.addWidget(footer)
+        sb.addWidget(AppBrand())
 
         root.addWidget(sidebar)
         self._sidebar = sidebar   # keep reference for manage-mode hide/show

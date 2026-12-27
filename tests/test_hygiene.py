@@ -226,7 +226,7 @@ def test_the_version_is_stated_in_one_place():
     from tools.version import VERSION
     project = (REPO / "pyproject.toml").read_text(encoding="utf-8")
     assert 'dynamic = ["version"]' in project and "tools.version.VERSION" in project
-    for name in ("install.sh", "uninstall.sh", "tools/shell/window.py"):
+    for name in ("install.sh", "uninstall.sh", "tools/brand.py"):
         text = (REPO / name).read_text(encoding="utf-8")
         assert not re.search(r"\bv\d", text), f"{name} states a version of its own"
         assert "VERSION" in text, f"{name} does not show the version"
