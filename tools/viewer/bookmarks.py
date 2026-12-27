@@ -14,6 +14,23 @@ from tools.scrollbar import use_slim_scrollbars
 from tools.tool_tile import ToolTile
 
 
+class _Tree(QTreeWidget):
+    """Keys pressed here stay here.
+
+    A tree passes on what it has no use for, Enter among it even after it has
+    acted on it. The page view behind turned a page on that: the jump to a
+    bookmark ended one page beyond it."""
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            item = self.currentItem()
+            if item is not None:
+                self.itemClicked.emit(item, 0)
+        else:
+            super().keyPressEvent(event)
+        event.accept()
+
+
 class BookmarkColumn(QWidget):
     closed = pyqtSignal()
     chosen = pyqtSignal(object)         # the target of the entry
@@ -38,7 +55,7 @@ class BookmarkColumn(QWidget):
         head.addWidget(title, 1)
         outer.addLayout(head)
 
-        self.tree = QTreeWidget()
+        self.tree = _Tree()
         self.tree.setColumnCount(2)
         self.tree.setHeaderHidden(True)
         self.tree.header().setStretchLastSection(False)
@@ -52,7 +69,6 @@ class BookmarkColumn(QWidget):
         self.tree.setObjectName("bookmarkTree")
         self.tree.setFrameShape(QFrame.Shape.NoFrame)
         self.tree.itemClicked.connect(self._choose)
-        self.tree.itemActivated.connect(self._choose)
         outer.addWidget(self.tree, 1)
         outer.addWidget(AppBrand())
 

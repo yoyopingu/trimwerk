@@ -177,6 +177,34 @@ def test_bookmarks_show_the_places_as_the_pages_stand_now():
         _shut(window)
 
 
+def test_keys_in_the_bookmarks_stay_there():
+    window, single = _open(_file("keys.pdf"))
+    try:
+        assert _wait_for(single._navigation.bookmarks.isEnabled)
+        single._navigation.bookmarks.click()
+        tree = single.bookmarks.column.tree
+        tree.setFocus()
+        QTest.keyClick(tree, Qt.Key.Key_Down)           # "Anfang" to "Ende", page 3
+        QTest.keyClick(tree, Qt.Key.Key_Down)           # "Mitte", page 2
+        assert tree.currentItem().text(0) == "Mitte" and single._current == 0
+        for key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            QTest.keyClick(tree, key)
+            assert single._current == 1
+        for key in (Qt.Key.Key_Right, Qt.Key.Key_Space):
+            QTest.keyClick(tree, key)
+            assert single._current == 1, key
+        # A double click is one jump, so one step leads back.
+        single.links._back.clear()
+        single.go_to(1)
+        item = tree.topLevelItem(1)
+        at = tree.visualItemRect(item).center()
+        QTest.mouseClick(tree.viewport(), Qt.MouseButton.LeftButton, pos=at)
+        QTest.mouseDClick(tree.viewport(), Qt.MouseButton.LeftButton, pos=at)
+        assert single._current == 1 and len(single.links._back) == 1, single.links._back
+    finally:
+        _shut(window)
+
+
 def test_a_document_without_bookmarks_greys_the_button():
     path = os.path.join(_TMP, "bare.pdf")
     sheet = canvas.Canvas(path)
