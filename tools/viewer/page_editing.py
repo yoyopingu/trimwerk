@@ -144,11 +144,11 @@ class PageEditing(QObject):
             return True
         return self.cancel()
 
-    def _has_draft(self):
+    def has_draft(self):
         return self.panel.has_draft() or self.group.moved()
 
     def has_unapplied(self):
-        if self._has_draft():
+        if self.has_draft():
             self.panel.message(tr("Textänderung übernehmen oder abbrechen."))
             return True
         return False
@@ -159,7 +159,7 @@ class PageEditing(QObject):
         Returns True if there is one. `then` runs once it is on the page, and
         not at all if it could not be applied.
         """
-        if not self._has_draft():
+        if not self.has_draft():
             return False
         self._then = then
         if not self.panel.input.isReadOnly():
@@ -746,7 +746,7 @@ class PageEditing(QObject):
     def _apply(self, then=None):
         editor = self.panel
         self._move_timer.stop()
-        if not self._has_draft() or editor.input.isReadOnly():
+        if not self.has_draft() or editor.input.isReadOnly():
             return
         self._then = then
         if self.group.active:

@@ -913,7 +913,7 @@ def test_manage_panel_has_no_duplicate_actions():
     win = MAIN.MainWindow()
     try:
         names = []
-        for m in win._title_bar.menu_bar.actions():
+        for m in win._title_bar.menu.actions():
             if m.menu():
                 names += [a.text() for a in m.menu().actions() if a.text()]
         assert "Speichern" in names and "Speichern unter…" in names, names

@@ -762,18 +762,21 @@ def test_drag_preview_tracks_the_pointer_and_inserts_at_the_marked_slot():
         drag(QEvent.Type.DragEnter, 5)
         assert preview.isVisible()
         assert _wait_for(lambda: preview._opacity > 0.9)
-        assert preview._marker == tabs.drop_position(5)[1]
+        assert preview._marker == tabs.drop_position(5 + bar.x())[1]
         assert "2" in preview._label
         vp.eventFilter(bar, QEvent(QEvent.Type.DragLeave))
         assert _wait_for(preview.isHidden)
         assert tabs.count() == 2 and len(first.model.order) == 5
 
         between = bar.tabRect(1).left() + 8
+        # The bar starts a little inside the strip, and the preview counts there.
+        inset = bar.x()
         drag(QEvent.Type.DragEnter, 5)
         assert drag(QEvent.Type.DragMove, between, ctrl=True) == Qt.DropAction.CopyAction
         assert preview._label == tr("Kopieren: {p0}").format(
             p0=tr("{p0} Seiten").format(p0=2))
-        assert preview._x == between and preview._marker == bar.tabRect(1).left()
+        assert preview._x == between + inset
+        assert preview._marker == bar.tabRect(1).left() + inset
         assert drag(QEvent.Type.DragMove, between) == Qt.DropAction.MoveAction
         assert _wait_for(lambda: preview._opacity > 0.9)
         before = list(first.model.order)

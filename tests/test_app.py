@@ -943,10 +943,14 @@ def test_full_width_workspace_toolbar_switches_views():
 
         def check_full_width():
             _app.processEvents()
-            for bar in (viewer._top_bar, strip):
-                assert bar.isVisible()
-                assert bar.mapTo(win, bar.rect().topLeft()).x() == 0
-                assert bar.width() == win.width()
+            bar = viewer._top_bar
+            assert bar.isVisible() and strip.isVisible()
+            assert bar.mapTo(win, bar.rect().topLeft()).x() == 0
+            assert bar.width() == win.width()
+            # The tabs stand on the toolbar, in the row with the window buttons.
+            foot = strip.mapTo(win, strip.rect().bottomLeft())
+            assert foot.y() + 1 == bar.mapTo(win, bar.rect().topLeft()).y()
+            assert strip.window() is win and win._title_bar.isAncestorOf(strip)
 
         check_full_width()
         viewer._manage_btn.click()
@@ -986,9 +990,7 @@ def test_full_width_workspace_toolbar_switches_views():
 
 def test_document_tab_plus_opens_files_and_follows_the_last_tab():
     from unittest.mock import patch
-    from PyQt6.QtGui import QColor
     from PyQt6.QtWidgets import QFileDialog, QTabBar
-    from tools.theme import shell_colours
 
     win = MAIN.MainWindow()
     try:
@@ -996,7 +998,6 @@ def test_document_tab_plus_opens_files_and_follows_the_last_tab():
         tabs = win.viewer.tabs
         bar = tabs.tabBar()
         plus = tabs._open_button
-        strip = bar.parentWidget()
 
         def check_plus_position():
             _app.processEvents()
@@ -1004,23 +1005,22 @@ def test_document_tab_plus_opens_files_and_follows_the_last_tab():
             assert bar.x() + bar.tabRect(last).right() < plus.x()
             close = bar.tabButton(last, QTabBar.ButtonPosition.RightSide)
             assert close.isVisible() and bar.x() + close.geometry().right() < plus.x()
-            assert plus.x() - bar.geometry().right() <= 6
+            assert plus.x() - bar.geometry().right() <= 8
 
         _app.processEvents()
-        assert plus.isVisible() and plus.property("emptyStrip")
-        assert plus.x() == strip.contentsRect().left()
-        for theme in ("light", "dark"):
-            MAIN.apply_theme_globally(theme)
-            _app.processEvents()
-            accent = QColor(shell_colours(theme)["ACC"])
-            assert plus.grab().toImage().pixelColor(5, 7) == accent
+        # Without a tab the plus stands where the first one will.
+        assert plus.isVisible() and bar.isHidden()
+        start = plus.x()
+        assert start <= 12
+        for button in (win.viewer._manage_btn, win.viewer._layout_btn,
+                       win.viewer._save_btn, win.viewer._print_btn):
+            assert button.isVisible() and not button.isEnabled()
 
         with patch.object(QFileDialog, "getOpenFileName", side_effect=[
                 (FX["normal"], ""), (FX["single"], ""), ("", "")]) as dialog:
             plus.click()
-            assert tabs.count() == 1 and not plus.property("emptyStrip")
+            assert tabs.count() == 1
             check_plus_position()
-            assert plus.grab().toImage().pixelColor(5, 7) != accent
             first_x = plus.x()
 
             plus.click()
@@ -1039,8 +1039,94 @@ def test_document_tab_plus_opens_files_and_follows_the_last_tab():
         assert plus.x() == first_x
         bar.tabCloseRequested.emit(0)
         _app.processEvents()
-        assert plus.isVisible() and plus.property("emptyStrip")
-        assert plus.x() == strip.contentsRect().left()
+        assert plus.isVisible() and plus.x() == start
+    finally:
+        win.close()
+        win.deleteLater()
+        _app.processEvents()
+
+
+def test_title_row_moves_the_window_and_shares_its_width_among_the_tabs():
+    from PyQt6.QtCore import QPoint, Qt
+    from PyQt6.QtTest import QTest
+    from tools.viewer.document_tabs import MANY_TABS, TAB_WIDTH
+
+    win = MAIN.MainWindow()
+    try:
+        win.show()
+        tabs, bar, row = win.viewer.tabs, win.viewer.tabs.tabBar(), win._title_bar
+        win.viewer.open_file(FX["normal"])
+        _app.processEvents()
+        assert bar.tabRect(0).width() == TAB_WIDTH
+
+        def drag(widget, point):
+            before = win.pos()
+            QTest.mousePress(widget, Qt.MouseButton.LeftButton, pos=point)
+            QTest.mouseMove(widget, point + QPoint(30, 20))
+            # QTest moves without a button held; say so ourselves.
+            from PyQt6.QtCore import QEvent, QPointF
+            from PyQt6.QtGui import QMouseEvent
+            target = QPointF(point + QPoint(30, 20))
+            _app.sendEvent(widget, QMouseEvent(
+                QEvent.Type.MouseMove, target, QPointF(widget.mapToGlobal(target.toPoint())),
+                Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton,
+                Qt.KeyboardModifier.NoModifier))
+            QTest.mouseRelease(widget, Qt.MouseButton.LeftButton, pos=point)
+            _app.processEvents()
+            return win.pos() - before
+
+        # The empty part of the strip is a handle like the rest of the row; a
+        # tab is not, it is dragged itself.
+        assert not drag(tabs.strip, QPoint(tabs.strip.width() - 40, 20)).isNull()
+        assert drag(bar, bar.tabRect(0).center()).isNull()
+
+        for _ in range(MANY_TABS):
+            win.viewer.open_file(FX["single"])
+            win.viewer._open_result_tab(FX["normal"], "ein langer Name.pdf")
+        _app.processEvents()
+        assert tabs.count() >= MANY_TABS
+        front = bar.currentIndex()
+        side = bar.ButtonPosition.RightSide
+        for index in range(tabs.count()):
+            assert bar.tabButton(index, side).isVisibleTo(bar) == (index == front)
+        assert bar.tabRect(front).width() > bar.tabRect(0 if front else 1).width()
+        # The window buttons and a piece to grab are never pushed out.
+        assert tabs.strip.mapTo(win, tabs.strip.rect().topRight()).x() < win.width() - 3 * 46 - 50
+        assert row.width() == win.width()
+    finally:
+        win.close()
+        win.deleteLater()
+        _app.processEvents()
+
+
+def test_save_button_and_tab_say_when_something_is_unsaved():
+    import shutil
+    from pypdf import PdfReader
+    path = os.path.join(_TMP, "save_button.pdf")
+    shutil.copyfile(FX["normal"], path)
+    win = MAIN.MainWindow()
+    try:
+        win.show()
+        viewer = win.viewer
+        viewer.open_file(path)
+        tab, bar = viewer.tabs.currentWidget(), viewer.tabs.tabBar()
+        spin = lambda: [_app.processEvents() for _ in range(5)]
+        spin()
+        clean = bar.tabIcon(0).availableSizes()[0].width()
+        assert not viewer._save_btn.isEnabled() and not tab.has_unsaved_changes()
+        viewer._toggle_manage()
+        panel = tab._manage_panel
+        tab.model.selected = {tab.model.order[0]}
+        panel.grid.rotate_selected(90)
+        spin()
+        assert viewer._save_btn.isEnabled()
+        assert bar.tabIcon(0).availableSizes()[0].width() > clean, "the tab has no dot"
+        viewer._save_btn.click()
+        spin()
+        assert not viewer._save_btn.isEnabled()
+        assert bar.tabIcon(0).availableSizes()[0].width() == clean
+        with PdfReader(path) as saved:
+            assert saved.pages[0].rotation == 90
     finally:
         win.close()
         win.deleteLater()

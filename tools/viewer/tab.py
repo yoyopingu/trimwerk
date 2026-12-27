@@ -12,6 +12,7 @@ from tools.app_state import AppState
 from tools.i18n import tr
 from tools.pagebox import write_view_pages
 from tools.publish import publish_staged
+from tools.temp_ownership import is_temporary_document
 from tools.render.caches import _set_active
 from tools.viewer.model import PageModel
 from tools.printing.dialog import PrintDialog
@@ -201,6 +202,15 @@ class PdfTab(PdfTabBase):
 
     def page_count(self):
         return len(self.model.order) if self.model else 0
+
+    def has_unsaved_changes(self):
+        """Would Ctrl+S write something the file does not hold yet?
+
+        A document made here, converted or merged, exists nowhere else until it
+        has been saved under a name."""
+        return bool(self.model and (
+            self.model.is_modified() or self.single.editing.has_draft()
+            or is_temporary_document(self.pdf_path)))
 
     def in_manage_mode(self):
         """True while this tab is showing the page manager rather than the

@@ -13,16 +13,18 @@ from PyQt6.QtCore import Qt, pyqtSignal, QObject, QEvent, QTimer
 from PyQt6.QtGui import QKeySequence, QShortcut
 from tools.app_state import AppState
 from tools.i18n import tr
+from tools.controls import IconButton, SegmentButton, Segments
+from tools.icons import icon
 from tools.export import export_formats, resolve_export, output_paths, export_document
 from tools.jobs import Cancelled, Progress, submit
 from tools.pdf_access import lease_unlocked_copies, release_unlocked_copies
-from tools.render.caches import _FullPageCache, _ThumbnailCache, _set_active
+from tools.render.caches import (_FullPageCache, _ThumbnailCache, _set_active,
+                                 cached_screen_page)
 from tools.render.document_cache import release
 from tools.temp_ownership import delete_at_exit, is_temporary_document, keep_copy
 from tools.viewer.document_tabs import DocumentTabs
 from tools.viewer.manage import ManagePanel
 from tools.viewer.merge import FileCard, FileGrid, MergeOrderWidget
-from tools.viewer.navigation import NavigationButton
 from tools.viewer.page_grid import PageCard, PageGrid
 from tools.viewer.tab import PdfTab
 
@@ -262,8 +264,15 @@ class PageViewerPanel(QWidget):
         self._manage_btn.setChecked(managing)
         self._preview_btn.setChecked(not managing and not self._layout_btn.isChecked())
 
-    def set_layout_active(self, active):
+    def set_layout_active(self, active, tool_open=False):
         self._layout_btn.setChecked(active)
+        # A view has one filled button. Where a tool brings its own, Drucken
+        # steps back to a tint.
+        if self._print_btn.property("quiet") != tool_open:
+            self._print_btn.setProperty("quiet", tool_open)
+            self._print_btn.setIcon(icon("print", "soft_ink" if tool_open else "on_acc"))
+            self._print_btn.style().unpolish(self._print_btn)
+            self._print_btn.style().polish(self._print_btn)
         self._sync_workspace_buttons()
 
     def _cycle_tab(self, forward=True):
@@ -290,27 +299,22 @@ class PageViewerPanel(QWidget):
         # ── Obere Toolbar ────────────────────────────────────────────────────
         self._top_bar = QWidget()
         self._top_bar.setObjectName("workspaceToolbar")
-        self._top_bar.setFixedHeight(34)
+        self._top_bar.setFixedHeight(52)
         top_bar = self._top_bar
         tbl = QHBoxLayout(top_bar)
         tbl.setContentsMargins(12, 0, 12, 0)
-        tbl.setSpacing(4)
+        tbl.setSpacing(6)
 
-        self._preview_btn = QPushButton(tr("Vorschau"))
+        self._preview_btn = SegmentButton(tr("Vorschau"), "eye")
         self._preview_btn.clicked.connect(self._ensure_single_view)
-        self._manage_btn = QPushButton(tr("Seiten verwalten"))
+        self._manage_btn = SegmentButton(tr("Seiten verwalten"), "grid")
         self._manage_btn.setToolTip(tr("Seiten verwalten") + "  (Ctrl+Shift+O)")
         self._manage_btn.setEnabled(False)
         self._manage_btn.clicked.connect(self._manage_current)
-        self._layout_btn = QPushButton(tr("Layout"))
+        self._layout_btn = SegmentButton(tr("Layout"), "crop")
         self._layout_btn.setVisible(False)  # The main window supplies this workspace.
         self._layout_btn.clicked.connect(self.layout_requested)
-        for button in (self._preview_btn, self._manage_btn, self._layout_btn):
-            button.setObjectName("workspaceButton")
-            button.setCheckable(True)
-            button.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
-            button.setCursor(Qt.CursorShape.PointingHandCursor)
-            tbl.addWidget(button)
+        tbl.addWidget(Segments(self._preview_btn, self._manage_btn, self._layout_btn))
         self._preview_btn.setChecked(True)
 
         self._viewer_info = QLabel("")
@@ -319,33 +323,36 @@ class PageViewerPanel(QWidget):
         tbl.addSpacing(12)
         tbl.addWidget(self._viewer_info, 1)
 
-
-        # Shown once there is something to undo or redo.
-        self._history_box = QWidget()
-        self._history_box.setObjectName("workspaceHistoryBox")
-        row = QHBoxLayout(self._history_box)
-        row.setContentsMargins(0, 0, 8, 0)
-        row.setSpacing(4)
         self._history_btns = []
         for glyph, label, redo in (("undo", tr("Rückgängig (Strg+Z)"), False),
                                    ("redo", tr("Wiederholen (Strg+Y)"), True)):
-            button = NavigationButton(glyph, label)
-            button.setObjectName("workspaceHistory")
+            button = IconButton(glyph, label)
+            button.setEnabled(False)
             # The view keeps the keyboard, and an open text field its caret.
             button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             button.clicked.connect(lambda _, redo=redo: self.history(redo))
             self._history_btns.append(button)
-            row.addWidget(button)
-        self._history_box.hide()
-        tbl.addWidget(self._history_box)
+            tbl.addWidget(button)
         # Deferred, so that a change is read after it is complete.
         self._history_timer = QTimer(self)
         self._history_timer.setSingleShot(True)
         self._history_timer.timeout.connect(self._sync_history_buttons)
         AppState.get().history_changed.connect(self._history_timer.start)
 
+        # The same as Ctrl+S, which works in every view.
+        self._save_btn = QPushButton(tr("Speichern"))
+        self._save_btn.setObjectName("secondaryBtn")
+        self._save_btn.setIcon(icon("save", "ink"))
+        self._save_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._save_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._save_btn.setToolTip(tr("Speichern") + "  (Ctrl+S)")
+        self._save_btn.setEnabled(False)
+        self._save_btn.clicked.connect(self._save_current)
+        tbl.addWidget(self._save_btn)
+
         self._print_btn = QPushButton(tr("Drucken"))
         self._print_btn.setObjectName("workspacePrint")
+        self._print_btn.setIcon(icon("print", "on_acc"))
         self._print_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._print_btn.setToolTip(tr("Drucken") + "  (Ctrl+P)")
         self._print_btn.setEnabled(False)
@@ -362,8 +369,11 @@ class PageViewerPanel(QWidget):
         # Cards already drag for reordering. The bar is a second, explicit drop
         # target: dropping there creates a tab instead of reordering the grid.
         # Also accept drops on the unoccupied part of the strip.
-        bar.setAcceptDrops(True)
-        bar.installEventFilter(self)
+        # The strip itself counts too: it may lie in the window's title row,
+        # outside the host.
+        for target in (bar, self.tabs.strip):
+            target.setAcceptDrops(True)
+            target.installEventFilter(self)
         self.tabs.setAcceptDrops(True)
         self.tabs.installEventFilter(self)
 
@@ -379,6 +389,7 @@ class PageViewerPanel(QWidget):
         self._status_shown = ""
 
         AppState.get().status_message.connect(self._on_status)
+        self._update_toolbar()
 
     def _history_view(self):
         """What on screen undo and redo act on, or None."""
@@ -404,7 +415,18 @@ class PageViewerPanel(QWidget):
         state = view.history_state() if view is not None else (False, False)
         for button, possible in zip(self._history_btns, state):
             button.setEnabled(possible)
-        self._history_box.setVisible(any(state))
+        self._sync_document_state()
+
+    def _sync_document_state(self):
+        """Is there something to save? The button and the tab say the same."""
+        tab = self._current()
+        unsaved = tab is not None and tab.has_unsaved_changes()
+        self._save_btn.setEnabled(unsaved)
+        if tab is not None and tab.model.order:
+            uid = tab.model.order[0]
+            image, _ = cached_screen_page(*tab.model.page_source(uid, tab.pdf_path),
+                                          tab.model.get_rotation(uid), 28)
+            self.tabs.set_tab_picture(tab, image, unsaved)
 
     def _on_status(self, msg):
         """Show a message in the bar above the page for a while."""
@@ -423,7 +445,8 @@ class PageViewerPanel(QWidget):
     def eventFilter(self, obj, event):
         bar = self.tabs.tabBar()
         kind = event.type()
-        if obj not in (bar, self.tabs):
+        strip = self.tabs.strip
+        if obj not in (bar, strip, self.tabs):
             return super().eventFilter(obj, event)
         if kind == QEvent.Type.DragLeave:
             self.tabs.dismiss_drop_preview()
@@ -434,10 +457,11 @@ class PageViewerPanel(QWidget):
         source = event.source()
         if not isinstance(source, (FileCard, PageCard)):
             return super().eventFilter(obj, event)
-        strip = bar.parentWidget()
         position = event.position()
-        in_strip = obj is bar or strip.y() <= position.y() < strip.y() + strip.height()
-        x = position.x() + bar.x() if obj is bar else position.x() - strip.x()
+        in_strip = obj is not self.tabs or (
+            strip.parentWidget() is self.tabs
+            and strip.y() <= position.y() < strip.y() + strip.height())
+        x = position.x() + (bar.x() if obj is bar else 0)
         if in_strip:
             page_drag = isinstance(source, PageCard)
             # Use the live modifier state so Ctrl can be pressed or released
@@ -638,6 +662,10 @@ class PageViewerPanel(QWidget):
         tab.before_replacing = lambda path: self._keep_sources_for_others(tab, path)
         index = self.tabs.addTab(tab, title, index=index)
         self.tabs.setTabToolTip(index, title)
+        self.tabs.set_tab_picture(tab, None, False)
+        # The small page in the tab is taken from what the view has drawn.
+        tab.single.page_drawn.connect(self._history_timer.start)
+        tab.changed.connect(self._history_timer.start)
         self.tabs.setCurrentIndex(index)
         self.tab_opened.emit()
         self.tabs_changed.emit()
@@ -1004,8 +1032,10 @@ class PageViewerPanel(QWidget):
     def _update_toolbar(self):
         """What the bar above the page offers for the tab in front."""
         widget = self.tabs.currentWidget()
-        self._manage_btn.setEnabled(isinstance(widget, PdfTab))
-        self._print_btn.setEnabled(isinstance(widget, PdfTab))
+        document = isinstance(widget, PdfTab)
+        self._preview_btn.setEnabled(document or widget is None)
+        for button in (self._manage_btn, self._layout_btn, self._print_btn):
+            button.setEnabled(document)
         self._viewer_info.setText(
             tr("Dateien sortieren, zusammenfuehren oder einzeln oeffnen")
             if isinstance(widget, MergeOrderWidget) else "")
@@ -1214,6 +1244,7 @@ class PageViewerPanel(QWidget):
 
     def _retarget_tab(self, tab, path):
         """Point a tab at the file just written for it."""
+        self._history_timer.start()
         tab.single.reset_page_edits()
         tab.pdf_path        = path
         tab.single.pdf_path = path

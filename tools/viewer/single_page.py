@@ -117,6 +117,7 @@ class _PageSourceCommand(QUndoCommand):
 
 class SinglePageView(GuideHost, QWidget):
     page_changed = pyqtSignal(int)
+    page_drawn = pyqtSignal()          # a finished render has arrived
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -1434,6 +1435,7 @@ class SinglePageView(GuideHost, QWidget):
         pm = QPixmap.fromImage(image)
         if not provisional:
             self._render_task = None
+            self.page_drawn.emit()
         if self._render_zoom != self._zoom:
             # The zoom has moved on since this render was asked for, and the
             # settle timer will ask for the right one. Placed as it is, it would

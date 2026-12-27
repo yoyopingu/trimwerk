@@ -428,6 +428,7 @@ _EN: dict[str, str] = {
     "Rueckgaengig  (Strg+Z)": "Undo  (Ctrl+Z)",
     "Extrahieren...": "Extract...",
     "Als neuen Tab oeffnen": "Open as new tab",
+    "Datei, Einstellungen, Hilfe": "File, Settings, Help",
     "Tab schließen": "Close tab",
     "1 Seite": "1 page",
     "1 Datei": "1 file",

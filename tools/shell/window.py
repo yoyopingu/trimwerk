@@ -1,7 +1,8 @@
 """
 MainWindow: the nav sidebar, and what sits beside it.
 
-The toolbar and document tabs sit above the workspace. Tools either add an
+The document tabs lie in the window border and the toolbar below it, both above
+the workspace. Tools either add an
 options column beside the document or supply a specialized preview workspace.
 """
 import os
@@ -214,6 +215,7 @@ class MainWindow(QMainWindow):
 
         self.viewer = PageViewerPanel()
         self.viewer.open_requested.connect(self._open_dialog)
+        self._title_bar.set_documents(self.viewer.tabs.strip)
         outer.addWidget(self.viewer, 1)
         document_area = QWidget()
         document_row = QHBoxLayout(document_area)
@@ -323,7 +325,7 @@ class MainWindow(QMainWindow):
             return
         self._nav_index = idx
         layout = idx == self._layout_index
-        self.viewer.set_layout_active(layout)
+        self.viewer.set_layout_active(layout, tool_open=idx != 0)
         self.viewer._sync_sidebar()
         panel = self._by_nav[idx]
         split_view = getattr(panel, "_tool_splitter", None) is not None

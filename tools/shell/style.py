@@ -52,16 +52,6 @@ QWidget#titleBar {{
     background: {c["frame"]};
     border: none;
 }}
-QMenuBar#titleMenuBar {{
-    background: transparent; color: {c["ink"]};
-    border: none;
-}}
-QMenuBar#titleMenuBar::item {{
-    background: transparent; padding: 5px 12px; border-radius: 6px;
-}}
-QMenuBar#titleMenuBar::item:selected {{
-    background: {c["frame_hover"]};
-}}
 QMenu {{
     background: {c["panel"]}; color: {c["ink"]};
     border: 1px solid {c["edge"]};
@@ -72,14 +62,27 @@ QMenu::item {{ padding: 7px 28px 7px 14px; border-radius: 6px; }}
 QMenu::item:selected {{ background: {c["hover"]}; }}
 QMenu::item:disabled {{ color: {c["off"]}; background: transparent; }}
 QMenu::separator {{ height: 1px; background: {c["line"]}; margin: 5px 8px; }}
-QPushButton#titleBarBtn {{
-    background: transparent; color: {c["frame_mid"]};
-    border: none; border-radius: 0;
-    font-size: 14px; min-width: 42px;
+QToolButton#flatIcon, QToolButton#mainMenu, QToolButton#documentTabOpen,
+QToolButton#documentTabClose {{
+    background: transparent; border: 1px solid transparent; border-radius: 6px;
 }}
-QPushButton#titleBarBtn:hover {{ background: {c["frame_hover"]}; color: {c["ink"]}; }}
-/* The red every window's close button turns. White on it in both themes. */
-QPushButton#titleBarBtn:last-child:hover {{ background: #c0392b; color: #ffffff; }}
+QToolButton#flatIcon:hover {{ background: {c["hover"]}; }}
+QToolButton#flatIcon:pressed {{ background: {c["press"]}; }}
+QToolButton#flatIcon:checked {{ background: {c["soft"]}; }}
+QToolButton#flatIcon:disabled {{ background: transparent; }}
+QToolButton#mainMenu:hover, QToolButton#mainMenu:pressed,
+QToolButton#documentTabOpen:hover {{ background: {c["frame_hover"]}; }}
+QToolButton#documentTabClose:hover {{ background: rgba(136, 136, 136, 51); }}
+QToolButton#flatIcon:focus, QToolButton#mainMenu:focus,
+QToolButton#documentTabOpen:focus, QToolButton#documentTabClose:focus {{
+    border-color: {c["acc"]};
+}}
+QToolButton#windowButton, QToolButton#windowClose {{
+    background: transparent; border: none; border-radius: 0;
+}}
+QToolButton#windowButton:hover {{ background: {c["frame_hover"]}; }}
+/* The red every window's close button turns. */
+QToolButton#windowClose:hover {{ background: #c0392b; }}
 QToolTip {{
     background: {c["ink"]}; color: {c["panel"]}; border: none; padding: 5px 9px;
 }}
@@ -372,48 +375,35 @@ QFrame#separator {{
 QWidget#workspaceToolbar {{
     background: {c["panel"]}; border-bottom: 1px solid {c["edge"]};
 }}
-QWidget#workspaceHistoryBox {{ background: transparent; }}
-QToolButton#workspaceHistory, QToolButton#workspaceHistory:hover,
-QToolButton#workspaceHistory:pressed, QToolButton#workspaceHistory:disabled {{
-    background: transparent; border: none;
-}}
-QPushButton#workspaceButton {{
-    background: transparent; color: {c["mid"]}; border: none; border-radius: 0;
-    border-bottom: 2px solid transparent; padding: 0 10px; min-height: 0;
-}}
-QPushButton#workspaceButton:hover {{ color: {c["ink"]}; }}
-QPushButton#workspaceButton:focus {{ border-bottom-color: {c["edge"]}; }}
-QPushButton#workspaceButton:checked {{
-    color: {c["ink"]}; border-bottom-color: {c["acc"]};
-}}
-QPushButton#workspaceButton:disabled {{ color: {c["off"]}; }}
 QPushButton#workspacePrint {{
     background: {c["acc"]}; color: {c["on_acc"]}; font-weight: 600;
-    border: 1px solid transparent; border-radius: 6px; padding: 3px 14px; min-height: 0;
+    border: 1px solid transparent; border-radius: 6px; padding: 0 18px; min-height: 32px;
 }}
 QPushButton#workspacePrint:hover {{ background: {c["acc_hover"]}; }}
 QPushButton#workspacePrint:focus {{ border-color: {c["ink"]}; }}
+QPushButton#workspacePrint[quiet="true"] {{
+    background: {c["soft"]}; color: {c["soft_ink"]};
+}}
+QPushButton#workspacePrint[quiet="true"]:hover {{ border-color: {c["acc"]}; }}
 QPushButton#workspacePrint:disabled {{ background: {c["press"]}; color: {c["off"]}; }}
+
+/* ── Switches ───────────────────────────────────────────── */
+QWidget#segments {{ background: {c["recess"]}; border-radius: 6px; }}
+QPushButton#segment {{
+    background: transparent; color: {c["mid"]};
+    border: 1px solid transparent; border-radius: 6px;
+    padding: 0 12px; min-height: 28px;
+}}
+QPushButton#segment:hover {{ color: {c["ink"]}; }}
+QPushButton#segment:focus {{ border-color: {c["acc"]}; }}
+QPushButton#segment:checked {{ background: {c["raise"]}; color: {c["ink"]}; }}
+QPushButton#segment:disabled {{ color: {c["off"]}; background: transparent; }}
 QTabWidget::pane {{
     border: none;
     border-top: 1px solid {c["line"]};
     background: {c["panel"]};
 }}
-QWidget#documentTabStrip {{
-    background: {c["frame"]};
-    border-bottom: 1px solid {c["edge"]};
-}}
-QPushButton#documentTabOpen {{
-    background: transparent; color: {c["ink"]};
-    border: 1px solid transparent; border-radius: 6px;
-    padding: 0; font-size: 19px; min-height: 0;
-}}
-QPushButton#documentTabOpen:hover {{ background: {c["frame_hover"]}; }}
-QPushButton#documentTabOpen[emptyStrip="true"] {{
-    background: {c["acc"]}; color: {c["on_acc"]};
-}}
-QPushButton#documentTabOpen[emptyStrip="true"]:hover {{ background: {c["acc_hover"]}; }}
-QPushButton#documentTabOpen:focus {{ border-color: {c["ink"]}; }}
+QWidget#documentTabStrip {{ background: {c["frame"]}; }}
 QStackedWidget#documentPages {{ background: {c["canvas"]}; }}
 /* Pages and files lie on the canvas. The cards paint themselves. */
 PageGrid, FileGrid {{ background: {c["canvas"]}; }}
@@ -428,9 +418,13 @@ QTabBar::tab:selected {{ background: {c["panel"]}; color: {c["ink"]}; }}
 QTabBar::tab:hover:!selected {{ background: {c["frame_hover"]}; color: {c["ink"]}; }}
 QTabBar::close-button {{ subcontrol-position: right; }}
 QTabBar#documentTabBar::tab {{
-    min-width: 115px; max-width: 115px; min-height: 21px;
-    margin: 3px 2px 2px; padding: 4px 9px;
-    border: 1px solid transparent; border-radius: 6px;
+    min-width: 0; padding: 0 6px 0 12px; border: none;
+    border-top-left-radius: 10px; border-top-right-radius: 10px;
+    color: {c["frame_mid"]};
+}}
+QTabBar#documentTabBar::tab:selected {{ background: {c["panel"]}; color: {c["ink"]}; }}
+QTabBar#documentTabBar::tab:hover:!selected {{
+    background: {c["frame_hover"]}; color: {c["ink"]};
 }}
 """
 

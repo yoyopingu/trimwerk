@@ -1,11 +1,27 @@
 """
-The frameless window's own chrome — the menu bar, the drag-to-move, and
-the window buttons.
+The frameless window's border: the main menu, the document tabs, free space to
+move the window by, and the window buttons.
 """
-from PyQt6.QtWidgets import QWidget, QHBoxLayout, QPushButton
+from PyQt6.QtWidgets import QWidget, QHBoxLayout, QMenu, QPushButton
 from PyQt6.QtCore import Qt, QPoint
 from PyQt6.QtGui import QKeySequence, QAction, QActionGroup
+from tools.controls import IconButton
 from tools.i18n import tr, get_language
+
+TITLE_HEIGHT = 44
+
+
+class _WindowButton(IconButton):
+    def __init__(self, sign, label, closes=False):
+        super().__init__(sign, label, sign_size=14)
+        self.setObjectName("windowClose" if closes else "windowButton")
+        self._closes = closes
+        self.setFixedSize(46, TITLE_HEIGHT)
+        # They are not part of the way through a form with Tab.
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+
+    def sign_colour(self):
+        return "#ffffff" if self._closes and self.underMouse() else super().sign_colour()
 
 
 class NavBtn(QPushButton):
@@ -16,42 +32,59 @@ class NavBtn(QPushButton):
 
 
 class TitleBar(QWidget):
-    """Frameless custom title bar: drag area + menu bar + window controls."""
+    """Custom title row: main menu, tabs, drag area, window controls."""
 
     def __init__(self, window: "MainWindow", parent=None):
         super().__init__(parent)
         self._win = window
         self._drag_pos = None
         self.setObjectName("titleBar")
-        self.setFixedHeight(42)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setFixedHeight(TITLE_HEIGHT)
 
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(10, 0, 4, 0)
+        self._layout = layout = QHBoxLayout(self)
+        layout.setContentsMargins(8, 0, 0, 0)
         layout.setSpacing(0)
 
-        # Menu bar starts at the left edge — no app title in front of it.
-        self.menu_bar = self._build_menu()
-        layout.addWidget(self.menu_bar)
+        self.menu = self._build_menu()
+        self.menu_button = IconButton("lines", tr("Datei, Einstellungen, Hilfe"),
+                                      size=36, sign_size=20)
+        self.menu_button.setObjectName("mainMenu")
+        self.menu_button.setFixedHeight(34)
+        # Reached with F10 instead of Tab, or it is what a new window focuses.
+        self.menu_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.menu_button.clicked.connect(self.open_menu)
+        opener = QAction(self)
+        opener.setShortcut(QKeySequence("F10"))
+        opener.triggered.connect(self.open_menu)
+        window.addAction(opener)
+        layout.addWidget(self.menu_button, 0, Qt.AlignmentFlag.AlignVCenter)
+        layout.addStretch(1)
 
-        layout.addStretch()
+        for sign, tip, slot in (
+                ("minus", "Minimieren", window.showMinimized),
+                ("max", "Maximieren", self._toggle_max),
+                ("x", "Schließen", window.close)):
+            button = _WindowButton(sign, tr(tip), closes=sign == "x")
+            button.clicked.connect(slot)
+            layout.addWidget(button)
 
-        # Window controls
-        for symbol, tip, slot in [
-            ("─", "Minimieren",    window.showMinimized),
-            ("□", "Maximieren",    self._toggle_max),
-            ("✕", "Schließen",     window.close),
-        ]:
-            btn = QPushButton(symbol)
-            btn.setObjectName("titleBarBtn")
-            btn.setToolTip(tr(tip))
-            btn.setFixedSize(42, 42)
-            btn.clicked.connect(slot)
-            layout.addWidget(btn)
+    def set_documents(self, strip):
+        """Take the document tabs into the row, with space left to grab."""
+        self._layout.insertWidget(1, strip, 1000, Qt.AlignmentFlag.AlignBottom)
+        self._layout.insertSpacing(2, 60)
+
+    def open_menu(self):
+        button = self.menu_button
+        button.setDown(True)
+        try:
+            self.menu.exec(button.mapToGlobal(QPoint(0, button.height() + 4)))
+        finally:
+            button.setDown(False)
 
     def _build_menu(self):
-        from PyQt6.QtWidgets import QMenuBar
-        mb = QMenuBar(self)
-        mb.setObjectName("titleMenuBar")
+        """One menu with the three groups the menu bar had."""
+        mb = QMenu(self)
 
         # Datei
         menu_file = mb.addMenu(tr("Datei"))
@@ -125,6 +158,12 @@ class TitleBar(QWidget):
         act_about.triggered.connect(self._win._show_about)
         menu_help.addAction(act_about)
 
+        # A shortcut only works while something visible owns its action, and a
+        # menu is hidden until it is opened.
+        for group in mb.actions():
+            for action in group.menu().actions():
+                if not action.shortcut().isEmpty():
+                    self._win.addAction(action)
         return mb
 
     def _toggle_max(self):

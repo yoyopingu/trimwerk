@@ -219,15 +219,16 @@ def paint_icon(painter, name, rect, colour, stroke=1.6):
 
 
 class _Engine(QIconEngine):
-    def __init__(self, name, colour):
+    def __init__(self, name, colour, on):
         super().__init__()
-        self._name, self._colour = name, colour
+        self._name, self._colour, self._on = name, colour, on
 
     def clone(self):
-        return _Engine(self._name, self._colour)
+        return _Engine(self._name, self._colour, self._on)
 
     def paint(self, painter, rect, mode, state):
-        colour = "off" if mode == QIcon.Mode.Disabled else self._colour
+        colour = ("off" if mode == QIcon.Mode.Disabled
+                  else self._on if state == QIcon.State.On else self._colour)
         paint_icon(painter, self._name, QRectF(rect), _TV[colour])
 
     def pixmap(self, size, mode, state):
@@ -243,8 +244,10 @@ class _Engine(QIconEngine):
         return QSize(side, side)
 
 
-def icon(name, colour="mid"):
-    """A QIcon in the palette's `colour`, greyed out where it is disabled."""
+def icon(name, colour="mid", on=None):
+    """A QIcon in the palette's `colour`, greyed out where it is disabled.
+
+    `on` is the colour while a button that carries it is checked."""
     if name not in ICONS:
         raise KeyError(name)
-    return QIcon(_Engine(name, colour))
+    return QIcon(_Engine(name, colour, on or colour))

@@ -178,19 +178,18 @@ def test_guides_are_undone_and_redone():
     return "add and clear, undone and redone"
 
 
-def test_history_arrows_appear_only_when_they_can_do_something():
+def test_history_arrows_are_always_there_and_grey_without_a_step():
     vp, sv = _open_single_view(FX["normal"], 900, 700)
     undo, redo = vp._history_btns
 
     def shown():
         _spin(5)
-        if vp._history_box.isHidden():
-            return None
+        assert undo.isVisible() and redo.isVisible()
         return undo.isEnabled(), redo.isEnabled()
 
     try:
         sv.toggle_rulers(); _spin(10)
-        assert shown() is None
+        assert shown() == (False, False)
         sv._drop_guide("h", _at_mm(sv, "h", 30.0))
         assert shown() == (True, False)
         undo.click()
@@ -198,10 +197,10 @@ def test_history_arrows_appear_only_when_they_can_do_something():
         redo.click()
         assert shown() == (True, False)
         sv.reset_page_edits()
-        assert shown() is None
+        assert shown() == (False, False)
     finally:
         vp.deleteLater(); _app.processEvents()
-    return "hidden, then each enabled only when it has work"
+    return "always visible, each enabled only when it has work"
 
 
 def test_distances_run_from_edge_to_edge_through_the_guides():

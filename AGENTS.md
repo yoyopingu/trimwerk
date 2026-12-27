@@ -235,15 +235,24 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   viewer (`BasePanel._setup`). It does not get its own preview pane.
   Crop/Scale (including N-Up) and Broschüre show their output sheets, and
   Graustufen keeps its own grid. `BasePanel.setup_split_view` supplies the
-  common options column and preview frame for those three. The toolbar and
-  document tabs span the window above the sidebar and workspace. The toolbar
-  switches between Preview, Manage Pages and Layout. Crop/Scale and its
+  common options column and preview frame for those three. The
+  document tabs lie in the title row (`TitleBar.set_documents`) and the toolbar
+  below spans the window. Free space in the title row moves the window; a tab
+  does not. The toolbar switches between Preview, Manage Pages and Layout. Crop/Scale and its
   output-sheet rulers live in Layout. A tool switch swaps
   the workspace below them without moving the document tabs or their pages.
   The tab strip shows a pointer preview and insertion marker for page and
   file card drops. Commit the new tab at the advertised slot, and only remove
   pages from the source once the destination PDF tab has opened.
   Holding Ctrl at drop time copies pages and leaves the source model intact.
+- What cannot be used right now is greyed out with `setEnabled` and keeps its
+  place. Do not hide a control because it has nothing to do.
+- The three-line button holds the main menu. A menu is hidden, so its actions
+  are also added to the window, or their shortcuts do not fire. F10 opens it.
+- Speichern in the toolbar is Ctrl+S. It and the dot in the tab both ask
+  `PdfTab.has_unsaved_changes()`. A view has one filled button: with a tool
+  open, Drucken is only tinted (`quiet`).
+- Switches and flat icon buttons come from `tools/controls.py`.
 - There is one icon, `app_icon()`: window, sidebar, `install.sh` and the Windows
   setup all draw it with that. `setDesktopFileName` has to name the shortcut
   `install.sh` writes, or a Linux task bar shows a generic icon.
@@ -284,7 +293,7 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   (`tools/viewer/dimensions.py`). Guide changes are undo steps (the page view
   shares its page-edit stack, Layout has one per document). The toolbar arrows
   call `PageViewerPanel.history()`, which must match what Ctrl+Z does in the
-  view on screen. They are hidden until usable, so anything that changes a
+  view on screen. They are grey until usable, so anything that changes a
   history or swaps the view emits `AppState.history_changed`.
 - Scale/Crop has no mouse drawing and no crop undo stack. Its first section
   is the outer base sheet and is labelled **Blattgröße / Sheet size** (the PDF
