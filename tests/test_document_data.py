@@ -1,11 +1,17 @@
 """Saving keeps what a PDF knows about itself as a whole."""
 import os
+import shutil
 
 from tests.support import _TMP, _app
 
 import pikepdf
 from pikepdf import Array, Dictionary, Name, String
 
+from tools.export import export_pdf_parts
+from tools.jobs import null_progress
+from tools.multi_open import merge_documents
+from tools.panels.forms import _fill_form
+from tools.panels.grayscale import _grey_vector
 from tools.shell.window import MainWindow
 from tools.viewer.model import PageModel
 
@@ -124,3 +130,68 @@ def test_a_page_from_elsewhere_keeps_no_bookmarks_and_takes_none():
     assert model.document_source("own.pdf") == ("own.pdf", [0, None, 1])
     model.rebase()
     assert model.document_source("own.pdf")[1] == [0, 1, 2]
+
+
+def _plain(path):
+    """The rich file without its links: some tools refuse annotated pages."""
+    _rich(path)
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        del pdf.pages[0].obj.Annots
+        pdf.save(path)
+    return path
+
+
+def _expect_kept(path, source, bookmarks=True):
+    got, want = _read(path), _read(source)
+    keys = ["title", "author", "attachments", "labels"] + (["bookmarks"] if bookmarks else [])
+    assert [got[k] for k in keys] == [want[k] for k in keys], (want, got)
+
+
+def test_split_files_keep_the_bookmarks_of_their_own_pages():
+    source = _rich(os.path.join(_TMP, "split-source.pdf"))
+    parts = (((source, 0, 0),), ((source, 1, 0), (source, 2, 0)))
+    targets = tuple(os.path.join(_TMP, f"part{i}.pdf") for i in (1, 2))
+    export_pdf_parts(parts, targets, {source}, null_progress(), (source, [0, 1, 2]))
+    first, second = map(_read, targets)
+    assert first["bookmarks"] == [("Anfang", 0, [])], first
+    assert second["bookmarks"] == [("Kapitel", 0, [("Abschnitt", 1, [])])], second
+    assert first["title"] == second["title"] == "Katalog"
+
+
+def test_merging_joins_the_bookmarks_and_attachments():
+    source = _rich(os.path.join(_TMP, "merge-source.pdf"))
+    out = os.path.join(_TMP, "merged.pdf")
+    merge_documents([source, source], out)
+    merged = _read(out)
+    assert [(title, page) for title, page, _ in merged["bookmarks"]] == [
+        ("Anfang", 0), ("Kapitel", 1), ("Anfang", 3), ("Kapitel", 4)], merged
+    assert merged["attachments"], merged
+
+
+def test_greyscale_keeps_the_document_data():
+    if not shutil.which("gs"):
+        return "skipped: no Ghostscript"
+    source = _plain(os.path.join(_TMP, "grey-source.pdf"))
+    out = os.path.join(_TMP, "grey.pdf")
+    _grey_vector("gs", source, out, {1}, 3, null_progress())
+    _expect_kept(out, source)
+
+
+def test_filling_a_form_keeps_the_document_data():
+    from reportlab.pdfgen import canvas
+
+    plain = os.path.join(_TMP, "form-plain.pdf")
+    sheet = canvas.Canvas(plain)
+    sheet.acroForm.textfield(name="name", x=50, y=700)
+    sheet.showPage()
+    sheet.save()
+    source = os.path.join(_TMP, "form.pdf")
+    with pikepdf.open(plain) as pdf:
+        pdf.docinfo["/Title"] = "Antrag"
+        pdf.attachments["a.txt"] = b"x"
+        with pdf.open_outline() as outline:
+            outline.root.append(pikepdf.OutlineItem("Feld", 0))
+        pdf.save(source)
+    out = os.path.join(_TMP, "filled.pdf")
+    _fill_form(source, out, {"name": "B"}, False, null_progress())
+    _expect_kept(out, source)

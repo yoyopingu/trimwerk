@@ -4,6 +4,7 @@ annotations with them, into the page content.
 """
 import os, shutil, gc
 from contextlib import closing
+from tools.document_data import keep_document_data
 from tools.render.document_cache import PDFIUM_LOCK as _pdfium_lock
 from PyQt6.QtWidgets import (QVBoxLayout, QPushButton, QLineEdit, QGroupBox,
                              QCheckBox, QComboBox, QScrollArea, QWidget, QFrame)
@@ -336,6 +337,8 @@ def _fill_open_form(reader, writer, out, data, flatten, report):
                 if isinstance(option, (list, tuple)) and len(option) == 2 and str(option[0]) == value:
                     appearance_data[name] = str(option[1])
                     break
+    # append keeps the pages and the form, not the title, attachments and so on.
+    keep_document_data(writer, writer.pages, reader, range(len(writer.pages)), claims=False)
     for page in writer.pages:
         writer.update_page_form_field_values(page, appearance_data)
     for name, field in (writer.get_fields() or {}).items():

@@ -3,6 +3,7 @@ Graustufen — turn visually grey pages into real DeviceGray, one page at a
 time, and check each converted page against the original before shipping it.
 """
 import os, subprocess, logging, gc
+from tools.document_data import carry_over
 from tools.render.document_cache import PDFIUM_LOCK as _pdfium_lock
 from tools.render.queue import _render_queue
 from tools.render.placeholder import source_page_index
@@ -387,6 +388,7 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report):
             os.close(tmp_fd)
             try:
                 out_pdf.save(out_tmp)
+                carry_over(out_tmp, src)
                 report.check()
                 if _stat_key(src) != revision:
                     raise ValueError(tr("Eine Quelldatei wurde während der Vorbereitung geändert."))

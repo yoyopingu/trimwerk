@@ -275,6 +275,7 @@ def convert_files(paths, out_dir, job=None):
 def merge_documents(paths, out_path, job=None):
     """Join whole PDFs, forms included, into `out_path`. Runs on a pool job."""
     from pypdf import PdfReader, PdfWriter
+    from tools.document_data import outline_items, write_outline
     from tools.pagebox import MAX_DOCUMENT_PAGES, check_form_field_collisions
     with contextlib.closing(PdfWriter()) as writer:
         # Append whole documents, not individual pages: add_page
@@ -282,6 +283,7 @@ def merge_documents(paths, out_path, job=None):
         field_names = set()
         field_owners = {}
         total = 0
+        bookmarks = []
         for path in paths:
             if job is not None and job.cancelled:
                 raise Cancelled()
@@ -310,6 +312,12 @@ def merge_documents(paths, out_path, job=None):
                 for page in reader.pages:
                     check_form_field_collisions(page, path, field_owners, seen_trees)
                 writer.append(reader, import_outline=False)
+                # Its bookmarks and attachments go into the merged file too.
+                bookmarks += outline_items(writer, reader, writer.pages[total - len(reader.pages):])
+                for name, contents in reader.attachments.items():
+                    for data in contents:
+                        writer.add_attachment(name, data)
+        write_outline(writer, bookmarks)
         with open(out_path, "wb") as f:
             writer.write(f)
     return out_path

@@ -4,6 +4,7 @@ it to CMYK or sRGB through Ghostscript, checking the result before it ships.
 """
 import os, shutil
 from PyQt6.QtWidgets import QVBoxLayout, QPushButton, QComboBox, QGroupBox, QTextEdit
+from tools.document_data import carry_over
 from tools._base import BasePanel, make_label
 from tools.colorspace import has_cmyk, has_rgb, scan_document
 from tools.ghostscript import (failed, ghostscript_binary, page_range_flags,
@@ -221,6 +222,7 @@ def _to_cmyk_staged(src, out, icc, report):
                     o_pdf.pages.append(
                         s_pdf.pages[i] if i in damaged else c_pdf.pages[i])
                 o_pdf.save(out)
+            carry_over(out, src)
         else:
             shutil.copyfile(cmyk_tmp, out)
     finally:

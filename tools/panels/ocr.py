@@ -4,6 +4,7 @@ tesseract's own PDF renderer where it is not.
 """
 import os, subprocess, shutil, tempfile
 from contextlib import closing
+from tools.document_data import keep_document_data
 from tools.render.document_cache import PDFIUM_LOCK as _pdfium_lock
 from PyQt6.QtWidgets import QVBoxLayout, QComboBox, QGroupBox, QCheckBox
 from tools._base import BasePanel, make_label
@@ -240,6 +241,7 @@ def _ocr_with_tesseract(src, out, lang, deskew, skip, report):
 
         if not writer.pages:
             raise RuntimeError(tr("OCR hat keine Seiten erzeugt."))
+        keep_document_data(writer, writer.pages, reader, range(count), claims=False)
         tmp_out = os.path.join(tmp, "merged.pdf")
         with open(tmp_out, "wb") as f:
             writer.write(f)

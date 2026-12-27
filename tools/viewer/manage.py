@@ -447,14 +447,18 @@ class ManagePanel(OptionsColumn):
         from pypdf import PdfWriter
         sources = []
         rotations = []
-        for uid in self.model.order:
+        origin, all_homes = self.model.document_source(self.pdf_path)
+        homes = []
+        for uid, home in zip(self.model.order, all_homes):
             if uid not in self.model.selected:
                 continue
             src_path, orig = self.model.page_source(uid, self.pdf_path)
             sources.append((src_path, orig))
             rotations.append(self.model.get_rotation(uid))
+            homes.append(home)
         with closing(PdfWriter()) as writer:
-            write_view_pages(writer, sources, rotations, require_all=True)
+            write_view_pages(writer, sources, rotations, require_all=True,
+                             document=(origin, homes))
             count = len(writer.pages)
             tmp = tempfile.NamedTemporaryFile(
                 suffix=".pdf", delete=False, prefix="folio_sel_")
@@ -658,6 +662,9 @@ class ManagePanel(OptionsColumn):
                          self.model.get_rotation(uid)) for uid in uids)
         parts = tuple(sources[i:i + per_file] for i in range(0, len(sources), per_file))
         stem = os.path.splitext(os.path.basename(self.pdf_path))[0]
+        origin, homes = self.model.document_source(self.pdf_path)
+        chosen = set(uids)
+        document = (origin, [home for uid, home in zip(self.model.order, homes) if uid in chosen])
         targets = tuple(os.path.join(out_dir, f"{stem}_{suffix}{i + 1:03d}.pdf")
                         for i in range(len(parts)))
         protected = self.tab.source_files()
@@ -695,8 +702,9 @@ class ManagePanel(OptionsColumn):
 
         try:
             job = submit_with_unlocked_sources(
-                submit, lambda task: export_pdf_parts(parts, targets, protected, Progress(task)),
-                (source for source, _, _ in sources), owner=self.tab, name="split-pdf",
+                submit, lambda task: export_pdf_parts(parts, targets, protected, Progress(task),
+                                                      document),
+                [source for source, _, _ in sources] + [origin], owner=self.tab, name="split-pdf",
                 on_done=done, on_error=error, on_finished=finished)
         except Exception:
             finished()

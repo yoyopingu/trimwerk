@@ -475,8 +475,12 @@ def _publish(staged, destinations, report):
             shutil.rmtree(backup_dir, ignore_errors=True)
 
 
-def export_pdf_parts(parts, destinations, protected_sources, report):
-    """Write page groups as one recoverable publication of numbered PDFs."""
+def export_pdf_parts(parts, destinations, protected_sources, report, document=None):
+    """Write page groups as one recoverable publication of numbered PDFs.
+
+    `document` is PageModel.document_source() for the pages of all the parts in
+    a row; each part keeps what concerns its own pages.
+    """
     if not parts or len(parts) != len(destinations) or any(not part for part in parts):
         raise ValueError(tr('Keine PDF geladen.'))
     protected = {os.path.realpath(path) for path in protected_sources}
@@ -485,13 +489,16 @@ def export_pdf_parts(parts, destinations, protected_sources, report):
     with tempfile.TemporaryDirectory(prefix='.folio-export-',
                                      dir=os.path.dirname(os.path.abspath(destinations[0]))) as stage:
         staged = []
+        done = 0
         for index, part in enumerate(parts):
             report.check()
             writer = PdfWriter()
             try:
                 write_view_pages(writer, [(path, page) for path, page, _ in part],
                                  [rotation for _, _, rotation in part], check=report.check,
-                                 require_all=False)
+                                 require_all=False, document=None if document is None else
+                                 (document[0], document[1][done:done + len(part)]))
+                done += len(part)
                 if len(writer.pages) != len(part):
                     raise ValueError(tr('Eine oder mehrere Seiten konnten nicht gelesen werden.'))
                 path = os.path.join(stage, f'{index:05d}.pdf')

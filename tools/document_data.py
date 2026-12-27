@@ -8,7 +8,10 @@ been changed. They are copied here from the file the document was opened from,
 and whatever points at a page is pointed at its new place.
 """
 import logging
+import os
+from contextlib import closing
 
+from pypdf import PdfReader, PdfWriter
 from pypdf.generic import (ArrayObject, DictionaryObject, IndirectObject,
                            NameObject, NumberObject, TextStringObject)
 
@@ -17,7 +20,12 @@ _AS_THEY_ARE = ("/Metadata", "/ViewerPreferences", "/PageMode", "/PageLayout",
                 "/Lang", "/OutputIntents", "/AF")
 
 
-def keep_document_data(writer, written, reader, homes):
+# What vouches for the file it stands in (PDF/A, PDF/X, its colours). A tool
+# that has changed the pages must not take these along.
+_CLAIMS = ("/Metadata", "/OutputIntents", "/AF")
+
+
+def keep_document_data(writer, written, reader, homes, *, claims=True):
     """Carry `reader`'s document-wide entries into `writer`.
 
     `homes` says for each page in `written` which page of `reader` it is, or
@@ -33,17 +41,50 @@ def keep_document_data(writer, written, reader, homes):
     # A damaged entry costs that entry, never the save.
     for part, keep in (
             ("title and author", lambda: _keep_info(writer, reader)),
-            ("catalog", lambda: _keep_entries(writer, root)),
+            ("catalog", lambda: _keep_entries(writer, root, claims)),
             ("attachments", lambda: _keep_attachments(writer, root)),
             ("page numbering", lambda: _keep_labels(writer, root, homes)),
             ("named targets", lambda: _keep_names(writer, names, targets)),
             ("links", lambda: _keep_links(written, homes, reader, names, targets)),
-            ("bookmarks", lambda: _keep_outline(writer, root, names, targets)),
+            ("bookmarks", lambda: write_outline(
+                writer, _read_outline(writer, root, names, targets))),
             ("opening view", lambda: _keep_open_action(writer, root, names, targets))):
         try:
             keep()
         except Exception:
             logging.warning("saving: the %s could not be kept", part, exc_info=True)
+
+
+def carry_over(result, source, homes=None):
+    """Give the finished file `result` what `source` knows about itself.
+
+    For tools that put their output together page by page. `homes` is as above
+    and follows the pages of `source` where it is left out.
+    """
+    try:
+        with PdfReader(source, strict=False) as reader, closing(PdfWriter(clone_from=result)) as writer:
+            keep_document_data(writer, writer.pages, reader,
+                               range(len(writer.pages)) if homes is None else homes,
+                               claims=False)
+            staged = result + ".document"
+            with open(staged, "wb") as stream:
+                writer.write(stream)
+        os.replace(staged, result)      # `result` is itself still a staged file
+    except Exception:
+        logging.warning("%s: the document data could not be carried over",
+                        result, exc_info=True)
+
+
+def outline_items(writer, reader, written):
+    """The bookmarks of `reader`, whose pages are `written`, for write_outline()."""
+    try:
+        root = reader.trailer["/Root"].get_object()
+        targets = {page.indirect_reference.idnum: new.indirect_reference
+                   for page, new in zip(reader.pages, written)}
+        return _read_outline(writer, root, _named_targets(root), targets)
+    except Exception:
+        logging.warning("the bookmarks of %s could not be kept", reader, exc_info=True)
+        return []
 
 
 def _object(value):
@@ -57,9 +98,9 @@ def _keep_info(writer, reader):
                              if isinstance(value := _object(info[key]), str)})
 
 
-def _keep_entries(writer, root):
+def _keep_entries(writer, root, claims):
     for key in _AS_THEY_ARE:
-        if key in root:
+        if key in root and (claims or key not in _CLAIMS):
             writer.root_object[NameObject(key)] = root.raw_get(key).clone(writer)
 
 
@@ -169,10 +210,11 @@ def _keep_links(written, homes, reader, names, targets):
                 link[NameObject("/Dest")] = target
 
 
-def _keep_outline(writer, root, names, targets):
+def _read_outline(writer, root, names, targets):
+    """The bookmarks as (entry, children, open), pointing at the new pages."""
     outlines = _object(root.get("/Outlines"))
     if outlines is None or "/First" not in outlines:
-        return
+        return []
     seen = set()
 
     def read(first):
@@ -198,6 +240,13 @@ def _keep_outline(writer, root, names, targets):
             reference = source.raw_get("/Next") if "/Next" in source else None
         return items
 
+    return read(outlines.raw_get("/First"))
+
+
+def write_outline(writer, items):
+    if not items:
+        return
+
     def link(parent, parent_reference, items):
         references = [writer._add_object(item) for item, _, _ in items]
         visible = 0
@@ -218,10 +267,8 @@ def _keep_outline(writer, root, names, targets):
 
     top = DictionaryObject({NameObject("/Type"): NameObject("/Outlines")})
     reference = writer._add_object(top)
-    items = read(outlines.raw_get("/First"))
     top[NameObject("/Count")] = NumberObject(link(top, reference, items))
-    if items:
-        writer.root_object[NameObject("/Outlines")] = reference
+    writer.root_object[NameObject("/Outlines")] = reference
 
 
 def _keep_open_action(writer, root, names, targets):
