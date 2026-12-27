@@ -262,13 +262,17 @@ class PdfTab(PdfTabBase):
         wanted = None if uids is None else set(uids)
         sources = []
         rotations = []
-        for uid in self.model.order:
+        document, all_homes = self.model.document_source(self.pdf_path)
+        homes = []
+        for uid, home in zip(self.model.order, all_homes):
             if wanted is not None and uid not in wanted: continue
+            homes.append(home)
             src_path, orig = self.model.page_source(uid, self.pdf_path)
             sources.append((src_path, orig))
             rotations.append(self.model.get_rotation(uid))
         with closing(PdfWriter()) as writer:
-            write_view_pages(writer, sources, rotations, require_all=True)
+            write_view_pages(writer, sources, rotations, require_all=True,
+                             document=(document, homes))
             n = len(writer.pages)
             # Write beside the target and rename over it: saving in place is the
             # normal case here (Ctrl+S), and writing straight into the file we are

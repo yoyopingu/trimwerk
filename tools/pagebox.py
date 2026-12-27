@@ -336,7 +336,8 @@ def _keep_layers(writer, readers):
 MAX_DOCUMENT_PAGES = 100_000
 
 
-def write_view_pages(writer, sources, rotations=None, check=None, *, require_all=True):
+def write_view_pages(writer, sources, rotations=None, check=None, *, require_all=True,
+                     document=None):
     """Write the pages a page manager shows into `writer`.
 
     `sources` is a list of (path, page_index) in display order, `rotations` a
@@ -354,6 +355,10 @@ def write_view_pages(writer, sources, rotations=None, check=None, *, require_all
     was, and every written page keeps its own /Rotate — a page the page
     manager copied is a second entry for the same source page, and each copy
     has to be turned on its own (see add_turned_page).
+
+    `document` is (path, homes) from PageModel.document_source(): the file whose
+    bookmarks, title, attachments and page numbering the written one keeps, and
+    for each source which page of that file it is, or None.
     """
     from pypdf import PdfReader
     from pypdf.generic import NameObject
@@ -440,6 +445,10 @@ def write_view_pages(writer, sources, rotations=None, check=None, *, require_all
                     page.rotate(rot)
                 written.append(page)
         _keep_layers(writer, readers.values())
+        if document is not None and len(written) == len(sources):
+            from tools.document_data import keep_document_data
+            path, homes = document
+            keep_document_data(writer, written, reader_for(path), homes)
     finally:
         for reader in readers.values():
             try:

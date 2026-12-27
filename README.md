@@ -183,6 +183,9 @@ python3 main.py *.pdf              # several — opens the sort/merge preview
 
 Non-PDF arguments (images, Office documents, vector drawings and PostScript) are converted on open.
 
+Saving keeps the bookmarks, title and author, attachments, page numbering and
+links of the file you opened, and follows pages you moved or removed.
+
 **Ctrl+C** in that terminal closes Folio like **Ctrl+Q**: it asks about unsaved
 changes first. Pressed a second time it ends Folio at once.
 

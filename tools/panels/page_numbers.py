@@ -169,7 +169,8 @@ def _number_pages(src, out, settings, report):
     # close the writer; closing() also releases it on cancellation or failure.
     with closing(PdfWriter()) as writer:
         # Append preserves the document's form and stamps only the writer's copy.
-        pages = write_view_pages(writer, [(src, i) for i in range(n)], check=report.check)
+        pages = write_view_pages(writer, [(src, i) for i in range(n)], check=report.check,
+                                 document=(src, list(range(n))))
         stamped = []
         for i, page in enumerate(pages):
             report.check()

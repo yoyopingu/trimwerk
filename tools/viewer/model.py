@@ -62,6 +62,10 @@ class PageModel:
         self.order       = list(range(n))          # uid 0..n-1
         # src: uid → originaler PDF-Seitenindex (int, always for default pdf_path)
         self.src         = {i: i for i in range(n)}
+        # home: uid -> page of the document itself, none for a page brought in
+        # from elsewhere. src alone does not say which file its number counts in.
+        # Never cleared on delete: undo brings the uid back.
+        self.home        = {i: i for i in range(n)}
         self.rotations   = {}   # uid → Rotationsgrad
         self.selected    = set()  # Menge von UIDs
         # foreign_src: uid → (pdf_path, orig_idx) for pages from other tabs
@@ -76,6 +80,12 @@ class PageModel:
         if self._kept:
             path = self._kept.get(os.path.realpath(path), path)
         return path, index
+
+    def document_source(self, default_path):
+        """(path, homes) of the file whose bookmarks, title and so on the
+        document keeps: `homes` follows `order`."""
+        path = self._kept.get(os.path.realpath(default_path), default_path)
+        return path, [self.home.get(uid) for uid in self.order]
 
     def keep_source(self, path, copy):
         """Read `copy` wherever this model refers to `path` from now on.
@@ -107,6 +117,7 @@ class PageModel:
         applied.
         """
         self.src = {uid: i for i, uid in enumerate(self.order)}
+        self.home = dict(self.src)
         self.foreign_src = {}
         self.rotations = {}
         self._kept = {}
@@ -174,6 +185,8 @@ class PageModel:
             self.src[uid] = page
             if path != default_path:
                 self.foreign_src[uid] = (path, page)
+            else:
+                self.home[uid] = page
             if rotation:
                 self.rotations[uid] = rotation
             inserted.append(uid)
@@ -187,6 +200,8 @@ class PageModel:
             self.src[new_uid] = self.src[uid]
             if uid in self.foreign_src:
                 self.foreign_src[new_uid] = self.foreign_src[uid]
+            if uid in self.home:
+                self.home[new_uid] = self.home[uid]
             if uid in self.rotations:
                 self.rotations[new_uid] = self.rotations[uid]
             copies.append(new_uid)

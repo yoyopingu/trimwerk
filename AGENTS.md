@@ -152,6 +152,12 @@ Imports only point downwards.
   still spell `rotation % 180` out are listed in
   `tests/test_pagebox_rules.py`; that list may only get shorter.
 
+- `write_view_pages(document=model.document_source(path))` keeps what belongs to
+  the document as a whole (`tools/document_data.py`): bookmarks, title and
+  author, attachments, page numbering, named targets. Leave it out and a save
+  drops them. `PageModel.home` says which page of the file a uid is; `src` alone
+  does not say which file its number counts in.
+
 ### Document input
 - `tools/input_formats.py` owns accepted extensions: real Pillow readers,
   installed LibreOffice import filters whose document service can export PDF,

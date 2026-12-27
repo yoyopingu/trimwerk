@@ -154,7 +154,8 @@ def ensure_view_snapshot(base_path: str) -> str:
             src_path, orig = model.page_source(uid, base_path)
             sources.append((src_path, orig))
             rotations.append(model.get_rotation(uid))
-        write_view_pages(writer, sources, rotations, require_all=True)
+        write_view_pages(writer, sources, rotations, require_all=True,
+                         document=model.document_source(base_path))
         tmp_dir = snapshot_dir()
         from tools.temp_ownership import check_private_dir, owned_prefix
         check_private_dir(tmp_dir, create=True)

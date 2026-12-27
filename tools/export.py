@@ -228,7 +228,7 @@ def _for_writer(path):
     path.write_text(head.replace('</head>', style, 1) + ''.join(pages), encoding='utf-8')
 
 
-def _snapshot(sources, path, report, *, crop_to_visible=True):
+def _snapshot(sources, path, report, *, crop_to_visible=True, document=None):
     """Write independent view pages and retain the document's form."""
     writer = PdfWriter()
     try:
@@ -236,7 +236,7 @@ def _snapshot(sources, path, report, *, crop_to_visible=True):
             writer,
             [(source, index) for source, index, _ in sources],
             [rotation for _, _, rotation in sources],
-            check=report.check, require_all=False)
+            check=report.check, require_all=False, document=document)
         # The shared page writer can skip stale indices. An export must not
         # silently publish a shorter document when a source changed meanwhile.
         if len(pages) != len(sources):
@@ -505,7 +505,8 @@ def export_pdf_parts(parts, destinations, protected_sources, report):
     return destinations
 
 
-def export_document(sources, path, fmt, report, dpi=300, *, quality=95, compression=None):
+def export_document(sources, path, fmt, report, dpi=300, *, quality=95, compression=None,
+                    document=None):
     """Stage everything before replacing any destination; failure/cancellation
     must leave existing files intact. Render one page at a time to bound memory.
     `sources` is captured on the GUI thread, so later page-manager edits cannot
@@ -526,7 +527,8 @@ def export_document(sources, path, fmt, report, dpi=300, *, quality=95, compress
     with tempfile.TemporaryDirectory(prefix='.folio-export-', dir=os.path.dirname(os.path.abspath(path))) as stage:
         src = os.path.join(stage, 'document.pdf')
         report.check()
-        _snapshot(sources, src, report, crop_to_visible=fmt.key != 'pdf')
+        _snapshot(sources, src, report, crop_to_visible=fmt.key != 'pdf',
+                  document=document)
         staged = [src]
         if fmt.key != 'pdf':
             staged = [os.path.join(stage, f'output-{i}.{fmt.extensions[0]}')

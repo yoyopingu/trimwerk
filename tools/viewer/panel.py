@@ -1454,6 +1454,11 @@ class PageViewerPanel(QWidget):
         sources = tuple((*tab.model.page_source(uid, tab.pdf_path),
                          tab.model.get_rotation(uid)) for uid in tab.model.order
                         if wanted is None or uid in wanted)
+        document = None
+        if fmt.key == 'pdf':
+            origin, homes = tab.model.document_source(tab.pdf_path)
+            document = (origin, [home for uid, home in zip(tab.model.order, homes)
+                                 if wanted is None or uid in wanted])
         targets = output_paths(path, fmt, len(sources))
         if fmt.per_page and len(targets) > 1:
             text = tr('Jede Seite wird als eigene Datei gespeichert:\n{p0}\n…\n{p1}').format(
@@ -1502,10 +1507,12 @@ class PageViewerPanel(QWidget):
 
         leases = ()
         try:
-            leases = lease_unlocked_copies(source for source, _, _ in sources)
+            leases = lease_unlocked_copies(
+                [source for source, _, _ in sources] + ([document[0]] if document else []))
             tab._export_job = submit(
                 lambda job: export_document(sources, path, fmt, Progress(job), dpi or 300,
-                                            quality=quality, compression=compression),
+                                            quality=quality, compression=compression,
+                                            document=document),
                 owner=tab, name='export-document', on_done=done, on_error=error,
                 on_progress=report, on_finished=finished,
                 on_cleanup=lambda: release_unlocked_copies(leases))
