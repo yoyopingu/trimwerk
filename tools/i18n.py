@@ -1493,4 +1493,22 @@ _EN: dict[str, str] = {
     "Formularfelder": "Form fields",
     "In CMYK umwandeln": "Convert to CMYK",
     "Seiten normalisieren": "Normalize pages",
+
+    # ── Search ────────────────────────────────────────────────────────────────
+    "Im Dokument suchen": "Search the document",
+    "Im Dokument suchen  (Strg+F)": "Search the document  (Ctrl+F)",
+    "Vorheriger Treffer  (Umschalt+Eingabe)": "Previous match  (Shift+Enter)",
+    "Nächster Treffer  (Eingabe)": "Next match  (Enter)",
+    "Suche schließen  (Esc)": "Close search  (Esc)",
+    "{p0} von {p1}": "{p0} of {p1}",
+    "Kein Treffer": "No match",
+    "Texterkennung öffnen": "Open text recognition",
+    "Seite {p0} enthält keinen lesbaren Text, vielleicht ein Scan. Dort kann die Suche nichts finden.":
+        "Page {p0} contains no readable text and may be a scan. The search cannot find anything there.",
+    "Dieses Dokument enthält keinen lesbaren Text, vielleicht Scans. Dort kann die Suche nichts finden.":
+        "This document contains no readable text and may consist of scans. The search cannot find anything there.",
+    "{p0} Seiten enthalten keinen lesbaren Text, vielleicht Scans. Dort kann die Suche nichts finden.":
+        "{p0} pages contain no readable text and may be scans. The search cannot find anything there.",
+    "Seiten {p0} enthalten keinen lesbaren Text, vielleicht Scans. Dort kann die Suche nichts finden.":
+        "Pages {p0} contain no readable text and may be scans. The search cannot find anything there.",
 }

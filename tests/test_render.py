@@ -306,7 +306,6 @@ def test_character_cache_retries_failed_and_incomplete_reads():
         def close(self): pass
 
     class Page:
-        def get_height(self): return 10
         def get_textpage(self): return TextPage()
 
     @contextmanager
@@ -319,6 +318,8 @@ def test_character_cache_retries_failed_and_incomplete_reads():
     original_open, original_revision = region.open_page, region._revision
     region.open_page = open_test_page
     region._revision = lambda path: ('character-retry-test',)
+    # The stand-in page has no pdfium behind it that could place its letters.
+    original_matrix, region.shown_matrix = region.shown_matrix, lambda page: (1, 0, 0, -1, 0, 10)
     try:
         assert region.page_chars('test', 0, 1) == []
         assert [row[0] for row in region.page_chars('test', 0, 1)] == ['A']
@@ -326,6 +327,7 @@ def test_character_cache_retries_failed_and_incomplete_reads():
         assert [row[0] for row in region.page_chars('test', 0, 2)] == ['A', 'B']
         assert len(attempts) == 3
     finally:
+        region.shown_matrix = original_matrix
         region.open_page, region._revision = original_open, original_revision
         with region._metadata_lock:
             region._unit_chars.pop((('character-retry-test',), 0), None)

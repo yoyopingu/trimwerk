@@ -128,6 +128,10 @@ STATUS = {
     "copy":      "#3a8a3a",   # the "+" on a drag that copies instead of moves
 }
 
+# What the search has found, drawn on the paper: the same in both themes too. The
+# halo keeps the frame of the current one apart from a dark picture.
+SEARCH = {"fill": "#ffd21f", "line": "#b98a00", "current": "#d13b00", "halo": "#ffffff"}
+
 # The eight names that leave this module: theme_color() answers for these, and
 # tool panels ask for them by name.
 SHELL_KEYS = ("BG", "SIDE", "PANEL", "ACC", "TEXT", "DIM", "HOVER", "LINE")

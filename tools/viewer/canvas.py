@@ -15,6 +15,7 @@ from tools.theme import PAPER, _TV
 from tools.render.placeholder import paint_page_number
 from tools.viewer.box_overlay import paint_boxes
 from tools.viewer.rulers import GuideSurface
+from tools.viewer.search_marks import paint_marks
 from tools.viewer.text_frame import EDGE
 from tools.viewer.text_group import FieldGroup
 
@@ -103,6 +104,7 @@ class PdfPageCanvas(GuideSurface, QWidget):
         self._text_hovered = -1
         self.text_drag = None       # the open field or group, while it is dragged from here
         self.text_group = FieldGroup(self)
+        self.search_marks = tuple   # what the search has found on this page
         self.placing = False        # the next click or drag says where to add something
         self._text_area = None      # (corner, corner, add) of the selection rectangle
         self._crop_start  = None
@@ -723,6 +725,7 @@ class PdfPageCanvas(GuideSurface, QWidget):
 
         self._paint_number_overlay(p)
         self._paint_page_boxes(p)
+        paint_marks(p, self._sheet_rect(), self.search_marks())
 
         # Auswahl-Highlights
         if self._sel_start >= 0 and self._sel_end >= 0 and self._chars:

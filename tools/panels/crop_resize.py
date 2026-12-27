@@ -243,6 +243,28 @@ class CropResizePanel(BasePanel):
                 return
         self._pane.refresh()
 
+    def show_place(self, position, box=None):
+        """Turn to this page, or to the sheet it is on (for the search). With
+        pages selected only those are shown, and the others stay where they are."""
+        positions = self._preview_positions()
+        if position not in positions:
+            return
+        index = positions.index(position)
+        if self._showing_nup_sheet():
+            settings = self._nup_settings()
+            index = _nup_sheet_of(index, len(positions), settings.cells, settings.order)
+        self._page_bar.setValue(index)
+        self._pane.reveal_mark()
+
+    def shown_position(self):
+        positions = self._preview_positions()
+        if not self._showing_nup_sheet():
+            return self._preview_position(positions)
+        settings = self._nup_settings()
+        shown = _nup_sheet_pages(len(positions), settings.cells, settings.order,
+                                 self._sheet_index, settings.cols) if positions else ()
+        return min((positions[i] for i in shown if i is not None), default=0)
+
     def _step_preview_page(self, direction):
         self._page_bar.setValue(self._page_bar.value() + direction)
 

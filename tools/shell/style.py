@@ -433,6 +433,18 @@ QFrame#separator {{
 QWidget#workspaceToolbar {{
     background: {c["panel"]}; border-bottom: 1px solid {c["edge"]};
 }}
+QWidget#searchField[open="true"] {{
+    background: {c["field"]}; border: 1px solid {c["edge"]}; border-radius: 6px;
+}}
+QWidget#searchField[open="true"][active="true"] {{ border: 2px solid {c["acc"]}; }}
+QWidget#searchField QLineEdit {{
+    background: transparent; border: none; padding: 0; min-height: 26px;
+}}
+QLabel#searchCount {{ color: {c["mid"]}; font-size: 12px; padding: 0 6px; }}
+QLabel#searchCount[bad="true"] {{ color: {c["bad"]}; }}
+QFrame#searchHint {{
+    background: {c["panel"]}; border: 1px solid {c["edge"]}; border-radius: 8px;
+}}
 QPushButton#workspacePrint {{
     background: {c["acc"]}; color: {c["on_acc"]}; font-weight: 600;
     border: 1px solid transparent; border-radius: 6px; padding: 0 18px; min-height: 32px;

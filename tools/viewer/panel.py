@@ -33,6 +33,7 @@ from tools.viewer.manage import ManagePanel
 from tools.viewer.merge import FileCard, FileGrid, MergeOrderWidget
 from tools.viewer.waiting import WaitingTab
 from tools.viewer.page_grid import PageCard, PageGrid
+from tools.viewer.search import DocumentSearch, ScanHint, SearchField
 from tools.viewer.start_page import StartPage
 from tools.viewer.tab import PdfTab
 
@@ -168,6 +169,9 @@ class _ViewerKeyFilter(QObject):
         if tab is not None and tab.single._crop_btn.isChecked():
             tab.single._cancel_quick_crop()
             return
+        if self._vp._search_field.is_open:
+            self._vp._close_search()
+            return
         self._vp._ensure_single_view()
 
 
@@ -177,6 +181,7 @@ class PageViewerPanel(QWidget):
     layout_requested = pyqtSignal()
     greyscale_requested = pyqtSignal()
     open_requested = pyqtSignal()
+    text_recognition_requested = pyqtSignal()
     files_dropped = pyqtSignal(list)    # paths, dropped from the file manager
 
     def __init__(self, parent=None):
@@ -187,6 +192,7 @@ class PageViewerPanel(QWidget):
         self.restore_main_idx   = None   # lambda idx: main._switch(idx)
         self.hide_sidebar       = None   # lambda: sidebar.setVisible(False)
         self.show_sidebar       = None   # lambda: sidebar.setVisible(True)
+        self.tool_in_front      = None   # lambda: the panel that is open, or this viewer
         self.active_tool_preview = None  # MainWindow's visible output-sheet pane
         self._pre_manage_idx    = None   # gespeicherter Stack-Index vor Manage-Modus
         self._setup_ui()
@@ -359,6 +365,8 @@ class PageViewerPanel(QWidget):
             button.clicked.connect(lambda _, redo=redo: self.history(redo))
             self._history_btns.append(button)
             tbl.addWidget(button)
+        self._search_field = SearchField()
+        tbl.addWidget(self._search_field)
         # Deferred, so that a change is read after it is complete.
         self._history_timer = QTimer(self)
         self._history_timer.setSingleShot(True)
@@ -405,6 +413,17 @@ class PageViewerPanel(QWidget):
 
         layout.addWidget(self.tabs, 1)
         # The lowest page of the stack: it shows whenever no tab is left.
+        # Above the pages, not in their layout: they must not move for it.
+        self._scan_hint = ScanHint(self)
+        self._scan_hint.recognise.connect(self._recognise_text)
+        self.search = DocumentSearch(self, self._search_field)
+        self._search_field.opened.connect(self.open_search)
+        self._search_field.closed.connect(self._close_search)
+        self._search_field.step.connect(self.search.step)
+        for keys, action in (("Ctrl+F", self.open_search),
+                             ("F3", lambda: self._search_step(1)),
+                             ("Shift+F3", lambda: self._search_step(-1))):
+            QShortcut(QKeySequence(keys), self).activated.connect(action)
         self._start_page = StartPage()
         self._start_page.open_requested.connect(self.open_requested)
         self.tabs.pages.addWidget(self._start_page)
@@ -448,6 +467,79 @@ class PageViewerPanel(QWidget):
         for button, possible in zip(self._history_btns, state):
             button.setEnabled(possible)
         self._sync_document_state()
+        self.search.document_changed()
+
+    # ── search ───────────────────────────────────────────────────────────────
+
+    def open_search(self):
+        tab = self._current()
+        if tab is None or tab.single.editing.finish(self.open_search):
+            return
+        self.search.open(self._viewer_info.width())
+
+    def _close_search(self):
+        self.search.close(room=0)
+        self.focus_page_view()
+
+    def _search_step(self, direction):
+        if not self._search_field.is_open:
+            self.open_search()
+        else:
+            self.search.step(direction)
+
+    def _recognise_text(self):
+        self._close_search()
+        self.text_recognition_requested.emit()
+
+    def search_target(self):
+        tab = self._current()
+        return None if tab is None or tab.model is None else (tab.model, tab.pdf_path)
+
+    def _search_view(self):
+        """What shows the pages: a tool with a preview of its own, or the tab."""
+        panel = self.tool_in_front() if self.tool_in_front is not None else None
+        return panel if panel is not self and hasattr(panel, "show_place") else None
+
+    def search_position(self):
+        tab, tool = self._current(), self._search_view()
+        if tool is not None:
+            return tool.shown_position()
+        if tab.in_manage_mode():
+            return (tab._manage_navigation.seen() or (0, 0))[0]
+        return tab.single._current
+
+    def show_found(self, position, boxes):
+        tab, tool = self._current(), self._search_view()
+        if tab is None:
+            return
+        box = None
+        if boxes:
+            x0, y0, x1, y1 = zip(*boxes)
+            box = min(x0), min(y0), max(x1), max(y1)
+        if tool is not None:
+            tool.show_place(position, box)
+        elif tab.in_manage_mode():
+            tab._manage_panel.grid.scroll_to(position)
+        else:
+            tab.single.show_place(position, box)
+
+    def show_scan_hint(self, positions, total):
+        if not positions:
+            self._scan_hint.hide()
+            return
+        self._scan_hint.say(positions, total)
+        self._place_scan_hint()
+        self._scan_hint.show()
+        self._scan_hint.raise_()
+
+    def _place_scan_hint(self):
+        corner = self._search_field.mapTo(self, self._search_field.rect().bottomRight())
+        self._scan_hint.move(max(8, corner.x() + 1 - self._scan_hint.width()), corner.y() + 8)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        # After the toolbar has been laid out anew.
+        QTimer.singleShot(0, self._place_scan_hint)
 
     def _sync_document_state(self):
         """Is there something to save? The button and the tab say the same."""
@@ -1191,6 +1283,9 @@ class PageViewerPanel(QWidget):
         self._preview_btn.setEnabled(document or widget is None)
         for button in (self._manage_btn, self._layout_btn, self._print_btn):
             button.setEnabled(document)
+        self._search_field.setEnabled(document)
+        if not document:
+            self.search.close()
         self._viewer_info.clear()
 
     def _print_current(self):

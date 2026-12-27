@@ -163,6 +163,18 @@ class ImposePanel(BasePanel):
         self._set_sheet_range()
         self._pane.refresh()
 
+    def show_place(self, position, box=None):
+        """Turn to the sheet with this page (for the search)."""
+        sides = self._sides or _booklet_sides(len(self._preview_sources()))
+        sheet = next((number for number, side in enumerate(sides) if position in side), None)
+        if sheet is not None:
+            self._sheet_bar.setValue(sheet)
+            self._pane.reveal_mark()
+
+    def shown_position(self):
+        side = self._sides[self._sheet_index] if self._sides else ()
+        return min((page for page in side if page is not None), default=0)
+
     def _step_sheet(self, direction):
         self._sheet_bar.setValue(max(0, min(len(self._sides) - 1,
                                           self._sheet_index + direction)))
@@ -284,6 +296,7 @@ class ImposePanel(BasePanel):
                 pending = True
             else:
                 self._pane.draw_page(painter, sources[page], QRectF(rect), image)
+                self._pane.draw_marks(painter, sources[page], QRectF(rect))
             painter.setPen(QPen(QColor(_TV['acc']), 1))
             painter.drawRect(rect.adjusted(0, 0, -1, -1))
         painter.setClipping(False)

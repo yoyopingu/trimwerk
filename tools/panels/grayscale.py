@@ -673,6 +673,12 @@ class GrayscalePanel(BasePanel):
             if not is_colour: self._grey_pages.add(i)
         self._update_pages()
 
+    def show_place(self, position, box=None):
+        self._grid.scroll_to(position)
+
+    def shown_position(self):
+        return (self._grid_navigation.seen() or (0, 0))[0]
+
     def _build_preview(self, n_pages):
         """The cards are there before the scan starts, numbered, so that there
         is something to look at and to click on while it works."""

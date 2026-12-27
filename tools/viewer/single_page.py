@@ -45,10 +45,11 @@ from tools.viewer.page_colour import PageColour
 from tools.viewer.page_editing import PageEditing
 from tools.viewer.rulers import GuideHost, RulerBar, RulerCorner
 from tools.viewer.scrollbar import SlimScrollBar
+from tools.viewer.search_marks import SearchMarks
 from tools.viewer.tab_base import owning_tab
 from tools.viewer.viewport import (ScreenWatcher, anchored_scroll,
                                    clamp_scroll, clamp_zoom, document_track_position,
-                                   sheet_offset, sync_document_track, wheel_step)
+                                   sheet_offset, sync_document_track, wheel_step, scroll_to_show)
 from tools.preview_status import PreviewStatusBar
 from tools.theme import _TV, _register_themed
 
@@ -142,6 +143,7 @@ class SinglePageView(GuideHost, QWidget):
         # "put me at the bottom of this page once its height is known" — see
         # _place_scroll. Never expressed as a coordinate.
         self._want_bottom = False
+        self._reveal = None     # a box of the page to bring into sight, likewise
         self._zoom_timer = QTimer()
         self._zoom_timer.setSingleShot(True)
         self._zoom_timer.timeout.connect(self._render)
@@ -274,6 +276,9 @@ class SinglePageView(GuideHost, QWidget):
         for w in (self._ruler_top, self._ruler_left, self._ruler_corner):
             w.setVisible(False)
 
+        marks = SearchMarks.get()
+        self._view.search_marks = lambda: marks.on(self.model, self._current)
+        marks.changed.connect(self._view.update)
         self._init_guide_host()
         self._view.repainted.connect(self._sync_rulers)
 
@@ -756,6 +761,15 @@ class SinglePageView(GuideHost, QWidget):
         if self._want_bottom and page_px_h > 0:
             self._scroll_y = max_sy
             self._want_bottom = False
+        if self._reveal is not None and page_px_h > 0:
+            x0, y0, x1, y1 = self._reveal
+            # A stand-in can be smaller than the page will be at this zoom.
+            # The place is looked up again until the page has its real size.
+            scale = self._display_scale(self._zoom)
+            if scale is not None and abs(self._page_px(scale)[1] - page_px_h) <= 1:
+                self._reveal = None
+            self._scroll_x = scroll_to_show(self._scroll_x, avail_w, x0 * page_px_w, x1 * page_px_w)
+            self._scroll_y = scroll_to_show(self._scroll_y, avail_h, y0 * page_px_h, y1 * page_px_h)
         self._scroll_x = clamp_scroll(self._scroll_x, page_px_w, avail_w)
         self._scroll_y = clamp_scroll(self._scroll_y, page_px_h, avail_h)
         self._sync_scrollbars(max_sx, max_sy)
@@ -1624,7 +1638,7 @@ class SinglePageView(GuideHost, QWidget):
             self, self.model, {uid: self.model.foreign_src.get(uid)}, {uid: (path, 0)},
             tr("Seite bearbeiten"), tr("Seite geändert. Mit Strg+S speichern."), text_edit=True))
 
-    def _turn_to(self, page, *, scroll_y=0.0, at_bottom=False):
+    def _turn_to(self, page, *, scroll_y=0.0, at_bottom=False, reveal=None):
         """Show another page, whichever control asked for it."""
         self._cancel_quick_crop()
         self._current = page
@@ -1633,6 +1647,7 @@ class SinglePageView(GuideHost, QWidget):
         # Recorded as intent, not as a coordinate: _place_scroll puts the
         # view at the bottom once something knows how tall the page is.
         self._want_bottom = at_bottom
+        self._reveal = reveal
         # These are the previous page's. _render measures the new one before
         # it lays the scroll out, and the wheel only uses fresh ones.
         self._page_w_pt = 0.0
@@ -1659,6 +1674,16 @@ class SinglePageView(GuideHost, QWidget):
         if self.editing.finish(lambda: self.go_to(page_1based)):
             return
         self._turn_to(max(0, min(self._page_count() - 1, page_1based - 1)))
+
+    def show_place(self, position, box=None):
+        """Go to a page and bring `box`, in fractions of it, into sight."""
+        if self.editing.finish(lambda: self.show_place(position, box)):
+            return
+        if position != self._current:
+            self._turn_to(position, reveal=box)
+        elif box is not None:
+            self._reveal = box
+            self._render()
 
     def eventFilter(self, obj, event):
         if (obj is self._view and event.type() in (QEvent.Type.KeyPress, QEvent.Type.ShortcutOverride)

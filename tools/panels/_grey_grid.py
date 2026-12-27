@@ -9,6 +9,7 @@ from PyQt6.QtCore import QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QImage, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import QSizePolicy
 
+from tools.app_state import AppState
 from tools.i18n import tr
 from tools.leased_render import LeasedThumbTask
 from tools.render.caches import _ThumbnailCache
@@ -17,6 +18,7 @@ from tools.render.queue import _render_queue, _thumb_render_width, _ThumbSignals
 from tools.theme import _TV, _register_themed
 from tools.thumbnail_size import card_height, default_card_width
 from tools.viewer.page_grid import CARD_CAPTION, GAP, MARGIN, CardGrid, card_size
+from tools.viewer.search_marks import SearchMarks, paint_marks
 
 # Colour of the frame, width of the frame, what stands below the page.
 LOOKS = {
@@ -57,6 +59,7 @@ class GreyGrid(CardGrid):
         self.setObjectName("greyGrid")
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         _register_themed(self)
+        SearchMarks.get().changed.connect(self.update)
 
     def _apply_theme(self):
         self.update()
@@ -261,6 +264,9 @@ class GreyGrid(CardGrid):
             painter.drawPixmap(place, picture, QRectF(picture.rect()))
             painter.setPen(QPen(QColor(0, 0, 0, 40), 1))
             painter.drawRect(place)
+            marks = SearchMarks.get().on(AppState.get().page_model, pos)
+            paint_marks(painter, place, marks, small=True)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
         else:
             painter.fillRect(well, QColor(_TV["card_bg"]))
             paint_page_number(painter, well.toRect(), self._cards[pos])

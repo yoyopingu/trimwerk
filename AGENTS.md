@@ -44,11 +44,11 @@ Imports only point downwards.
 
 1. **`tools/render/`** — PDF → pixels. Depends on nothing above it.
    `document_cache` (pooled documents + the process-wide pdfium lock),
-   `raster`, `region`, `images`, `caches`, `queue` (one worker; a page turn
+   `raster`, `region`, `search`, `images`, `caches`, `queue` (one worker; a page turn
    preempts thumbnails).
 2. **`tools/viewer/`** — `model`, `canvas`, `single_page`,
    `page_editing` (the pen mode of that page), `page_colour`, `page_grid`,
-   `manage` (in-memory page-manager edits), `merge`, `tab`, `tab_base`,
+   `manage` (in-memory page-manager edits), `merge`, `tab`, `tab_base`, `search`, `search_marks`,
    `panel`, `rulers`, `shortcuts`.
 3. **`tools/printing/`** — `dialog` (what / on what / how), `panes` (its groups
    of controls; each knows only its own), `printers` (which queues exist and
@@ -271,6 +271,15 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
 - The bottom row is the same in every view: `AppBrand` (`tools/brand.py`) under the
   column at the left, the `PreviewStatusBar` beside it, both 30 px high. A new
   options column ends with an `AppBrand`, and no status bar runs below a column.
+- The search (`tools/viewer/search.py`) is about the document in front, as the page
+  manager shows it. `tools/render/search.py` reads the text of a page once and keeps
+  it with its places; the job is owned by the viewer panel. A view that shows pages
+  marks what is found with `SearchMarks` / `paint_marks` and is led to it by
+  `show_place(position, box)` and asked by `shown_position()`. Marks are for the
+  screen: never in the print preview. The field takes Enter and Escape for itself
+  (`ShortcutOverride`), or Enter would run the open tool.
+- Places of letters come from `region.shown_matrix()`, never from the height of the
+  page: a page with a CropBox or a `/Rotate` had them beside the text.
 - `PaperFormatSelector` always shows its size fields. They are grey and say how
   large the sheet is (`show_size()`), until "Benutzerdefiniert" is chosen. That
   brings back the size typed in last, so write other values after it.

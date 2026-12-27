@@ -222,6 +222,36 @@ def _rotate_char_boxes(chars, rot, w, h):
     return out
 
 
+def shown_matrix(page):
+    """Matrix from the coordinates of a loaded page's text to points on the page
+    as it is shown, counted from its top left corner.
+
+    Subtracting from the height is not enough: a page whose CropBox does not
+    start at zero, or that is turned in the file, had its characters somewhere
+    beside the letters. Text on a cropped page could not be selected at all.
+    """
+    from ctypes import c_int
+    from pypdfium2.raw import FPDF_PageToDevice
+    fine = 1000             # pdfium answers in whole pixels, so ask for small ones
+    width, height = (round(side * fine) for side in page.get_size())
+
+    def shown(x, y):
+        left, top = c_int(), c_int()
+        FPDF_PageToDevice(page, 0, 0, width, height, 0, x, y, left, top)
+        return left.value / fine, top.value / fine
+
+    (x0, y0), (x1, y1), (x2, y2) = shown(0, 0), shown(1000, 0), shown(0, 1000)
+    return ((x1 - x0) / 1000, (y1 - y0) / 1000, (x2 - x0) / 1000, (y2 - y0) / 1000, x0, y0)
+
+
+def shown_box(matrix, left, bottom, right, top):
+    """A box of the text in the coordinates of `shown_matrix`."""
+    a, b, c, d, e, f = matrix
+    xs = [a * x + c * y + e for x in (left, right) for y in (bottom, top)]
+    ys = [b * x + d * y + f for x in (left, right) for y in (bottom, top)]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
 def page_chars(path, page_index, scale, rotation=0, *, with_status=False):
     """Character boxes in displayed page-pixel space, relative to the page's
     top-left. With `with_status`, also return whether extraction completed."""
@@ -236,7 +266,7 @@ def page_chars(path, page_index, scale, rotation=0, *, with_status=False):
             with open_page(path, page_index) as page:
                 textpage = None
                 try:
-                    h_pt = page.get_height()
+                    matrix = shown_matrix(page)
                     textpage = page.get_textpage()
                     for i in range(textpage.count_chars()):
                         try:
@@ -244,7 +274,7 @@ def page_chars(path, page_index, scale, rotation=0, *, with_status=False):
                             if not ch:
                                 continue
                             r = textpage.get_charbox(i, loose=False)
-                            unit.append((ch, r[0], h_pt - r[3], r[2], h_pt - r[1]))
+                            unit.append((ch, *shown_box(matrix, *r)))
                         except Exception:
                             complete = False
                             logging.debug("region: character extraction failed", exc_info=True)

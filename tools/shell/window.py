@@ -286,6 +286,9 @@ class MainWindow(QMainWindow):
         self.viewer.show_sidebar = lambda: self._sidebar.setVisible(
             self._nav_index == 0)
 
+        self.viewer.tool_in_front = lambda: self._by_nav[self._nav_index]
+        self.viewer.text_recognition_requested.connect(self._open_text_recognition)
+
         self.viewer.files_dropped.connect(self._open_forwarded)
         self.viewer.tabs.currentChanged.connect(self._sync_tools)
         self._sync_tools()
@@ -312,6 +315,11 @@ class MainWindow(QMainWindow):
     def _show_greyscale(self):
         self.viewer._leave_manage()
         self._switch(self._grey_index)
+
+    def _open_text_recognition(self):
+        self.viewer._leave_manage()
+        self._switch(next(index for index, panel in enumerate(self._by_nav)
+                          if isinstance(panel, OcrPanel)))
 
     def _show_pages(self):
         # Through the plain view, so that leaving the page manager later leads
