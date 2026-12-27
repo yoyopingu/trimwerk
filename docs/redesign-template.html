@@ -310,9 +310,18 @@ svg.p{display:block;background:#fff}
 #over{align-items:start}#over .w{flex:none;aspect-ratio:1360/860}
 
 /* page manager: greyscale side */
-.card span.gs{display:flex;align-items:center;gap:6px;white-space:nowrap}.card span.gs b{color:var(--ink);font-weight:600}
-.card span.gs::before,.gkey::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--k);flex:none}
-.card.from{background:var(--soft);box-shadow:inset 0 0 0 1px var(--acc)}.grid.pickgrey{user-select:none}
+/* The frame says what a page becomes. Two colours only: neutral for grey,
+   magenta for colour. Soft and thin is Folio's own finding, strong and thick
+   was set by hand. */
+:root{--g-auto:#8b8b87;--g-hand:#262625;--c-auto:#dc8fb1;--c-hand:#b3145f}
+[data-theme=dark]{--g-auto:#a9a9a5;--g-hand:#fff;--c-auto:#d288ac;--c-hand:#ff86b8}
+.pickgrey .card,.pickgrey .card:hover{background:var(--panel);box-shadow:inset 0 0 0 3px var(--k)}.pickgrey .card:hover{background:var(--hover)}
+.pickgrey .card.byhand{box-shadow:inset 0 0 0 5px var(--k)}
+.pickgrey .card.isgrey{box-shadow:inset 0 0 0 2px var(--k)}
+.pickgrey .card.from{background:var(--soft);box-shadow:inset 0 0 0 4px var(--acc)}
+.card span.gs{white-space:nowrap;color:var(--mid)}.card span.gs b{color:var(--ink);font-weight:600}.byhand span.gs{color:var(--ink);font-weight:600}.from span.gs{color:var(--soft-ink)}
+.gkey::before{content:"";width:12px;height:12px;border-radius:3px;box-shadow:inset 0 0 0 3px var(--k);flex:none}
+.grid.pickgrey{user-select:none}
 #side.mg .mswitch{flex:none;margin:12px 18px 4px;display:grid;grid-template-columns:1fr 1fr}.mswitch button{height:32px;font-weight:600}
 .gkey{display:flex;align-items:center;gap:7px;font-weight:600;margin-bottom:4px}.gkey small{margin-left:auto;font-weight:400;font-size:12px;color:var(--mid)}
 .pagesf{display:block;width:100%;height:32px;min-height:32px;max-height:55px;box-sizing:border-box;padding:6px 11px;line-height:19px;resize:none;border:1px solid var(--edge);border-radius:var(--r);background:var(--field);color:var(--ink);font:inherit;line-height:19px;overflow:auto;margin-bottom:8px}
@@ -477,7 +486,7 @@ const isGrey=p=>p.src<0||p.src==10;
 const looksGrey=p=>{const t=F.how=='one'?F.tolOne:F.tolShare,v=p.src==6?(t<12?40:0):SHARE[p.src]*20/t;return F.how=='one'?v==0:v<F.share};
 const byHand=p=>isGrey(p)?undefined:F['g'+p.id];
 const goesGrey=p=>!isGrey(p)&&(byHand(p)==null?looksGrey(p):byHand(p)==1);
-const greyTag=p=>isGrey(p)?['low','schon grau']:byHand(p)===1?['info','immer grau']:byHand(p)===0?['warn','immer farbig']:looksGrey(p)?['ok','wird grau']:['bad','bleibt farbig'];
+const greyTag=p=>isGrey(p)?['g-auto','schon grau','isgrey']:byHand(p)===1?['g-hand','immer grau','byhand']:byHand(p)===0?['c-hand','immer farbig','byhand']:looksGrey(p)?['g-auto','wird grau','']:['c-auto','bleibt farbig',''];
 const greyNums=()=>{const w=S.pages.filter(goesGrey).length,g=S.pages.filter(isGrey).length;return[w,g,S.pages.length-w-g]};
 const setGrey=(p,v)=>{if(isGrey(p))return;if(v==null)delete F['g'+p.id];else F['g'+p.id]=v};
 /* Typing pages into a field moves them there; what Folio finds by itself needs
@@ -487,7 +496,7 @@ const pagesText=f=>{const o=[];S.pages.forEach((p,i)=>{if(!f(p))return;const l=o
 const slider=(k,t,min,max,st,u,on,l,m)=>`<label for="f-${k}">${t}<output>${String(F[k]).replace('.',',')}${u}</output></label><div class="sl">${l?`<span>${l}</span>`:''}<input type="range" id="f-${k}" data-f="${k}" data-n="1" min="${min}" max="${max}" step="${st}" value="${F[k]}" data-u="${u}" ${on?'':'disabled'}>${m?`<span>${m}</span>`:''}</div>`;
 function greyscale(){
  const[w]=greyNums(),one=F.how=='one',list=(k,t,c,f)=>{const n=S.pages.filter(f).length;return `<label class="gkey" for="f-${k}" style="--k:var(--${c})">${t}<small>${n} ${n==1?'Seite':'Seiten'}</small></label><textarea class="pagesf" id="f-${k}" data-pages="${k}" rows="1" placeholder="keine" spellcheck="false">${pagesText(f)}</textarea>`},gr=p=>isGrey(p)||goesGrey(p);
- return `<div class="scroll">${grp('',list('colour','Farbseiten','bad',p=>!gr(p))+list('grey','Graustufenseiten','ok',gr))}${grp('Wann gilt eine Seite als Farbseite?',
+ return `<div class="scroll">${grp('',list('colour','Farbseiten','c-hand',p=>!gr(p))+list('grey','Graustufenseiten','g-hand',gr))}${grp('Wann gilt eine Seite als Farbseite?',
   rad('how','one','1 farbiger Pixel = Farbseite')+`<div class="under${one?'':' off'}">${slider('tolOne','Ab wann ein Pixel als farbig zählt',1,60,1,'',one,'Streng','Tolerant')}</div>`+
   rad('how','share','Nach Anteil farbiger Pixel')+`<div class="under${one?' off':''}">${slider('share','Farbseite ab einem Anteil von',.1,25,.1,' %',!one)}${slider('tolShare','Ab wann ein Pixel als farbig zählt',1,60,1,'',!one,'Streng','Tolerant')}</div>`)}
   ${grp(`Von Hand festlegen<button class="reset" data-a="greyreset" title="Alle Seiten wieder automatisch" ${S.pages.some(p=>byHand(p)!=null)?'':'disabled'}>Zurücksetzen</button>`,`<dl class="how"><dt>Klick</dt><dd>immer <b>grau</b></dd><dt>Strg + Klick</dt><dd>immer <b>farbig</b></dd><dt>Umschalt + 2 Klicks</dt><dd>Bereich <b>grau</b></dd><dt>Strg + Umschalt + 2 Klicks</dt><dd>Bereich <b>farbig</b></dd><dt>Noch ein Klick</dt><dd>automatisch</dd></dl>`)}</div>
@@ -521,7 +530,7 @@ function stage(){
  if(empty()){v.innerHTML=`<div class="start mid"><div class="blank"><svg class="cm" viewBox="0 0 412 492" fill="none" stroke="currentColor"><path d="M44 0v18M368 0v18M44 474v18M368 474v18M0 44h18M0 448h18M394 44h18M394 448h18M206 1v18M197 10h18M206 473v18M197 482h18"/><circle cx="206" cy="10" r="5.500"/><circle cx="206" cy="482" r="5.500"/></svg><div><div class="inks">${['c','m','y','k'].map(k=>`<span class="tile t${k}"></span>`).join('')}</div><h2>Datei hier ablegen</h2><p>PDF, Bilder, Office- und PostScript-Dateien</p><button class="btn pri" data-a="jump:view">Datei öffnen …</button></div></div></div>`;return}
  if(S.mode=='manage'){const g=S.grey;
   const first=g?null:S.pages.find(p=>S.sel.has(p.id))?.id;
-  v.innerHTML=`<div class="grid${g?' pickgrey':''}" style="--w:${S.w}px">${S.pages.map((p,i)=>{const[c,t]=greyTag(p);return `<div class="card${g?S.from==p.id?' from':'':S.sel.has(p.id)?' sel':''}" ${g?'':'draggable="true"'} tabindex="0" role="button" aria-label="Seite ${i+1}${g?', '+t:''}" data-a="card:${p.id}"><div class="ph">${pg(p,'',g&&goesGrey(p))}</div>${g?`<span class="gs" style="--k:var(--${c})" title="${t}"><b>${i+1}</b>${S.w<130||S.fit?'':S.from==p.id?'Bereich ab hier …':t}</span>`:`<span>${i+1}</span>`}${p.id==first?`<div class="strip" data-a="nop">${btn('rot:270','rl','90° nach links drehen')}${btn('rot:90','rr','90° nach rechts drehen')}${btn('blank','plus','Leere Seite nach der Auswahl einfügen')}${btn('del','x','Löschen (Entf)')}</div>`:''}</div>`}).join('')}</div>`;
+  v.innerHTML=`<div class="grid${g?' pickgrey':''}" style="--w:${S.w}px">${S.pages.map((p,i)=>{const[c,t,m]=greyTag(p);return `<div class="card${g?' '+m+(S.from==p.id?' from':''):S.sel.has(p.id)?' sel':''}" ${g?`style="--k:var(--${c})"`:'draggable="true"'} tabindex="0" role="button" aria-label="Seite ${i+1}${g?', '+t:''}" data-a="card:${p.id}"><div class="ph">${pg(p,'',g&&goesGrey(p))}</div>${g?`<span class="gs" title="${t}"><b>${i+1}</b>${S.w<130||S.fit?'':'&ensp;'+(S.from==p.id?'Bereich ab hier …':t)}</span>`:`<span>${i+1}</span>`}${p.id==first?`<div class="strip" data-a="nop">${btn('rot:270','rl','90° nach links drehen')}${btn('rot:90','rr','90° nach rechts drehen')}${btn('blank','plus','Leere Seite nach der Auswahl einfügen')}${btn('del','x','Löschen (Entf)')}</div>`:''}</div>`}).join('')}</div>`;
   /* all pages at once: smaller until they fit, but still recognisable */
   if(S.fit){const el=v.firstChild;let w=S.w;while(w>MINW&&v.scrollHeight>v.clientHeight)el.style.setProperty('--w',(w-=4)+'px')}
   v.scrollTop=top;return}
