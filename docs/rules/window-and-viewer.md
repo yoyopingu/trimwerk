@@ -1,0 +1,126 @@
+# Window, views and viewer
+
+Part of the rules in `AGENTS.md`, which apply as well. Paths are from the repository root.
+
+- The page manager's options column lives inside its document tab. Keep the tabs
+  attached when changing views. The grid materializes only viewport cards
+  and shares one action strip among them. Rotate and drag edits use the
+  manager's undo history. Inserted blank pages use a one-page source so
+  adding a blank does not rebuild the document or invalidate existing rasters.
+  Orientation selection reads displayed page geometry in an owned job.
+- The window is frameless. It is moved with `startSystemMove()` from the title row
+  and resized by the grips of `tools/shell/resize_grips.py`: on Wayland a program
+  cannot place or size itself from the mouse.
+- Ctrl+C in the terminal closes the window like Ctrl+Q
+  (`tools/shell/interrupt.py`); a second one ends Folio at once.
+- `MainWindow` clamps its minimum size to the screen, restores its geometry, and
+  names the document in front in its title. Closing while `running_work()` or a
+  tool job is under way asks first. A file named but not there reaches
+  `open_file()`, which shows it in a `WaitingTab`.
+- Links and bookmarks are read with pdfium in jobs (`tools/render/links.py`),
+  followed by `tools/viewer/links.py`. Targets count in the file they were read
+  from and are mapped to positions through `PageModel.home`. A cut or edited page
+  takes its links from the document, not from its one-page file. Only web and
+  mail addresses are opened: the address comes from somebody else's file.
+- The bookmarks column (`tools/viewer/bookmarks.py`) stands left of the column at
+  the right edge, in every view that shows a document, so that it covers no tool.
+  Each view has a `BookmarkColumn` of its own; `Bookmarks` holds whether they are
+  open and what they list, `tools/viewer/bookmark_presenter.py` fills it for the
+  view on screen. A click goes to the page; in the page manager it picks the
+  chapter (up to the next bookmark on the same level or above, counted in
+  `PageModel.home`), with Ctrl as well as what is picked. A new view with a
+  navigation column gets a `BookmarkColumn` beside it.
+- The three-line button holds the main menu. A menu is hidden, so its actions
+  are also added to the window, or their shortcuts do not fire. F10 opens it.
+- Speichern in the toolbar is Ctrl+S. It and the dot in the tab both ask
+  `PdfTab.has_unsaved_changes()`. A view has one filled button: with a tool
+  open, Drucken is only tinted (`quiet`).
+- Files dropped from the file manager arrive at `PageViewerPanel._take_files`.
+  A view that accepts drags of its own must ignore foreign ones, or they never
+  get there.
+- Graustufen is the second side of "Seiten verwalten" and not in the tool list.
+  `PagesSwitch` stands at the same place on both sides, so both columns are 296
+  wide. The panel stays one per window; the page manager is one per tab.
+- The bottom row is the same in every view: `AppBrand` (`tools/brand.py`) under the
+  column at the left, the `PreviewStatusBar` beside it, both 30 px high. A new
+  options column ends with an `AppBrand`, and no status bar runs below a column.
+- The search (`tools/viewer/search.py`) is about the document in front, as the page
+  manager shows it. `tools/render/search.py` reads the text of a page once and keeps
+  it with its places; the job is owned by the viewer panel. A view that shows pages
+  marks what is found with `SearchMarks` / `paint_marks` and is led to it by
+  `show_place(position, box)` and asked by `shown_position()`. Marks are for the
+  screen: never in the print preview. Stepping goes from page to page, not from
+  match to match. The field takes Enter, Escape, Up and Down for itself
+  (`ShortcutOverride`), or Enter would run the open tool.
+- Places of letters come from `region.shown_matrix()`, never from the height of the
+  page: a page with a CropBox or a `/Rotate` had them beside the text.
+- The columns of "Seiten verwalten" and "Dateien öffnen" are one class,
+  `OptionsColumn` (`tools/viewer/options_column.py`): head, scrolling options, foot.
+  Both grids draw their cards with `paint_card()`; a file card has a second line
+  with its kind and pages. Pages are counted in a job, never on a click.
+- While files are converted, "Dateien öffnen" is locked and its message line has
+  Stop. Each merge writes into a folder of its own, because the one that was
+  stopped may still be writing.
+- Closing the window asks once for all changed documents (`can_close_all()`).
+- A file that cannot be converted is asked about before the others are merged.
+- A button that opens a list is `MenuButton`, not `setMenu()`: with a styled
+  arrow Qt forgets the padding of the label.
+- The press check returns a `Report` of `Finding`s (`tools/panels/_report.py`),
+  each a problem, a note or passed, with its page numbers. Coloured pages, live
+  transparency under X-4 and a missing bleed are notes: nothing is wrong. The
+  column shows pages by their place in the page manager, not by number, and says
+  so when the document was changed after the check.
+- `GreyGrid` (`tools/panels/_grey_grid.py`) paints its cards itself. The frame
+  says what a page becomes: neutral is grey, petrol is colour, thin was found by
+  Folio, thick was set by hand, dashed is grey in the file already. Shift takes
+  the first and the last page of a range. A page moved with one of the two
+  fields gets a mark by hand only where it differs from what Folio found.
+- Every view has a column at its right edge (`tools/viewer/navigation.py`): its
+  own tools on top (`add_tool`), page and zoom below. `GridNavigation` serves
+  the grids and needs only what `CardGrid` offers. A grid has no percentage and
+  no 1:1; it says which pages are in sight and can show all of them.
+  Its cards change size only through `CardGrid.set_card_width()`, which keeps the
+  pages in sight: the scroll bar counts pixels, not pages.
+- There is one icon, `app_icon()`: window, sidebar, `install.sh` and the Windows
+  setup all draw it with that. `setDesktopFileName` has to name the shortcut
+  `install.sh` writes, or a Linux task bar shows a generic icon.
+- Thumbnail-grid shortcuts live in `tools/viewer/shortcuts.py`. All other view
+  keys go through `_ViewerKeyFilter` in `tools/viewer/panel.py`, which only picks
+  the view on screen; what they do is `command_key()` and `page_key()` of
+  `SinglePageView` and `PreviewPane`. A new key goes into both, and into the list
+  behind F1 (`tools/shell/shortcut_list.py`).
+- F5, F6 and F7 press the toolbar buttons Preview, Manage Pages and Layout. Such a
+  key or button goes to its view and stays there when used again; it never toggles.
+- `MainWindow._switch()` sets the active
+  tool preview, so Ctrl+0 / Ctrl+1 act on the visible Crop/Scale sheet
+  instead of the hidden viewer. `PreviewPane` in `tools/panels/_shared.py`
+  owns fit and physical-size zoom for those sheets. Do not add a conflict.
+- Both views have one vertical track for the whole document
+  (`viewport.sync_document_track`); do not add a second bar for panning. The
+  panels' `PreviewPageBar` only holds the page index and stays hidden.
+- Guides are shared too (`GuideHost` / `GuideSurface` in `rulers.py`). In both
+  views a cyan guide belongs to its page (or N-Up sheet) and an orange one,
+  pulled out with Shift held, to the document. Only orange ones are measured
+  (`tools/viewer/dimensions.py`). Distances are neutral, with arrows and white
+  number labels: only what somebody placed is in colour, or a distance looks
+  like one more guide. Guide changes are undo steps (the page view
+  shares its page-edit stack, Layout has one per document). The toolbar arrows
+  call `PageViewerPanel.history()`, which must match what Ctrl+Z does in the
+  view on screen. They are grey until usable, so anything that changes a
+  history or swaps the view emits `AppState.history_changed`.
+- "Rand abschneiden" is the crop icon of the viewer (hidden in shared
+  `PreviewPane`s). Its column (`cut_column.py`) takes the place of the tool list, as
+  the pen's does; `cutting.py` decides, `cut_frame.py` draws the frame on the canvas
+  and takes the mouse. Frames belong to a page (uid) and are kept in fractions of it
+  before the page manager's turn, so moving or turning the page does not matter.
+  They survive page turns, Escape and tab changes; only "Abschneiden", "Abbrechen"
+  and loading drop them. They have undo steps of their own, used first while the
+  tool is open.
+- Cutting and "Zuschnitt aufheben" write one-page temp PDFs with another CropBox
+  (`pagebox.crop_page_file`, `uncrop_page_file`) and point `model.foreign_src` at
+  them, so rendering, saving and printing all see the cut page: one `QUndoCommand`
+  on the viewer's stack for all pages. Such a command is `reframed`: it drops the
+  frames of its pages, which lay on another part of the sheet.
+- The white edge is found in `tools/render/white_edge.py`. A clean page and a scan are
+  judged differently: on a clean one a hairline counts, on a scan dust and the shadow
+  along the edge do not. The limits there are guesses tested on made-up scans.

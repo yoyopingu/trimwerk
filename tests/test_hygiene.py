@@ -221,6 +221,19 @@ def test_english_catalog_covers_literal_messages_and_preserves_fields():
     assert not missing, missing
 
 
+def test_every_tool_has_an_english_name_and_line():
+    """The tool list hands these to tr() in a variable, which the check of
+    literal messages cannot see: a new tool stayed German in English."""
+    import tests.support  # noqa: F401  (import order, before any Qt module)
+    from tools.i18n import _EN
+    from tools.shell.window import TOOLS as listed
+
+    texts = [label for label, _ in listed]
+    texts += [panel.SUBTITLE for _, panel in listed if panel.SUBTITLE]
+    missing = [text for text in texts if text not in _EN]
+    assert not missing, missing
+
+
 def test_the_version_is_stated_in_one_place():
     """The window said v0 while the package said 3.0.0 and the installer v3."""
     from tools.version import VERSION
