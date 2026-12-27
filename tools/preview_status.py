@@ -57,5 +57,5 @@ class PreviewStatusBar(QWidget):
         t = _TV
         self.setStyleSheet(
             f"QWidget#previewStatusBar{{background:{t['panel_bg']};"
-            f"border-top:1px solid {t['vdim']};}}"
-            f"QLabel{{color:{t['dim']};background:transparent;font-size:11px;}}")
+            f"border-top:1px solid {t['edge']};}}"
+            f"QLabel{{color:{t['dim']};background:transparent;font-size:12px;}}")

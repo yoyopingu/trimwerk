@@ -29,7 +29,7 @@ class ColourProfilePanel(BasePanel):
         self.report=QTextEdit(); self.report.setReadOnly(True); self.report.setMaximumHeight(150)
         self.report.setPlaceholderText(tr("Farbprofil-Info erscheint hier...")); layout.addWidget(self.report)
 
-        cb=QGroupBox(tr("IN CMYK UMWANDELN")); cl=QVBoxLayout(cb)
+        cb=QGroupBox(tr("In CMYK umwandeln")); cl=QVBoxLayout(cb)
         cl.addWidget(make_label(tr(
             "Konvertiert via Ghostscript nach DeviceCMYK. "
             "Qualitaetsstufe: Prepress (hoechste Qualitaet, alle Fonts eingebettet)."), dim=True))

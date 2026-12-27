@@ -309,7 +309,6 @@ _EN: dict[str, str] = {
 
     # ── Sidebar ───────────────────────────────────────────────────────────────
     "Seiten-Viewer": "Page Viewer",
-    "PLUGINS": "PLUGINS",
     "Zurück zu den Werkzeugen": "Back to tools",
     "PDF/X (druckfertig, CMYK)": "PDF/X (press-ready, CMYK)",
 
@@ -415,8 +414,6 @@ _EN: dict[str, str] = {
     "Leere Seite nach der Auswahl einfügen": "Insert blank page after the selection",
     "Auswahl  (z.B. 1, 3, 5-8)": "Selection  (e.g. 1, 3, 5–8)",
     "z.B. 1, 3, 5-8, 12  →  Enter": "e.g. 1, 3, 5–8, 12  →  Enter",
-    "ANSICHT": "VIEW",
-    "AUSWAHL": "SELECTION",
     "Alle auswaehlen  (Strg+A)": "Select all  (Ctrl+A)",
     "Auswahl aufheben  (Strg+D)": "Deselect all  (Ctrl+D)",
     "Thumbnails verkleinern": "Smaller thumbnails",
@@ -425,7 +422,6 @@ _EN: dict[str, str] = {
     "Auswahl 90° gegen den Uhrzeigersinn drehen": "Rotate selection 90° counter-clockwise",
     "Auswahl um 180° drehen": "Rotate selection 180°",
     "Auswahl 90° im Uhrzeigersinn drehen": "Rotate selection 90° clockwise",
-    "OPERATIONEN": "OPERATIONS",
     "Loeschen  (Entf)": "Delete  (Del)",
     "Kopieren  (Strg+C)": "Copy  (Ctrl+C)",
     "Einfuegen  (Strg+V)": "Paste  (Ctrl+V)",
@@ -445,7 +441,6 @@ _EN: dict[str, str] = {
     "Leere Seite einfuegen": "Insert blank page",
     "Aus Datei(en) einfuegen...": "Insert from file(s)...",
     "Speichern": "Save",
-    "TRENNEN": "SPLIT",
     "Jede Seite als Datei": "Each page as file",
     "Alle N Seiten...": "Every N pages...",
     "◀  Einzelansicht  [Tab / Esc]": "◀  Single view  [Tab / Esc]",
@@ -470,13 +465,10 @@ _EN: dict[str, str] = {
     "  Drucken  ": "  Print  ",
 
     # ── Print dialog (full) ─────────────────────────────────────────────────────
-    "DRUCKER": "PRINTER",
-    "SEITEN": "PAGES",
     "Drucker": "Printer",
     "Kopien": "Copies",
     "Kommentare & Formulare": "Comments & Forms",
     "Als Bitmap": "As bitmap",
-    "ZU DRUCKENDE SEITEN": "PAGES TO PRINT",
     "Alle  (1 – {n})": "All  (1 – {n})",
     "Aktuelle": "Current",
     "Bereich": "Range",
@@ -487,7 +479,6 @@ _EN: dict[str, str] = {
         "Collated: the whole set, then the next set.",
     "Gruppiert: alle Kopien von Seite 1, dann Seite 2, dann Seite 3.":
         "Grouped: every copy of page 1, then page 2, then page 3.",
-    "KOMMENTARE UND FORMULARE": "COMMENTS & FORMS",
     "Dokument": "Document",
     "Dokument und Markierungen": "Document and Markups",
     "Ausgewählte Stempel oder Markierungen konnten nicht für den Druck übernommen werden.":
@@ -508,8 +499,6 @@ _EN: dict[str, str] = {
         "Document and Stamps: page, form fields and stamps.\n"
         "Form fields only: just the filled-in values, without the form — "
         "for printing onto pre-printed stock.",
-    "SEITENHANDHABUNG": "PAGE HANDLING",
-    "SEITENGRÖSSE & HANDHABUNG": "PAGE SIZE & HANDLING",
     "Größe": "Size",
     "Poster": "Poster",
     "Mehrere": "Multiple",
@@ -569,7 +558,6 @@ _EN: dict[str, str] = {
     "Als Bitmap drucken": "Print as bitmap",
     "Benutzerdefiniert…": "Custom…",
     "Wie im Drucker eingestellt": "As set on the printer",
-    "PAPIERFORMATE": "PAPER SIZES",
     "Welche Formate in allen Werkzeugen und im Druckdialog zur Auswahl "
     "stehen. Abgewaehlte werden nirgends mehr angeboten; eigene "
     "Formate erscheinen ueberall, wo ein Format gewaehlt wird.":
@@ -851,7 +839,6 @@ _EN: dict[str, str] = {
     "Gehe zu Seite": "Go to page",
     "Kopieren": "Copy",
     "Alles auswählen": "Select all",
-    "VORSCHAU": "PREVIEW",
     "⚠ Inhalt wird beschnitten": "⚠ Content will be clipped",
     "Anpassen": "Fit",
     "Verkleinern": "Shrink",
@@ -886,7 +873,6 @@ _EN: dict[str, str] = {
     "Dateien sortieren, zusammenfuehren oder einzeln oeffnen":
         "Sort files, then merge them or open them separately",
     "Dateien oeffnen": "Open files",
-    "OEFFNEN": "OPEN",
     "Was soll mit den Dateien passieren?": "What should happen with the files?",
     "Keine Auswahl": "No selection",
     "Drag & Drop zum Umsortieren": "Drag & drop to reorder",
@@ -894,7 +880,6 @@ _EN: dict[str, str] = {
         "  Drag & drop to reorder  |  Click to select  |  Del to remove",
     "Drag & Drop zum Umsortieren  ·  Strg/Shift zum Mehrfachauswaehlen":
         "Drag & drop to reorder  ·  Ctrl/Shift for multiple selection",
-    "DATEI-INFO": "FILE INFO",
     "Entfernen  (Entf)": "Remove  (Del)",
     "✗  Abbrechen": "✗  Cancel",
     "{p0} Dateien": "{p0} files",
@@ -984,7 +969,6 @@ _EN: dict[str, str] = {
     "Seiten: nach Konvertierung": "Pages: after conversion",
     "Seiten: nach Konvertierung bekannt": "Pages: known after conversion",
     # Plugin manager
-    "WIE PLUGINS FUNKTIONIEREN": "HOW PLUGINS WORK",
     "Plugin-Ordner öffnen": "Open plugin folder",
     "Plugin auswählen für Details...": "Select a plugin for details...",
     "Plugin installieren (.py)...": "Install plugin (.py)...",
@@ -1025,8 +1009,6 @@ _EN: dict[str, str] = {
         '  Check file',
     'PDF/X-Pruefbericht erscheint hier...':
         'PDF/X check report appears here...',
-    'AUSGABEBEDINGUNG':
-        'OUTPUT CONDITION',
     'PDF/X exportiert':
         'PDF/X exported',
     'Ghostscript: PDF/X-Konvertierung …':
@@ -1143,8 +1125,6 @@ _EN: dict[str, str] = {
         'unreadable',
     'Druckvorstufe…':
         'Prepress…',
-    'DRUCKFAEHIGKEIT':
-        'PRESS READINESS',
     'Anschnitt / Endformat (TrimBox)':
         'Bleed / trim size (TrimBox)',
     'Bildauflösung ausreichend':
@@ -1388,7 +1368,6 @@ _EN: dict[str, str] = {
     "Seite {p0} enthält Anmerkungen oder Formularfelder. Die Tesseract-Ersatzmethode würde diese entfernen; bitte ocrmypdf verwenden oder sie vorher reduzieren oder entfernen.": "Page {p0} contains annotations or form fields. The Tesseract fallback would remove them; use ocrmypdf or flatten or remove them first.",
     "Eine zugeschnittene Seite enthält Anmerkungen oder Formularfelder. Bitte diese vor der OCR reduzieren oder entfernen.": "A cropped page contains annotations or form fields. Flatten or remove them before OCR.",
     "Die Standardsichtbarkeit der Ebenen ist nicht eindeutig.": "The default layer visibility is ambiguous.",
-    "REIHENFOLGE": "ORDER",
     "▲  Hoch": "▲  Up",
     "▼  Runter": "▼  Down",
     "✕  Entfernen  (Entf)": "✕  Remove  (Del)",
@@ -1544,19 +1523,8 @@ _EN: dict[str, str] = {
     "Abbrechen": "Cancel",
 
     # ── Common section labels ─────────────────────────────────────────────────
-    "EINGABE": "INPUT",
-    "EINSTELLUNGEN": "SETTINGS",
-    "OPTIONEN": "OPTIONS",
-    "AUSGABE": "OUTPUT",
-    "ERGEBNIS": "RESULT",
-    "PRÜFUNGEN": "CHECKS",
-    "PRUEFUNGEN": "CHECKS",
-    "FORMULARFELDER": "FORM FIELDS",
-    "ZUSAMMENFUEHREN": "MERGE",
-    "MODUS": "MODE",
     "BILDER  nach  PDF": "IMAGES  to  PDF",
     "PDF  nach  BILDER  (aktuell geoeffnete PDF)": "PDF  to  IMAGES  (currently open PDF)",
-    "IN CMYK UMWANDELN": "CONVERT TO CMYK",
 
     # ── Compress panel ────────────────────────────────────────────────────────
     "Methode:": "Method:",
@@ -1725,7 +1693,6 @@ _EN: dict[str, str] = {
     # ── NUp panel ─────────────────────────────────────────────────────────────
     "Mehrere Seiten auf einem Blatt — mit Rand- und Abstandssteuerung.":
         "Multiple pages per sheet — with margin and gap controls.",
-    "QUELLSEITEN": "SOURCE PAGES",
     "Alle Seiten der Reihe nach": "All pages in sequence",
     "Schneiden und Stapeln (einseitig)": "Cut and stack (single-sided)",
     "Schneiden und Stapeln (beidseitig)": "Cut and stack (double-sided)",
@@ -1739,13 +1706,10 @@ _EN: dict[str, str] = {
     "Seitenbereich:": "Page range:",
     "Quelle:": "Source:",
     "Bereich:": "Range:",
-    "RASTER": "GRID",
     "Spalten:": "Columns:",
     "Zeilen:": "Rows:",
     "Quellseite um 90° drehen": "Rotate source page 90°",
-    "AUSGABEFORMAT": "OUTPUT FORMAT",
     "Wie Quellseite × Raster  (automatisch)": "Match source × grid  (auto)",
-    "ABSTÄNDE": "SPACING",
     "Rand oben:": "Top margin:",
     "Rand unten:": "Bottom margin:",
     "Rand links:": "Left margin:",
@@ -1763,7 +1727,6 @@ _EN: dict[str, str] = {
     "Broschüre / Ausschießen": "Booklet / Imposition",
     "Seiten in Falzreihenfolge auf größere Bögen ausschießen.":
         "Impose pages onto larger sheets in folding order.",
-    "SEITEN NORMALISIEREN": "NORMALIZE PAGES",
     "Wie Quellseite × 2  (automatisch)": "Same as source page × 2  (automatic)",
     "Der Bogen, auf den gedruckt wird. Zwei Seiten liegen nebeneinander\n"
     "darauf — A3 quer nimmt also zwei A4-Seiten auf.":
@@ -1818,9 +1781,7 @@ _EN: dict[str, str] = {
     "open source": "open source",
 
     # ── Settings dialog (SettingsDialog) ─────────────────────────────────────
-    "DARSTELLUNG": "APPEARANCE",
     "Farbschema:": "Color scheme:",
-    "LEISTUNG": "PERFORMANCE",
     "Seiten im Hintergrund vorab rendern": "Pre-render pages in background",
     "Gerendert wird in einem Thread: pdfium ist nicht threadsicher, und\n"
     "alle Aufrufe teilen sich eine Sperre. Mehr Threads wären hier ohne\n"
@@ -1832,7 +1793,6 @@ _EN: dict[str, str] = {
         "≈ {p0:.1f} GB — about {p1} pages of a typical size",
     "Vorab-Rendering:": "Pre-rendering:",
     "Thumbnail-Cache:": "Thumbnail cache:",
-    "ALLGEMEIN": "GENERAL",
     "Letzte Datei beim Programmstart automatisch oeffnen":
         "Automatically open last file on startup",
 
@@ -1963,4 +1923,17 @@ _EN: dict[str, str] = {
     "✓  Ghostscript verfuegbar": "✓  Ghostscript available",
     "✗  Ghostscript fehlt  →  {p0}":
         "✗  Ghostscript missing  →  {p0}",
+    "Auswahl": "Selection",
+    "Ansicht": "View",
+    "Zu druckende Seiten": "Pages to print",
+    "Seitengröße & Handhabung": "Page size & handling",
+    "Papierformate": "Paper sizes",
+    "Öffnen": "Open",
+    "Datei-Info": "File info",
+    "Wie Plugins funktionieren": "How plugins work",
+    "Druckfähigkeit": "Press readiness",
+    "Prüfungen": "Checks",
+    "Formularfelder": "Form fields",
+    "In CMYK umwandeln": "Convert to CMYK",
+    "Seiten normalisieren": "Normalize pages",
 }

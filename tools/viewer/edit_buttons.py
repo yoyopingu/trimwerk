@@ -22,7 +22,7 @@ class GlyphButton(QPushButton):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.translate(self.width() / 2, self.height() / 2)
-        ink = QColor(_TV["acc"] if self.isChecked() else _TV["text"] if self.isEnabled() else _TV["vdim"])
+        ink = QColor(_TV["off"] if not self.isEnabled() else _TV["soft_ink"] if self.isChecked() else _TV["ink"])
         pen = QPen(ink, 1.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
         p.setPen(pen)
         getattr(self, "_" + self._glyph)(p, ink)

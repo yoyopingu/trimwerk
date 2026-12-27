@@ -2,211 +2,201 @@
 How the application looks: the palette, the two stylesheets built from it,
 the theme switch, and the window icon.
 """
+import pathlib
 from PyQt6.QtWidgets import QApplication
 from PyQt6.QtCore import Qt, QPoint
 from PyQt6.QtGui import (QPixmap, QPainter, QColor, QPen, QBrush,
                          QIcon, QPolygon)
-from tools.theme import (SHELL_KEYS, set_viewer_theme, shell_colours,
-                         viewer_colours)
+from tools.theme import SHELL_KEYS, set_viewer_theme, shell_colours, tokens
+
+# The signs a stylesheet can only take from a file: which drawing of
+# tools/icons.py, in which colour, how bold. packaging/draw_images.py draws them.
+IMAGE_DIR = pathlib.Path(__file__).resolve().parent / "images"
+IMAGES = {
+    "tick": ("tick", "on_acc", 3.4), "tick-off": ("tick", "off", 3.4),
+    "down": ("down", "mid", 2.4), "down-off": ("down", "off", 2.4),
+    "up": ("up", "mid", 2.4), "up-off": ("up", "off", 2.4),
+}
 
 
 def _build_style(dark: bool) -> str:
-    """The stylesheet for one theme, from the palette in tools/theme.py.
+    """The stylesheet for one theme, from the tokens in tools/theme.py."""
+    theme = "dark" if dark else "light"
+    c = tokens(theme)
 
-    The colours were spelled out here as literals, a second copy of the same
-    values that _THEME_COLOURS held and a third dark blue away from the module
-    constants above them. The short local names are kept — they appear a few
-    hundred times in the sheet below, and `{_BG}` reads better than a lookup.
-    """
-    c = shell_colours("dark" if dark else "light")
-    # The nav column takes the viewer palette, like the page manager and the
-    # tool options columns it sits beside.
-    v = viewer_colours("dark" if dark else "light")
-    _DIVIDER = v["divider"]
-    _BG    = c["BG"];           _PANEL   = c["PANEL"];      _TEXT  = c["TEXT"]
-    _DIM   = c["DIM"];          _HOVER   = c["HOVER"];      _LINE  = c["LINE"]
-    _IB    = c["INPUT_BG"];     _IBD     = c["INPUT_BORDER"]
-    _LB    = c["LIST_BORDER"]
-    _SEL   = c["SELECTION"];    _LHOV    = c["LIST_HOVER"]
-    _TAB_B = c["TAB_BAR"];      _TAB_P   = c["TAB_PANE"]
-    _SCB   = c["SCROLL_BAR"];   _SCT     = c["SCROLL_TRACK"]
-    _SB_LOGO = c["SIDEBAR_LOGO"]
-    _NB_ACT_TEXT = c["NAV_ACTIVE_TEXT"]
-    _VB_BG = c["VIEW_BTN"];     _VB_HOV  = c["VIEW_BTN_HOVER"]
-    _BTN_DIS = c["BTN_DISABLED"]; _BTN_DIS_T = c["BTN_DISABLED_TEXT"]
-    _GB    = c["GROUP_BOX"]
-    _ON_ACC = c["ON_ACCENT"];   _CLOSE = c["CLOSE_BTN"]
+    def image(name):
+        return f'url("{(IMAGE_DIR / f"{name}-{theme}.png").as_posix()}")'
 
-    _ACC, _ACC_HOV, _ACC_PRS = c["ACC"], c["ACC_HOVER"], c["ACC_PRESSED"]
     return f"""
 * {{
-    font-family: 'Noto Sans', 'Segoe UI', 'DejaVu Sans', sans-serif;
+    font-family: 'Inter', 'Noto Sans', 'Segoe UI', 'DejaVu Sans', sans-serif;
     font-size: 13px;
 }}
 QMainWindow, QWidget {{
-    background: {_BG};
-    color: {_TEXT};
+    background: {c["chrome"]};
+    color: {c["ink"]};
 }}
-QLabel {{ color: {_TEXT}; background: transparent; }}
-QLabel#dimLabel {{ color: {_DIM}; font-size: 12px; }}
+QLabel {{ color: {c["ink"]}; background: transparent; }}
+QLabel#dimLabel {{ color: {c["mid"]}; font-size: 12px; }}
 QLabel#formLabel {{
-    color: {_DIM};
-    font-size: 12px;
+    color: {c["mid"]};
     min-width: 180px;
     max-width: 220px;
     qproperty-wordWrap: true;
 }}
-QLabel#sectionLabel {{
-    color: {_ACC}; font-size: 9px; font-weight: bold; letter-spacing: 3px;
-    text-transform: uppercase;
-}}
-QLabel#currentFileLabel {{ color: {_TEXT}; font-size: 12px; }}
+QLabel#sectionLabel {{ color: {c["ink"]}; font-weight: 600; }}
+QLabel:disabled, QLabel#dimLabel:disabled {{ color: {c["off"]}; }}
 
 /* ── Title bar ──────────────────────────────────────────── */
 QWidget#titleBar {{
-    background: {_SB_LOGO};
-    border-bottom: 2px solid {_LINE};
+    background: {c["frame"]};
+    border: none;
 }}
 QMenuBar#titleMenuBar {{
-    background: transparent; color: {_TEXT};
-    font-size: 13px; border: none;
+    background: transparent; color: {c["ink"]};
+    border: none;
 }}
 QMenuBar#titleMenuBar::item {{
-    background: transparent; padding: 5px 12px; border-radius: 5px;
+    background: transparent; padding: 5px 12px; border-radius: 6px;
 }}
 QMenuBar#titleMenuBar::item:selected {{
-    background: {_HOVER};
+    background: {c["frame_hover"]};
 }}
 QMenu {{
-    background: {_PANEL}; color: {_TEXT};
-    border: 1px solid {_LINE};
+    background: {c["panel"]}; color: {c["ink"]};
+    border: 1px solid {c["edge"]};
     border-radius: 6px;
-    padding: 4px 0;
+    padding: 5px;
 }}
-QMenu::item {{ padding: 6px 28px 6px 18px; border-radius: 3px; }}
-QMenu::item:selected {{ background: {_HOVER}; }}
-QMenu::separator {{ height: 1px; background: {_LINE}; margin: 4px 10px; }}
+QMenu::item {{ padding: 7px 28px 7px 14px; border-radius: 6px; }}
+QMenu::item:selected {{ background: {c["hover"]}; }}
+QMenu::item:disabled {{ color: {c["off"]}; background: transparent; }}
+QMenu::separator {{ height: 1px; background: {c["line"]}; margin: 5px 8px; }}
 QPushButton#titleBarBtn {{
-    background: transparent; color: {_DIM};
+    background: transparent; color: {c["frame_mid"]};
     border: none; border-radius: 0;
     font-size: 14px; min-width: 42px;
 }}
-QPushButton#titleBarBtn:hover {{ background: {_HOVER}; color: {_TEXT}; }}
-QPushButton#titleBarBtn:last-child:hover {{ background: {_CLOSE}; color: {_ON_ACC}; }}
+QPushButton#titleBarBtn:hover {{ background: {c["frame_hover"]}; color: {c["ink"]}; }}
+/* The red every window's close button turns. White on it in both themes. */
+QPushButton#titleBarBtn:last-child:hover {{ background: #c0392b; color: #ffffff; }}
+QToolTip {{
+    background: {c["ink"]}; color: {c["panel"]}; border: none; padding: 5px 9px;
+}}
 
 /* ── Sidebar ────────────────────────────────────────────── */
 QWidget#sidebar {{
-    background: {v["panel_bg"]};
-    border-right: 1px solid {_DIVIDER};
+    background: {c["panel"]};
+    border-right: 1px solid {c["edge"]};
 }}
-QWidget#sidebarLogo {{ background: {_SB_LOGO}; }}
 QWidget#appFooter {{
     background: transparent;
-    border-top: 1px solid {v["border"]};
+    border-top: 1px solid {c["line"]};
 }}
 QLabel#appLogo {{ background: transparent; }}
-QLabel#appName {{
-    color: {_TEXT}; font-size: 15px; font-weight: bold;
-    letter-spacing: 0.3px; background: transparent;
-}}
+QLabel#appName {{ font-size: 14px; font-weight: 600; background: transparent; }}
 QLabel#appVersion {{
-    color: {_DIM}; font-size: 12px; font-weight: normal;
-    background: transparent; border: none;
+    color: {c["low"]}; font-size: 12px; background: transparent; border: none;
 }}
 
 /* ── Nav buttons ────────────────────────────────────────── */
-QScrollArea#navScroll, QWidget#navList {{ background: {v["panel_bg"]}; }}
+QScrollArea#navScroll, QWidget#navList {{ background: {c["panel"]}; }}
 QPushButton#navBtn {{
-    background: transparent; color: {v["text"]};
-    border: none; border-bottom: 1px solid {_DIVIDER};
+    background: transparent; color: {c["ink"]};
+    border: none; border-bottom: 1px solid {c["line"]};
     border-radius: 0; padding: 0 16px; text-align: left;
     font-size: 14px; min-height: 46px;
 }}
-QPushButton#navBtn:hover, QPushButton#navBtn:focus {{ background: {v["hover"]}; }}
+QPushButton#navBtn:hover, QPushButton#navBtn:focus {{ background: {c["hover"]}; }}
 QPushButton#backBtn {{
-    background: transparent; color: {v["text"]};
-    border: 1px solid transparent; border-radius: 5px;
+    background: transparent; color: {c["ink"]};
+    border: 1px solid transparent; border-radius: 6px;
     padding: 0; min-height: 0; font-size: 18px;
 }}
-QPushButton#backBtn:hover {{ background: {v["hover"]}; }}
-QPushButton#backBtn:focus {{ border-color: {v["acc"]}; }}
-QPushButton#viewerBtn {{
-    background: {_VB_BG}; color: {_NB_ACT_TEXT};
-    border: none; border-left: 4px solid {_ACC};
-    padding: 11px 16px; text-align: left;
-    font-size: 13px; font-weight: bold;
-    border-radius: 0; min-height: 40px;
-}}
-QPushButton#viewerBtn:hover {{ background: {_VB_HOV}; }}
-QPushButton#viewerBtn[active="true"] {{ background: {_VB_HOV}; }}
+QPushButton#backBtn:hover {{ background: {c["hover"]}; }}
+QPushButton#backBtn:focus {{ border-color: {c["acc"]}; }}
 
 /* ── Buttons ────────────────────────────────────────────── */
+/* One main action per view is filled. 34 px high in all, like the others. */
 QPushButton#actionBtn {{
-    background: {_ACC}; color: {_ON_ACC}; border: none;
-    border-radius: 7px; padding: 8px 20px;
-    font-weight: bold; font-size: 13px; min-height: 32px;
-    letter-spacing: 0.3px;
+    background: {c["acc"]}; color: {c["on_acc"]};
+    border: 1px solid transparent; border-radius: 6px;
+    padding: 0 18px; min-height: 32px; font-weight: 600;
 }}
-QPushButton#actionBtn:hover {{ background: {_ACC_HOV}; }}
-QPushButton#actionBtn:pressed {{ background: {_ACC_PRS}; }}
-QPushButton#actionBtn:disabled {{ background: {_BTN_DIS}; color: {_BTN_DIS_T}; }}
-QPushButton#secondaryBtn {{
-    background: {_IB}; color: {_TEXT};
-    border: 1px solid {_IBD}; border-radius: 6px;
-    padding: 6px 14px; min-height: 28px;
+QPushButton#actionBtn:hover {{ background: {c["acc_hover"]}; }}
+QPushButton#actionBtn:focus {{ border-color: {c["ink"]}; }}
+QPushButton#actionBtn:disabled {{ background: {c["press"]}; color: {c["off"]}; }}
+QPushButton {{
+    background: {c["raise"]}; color: {c["ink"]};
+    border: 1px solid {c["edge"]}; border-radius: 6px;
+}}
+/* Not for every button: a height given here beats setFixedHeight(), and the
+   headers of the Layout sections were squeezed to it. */
+QPushButton#secondaryBtn, QMessageBox QPushButton, QDialogButtonBox QPushButton {{
+    padding: 0 14px; min-height: 32px;
 }}
 /* Small square icon buttons (the zoom −/+/⟳ above a preview). They are fixed to
-   22×22, where secondaryBtn's padding pushes the glyph clean out of the box —
-   they rendered as three empty rectangles. */
-QPushButton#iconBtn {{
-    background: {_IB}; color: {_TEXT};
-    border: 1px solid {_IBD}; border-radius: 4px;
-    padding: 0px; min-height: 0px; min-width: 0px;
-    font-size: 13px;
+   22×22, where a padding pushes the glyph clean out of the box — they rendered
+   as three empty rectangles. */
+QPushButton#iconBtn {{ padding: 0px; min-height: 0px; min-width: 0px; }}
+QPushButton:hover, QPushButton#secondaryBtn:hover,
+QPushButton#iconBtn:hover {{ background: {c["hover"]}; }}
+QPushButton:pressed, QPushButton#secondaryBtn:pressed,
+QPushButton#iconBtn:pressed {{ background: {c["press"]}; }}
+QPushButton:focus, QPushButton#secondaryBtn:focus,
+QPushButton#iconBtn:focus {{ border-color: {c["acc"]}; }}
+QPushButton:checked, QPushButton#secondaryBtn:checked {{
+    background: {c["soft"]}; color: {c["soft_ink"]};
 }}
-QPushButton#iconBtn:hover {{ background: {_HOVER}; border-color: {_ACC}; }}
-QPushButton#iconBtn:pressed {{ background: {_SEL}; }}
-QPushButton#secondaryBtn:hover {{ background: {_HOVER}; border-color: {_ACC}; }}
-QPushButton#secondaryBtn:pressed {{ background: {_SEL}; }}
+QPushButton:disabled, QPushButton#secondaryBtn:disabled,
+QPushButton#iconBtn:disabled {{ color: {c["off"]}; background: transparent; }}
 
 /* Selected text needs both colours: the native white foreground disappears
    against the light theme's pale selection background. */
 /* ── Input fields ───────────────────────────────────────── */
 QLineEdit {{
-    background: {_IB}; color: {_TEXT};
-    border: 1px solid {_IBD}; border-radius: 5px;
-    padding: 5px 10px; min-height: 28px;
-    selection-background-color: {_SEL};
-    selection-color: {_TEXT};
+    background: {c["field"]}; color: {c["ink"]};
+    border: 1px solid {c["edge"]}; border-radius: 6px;
+    padding: 0px 10px; min-height: 30px;
+    selection-background-color: {c["soft"]};
+    selection-color: {c["ink"]};
 }}
-QLineEdit:focus {{
-    border: 2px solid {_ACC};
-    padding: 4px 9px;
+QLineEdit:focus {{ border: 2px solid {c["acc"]}; padding: 0px 9px; min-height: 28px; }}
+/* A field that cannot be used keeps its place and loses its surface. */
+QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled,
+QTextEdit:disabled, QPlainTextEdit:disabled {{
+    background: transparent; color: {c["off"]};
 }}
 /* Combo boxes get their height from min-height, NEVER from vertical padding:
    Qt sizes the drop-down list from the combo's content height, so padding here
    made every popup exactly one row too short — a two-option dropdown had to be
    scrolled to reach the second option. */
 QComboBox {{
-    background: {_IB}; color: {_TEXT};
-    border: 1px solid {_IBD}; border-radius: 5px;
-    padding: 0px 10px; min-height: 38px;
-    selection-background-color: {_SEL};
-    selection-color: {_TEXT};
+    background: {c["field"]}; color: {c["ink"]};
+    border: 1px solid {c["edge"]}; border-radius: 6px;
+    padding: 0px 10px; min-height: 30px;
+    selection-background-color: {c["soft"]};
+    selection-color: {c["ink"]};
 }}
 QComboBox:focus {{
-    border: 2px solid {_ACC};
-    padding: 0px 9px;
+    border: 2px solid {c["acc"]};
+    padding: 0px 9px; min-height: 28px;
 }}
-/* No ::drop-down override here: giving it `border:none` and no arrow image left
-   every combo box looking like a plain text field, with nothing to show it can
-   be opened. Without the rule the style draws its own arrow. */
+/* The arrow comes with the rule. Without an image a restyled drop-down has
+   none, and every combo box looks like a plain text field, with nothing to
+   show that it can be opened. */
+QComboBox::drop-down {{
+    subcontrol-origin: padding; subcontrol-position: center right;
+    width: 24px; border: none; background: transparent;
+}}
+QComboBox::down-arrow {{ image: {image("down")}; width: 12px; height: 12px; }}
+QComboBox::down-arrow:disabled {{ image: {image("down-off")}; }}
 QComboBox QAbstractItemView {{
-    background: {_IB}; color: {_TEXT};
-    selection-background-color: {_SEL};
-    selection-color: {_TEXT};
-    border: 1px solid {_IBD};
-    border-radius: 5px;
+    background: {c["panel"]}; color: {c["ink"]};
+    selection-background-color: {c["soft"]};
+    selection-color: {c["ink"]};
+    border: 1px solid {c["edge"]};
+    border-radius: 6px;
     padding: 4px;
     outline: none;
 }}
@@ -215,68 +205,75 @@ QComboBox QAbstractItemView {{
 QComboBox QAbstractItemView::item {{
     min-height: 26px;
     padding: 2px 8px;
-    border-radius: 3px;
+    border-radius: 4px;
 }}
-QComboBox QAbstractItemView::item:selected {{ background: {_SEL}; color: {_TEXT}; }}
+QComboBox QAbstractItemView::item:selected {{ background: {c["soft"]}; color: {c["ink"]}; }}
 
-/* Spin boxes are styled separately from the fields above: as soon as their
-   padding/min-height came from that shared rule, Qt took over drawing the
-   up/down sub-controls and rendered them as two blank slivers with no arrows.
-   Colours + an explicit button width keep the theme AND the real arrows. */
+/* A style sheet that touches the up/down buttons draws them itself, and
+   without an image as two blank slivers you could barely hit. So the arrows
+   are given here together with everything else about the buttons. */
 QSpinBox, QDoubleSpinBox {{
-    background: {_IB}; color: {_TEXT};
-    border: 1px solid {_IBD}; border-radius: 5px;
-    padding-left: 10px; min-height: 36px;
-    selection-background-color: {_SEL};
-    selection-color: {_TEXT};
+    background: {c["field"]}; color: {c["ink"]};
+    border: 1px solid {c["edge"]}; border-radius: 6px;
+    padding-left: 8px; min-height: 30px;
+    selection-background-color: {c["soft"]};
+    selection-color: {c["ink"]};
 }}
-QSpinBox:focus, QDoubleSpinBox:focus {{ border: 2px solid {_ACC}; }}
-/* Width only — nothing else. Any paint property here (a background, even a
-   transparent one) makes the stylesheet engine draw the buttons itself, and it
-   has no arrow to draw: they came out as two blank slivers you could barely
-   hit. With just a width the style keeps drawing its own arrows. */
+QSpinBox:focus, QDoubleSpinBox:focus {{
+    border: 2px solid {c["acc"]}; padding-left: 7px; min-height: 28px;
+}}
 QSpinBox::up-button, QDoubleSpinBox::up-button,
-QSpinBox::down-button, QDoubleSpinBox::down-button {{ width: 20px; }}
+QSpinBox::down-button, QDoubleSpinBox::down-button {{
+    subcontrol-origin: padding; width: 20px;
+    border: none; border-radius: 4px; background: transparent;
+}}
+QSpinBox::up-button, QDoubleSpinBox::up-button {{ subcontrol-position: top right; }}
+QSpinBox::down-button, QDoubleSpinBox::down-button {{ subcontrol-position: bottom right; }}
+QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover,
+QSpinBox::down-button:hover, QDoubleSpinBox::down-button:hover {{ background: {c["hover"]}; }}
+QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {{
+    image: {image("up")}; width: 10px; height: 10px;
+}}
+QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {{
+    image: {image("down")}; width: 10px; height: 10px;
+}}
+QSpinBox::up-arrow:disabled, QDoubleSpinBox::up-arrow:disabled,
+QSpinBox::up-arrow:off, QDoubleSpinBox::up-arrow:off {{ image: {image("up-off")}; }}
+QSpinBox::down-arrow:disabled, QDoubleSpinBox::down-arrow:disabled,
+QSpinBox::down-arrow:off, QDoubleSpinBox::down-arrow:off {{ image: {image("down-off")}; }}
 
 /* ── Lists & views ──────────────────────────────────────── */
 QListWidget, QListView, QTreeView, QTableView {{
-    background: {_IB}; color: {_TEXT};
-    border: 1px solid {_LB}; border-radius: 6px;
+    background: {c["field"]}; color: {c["ink"]};
+    border: 1px solid {c["edge"]}; border-radius: 6px;
     padding: 3px; outline: none;
-    alternate-background-color: {_LHOV};
+    alternate-background-color: {c["field"]};
 }}
 QListWidget::item, QListView::item, QTreeView::item, QTableView::item {{
-    padding: 4px 4px; border-radius: 3px;
-    background: transparent; color: {_TEXT};
-}}
-QListWidget::item:alternate, QListView::item:alternate,
-QTreeView::item:alternate, QTableView::item:alternate {{
-    background: {_LHOV}; color: {_TEXT};
-}}
-QListWidget::item:selected, QListView::item:selected,
-QTreeView::item:selected, QTableView::item:selected {{
-    background: {_SEL}; color: {_TEXT};
-    border-radius: 3px;
+    padding: 4px 4px; border-radius: 4px;
+    background: transparent; color: {c["ink"]};
 }}
 QListWidget::item:hover, QListView::item:hover,
 QTreeView::item:hover, QTableView::item:hover {{
-    background: {_LHOV}; color: {_TEXT};
+    background: {c["hover"]}; color: {c["ink"]};
+}}
+QListWidget::item:selected, QListView::item:selected,
+QTreeView::item:selected, QTableView::item:selected {{
+    background: {c["soft"]}; color: {c["ink"]};
 }}
 QHeaderView::section {{
-    background: {_IB}; color: {_DIM};
-    border: none; border-bottom: 1px solid {_LB};
-    padding: 5px 8px; font-size: 11px; font-weight: bold;
-    letter-spacing: 1px;
+    background: {c["field"]}; color: {c["mid"]};
+    border: none; border-bottom: 1px solid {c["line"]};
+    padding: 5px 8px; font-size: 12px; font-weight: 600;
 }}
 
 /* ── Text areas ─────────────────────────────────────────── */
 QTextEdit, QPlainTextEdit {{
-    background: {_IB}; color: {_TEXT};
-    border: 1px solid {_LB}; border-radius: 6px;
-    font-family: 'JetBrains Mono','Cascadia Code','DejaVu Sans Mono',monospace;
+    background: {c["field"]}; color: {c["ink"]};
+    border: 1px solid {c["edge"]}; border-radius: 6px;
     font-size: 12px; padding: 6px;
-    selection-background-color: {_SEL};
-    selection-color: {_TEXT};
+    selection-background-color: {c["soft"]};
+    selection-color: {c["ink"]};
 }}
 
 /* ── Checkboxes & radios ────────────────────────────────── */
@@ -288,89 +285,92 @@ QTextEdit, QPlainTextEdit {{
    row Qt allocated and the top and bottom were sliced off the moment it was
    ticked. The mark now lives entirely inside a 16px box, and the row is tall
    enough to hold that box with a pixel of air around it. */
-QCheckBox {{ color: {_TEXT}; spacing: 8px; background: transparent; min-height: 22px; }}
+QCheckBox, QRadioButton {{
+    color: {c["ink"]}; spacing: 8px; background: transparent; min-height: 22px;
+}}
+QCheckBox:disabled, QRadioButton:disabled {{ color: {c["off"]}; }}
 QCheckBox::indicator {{
-    width: 15px; height: 15px; border-radius: 3px;
-    border: 1px solid {_IBD}; background: {_IB};
+    width: 14px; height: 14px; border-radius: 4px;
+    border: 1px solid {c["low"]}; background: {c["field"]};
 }}
-QCheckBox::indicator:hover {{ border-color: {_ACC}; }}
+QCheckBox::indicator:hover {{ border-color: {c["acc"]}; }}
 QCheckBox::indicator:checked {{
-    background: {_ACC}; border: 1px solid {_ACC};
+    background: {c["acc"]}; border-color: {c["acc"]}; image: {image("tick")};
 }}
-QRadioButton {{ color: {_TEXT}; spacing: 8px; background: transparent; min-height: 22px; }}
+QCheckBox::indicator:disabled {{ background: transparent; border-color: {c["off"]}; }}
+QCheckBox::indicator:checked:disabled {{ image: {image("tick-off")}; }}
 QRadioButton::indicator {{
-    width: 16px; height: 16px; border-radius: 8px; border: none;
-    background: qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5,
-        stop:0 {_IB}, stop:0.58 {_IB}, stop:0.72 {_IBD}, stop:1 {_IBD});
+    width: 14px; height: 14px; border-radius: 8px;
+    border: 1px solid {c["low"]}; background: {c["field"]};
 }}
-QRadioButton::indicator:hover {{
-    background: qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5,
-        stop:0 {_IB}, stop:0.58 {_IB}, stop:0.72 {_ACC}, stop:1 {_ACC});
-}}
+QRadioButton::indicator:hover {{ border-color: {c["acc"]}; }}
 QRadioButton::indicator:checked {{
+    border-color: {c["acc"]};
     background: qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5,
-        stop:0 {_ACC}, stop:0.34 {_ACC}, stop:0.46 {_IB}, stop:0.58 {_IB},
-        stop:0.72 {_ACC}, stop:1 {_ACC});
+        stop:0 {c["acc"]}, stop:0.54 {c["acc"]}, stop:0.64 {c["field"]}, stop:1 {c["field"]});
 }}
-QRadioButton::indicator:checked:hover {{
+QRadioButton::indicator:disabled {{ background: transparent; border-color: {c["off"]}; }}
+QRadioButton::indicator:checked:disabled {{
     background: qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5,
-        stop:0 {_ACC}, stop:0.34 {_ACC}, stop:0.46 {_IB}, stop:0.58 {_IB},
-        stop:0.72 {_ACC}, stop:1 {_ACC});
+        stop:0 {c["off"]}, stop:0.54 {c["off"]}, stop:0.64 transparent, stop:1 transparent);
 }}
 
 /* ── Group boxes ────────────────────────────────────────── */
+/* A section of a column: a line, a heading, the controls. No box around it —
+   the frame and the tint said nothing the heading does not say. */
 QGroupBox {{
-    background: {_GB};
-    border: 1px solid {_IBD}; border-radius: 8px;
-    margin-top: 22px; padding: 10px 8px 8px 8px;
+    background: transparent; border: none;
+    border-top: 1px solid {c["line"]};
+    margin-top: 6px; padding: 38px 0px 2px 0px;
+    font-weight: 600;
 }}
 QGroupBox::title {{
-    subcontrol-origin: margin;
+    subcontrol-origin: border;
     subcontrol-position: top left;
-    left: 12px; top: 5px;
-    padding: 0 6px;
-    color: {_ACC}; font-size: 9px; font-weight: bold;
-    letter-spacing: 2px;
+    left: 0px; top: 12px; padding: 0px;
+    color: {c["ink"]};
 }}
+QGroupBox::title:disabled {{ color: {c["off"]}; }}
 
 /* ── Scrollbars ─────────────────────────────────────────── */
-QScrollBar:vertical {{
-    background: {_SCT}; width: 8px; border-radius: 4px; margin: 2px;
-}}
-QScrollBar::handle:vertical {{
-    background: {_SCB}; border-radius: 4px; min-height: 24px;
-}}
-QScrollBar::handle:vertical:hover {{ background: {_ACC}; }}
+QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
+QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 2px; }}
+QScrollBar::handle {{ background: {c["thumb"]}; border-radius: 3px; }}
+QScrollBar::handle:hover {{ background: {c["low"]}; }}
+QScrollBar::handle:vertical {{ min-height: 24px; }}
+QScrollBar::handle:horizontal {{ min-width: 24px; }}
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
-QScrollBar:horizontal {{
-    background: {_SCT}; height: 8px; border-radius: 4px; margin: 2px;
-}}
-QScrollBar::handle:horizontal {{
-    background: {_SCB}; border-radius: 4px; min-width: 24px;
-}}
-QScrollBar::handle:horizontal:hover {{ background: {_ACC}; }}
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0; }}
+QScrollBar::add-page, QScrollBar::sub-page {{ background: none; }}
 
 /* ── Slider ─────────────────────────────────────────────── */
+QSlider {{ background: transparent; }}
 QSlider::groove:horizontal {{
-    background: {_IBD}; height: 4px; border-radius: 2px;
+    background: {c["press"]}; height: 4px; border-radius: 2px;
 }}
 QSlider::handle:horizontal {{
-    background: {_ACC}; width: 14px; height: 14px;
-    border-radius: 7px; margin: -5px 0;
-    border: 2px solid {_IB};
+    background: {c["acc"]}; width: 16px; height: 16px;
+    border-radius: 8px; margin: -6px 0; border: none;
 }}
-QSlider::sub-page:horizontal {{ background: {_ACC}; border-radius: 2px; }}
+QSlider::sub-page:horizontal {{ background: {c["acc"]}; border-radius: 2px; }}
+QSlider::handle:horizontal:disabled, QSlider::sub-page:horizontal:disabled {{
+    background: {c["off"]};
+}}
+QProgressBar {{
+    background: {c["press"]}; color: {c["ink"]}; border: none; border-radius: 3px;
+    text-align: center; min-height: 6px;
+}}
+QProgressBar::chunk {{ background: {c["acc"]}; border-radius: 3px; }}
 
 /* ── Separator ──────────────────────────────────────────── */
 /* border:none, or the frame's own bright bevel is drawn over the line. */
 QFrame#separator {{
-    background: {_LINE}; border: none; max-height: 1px; min-height: 1px;
+    background: {c["line"]}; border: none; max-height: 1px; min-height: 1px;
 }}
 
 /* ── Workspace toolbar and tabs ─────────────────────────── */
 QWidget#workspaceToolbar {{
-    background: {_TAB_P}; border-bottom: 1px solid {_LINE};
+    background: {c["panel"]}; border-bottom: 1px solid {c["edge"]};
 }}
 QWidget#workspaceHistoryBox {{ background: transparent; }}
 QToolButton#workspaceHistory, QToolButton#workspaceHistory:hover,
@@ -378,78 +378,59 @@ QToolButton#workspaceHistory:pressed, QToolButton#workspaceHistory:disabled {{
     background: transparent; border: none;
 }}
 QPushButton#workspaceButton {{
-    background: transparent; color: {_DIM}; border: none;
-    border-bottom: 2px solid transparent; padding: 0 10px;
+    background: transparent; color: {c["mid"]}; border: none; border-radius: 0;
+    border-bottom: 2px solid transparent; padding: 0 10px; min-height: 0;
 }}
-QPushButton#workspaceButton:hover {{ color: {_TEXT}; }}
-QPushButton#workspaceButton:focus {{ border-bottom-color: {_IBD}; }}
+QPushButton#workspaceButton:hover {{ color: {c["ink"]}; }}
+QPushButton#workspaceButton:focus {{ border-bottom-color: {c["edge"]}; }}
 QPushButton#workspaceButton:checked {{
-    color: {_TEXT}; border-bottom-color: {_ACC};
+    color: {c["ink"]}; border-bottom-color: {c["acc"]};
 }}
-QPushButton#workspaceButton:disabled {{
-    color: {_DIM};
-}}
+QPushButton#workspaceButton:disabled {{ color: {c["off"]}; }}
 QPushButton#workspacePrint {{
-    background: {_ACC_PRS}; color: {_ON_ACC}; font-weight: 600;
-    border: 1px solid transparent; border-radius: 4px; padding: 3px 14px;
+    background: {c["acc"]}; color: {c["on_acc"]}; font-weight: 600;
+    border: 1px solid transparent; border-radius: 6px; padding: 3px 14px; min-height: 0;
 }}
-QPushButton#workspacePrint:hover {{ background: {_ACC}; }}
-QPushButton#workspacePrint:pressed {{ background: {_ACC_PRS}; }}
-QPushButton#workspacePrint:focus {{ border-color: {_TEXT}; }}
-QPushButton#workspacePrint:disabled {{ background: {_TAB_B}; color: {_DIM}; }}
+QPushButton#workspacePrint:hover {{ background: {c["acc_hover"]}; }}
+QPushButton#workspacePrint:focus {{ border-color: {c["ink"]}; }}
+QPushButton#workspacePrint:disabled {{ background: {c["press"]}; color: {c["off"]}; }}
 QTabWidget::pane {{
     border: none;
-    border-top: 1px solid {_LINE};
-    background: {_TAB_P};
+    border-top: 1px solid {c["line"]};
+    background: {c["panel"]};
 }}
 QWidget#documentTabStrip {{
-    background: {_TAB_B};
-    border-bottom: 1px solid {_LINE};
+    background: {c["frame"]};
+    border-bottom: 1px solid {c["edge"]};
 }}
 QPushButton#documentTabOpen {{
-    background: transparent; color: {_TEXT};
-    border: 1px solid transparent; border-radius: 5px;
-    padding: 0; font-size: 19px;
+    background: transparent; color: {c["ink"]};
+    border: 1px solid transparent; border-radius: 6px;
+    padding: 0; font-size: 19px; min-height: 0;
 }}
-QPushButton#documentTabOpen:hover {{ background: {_HOVER}; }}
-QPushButton#documentTabOpen:pressed {{ background: {_SEL}; }}
+QPushButton#documentTabOpen:hover {{ background: {c["frame_hover"]}; }}
 QPushButton#documentTabOpen[emptyStrip="true"] {{
-    background: {_ACC_PRS}; color: {_ON_ACC};
+    background: {c["acc"]}; color: {c["on_acc"]};
 }}
-QPushButton#documentTabOpen[emptyStrip="true"]:hover {{ background: {_ACC}; }}
-QPushButton#documentTabOpen:focus {{ border-color: {_TEXT}; }}
-QStackedWidget#documentPages {{ background: {_TAB_P}; }}
-QTabBar {{
-    background: {_TAB_B};
-    border-bottom: 1px solid {_LINE};
-}}
+QPushButton#documentTabOpen[emptyStrip="true"]:hover {{ background: {c["acc_hover"]}; }}
+QPushButton#documentTabOpen:focus {{ border-color: {c["ink"]}; }}
+QStackedWidget#documentPages {{ background: {c["canvas"]}; }}
+/* Pages and files lie on the canvas. The cards paint themselves. */
+PageGrid, FileGrid {{ background: {c["canvas"]}; }}
+PageCard, FileCard {{ background: transparent; }}
+QTabBar {{ background: {c["frame"]}; border: none; }}
 QTabBar::tab {{
-    background: {_TAB_B}; color: {_DIM};
+    background: transparent; color: {c["mid"]};
     padding: 8px 16px; border: none;
-    border-right: 1px solid {_LINE};
-    min-width: 90px; font-size: 12px;
+    min-width: 90px;
 }}
-QTabBar::tab:selected {{
-    background: {_TAB_P}; color: {_TEXT};
-    font-weight: bold;
-    border-bottom: 3px solid {_ACC};
-}}
-QTabBar::tab:hover:!selected {{ background: {_HOVER}; color: {_TEXT}; }}
+QTabBar::tab:selected {{ background: {c["panel"]}; color: {c["ink"]}; }}
+QTabBar::tab:hover:!selected {{ background: {c["frame_hover"]}; color: {c["ink"]}; }}
 QTabBar::close-button {{ subcontrol-position: right; }}
-QTabBar#documentTabBar {{ border: none; }}
 QTabBar#documentTabBar::tab {{
     min-width: 115px; max-width: 115px; min-height: 21px;
     margin: 3px 2px 2px; padding: 4px 9px;
-    background: transparent; border: 1px solid {_LINE};
-    border-radius: 6px; font-weight: 500;
-}}
-QTabBar#documentTabBar::tab:hover:!selected {{
-    background: {_LHOV}; color: {_TEXT};
-}}
-QTabBar#documentTabBar::tab:selected {{
-    background: {_TAB_P}; color: {_TEXT};
-    border-bottom: 2px solid {_ACC};
-    padding-bottom: 3px;
+    border: 1px solid transparent; border-radius: 6px;
 }}
 """
 

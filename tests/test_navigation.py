@@ -4,7 +4,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtTest import QTest
 
 from tools.shell.style import apply_theme_globally
-from tools.theme import _TV
+from tools.theme import _TV, viewer_colours
 
 
 def test_page_entry_commits_on_enter_and_survives_background_render():
@@ -83,7 +83,7 @@ def test_rail_zoom_fit_actual_size_and_rulers():
 
 def test_rail_fits_small_view_and_theme_switch_preserves_navigation():
     vp, sv = _open_single_view(FX["normal"], 640, 500)
-    old_theme = "dark" if _TV["viewer_bg"] == "#111827" else "light"
+    old_theme = "dark" if _TV["viewer_bg"] == viewer_colours("dark")["viewer_bg"] else "light"
     try:
         sv.go_to(3)
         nav = sv._navigation

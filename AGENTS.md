@@ -72,7 +72,8 @@ Imports only point downwards.
 | `tools/_base.py` | `BasePanel`. `ensure_view_snapshot()` / `displayed_pdf()` flatten the page manager into a temp PDF. |
 | `tools/jobs.py` | Background jobs other than PDF raster work. Owned, cancellable, waited for at shutdown. Raster tasks use `tools/render/queue.py`. |
 | `tools/system.py` | What Linux and Windows do differently outside printing: folders, finding programs, process checks. Standard library only. |
-| `tools/theme.py` | Live palette `_TV`. Mutated in place; do not rebind it. |
+| `tools/theme.py` | Every colour, once, in `TOKENS` (the names of `docs/redesign-template.html`). Live palette `_TV`: mutated in place; do not rebind it. |
+| `tools/icons.py` | Every icon, as SVG paths. `icon()` follows the theme and greys out by itself. |
 | `tools/i18n.py` | `tr()`. German source strings are the keys; English is `_EN`. |
 | `tools/paper.py` | The one paper-size table. Hiding a size removes it from dropdowns but it still resolves. |
 | `tools/colorspace.py` | Colour spaces of a page, one open per document, not per page. |
@@ -247,6 +248,11 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   setup all draw it with that. `setDesktopFileName` has to name the shortcut
   `install.sh` writes, or a Linux task bar shows a generic icon.
 - New widgets use `_TV` / `apply_theme_globally`. Check light and dark.
+  Colours come from `TOKENS`, icons from `tools/icons.py`; a view defines
+  neither. Greys stay neutral, so that they do not tint how a page is judged.
+- The tick and the arrows in the stylesheet are files in `tools/shell/images/`.
+  After changing their colours run `python3 packaging/draw_images.py`.
+- The redesign is being built in stages: `docs/redesign-implementation.md`.
 - Language selection saves the next launch's preference and shows an information
   dialog. Keep the current session and its translation language intact; never
   restart or close the app when a language is selected.
@@ -452,10 +458,11 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
     Draw the mark inside the box, and give the control a `min-height` that
     holds it.
   - `QSpinBox` up/down buttons: any paint property (even a transparent
-    background) replaces the native arrows with empty slivers. Width only.
+    background) replaces the native arrows with empty slivers. The app
+    stylesheet therefore gives the arrows as image files, see below.
   - `QComboBox` gets its height from `min-height`, never from vertical
-    padding — padding makes the popup one row short. Do not restyle
-    `::drop-down` or the arrow disappears.
+    padding — padding makes the popup one row short. A restyled
+    `::drop-down` needs its `::down-arrow` image, or the arrow disappears.
   - An unscoped `QWidget { background }` paints every plain widget, including
     panes inside a group box. A transparent override has to name the object
     (`QWidget#printPaneHost { background: transparent }`). A stylesheet with
@@ -463,8 +470,8 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   - Set `selection-color` together with `selection-background-color` on input
     fields. The native white selected text is unreadable on the light theme's
     pale selection background, including inside numeric editors.
-  - The app stylesheet sets `QSpinBox` to 36 px. The print dialog overrides
-    that to 30 px so the percent box does not span two radio rows.
+  - A `min-height` in a stylesheet beats `setFixedHeight()`. The plain
+    `QPushButton` rule has none, or it squeezes the headers in Layout.
 
 ### Windows
 - Ask `tools.system.WINDOWS`; in printing code `printers.WINDOWS`, which tests

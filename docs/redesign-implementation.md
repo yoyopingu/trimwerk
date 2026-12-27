@@ -25,7 +25,7 @@ is built, and by which rules. Tick a stage when it is finished and committed.
 
 ## Stages
 
-1. [ ] **Colours, icons, basic controls.** The template's colours in the one
+1. [x] **Colours, icons, basic controls.** The template's colours in the one
        palette; the icons as a module; buttons, fields, lists, group boxes, tick
        boxes, tabs and scrollbars in the app stylesheet.
 2. [ ] **Window border and toolbar.** Three-line button instead of the menu bar,
@@ -42,7 +42,7 @@ is built, and by which rules. Tick a stage when it is finished and committed.
 9. [ ] **Waiting, errors, closing, printing.** Holds most of the new behaviour,
        so it comes after the places it appears in.
 10. [ ] **Settings** in one window.
-11. [ ] **Clean-up.** Remove styles and names nobody uses any more, bring
+11. [x] **Clean-up.** Remove styles and names nobody uses any more, bring
         AGENTS.md, README.md and `how-folio-works.md` up to date, run every test.
 
 ## Where it can go wrong

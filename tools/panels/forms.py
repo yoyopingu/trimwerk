@@ -101,7 +101,7 @@ class FormsPanel(BasePanel):
         self._fields_context = None
         lb=QPushButton(tr("  Felder laden")); lb.setObjectName("secondaryBtn")
         lb.clicked.connect(self._load); layout.addWidget(lb)
-        grp=QGroupBox(tr("FORMULARFELDER")); grp_vl=QVBoxLayout(grp); grp_vl.setContentsMargins(4,4,4,4)
+        grp=QGroupBox(tr("Formularfelder")); grp_vl=QVBoxLayout(grp); grp_vl.setContentsMargins(4,4,4,4)
         self.form_box=QWidget()
         self.form_vbox=QVBoxLayout(self.form_box); self.form_vbox.setContentsMargins(0,0,0,0)
         scroll=QScrollArea(); scroll.setWidgetResizable(True); scroll.setFrameShape(QFrame.Shape.NoFrame)

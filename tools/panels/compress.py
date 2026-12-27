@@ -23,7 +23,7 @@ class CompressPanel(BasePanel):
     RUN_LABEL     = "  Komprimieren"
 
     def build_ui(self, layout):
-        gb = QGroupBox(tr("EINSTELLUNGEN")); gl = QVBoxLayout(gb)
+        gb = QGroupBox(tr("Einstellungen")); gl = QVBoxLayout(gb)
         self.preset = QComboBox()
         self.preset.addItems([tr("Screen  (72 dpi — Web)"),
                               tr("Ebook   (150 dpi — Tablet)"),

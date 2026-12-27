@@ -95,9 +95,9 @@ class NavigationButton(QToolButton):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.translate(self.width() / 2, self.height() / 2)
-        colour = _TV["text"] if self.isEnabled() else _TV["vdim"]
+        colour = _TV["mid"] if self.isEnabled() else _TV["off"]
         if self.isChecked():
-            colour = _TV["acc"]
+            colour = _TV["soft_ink"]
         p.setPen(QPen(QColor(colour), 1.5, Qt.PenStyle.SolidLine,
                       Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
         glyph = self._glyph
@@ -212,14 +212,14 @@ class DocumentNavigation(QWidget):
             f"QWidget#documentNavigation{{background:{t['panel_bg']};"
             f"border-left:1px solid {t['border']};}}"
             f"QToolButton{{background:transparent;border:1px solid transparent;"
-            f"border-radius:5px;padding:0;}}"
-            f"QToolButton:hover{{background:{t['card_bg']};}}"
+            f"border-radius:6px;padding:0;}}"
+            f"QToolButton:hover{{background:{t['hover']};}}"
             f"QToolButton:pressed,QToolButton:checked{{background:{t['sel_bg']};}}"
             f"QToolButton:focus{{border-color:{t['acc']};}}"
             f"QLineEdit{{background:{t['input_bg']};color:{t['text']};"
-            f"border:1px solid {t['input_brd']};border-radius:4px;"
+            f"border:1px solid {t['input_brd']};border-radius:6px;"
             f"padding:0;font-size:12px;min-height:26px;}}"
             f"QLineEdit:focus{{border:1px solid {t['acc']};padding:0;}}"
-            f"QLabel{{background:transparent;color:{t['dim']};font-size:10px;}}"
+            f"QLabel{{background:transparent;color:{t['dim']};font-size:11px;}}"
             f"QLabel#navigationZoom{{color:{t['text']};}}")
         self.update()

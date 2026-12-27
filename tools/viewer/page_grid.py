@@ -288,6 +288,8 @@ class PageGrid(QWidget):
         self._resize_timer.timeout.connect(self._rebuild)
         self._scroll_connected = False  # connect scrollbar only once
         self.setAcceptDrops(True)
+        # A subclass of QWidget only paints the stylesheet's background if told.
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self._rebuild()
         _register_themed(self)

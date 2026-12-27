@@ -93,7 +93,7 @@ class ManagePanel(QWidget):
         options.addWidget(title)
         options.addSpacing(4)
 
-        self._section(options, tr("AUSWAHL"))
+        self._section(options, tr("Auswahl"))
         self.sel_edit = QLineEdit()
         self.sel_edit.setPlaceholderText(tr("z. B. 1, 3, 5-8"))
         self.sel_edit.setAccessibleName(tr("Seitenbereich"))
@@ -133,7 +133,7 @@ class ManagePanel(QWidget):
         options.addWidget(self._interval_row)
         self._interval_row.hide()
 
-        self._section(options, tr("OPERATIONEN"))
+        self._section(options, tr("Bearbeiten"))
         rotation = QHBoxLayout()
         self._rotate_buttons = []
         for caption, description, degrees in (
@@ -183,7 +183,7 @@ class ManagePanel(QWidget):
         menu.addAction(tr("Alle N Seiten..."), self._split_n)
         options.addWidget(output)
 
-        self._section(options, tr("ANSICHT"))
+        self._section(options, tr("Ansicht"))
         zoom = QHBoxLayout()
         for symbol, label, slot in (
             ("−", tr("Thumbnails verkleinern"), self.grid.zoom_out),
@@ -221,7 +221,7 @@ class ManagePanel(QWidget):
 
     @staticmethod
     def _section(layout, text):
-        label = QLabel(text.upper())
+        label = QLabel(text)
         label.setObjectName("manageSection")
         layout.addSpacing(5)
         layout.addWidget(label)
@@ -266,15 +266,15 @@ class ManagePanel(QWidget):
             f"QScrollArea,QWidget#manageOptions,QWidget#manageInterval"
             f"{{background:{t['panel_bg']};}}"
             f"QLabel#manageHeading{{font-size:15px;font-weight:600;}}"
-            f"QLabel#manageSection{{font-size:11px;font-weight:600;color:{t['dim']};}}")
+            "QLabel#manageSection{font-weight:600;}")
         controls = (
             f"{buttons}{{background:{t['btn_bg']};color:{t['text']};"
-            f"border:1px solid {t['border']};border-radius:5px;padding:4px 8px;}}"
+            f"border:1px solid {t['border']};border-radius:6px;padding:4px 8px;}}"
             f"QPushButton#manageButton:hover,QToolButton#manageMenuButton:hover"
-            f"{{background:{t['hover']};border-color:{t['acc']};}}"
+            f"{{background:{t['hover']};}}"
             f"QPushButton#manageButton:focus,QToolButton#manageMenuButton:focus"
             f"{{border-color:{t['acc']};}}"
-            f"QPushButton#manageButton:disabled{{color:{t['vdim']};}}")
+            f"QPushButton#manageButton:disabled{{color:{t['off']};background:transparent;}}")
         self.setStyleSheet(panel_style + controls
                            + "QToolButton#manageMenuButton{text-align:left;padding-right:24px;}")
         self._page_actions.setStyleSheet(

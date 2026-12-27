@@ -244,7 +244,7 @@ class PageRange(QGroupBox):
 
     def __init__(self, n, picked_pages):
         """`picked_pages` is what the page manager has selected, as "1-3, 5"."""
-        super().__init__(tr("ZU DRUCKENDE SEITEN"))
+        super().__init__(tr("Zu druckende Seiten"))
         pages_row = QHBoxLayout(self)
         pages_row.setContentsMargins(12, 8, 12, 6)
         pages_row.setSpacing(18)
@@ -624,7 +624,7 @@ class HandlingBox(QGroupBox):
     MODES = ("size", "poster", "nup", "booklet")
 
     def __init__(self, page_count):
-        super().__init__(tr("SEITENGRÖSSE & HANDHABUNG").replace("&", "&&"))
+        super().__init__(tr("Seitengröße & Handhabung").replace("&", "&&"))
         hl = QVBoxLayout(self)
         hl.setContentsMargins(12, 10, 12, 10)
         hl.setSpacing(10)

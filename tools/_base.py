@@ -464,6 +464,11 @@ class BasePanel(QWidget):
             # 460 before anything fitted. A shorter label wraps the long lines
             # and the field takes the rest, so this column can be the same width.
             for gb in panel.findChildren(QGroupBox):
+                # The heading starts at the edge of the column, so the
+                # controls below it do as well.
+                if gb.layout() is not None:
+                    inner = gb.layout().contentsMargins()
+                    gb.layout().setContentsMargins(0, inner.top(), 0, inner.bottom())
                 gb.setSizePolicy(QSizePolicy.Policy.Expanding,
                                  gb.sizePolicy().verticalPolicy())
             for lbl in panel.findChildren(QLabel):

@@ -260,7 +260,7 @@ class ImposePanel(BasePanel):
         # and left the sheet implicit at twice its width — so the one number a
         # print shop actually needs, what comes out of the printer, could not
         # be said at all.
-        ob = QGroupBox(tr("AUSGABEFORMAT")); ol = QVBoxLayout(ob)
+        ob = QGroupBox(tr("Ausgabeformat")); ol = QVBoxLayout(ob)
         self.AUTO_FORMAT = tr("Wie Quellseite × 2  (automatisch)")
         self.out_fmt = PaperFormatSelector(after=[self.AUTO_FORMAT])
         self.out_fmt.set_format(self.AUTO_FORMAT)
@@ -271,7 +271,7 @@ class ImposePanel(BasePanel):
             "darauf — A3 quer nimmt also zwei A4-Seiten auf."), dim=True))
         layout.addWidget(ob)
 
-        nb = QGroupBox(tr("SEITEN NORMALISIEREN")); nl = QVBoxLayout(nb)
+        nb = QGroupBox(tr("Seiten normalisieren")); nl = QVBoxLayout(nb)
         nl.addWidget(make_label(tr(
             "Alle Seiten werden auf ihre Hälfte des Bogens gebracht\n"
             "(Proportionen bleiben erhalten, Rand wird aufgefüllt)."), dim=True))

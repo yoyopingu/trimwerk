@@ -141,6 +141,7 @@ class DocumentTabs(QWidget):
         self._bar.setElideMode(Qt.TextElideMode.ElideMiddle)
         self._bar.setUsesScrollButtons(True)
         self._bar.setDocumentMode(True)
+        self._bar.setDrawBase(False)
         row.addWidget(self._bar)
         # Give the plus its own space after the tab bar, including when
         # overflow arrows take up the bar's trailing edge.

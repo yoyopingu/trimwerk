@@ -77,7 +77,7 @@ class PageNumbersPanel(BasePanel):
         super().hideEvent(event)
 
     def build_ui(self, layout):
-        ob = QGroupBox(tr("EINSTELLUNGEN")); ol = QVBoxLayout(ob)
+        ob = QGroupBox(tr("Einstellungen")); ol = QVBoxLayout(ob)
 
         self.pos = QComboBox()
         self.pos.addItems([tr("Unten Mitte"), tr("Unten Links"), tr("Unten Rechts"),

@@ -173,7 +173,7 @@ def test_merge_view_matches_manage_view():
     # the sidebar offers the same sections
     mw = MergeOrderWidget(paths)
     labels = {w.text() for w in mw.findChildren(QLabel) if w.objectName() == "sectionLabel"}
-    for section in ("ANSICHT", "AUSWAHL", "REIHENFOLGE", "OPERATIONEN"):
+    for section in ("Ansicht", "Auswahl", "Reihenfolge", "Bearbeiten"):
         assert any(section in l for l in labels), f"{section} missing from the merge sidebar"
     assert hasattr(mw, "sel_edit") and hasattr(mw, "status")
 

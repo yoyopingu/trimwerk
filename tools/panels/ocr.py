@@ -300,7 +300,7 @@ class OcrPanel(BasePanel):
             status += "\n" + tr('Sprachpakete: {p0}').format(p0=", ".join(langs) or "—")
         layout.addWidget(make_label(status, dim=True))
 
-        ob = QGroupBox(tr("EINSTELLUNGEN")); ol = QVBoxLayout(ob)
+        ob = QGroupBox(tr("Einstellungen")); ol = QVBoxLayout(ob)
         self.lang = QComboBox()
         # Only offer languages that are installed. The list was hard-coded and
         # included "fra", so picking it on a machine without that pack failed.

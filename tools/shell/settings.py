@@ -202,7 +202,7 @@ class AppearanceDialog(QDialog):
         outer.setContentsMargins(24, 20, 24, 20)
         outer.setSpacing(10)
 
-        _dlg_section(outer, "DARSTELLUNG")
+        _dlg_section(outer, "Darstellung")
 
         theme_row = QHBoxLayout()
         theme_row.setSpacing(20)
@@ -252,7 +252,7 @@ class PerformanceDialog(QDialog):
         outer.setContentsMargins(24, 20, 24, 20)
         outer.setSpacing(10)
 
-        _dlg_section(outer, "LEISTUNG")
+        _dlg_section(outer, "Leistung")
 
         form = QFormLayout()
         form.setHorizontalSpacing(20)
@@ -337,7 +337,7 @@ class PrepressDialog(QDialog):
         outer.setContentsMargins(24, 20, 24, 20)
         outer.setSpacing(10)
 
-        _dlg_section(outer, "DRUCKVORSTUFE")
+        _dlg_section(outer, "Druckvorstufe")
 
         form = QFormLayout()
         form.setHorizontalSpacing(20)
@@ -397,7 +397,7 @@ class PrepressDialog(QDialog):
         note.setObjectName("dimLabel")
         outer.addWidget(note)
 
-        _dlg_section(outer, "PAPIERFORMATE")
+        _dlg_section(outer, "Papierformate")
         outer.addWidget(_dlg_note(tr(
             "Welche Formate in allen Werkzeugen und im Druckdialog zur Auswahl "
             "stehen. Abgewaehlte werden nirgends mehr angeboten; eigene "
@@ -596,7 +596,7 @@ class GeneralDialog(QDialog):
         outer.setContentsMargins(24, 20, 24, 20)
         outer.setSpacing(10)
 
-        _dlg_section(outer, "ALLGEMEIN")
+        _dlg_section(outer, "Allgemein")
 
         self._reopen_cb = QCheckBox(tr("Letzte Datei beim Programmstart automatisch oeffnen"))
         self._reopen_cb.setChecked(self._s.reopen_last())

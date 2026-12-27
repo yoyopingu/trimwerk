@@ -61,7 +61,7 @@ class PluginManagerPanel(BasePanel):
     SUBTITLE = "Eigene Werkzeuge installieren und verwalten."
 
     def build_ui(self, layout):
-        ib = QGroupBox(tr("WIE PLUGINS FUNKTIONIEREN"))
+        ib = QGroupBox(tr("Wie Plugins funktionieren"))
         il = QVBoxLayout(ib)
         il.addWidget(make_label(tr("Plugin-Ordner:  {p0}").format(p0=PLUGIN_DIR), dim=True))
         il.addWidget(make_label(tr(

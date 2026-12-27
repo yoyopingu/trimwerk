@@ -22,7 +22,7 @@ class PreflightPanel(BasePanel):
     SUBTITLE = "PDF auf Drucktauglichkeit pruefen."
 
     def build_ui(self, layout):
-        cb=QGroupBox(tr("PRUEFUNGEN")); cl=QVBoxLayout(cb)
+        cb=QGroupBox(tr("Prüfungen")); cl=QVBoxLayout(cb)
         self.size_combo=QComboBox(); self.size_combo.addItem(tr("Beliebige Groesse"))
         for name, size in _paper_sizes_pt().items():
             self.size_combo.addItem(name, size)
@@ -36,7 +36,7 @@ class PreflightPanel(BasePanel):
         # What decides whether the file can go on a press at all, and what the
         # PDF/X export will have to do to it. Separate group because these are
         # about the file's fitness, not about it matching an expected format.
-        xb = QGroupBox(tr("DRUCKFAEHIGKEIT")); xl = QVBoxLayout(xb)
+        xb = QGroupBox(tr("Druckfähigkeit")); xl = QVBoxLayout(xb)
         self.chk_bleed = QCheckBox(tr("Anschnitt / Endformat (TrimBox)"))
         self.chk_bleed.setChecked(True); xl.addWidget(self.chk_bleed)
         self.chk_fonts = QCheckBox(tr("Schriften eingebettet"))

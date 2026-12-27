@@ -747,7 +747,7 @@ class MergeOrderWidget(QWidget):
         # manager's rotate-left icon — so it read as "turn this thumbnail", an
         # action that means nothing for a whole file. Same fix as was already
         # made one view over: call it what it is.
-        self._section(ll, tr("ANSICHT"))
+        self._section(ll, tr("Ansicht"))
         zoom_row = QHBoxLayout(); zoom_row.setSpacing(4)
         self._zoom_btns = []
         for text, tip, fn in [
@@ -763,17 +763,17 @@ class MergeOrderWidget(QWidget):
         ll.addLayout(zoom_row)
         ll.addWidget(self._sep())
 
-        self._section(ll, tr("AUSWAHL"))
+        self._section(ll, tr("Auswahl"))
         ll.addWidget(self._btn(tr("Alle auswaehlen  (Strg+A)"),  lambda: self._grid.select_all()))
         ll.addWidget(self._btn(tr("Auswahl aufheben  (Strg+D)"), lambda: self._grid.deselect_all()))
         ll.addWidget(self._sep())
 
-        self._section(ll, tr("REIHENFOLGE"))
+        self._section(ll, tr("Reihenfolge"))
         ll.addWidget(self._btn(tr("▲  Hoch"),   self._move_up))
         ll.addWidget(self._btn(tr("▼  Runter"), self._move_down))
         ll.addWidget(self._sep())
 
-        self._section(ll, tr("OPERATIONEN"))
+        self._section(ll, tr("Bearbeiten"))
         ll.addWidget(self._btn(tr("Entfernen  (Entf)"),       self._remove))
         ll.addWidget(self._btn(tr("Kopieren  (Strg+C)"),      self._copy))
         ll.addWidget(self._btn(tr("Ausschneiden  (Strg+X)"),  self._cut))
@@ -781,7 +781,7 @@ class MergeOrderWidget(QWidget):
         ll.addWidget(self._btn(tr("Rueckgaengig  (Strg+Z)"),  self._undo))
         ll.addWidget(self._sep())
 
-        self._section(ll, tr("DATEI-INFO"))
+        self._section(ll, tr("Datei-Info"))
         self._inf_name = QLabel("—"); self._inf_name.setWordWrap(True)
         self._inf_name.setObjectName("currentFileLabel")
         ll.addWidget(self._inf_name)
@@ -802,7 +802,7 @@ class MergeOrderWidget(QWidget):
         # than its button.
         al.setContentsMargins(10, 8, 10, 10); al.setSpacing(5)
 
-        self._section(al, tr("OEFFNEN"))
+        self._section(al, tr("Öffnen"))
         self._total = QLabel("")
         self._total.setWordWrap(True)
         self._total.setObjectName("dimLabel")

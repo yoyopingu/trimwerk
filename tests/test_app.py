@@ -324,20 +324,22 @@ def test_light_theme_reaches_every_colour_source():
     old = _app.styleSheet()
     try:
         MAIN.apply_theme_globally("light")
-        assert _as.THEME["BG"] == "#edf1f7", f"THEME not switched: {_as.THEME['BG']}"
-        from tools.theme import _TV
-        assert _TV["viewer_bg"] == "#e8edf3"
+        from tools.theme import _TV, tokens
+        light, dark = tokens("light"), tokens("dark")
+        assert light["chrome"] != dark["chrome"] and light["canvas"] != dark["canvas"]
+        assert _as.THEME["BG"] == light["chrome"], f"THEME not switched: {_as.THEME['BG']}"
+        assert _TV["viewer_bg"] == light["canvas"]
         # the greyscale preview follows a *runtime* switch as well
         _open(FX["normal"])
         g = GrayscalePanel(); g.resize(900, 600); g.show()
         g._build_preview(3)
         _app.processEvents()
         light_css = g._preview_box.styleSheet()
-        assert "#e8edf3" in light_css, light_css
+        assert light["canvas"] in light_css, light_css
         MAIN.apply_theme_globally("dark")
         _app.processEvents()
         dark_css = g._preview_box.styleSheet()
-        assert dark_css != light_css and "#111827" in dark_css, dark_css
+        assert dark_css != light_css and dark["canvas"] in dark_css, dark_css
         g.hide()
     finally:
         MAIN.apply_theme_globally("dark")
@@ -1010,7 +1012,7 @@ def test_document_tab_plus_opens_files_and_follows_the_last_tab():
         for theme in ("light", "dark"):
             MAIN.apply_theme_globally(theme)
             _app.processEvents()
-            accent = QColor(shell_colours(theme)["ACC_PRESSED"])
+            accent = QColor(shell_colours(theme)["ACC"])
             assert plus.grab().toImage().pixelColor(5, 7) == accent
 
         with patch.object(QFileDialog, "getOpenFileName", side_effect=[
