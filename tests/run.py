@@ -31,6 +31,7 @@ import faulthandler
 import importlib
 import os
 import pathlib
+import shutil
 import subprocess
 import tempfile
 import sys
@@ -71,10 +72,21 @@ def _selection(patterns):
 def _run_child(args, **options):
     # The child exits with live native workers. Only after it has exited can
     # we safely remove its private fixtures, preview files and settings.
-    with tempfile.TemporaryDirectory(prefix="folio_") as root:
+    root = tempfile.mkdtemp(prefix="folio_")
+    try:
         return subprocess.run(
             [sys.executable, "-u", __file__, "--worker", *args],
             env=dict(os.environ, TMPDIR=root, TEMP=root, TMP=root), **options)
+    finally:
+        # A program the child started, and that outlived it, may still have a
+        # file here. That is no reason to skip all modules that come after.
+        for _attempt in range(10):
+            shutil.rmtree(root, ignore_errors=True)
+            if not os.path.exists(root):
+                break
+            time.sleep(0.2)
+        else:
+            print(f"  (left behind: {root})")
 
 
 def isolated(selection, timings=False):
@@ -154,6 +166,10 @@ def main(selection, timings=False):
             print(f"  TESTS {stem}: {time.perf_counter() - import_start:.3f}s including import")
     print(f"\n{passed} passed, {failed} failed")
     sys.stdout.flush()
+    # Stop what is still running in the background, as the app does when it is
+    # closed. Ghostscript would go on writing into a folder the parent deletes.
+    from tools.jobs import cancel_all
+    cancel_all()
     # Skip Qt / daemon-thread teardown, which segfaults harmlessly on the way
     # out and would turn a green run into a non-zero exit.
     os._exit(0 if failed == 0 else 1)
