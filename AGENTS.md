@@ -278,6 +278,16 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
 - While files are converted, "Dateien öffnen" is locked and its message line has
   Stop. Each merge writes into a folder of its own, because the one that was
   stopped may still be writing.
+- Waiting and errors have three forms. What a tool or view has to say goes into its
+  message line. Only a decision gets a window: `tools.ask.ask()`, whose last answer
+  is the filled button and whose key `""` changes nothing. In tests an `ask()`
+  nobody answers fails instead of hanging. A document that cannot be shown (being
+  converted, locked, damaged, missing) is a `WaitingTab` (`tools/viewer/waiting.py`),
+  replaced in its place by the document. So `PageViewerPanel._open()` returns None
+  for everything that is not there at once. A conversion that ends while another
+  tab is in front does not take the front.
+- Closing the window asks once for all changed documents (`can_close_all()`).
+- A file that cannot be converted is asked about before the others are merged.
 - A button that opens a list is `MenuButton`, not `setMenu()`: with a styled
   arrow Qt forgets the padding of the label.
 - The column of the pen (`PageTextEditor`) takes the place of the tool list, or
@@ -565,10 +575,15 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
 
 ## Print dialog
 
+- While a job is sent, only the progress popup is on screen. The print window is
+  hidden (`_stepped_aside`) and comes back with its settings if the job is stopped
+  or fails; then Abbrechen has the focus, so that Enter does not send it twice.
+  `PrintDialog.exec()` runs a loop of its own, because Qt's returns when a dialog
+  is hidden and the caller would delete it under the running job.
 - The print progress popup tracks preparation and handoff. Page events carry
   document page numbers (or output sheet numbers for imposed layouts).
-  Ghostscript and pdfium can leave the page bar busy while they work because
-  they do not supply a within-page percentage. Queue acceptance completes
+  Ghostscript and pdfium do not supply a within-page percentage; the text says
+  which page they are at while the bar stands still. Queue acceptance completes
   the popup; it cannot report physical printer progress. Cancellation and
   handoff are atomic: cancel before handoff prevents `lp` and destination
   publication; after handoff the UI refuses to claim cancellation. An

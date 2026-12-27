@@ -188,7 +188,9 @@ def test_saving_a_temporary_document_asks_where_to():
     Image.new("RGB", (60, 60), "red").save(image)
     target = os.path.join(_TMP, "customer_saved.pdf")
     with _viewer() as (viewer, _tabs):
-        tab = viewer._open(image)
+        viewer._open(image)
+        assert _wait_for(lambda: viewer._current() is not None, timeout=10)
+        tab = viewer._current()
         with _picking(target) as picker:
             viewer._save_current()
             assert picker.call_args.args[2] == os.path.join(_TMP, "customer.pdf")

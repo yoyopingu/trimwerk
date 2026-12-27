@@ -856,7 +856,6 @@ _EN: dict[str, str] = {
     "LibreOffice fehlt": "LibreOffice missing",
     "LibreOffice wird benötigt um Office-Dateien zu öffnen.\nInstallation: sudo pacman -S libreoffice-still":
         "LibreOffice is required to open Office files.\nInstallation: sudo pacman -S libreoffice-still",
-    "Konvertierung fehlgeschlagen": "Conversion failed",
     "Office-Konvertierung fehlgeschlagen": "Office conversion failed",
     "Alle unterstützten Dateien (*.pdf *.png *.jpg *.jpeg *.tif *.tiff *.bmp *.webp *.docx *.doc *.xlsx *.xls *.pptx *.ppt *.odt *.ods *.odp *.rtf *.pages);;PDF (*.pdf);;Bilder (*.png *.jpg *.jpeg *.tif *.tiff *.bmp *.webp);;Office (*.docx *.doc *.xlsx *.xls *.pptx *.ppt *.odt *.ods *.odp *.rtf *.pages)":
         "All supported files (*.pdf *.png *.jpg *.jpeg *.tif *.tiff *.bmp *.webp *.docx *.doc *.xlsx *.xls *.pptx *.ppt *.odt *.ods *.odp *.rtf *.pages);;PDF (*.pdf);;Images (*.png *.jpg *.jpeg *.tif *.tiff *.bmp *.webp);;Office (*.docx *.doc *.xlsx *.xls *.pptx *.ppt *.odt *.ods *.odp *.rtf *.pages)",
@@ -909,6 +908,18 @@ _EN: dict[str, str] = {
     "Ohne sie zusammenführen": "Merge without them",
     "Die bisherige Datei ist unverändert, die Änderungen sind hier noch offen.": "The previous file is unchanged, and the changes are still open here.",
     "„{name}“ wurde nicht gespeichert": "“{name}” was not saved",
+    "Die Datei existiert nicht mehr:\n{p0}": "The file no longer exists:\n{p0}",
+    "Passwort": "Password",
+    "Wird umgewandelt …": "Converting …",
+    "Folio braucht es nur zum Öffnen und speichert es nicht.": "Folio only needs it to open the file and does not store it.",
+    "Die Datei lässt sich nicht öffnen": "The file cannot be opened",
+    "Sie ist beschädigt oder kein gültiges PDF. Am besten die Datei noch einmal schicken lassen.": "It is damaged or not a valid PDF. It is best to have the file sent again.",
+    "Die Datei ließ sich nicht umwandeln": "The file could not be converted",
+    "Sie wurde verschoben, umbenannt oder gelöscht, oder das Laufwerk ist nicht verbunden.": "It was moved, renamed or deleted, or the drive is not connected.",
+    "Datei suchen …": "Find the file …",
+    "Erneut versuchen": "Try again",
+    "Das Passwort stimmt nicht.": "The password is not correct.",
+    "Immer noch nicht gefunden.": "Still not found.",
     "Dateien öffnen": "Open files",
     "Was soll mit den Dateien passieren?": "What should happen with the files?",
     "Keine Auswahl": "No selection",
@@ -938,10 +949,8 @@ _EN: dict[str, str] = {
         "LibreOffice did not respond within 120 seconds.",
     "LibreOffice hat keine PDF erzeugt.": "LibreOffice produced no PDF.",
     "Datei nicht gefunden": "File not found",
-    "Die Datei existiert nicht mehr:\n{p0}": "This file no longer exists:\n{p0}",
     "Format nicht unterstützt": "Format not supported",
     'Folio kann "{p0}" nicht öffnen.': 'Folio cannot open "{p0}".',
-    "Datei konnte nicht geöffnet werden": "Could not open file",
     "Ergebnis konnte nicht geöffnet werden": "Could not open result",
     "{p0}\n\n{p1}": "{p0}\n\n{p1}",
     # ── Plugin manager ────────────────────────────────────────────────────────
@@ -1018,16 +1027,6 @@ _EN: dict[str, str] = {
     "Diese PDF enthält keine Formularfelder.\n\"Felder laden\" zeigt, was ausfüllbar ist.":
         "This PDF has no form fields.\n\"Felder laden\" shows what can be filled in.",
     "Passwort erforderlich": "Password required",
-    "Passwort falsch": "Wrong password",
-    "Das Passwort wurde nicht akzeptiert. Erneut versuchen?":
-        "That password was not accepted. Try again?",
-    "„{p0}“ ist mit einem Passwort geschützt.\n\n"
-    "Ohne das Passwort lässt sich die Datei nicht anzeigen oder "
-    "bearbeiten. Es wird nur zum Entsperren verwendet und nicht "
-    "gespeichert.":
-        "\u201c{p0}\u201d is protected with a password.\n\n"
-        "Without it the file cannot be shown or edited. It is used only to "
-        "unlock the file and is not stored.",
     "Diese PDF ist passwortgeschützt.\nBitte zuerst entsperren (Passwort entfernen), dann erneut öffnen.":
         "This PDF is password-protected.\nPlease unlock it first (remove the password), then reopen.",
     "Lineale und Hilfslinien": "Rulers and guides",

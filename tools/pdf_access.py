@@ -28,7 +28,6 @@ import tempfile
 import threading
 
 from tools.publish import let_go
-from tools.i18n import tr
 from tools.temp_ownership import (abandoned_by_dead_process, check_private_dir,
                                   owned_prefix, private_temp_dir)
 
@@ -225,59 +224,3 @@ def sweep_orphan_unlocked_copies():
         pass                    # nothing has ever been unlocked
     except Exception:
         logging.debug("could not sweep the decrypted copies", exc_info=True)
-
-
-def ask_password(path, parent=None):
-    """Ask for the password to `path`. Returns it, or None if cancelled.
-
-    Says what it is asking for and why, because "Password:" over a text box on
-    a file the user may not remember protecting is not a question anyone can
-    answer confidently.
-    """
-    from PyQt6.QtWidgets import QInputDialog, QLineEdit
-    text, ok = QInputDialog.getText(
-        parent,
-        tr("Passwort erforderlich"),
-        tr('„{p0}“ ist mit einem Passwort geschützt.\n\n'
-           'Ohne das Passwort lässt sich die Datei nicht anzeigen oder '
-           'bearbeiten. Es wird nur zum Entsperren verwendet und nicht '
-           'gespeichert.').format(p0=os.path.basename(path)),
-        QLineEdit.EchoMode.Password)
-    return text if ok else None
-
-
-def ensure_openable(path, parent=None):
-    """The path to work with, asking for a password only if one is needed.
-
-    Returns `path` unchanged for a file that opens — including a restricted
-    one, which every other viewer opens too. For a locked file, asks and
-    returns the decrypted copy. Returns None if the user cancels, which means
-    "do nothing", not "something failed".
-    """
-    if not is_locked(path):
-        return path
-
-    import pikepdf
-    from PyQt6.QtWidgets import QMessageBox
-    while True:
-        password = ask_password(path, parent)
-        if password is None:
-            return None
-        try:
-            return unlock_to_temp(path, password)
-        except pikepdf.PasswordError:
-            again = QMessageBox.question(
-                parent, tr("Passwort falsch"),
-                tr("Das Passwort wurde nicht akzeptiert. Erneut versuchen?"),
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.Yes)
-            if again != QMessageBox.StandardButton.Yes:
-                return None
-        except Exception as exc:
-            # Disk and parsing failures are not incorrect passwords. Retrying
-            # the prompt cannot fix them and hides the actionable error.
-            logging.exception("unlocking %s failed", path)
-            QMessageBox.critical(
-                parent, tr("Datei konnte nicht geöffnet werden"),
-                tr('{p0}\n\n{p1}').format(p0=os.path.basename(path), p1=exc))
-            return None

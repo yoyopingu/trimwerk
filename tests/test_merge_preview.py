@@ -900,59 +900,99 @@ def test_open_dialogs_offer_every_supported_format():
                 f"the Datei menu picker hides {ext} — filter was {used[:80]!r}"
 
 
-def test_opening_a_bad_file_reports_instead_of_crashing():
+def test_what_cannot_be_opened_says_so_in_a_tab_of_its_own():
     """Every one of these used to end in an unhandled exception inside a Qt slot
     — which aborts the process — or, for a corrupt PDF, in a blank tab with no
     model and no explanation."""
-    from PyQt6.QtWidgets import QMessageBox, QFileDialog
+    import shutil
+    from unittest.mock import patch
     from PyQt6.QtCore import QSettings
     from tools.viewer.panel import PageViewerPanel
-    said = []
-    orig_w, orig_c = QMessageBox.warning, QMessageBox.critical
-    QMessageBox.warning  = staticmethod(lambda *a, **k: said.append(a[1]))
-    QMessageBox.critical = staticmethod(lambda *a, **k: said.append(a[1]))
+    from tools.viewer.tab import PdfTab
     tmp = tempfile.mkdtemp(dir=_TMP)
+    vp = PageViewerPanel(); vp.resize(800, 600); vp.show()
+    s = QSettings("Folio", "Folio")
+    s.setValue("general/last_file", "SENTINEL")
     try:
-        vp = PageViewerPanel(); vp.resize(800, 600); vp.show()
+        odd = os.path.join(tmp, "notes.xyz")
+        with open(odd, "w") as file:
+            file.write("hi")
+        with patch("tools.viewer.panel.ask", return_value="") as asked:
+            vp.open_file(odd)
+        assert asked.called and vp.tabs.count() == 0
 
-        cases = []
-        missing = os.path.join(tmp, "gone.pdf")
-        cases.append(("missing file", missing))
-        odd = os.path.join(tmp, "notes.xyz"); open(odd, "w").write("hi")
-        cases.append(("unknown extension", odd))
+        gone = os.path.join(tmp, "gone.pdf")
+        vp.open_file(gone)
+        waiting = vp.tabs.currentWidget()
+        assert waiting.state == "missing" and not waiting._note.text()
+        waiting.buttons["retry"].click()
+        assert waiting.state == "missing" and waiting._note.text()
+
         broken = os.path.join(tmp, "broken.pdf")
-        open(broken, "wb").write(b"%PDF-1.4 truncated, not a real pdf")
-        cases.append(("corrupt pdf", broken))
-
-        for label, path in cases:
-            before = len(said)
-            vp.open_file(path)
-            assert _wait_for(lambda: len(said) > before), \
-                f"{label}: opened with no message at all"
-        assert vp.tabs.count() == 0, \
-            f"{vp.tabs.count()} tab(s) opened for files that cannot be read"
-
-        # A locked file is a question, not a failure: it asks for the password
-        # and opens nothing if the question is declined.
-        import tools.pdf_access as ACCESS
-        real_ask = ACCESS.ask_password
-        ACCESS.ask_password = lambda path, parent=None: None      # cancelled
-        try:
-            vp.open_file(FX["encrypted"])
-            _app.processEvents()
-        finally:
-            ACCESS.ask_password = real_ask
-        assert vp.tabs.count() == 0, "a cancelled password prompt opened a tab"
+        with open(broken, "wb") as file:
+            file.write(b"%PDF-1.4 truncated, not a real pdf")
+        vp.open_file(broken)
+        damaged = vp.tabs.currentWidget()
+        assert damaged.state == "damaged" and damaged._details
+        assert vp.tabs.count() == 2
 
         # a failed open must not become the file reopened at next startup
-        s = QSettings("Folio", "Folio")
-        s.setValue("general/last_file", "SENTINEL")
-        vp.open_file(broken); _app.processEvents()
         assert s.value("general/last_file") == "SENTINEL", \
             "a file that failed to open was remembered for next startup"
-        _dispose(vp)
+        damaged.buttons["close"].click()
+        assert vp.tabs.count() == 1
+
+        # It is back: the document takes the place of the tab, and counts now.
+        shutil.copy(FX["single"], gone)
+        waiting.buttons["retry"].click()
+        assert vp.tabs.count() == 1 and isinstance(vp.tabs.currentWidget(), PdfTab)
+        assert s.value("general/last_file") == gone
     finally:
-        QMessageBox.warning, QMessageBox.critical = orig_w, orig_c
+        _dispose(vp)
+
+
+def test_one_file_is_converted_beside_the_window():
+    from threading import Event
+    from unittest.mock import patch
+    from PIL import Image
+    from tools.multi_open import convert_to_pdf
+    from tools.viewer.panel import PageViewerPanel
+    from tools.viewer.tab import PdfTab
+
+    release = Event()
+
+    def slow(*args):
+        assert release.wait(10)
+        return convert_to_pdf(*args)
+
+    picture = os.path.join(_TMP, "beside.png")
+    Image.new("RGB", (30, 30), "red").save(picture)
+    vp = PageViewerPanel(); vp.resize(800, 600); vp.show()
+    try:
+        with patch("tools.multi_open.convert_to_pdf", side_effect=slow):
+            vp.open_file(picture)
+            waiting = vp.tabs.currentWidget()
+            assert waiting.state == "loading"
+            vp.open_file(picture)
+            assert vp.tabs.count() == 1, "one conversion is enough"
+            # Another document is taken up meanwhile and stays in front.
+            vp.open_file(FX["normal"])
+            other = vp.tabs.currentWidget()
+            assert isinstance(other, PdfTab)
+            release.set()
+            assert _wait_for(lambda: isinstance(vp.tabs.widget(0), PdfTab), timeout=10)
+            assert vp.tabs.currentWidget() is other and vp.tabs.count() == 2
+            assert vp.tabs.widget(0).save_suggestion == picture[:-4] + ".pdf"
+            # Stopped, it leaves nothing behind.
+            release.clear()
+            vp.open_file(picture)
+            vp.tabs.currentWidget().buttons["stop"].click()
+            assert vp.tabs.count() == 2
+            release.set()
+            assert not _wait_for(lambda: vp.tabs.count() != 2, timeout=0.3)
+    finally:
+        release.set()
+        _dispose(vp)
 
 
 def test_merge_preview_hides_the_app_sidebar():

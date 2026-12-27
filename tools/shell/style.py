@@ -179,6 +179,8 @@ QLabel#navigationRange {{ font-weight: 600; min-height: 28px; }}
 
 /* ── Start page ─────────────────────────────────────────── */
 QWidget#startText {{ background: transparent; }}
+QWidget#waitingTab {{ background: {c["canvas"]}; }}
+QLabel#waitingNote {{ color: {c["bad"]}; }}
 QLabel#startTitle {{ font-size: 23px; font-weight: 600; }}
 
 /* ── Buttons ────────────────────────────────────────────── */

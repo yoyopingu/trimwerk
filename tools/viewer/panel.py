@@ -21,7 +21,8 @@ from tools.controls import IconButton, SegmentButton, Segments
 from tools.icons import icon
 from tools.export import export_formats, resolve_export, output_paths, export_document
 from tools.jobs import Cancelled, Progress, cancel_owner, submit
-from tools.pdf_access import lease_unlocked_copies, release_unlocked_copies
+from tools.pdf_access import (discard_unlocked_copy, is_locked, lease_unlocked_copies,
+                              release_unlocked_copies, unlock_to_temp)
 from tools.multi_open import classify
 from tools.render.caches import (_FullPageCache, _ThumbnailCache, _set_active,
                                  cached_screen_page)
@@ -30,6 +31,7 @@ from tools.temp_ownership import delete_at_exit, is_temporary_document, keep_cop
 from tools.viewer.document_tabs import DocumentTabs
 from tools.viewer.manage import ManagePanel
 from tools.viewer.merge import FileCard, FileGrid, MergeOrderWidget
+from tools.viewer.waiting import WaitingTab
 from tools.viewer.page_grid import PageCard, PageGrid
 from tools.viewer.start_page import StartPage
 from tools.viewer.tab import PdfTab
@@ -612,102 +614,161 @@ class PageViewerPanel(QWidget):
                     return True
         return False
 
-    def _open(self, path=None):
+    def _open(self, path=None, *, waiting=None):
+        """Open one file of any supported kind. Returns its tab if it is there
+        at once; what takes time or cannot be shown gets a `WaitingTab`."""
         from tools.multi_open import (ALL_EXTS, IMAGE_EXTS, OFFICE_EXTS, POSTSCRIPT_EXTS,
                                       file_dialog_filter)
         if not path:
             path, _ = QFileDialog.getOpenFileName(
                 self, tr("Datei öffnen"), "", file_dialog_filter())
-        if not path: return
+        if not path:
+            return None
+        ext = os.path.splitext(path)[1].lower()
+        if ext not in ALL_EXTS:
+            ask(self, tr("Format nicht unterstützt"),
+                tr('Folio kann "{p0}" nicht öffnen.').format(p0=ext or "?"),
+                [("", tr("Schließen"))], bad=True)
+            return None
+        again = waiting is not None
+        if waiting is None:
+            # Opened once more: the tab that is waiting for it, not a second one.
+            waiting = next((w for w in map(self.tabs.widget, range(self.tabs.count()))
+                            if isinstance(w, WaitingTab) and w.path == path), None)
+            if waiting is not None:
+                self.tabs.setCurrentWidget(waiting)
+                if waiting.state == "loading":
+                    return None
 
         # Everything below assumes a readable file. Opening one that vanished
         # between being picked and being read (a stale "recent file", a removed
         # USB stick) used to fall through to the PDF parser and raise inside a
         # slot, which aborts the process rather than showing anything.
         if not os.path.isfile(path):
-            QMessageBox.warning(self, tr("Datei nicht gefunden"),
-                                tr('Die Datei existiert nicht mehr:\n{p0}').format(p0=path))
-            return
-
-        ext = os.path.splitext(path)[1].lower()
-        if ext not in ALL_EXTS:
-            QMessageBox.warning(
-                self, tr("Format nicht unterstützt"),
-                tr('Folio kann "{p0}" nicht öffnen.').format(p0=ext or "?"))
-            return
-
-        if ext in IMAGE_EXTS | OFFICE_EXTS | POSTSCRIPT_EXTS:
-            # Every single input follows the same isolated conversion path as
-            # batch opens, including its cleanup on conversion failure.
-            self._viewer_info.setText(
-                tr('Konvertiere {p0} …').format(p0=os.path.basename(path)))
-            QApplication.setOverrideCursor(Qt.CursorShape.BusyCursor)
-            QApplication.processEvents()
-            try:
-                return self._open_converted(path)
-            finally:
-                QApplication.restoreOverrideCursor()
-                self._update_toolbar()
-
-        return self._add_pdf_tab(path)
-
-    def _open_converted(self, path):
-        """Convert one input with the shared input converter."""
-        from tools.multi_open import convert_to_pdf
-        tmp_dir = tempfile.mkdtemp(prefix="folio_")
-        try:
-            converted = convert_to_pdf(path, tmp_dir)
-            # A copied page can outlive its tab, so retain its source until exit.
-            delete_at_exit(tmp_dir)
-        except Exception as e:
-            shutil.rmtree(tmp_dir, ignore_errors=True)
-            QMessageBox.warning(self, tr("Konvertierung fehlgeschlagen"), str(e))
+            self._waiting_tab(path, waiting).missing(again)
             return None
-        try:
-            tab = self._add_pdf_tab(converted)
-        except Exception:
-            shutil.rmtree(tmp_dir, ignore_errors=True)
-            raise
-        if tab is None or os.path.abspath(converted) == os.path.abspath(path):
-            shutil.rmtree(tmp_dir, ignore_errors=True)
-        else:
-            tab.save_suggestion = os.path.splitext(path)[0] + ".pdf"
+        if ext in IMAGE_EXTS | OFFICE_EXTS | POSTSCRIPT_EXTS:
+            self._open_converted(path, self._waiting_tab(path, waiting))
+            return None
+        if is_locked(path):
+            waiting = self._waiting_tab(path, waiting)
+            self.tabs.set_tab_sign(waiting, "lock")
+            waiting.locked()
+            return None
+        return self._add_pdf_tab(path, waiting=waiting)
+
+    def _waiting_tab(self, path, tab=None):
+        name = os.path.basename(path)
+        if tab is None:
+            tab = WaitingTab(path, name)
+            tab.close_requested.connect(lambda: self._close_tab(self.tabs.indexOf(tab)))
+            tab.retry_requested.connect(lambda: self._opened(self._open(path, waiting=tab), tab))
+            tab.search_requested.connect(lambda: self._search_for(tab))
+            tab.password_given.connect(lambda password: self._unlock(tab, password))
+            index = self.tabs.addTab(tab, name)
+            self.tabs.setTabToolTip(index, path)
+            self.tabs.set_tab_sign(tab, "warn")
+            self.tabs.setCurrentIndex(index)
+            self.tab_opened.emit()
+            self.tabs_changed.emit()
         return tab
 
-    def _add_pdf_tab(self, path):
-        from tools.pdf_access import ensure_openable
-        # A file that genuinely needs a password gets asked about, once, with an
-        # explanation — and is worked on as a decrypted copy from here on. A
-        # restricted one, which is most of what people call password-protected,
-        # needs nothing and is not asked about.
-        opened = ensure_openable(path, self)
-        if opened is None:
-            return              # cancelled at the password prompt
-        original, path = path, opened
-        newly_unlocked = path != original
+    def _opened(self, tab, waiting):
+        """Remember a file for the next start only once it really is open."""
+        if tab is not None and waiting.remember:
+            self._remember_last_file(waiting.path)
+
+    def _search_for(self, waiting):
+        from tools.multi_open import file_dialog_filter
+        folder = os.path.dirname(waiting.path)
+        path, _ = QFileDialog.getOpenFileName(
+            self, tr("Datei öffnen"), folder if os.path.isdir(folder) else "",
+            file_dialog_filter())
+        if path:
+            self._remove_tab(waiting)
+            self.open_file(path)
+
+    def _unlock(self, waiting, password):
+        """Work goes on with a decrypted copy (see tools/pdf_access.py)."""
+        import pikepdf
+        path = waiting.path
+        try:
+            copy = unlock_to_temp(path, password)
+        except pikepdf.PasswordError:
+            waiting.locked(wrong=True)
+            return
+        except Exception as exc:
+            # Disk and parsing failures are not incorrect passwords. Retrying
+            # cannot fix them, and would hide the reason.
+            logging.exception("unlocking %s failed", path)
+            waiting.damaged(exc)
+            return
+        tab = self._add_pdf_tab(copy, name=os.path.basename(path), waiting=waiting)
+        if tab is None:
+            discard_unlocked_copy(copy)
+            return
+        tab.save_suggestion = path
+        self._opened(tab, waiting)
+
+    def _open_converted(self, path, waiting):
+        """Convert one input with the shared input converter, beside the window."""
+        from tools.multi_open import convert_to_pdf
+        self.tabs.set_tab_sign(waiting, "files")
+        waiting.loading()
+        # A copied page can outlive its tab, so retain its source until exit.
+        folder = delete_at_exit(tempfile.mkdtemp(prefix="folio_"))
+
+        def work(job):
+            try:
+                return convert_to_pdf(path, folder, Progress(job))
+            except BaseException:
+                shutil.rmtree(folder, ignore_errors=True)
+                raise
+
+        def done(converted):
+            tab = self._add_pdf_tab(converted, waiting=waiting)
+            if tab is None:
+                return
+            if os.path.abspath(converted) == os.path.abspath(path):
+                shutil.rmtree(folder, ignore_errors=True)
+            else:
+                tab.save_suggestion = os.path.splitext(path)[0] + ".pdf"
+            self._opened(tab, waiting)
+
+        def error(exc):
+            logging.error("converting %s failed", path, exc_info=exc)
+            self.tabs.set_tab_sign(waiting, "warn")
+            waiting.not_converted(str(exc) or type(exc).__name__)
+
+        submit(work, owner=waiting, name="convert-file", on_progress=waiting.loading,
+               on_done=done, on_error=error)
+
+    def _add_pdf_tab(self, path, *, name=None, waiting=None):
+        """Show a PDF, in the place of the tab that was waiting for it."""
         # A damaged, encrypted or truncated PDF makes this raise. Unhandled in a
         # slot, PyQt takes the whole process down — so a single bad file killed
         # the app instead of reporting one failed open.
         try:
             tab = PdfTab(path)
-        except Exception as e:
+        except Exception as exc:
             logging.exception("open failed: %s", path)
-            if newly_unlocked:
-                from tools.pdf_access import discard_unlocked_copy
-                discard_unlocked_copy(path)
-            QMessageBox.critical(
-                self, tr("Datei konnte nicht geöffnet werden"),
-                tr('{p0}\n\n{p1}').format(p0=os.path.basename(path), p1=e))
-            return
-        if newly_unlocked:
-            tab.save_suggestion = original
-        self._insert_tab(tab, os.path.basename(path))
-        AppState.get().open_pdf(path)
-        self.focus_page_view()
+            waiting = self._waiting_tab(path, waiting)
+            self.tabs.set_tab_sign(waiting, "warn")
+            waiting.damaged(exc)
+            return None
+        index = None if waiting is None else self.tabs.indexOf(waiting)
+        # Another document may have been taken up while this one was converted.
+        in_front = waiting is None or self.tabs.currentWidget() is waiting
+        self._insert_tab(tab, name or os.path.basename(path), index, in_front=in_front)
+        if waiting is not None:
+            self._remove_tab(waiting)
+        if in_front:
+            AppState.get().open_pdf(path)
+            self.focus_page_view()
         return tab
 
-    def _insert_tab(self, tab, title, index=None):
-        """Put an opened document on the strip and in front."""
+    def _insert_tab(self, tab, title, index=None, *, in_front=True):
+        """Put an opened document on the strip, and in front."""
         tab.open_result_tab = self._open_result_tab
         tab.before_replacing = lambda path: self._keep_sources_for_others(tab, path)
         index = self.tabs.addTab(tab, title, index=index)
@@ -718,8 +779,9 @@ class PageViewerPanel(QWidget):
         tab.changed.connect(self._history_timer.start)
         tab.greyscale_requested.connect(self.greyscale_requested)
         tab.single.editing.mode_changed.connect(self._pen_toggled)
-        self.tabs.setCurrentIndex(index)
-        self.tab_opened.emit()
+        if in_front:
+            self.tabs.setCurrentIndex(index)
+            self.tab_opened.emit()
         self.tabs_changed.emit()
 
     def _keep_sources_for_others(self, saving, path):
@@ -775,8 +837,15 @@ class PageViewerPanel(QWidget):
         # Persist last opened file for the "reopen on startup" setting — but
         # only when it actually opened. Remembering a file that failed meant the
         # next start reopened it and failed again, every time.
-        if tab is None:
+        if tab is not None:
+            self._remember_last_file(path)
             return
+        waiting = self.tabs.currentWidget()
+        if isinstance(waiting, WaitingTab) and waiting.path == path:
+            waiting.remember = True
+
+    @staticmethod
+    def _remember_last_file(path):
         try:
             from PyQt6.QtCore import QSettings
             QSettings("Folio", "Folio").setValue("general/last_file", path)
@@ -905,7 +974,6 @@ class PageViewerPanel(QWidget):
         # A decrypted copy can be retired here, but a worker or copied
         # page may still need it after this tab is gone.
         try:
-            from tools.pdf_access import discard_unlocked_copy
             discard_unlocked_copy(path)
         except Exception:
             logging.debug("close: removing the decrypted copy failed", exc_info=True)

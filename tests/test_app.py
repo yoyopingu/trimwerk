@@ -666,8 +666,8 @@ def test_a_restricted_pdf_opens_and_a_locked_one_asks_for_the_password():
     The rest are *locked*: a real user password, and nothing can read a page
     without it. Those are worth asking about, and now it asks."""
     from tools.pdf_access import encryption_state, is_locked, unlock_to_temp
-    import tools.pdf_access as ACCESS
     from tools.viewer.panel import PageViewerPanel
+    from tools.viewer.tab import PdfTab
     from pypdf import PdfReader
 
     assert encryption_state(FX["normal"]) == "open"
@@ -678,29 +678,31 @@ def test_a_restricted_pdf_opens_and_a_locked_one_asks_for_the_password():
         "a file every other viewer opens was treated as needing a password"
 
     vp = PageViewerPanel(); vp.resize(800, 600); vp.show()
-    asked = []
-    real_ask = ACCESS.ask_password
     try:
-        ACCESS.ask_password = lambda path, parent=None: asked.append(path)
         # Restricted: opens, and nothing is asked.
         vp.open_file(FX["restricted"])
-        assert _wait_for(lambda: vp.tabs.count() == 1), \
+        assert isinstance(vp.tabs.currentWidget(), PdfTab), \
             "a restricted PDF still refused to open"
-        assert vp.tabs.count() == 1, "a restricted PDF still refused to open"
-        assert not asked, "a restricted PDF asked for a password it does not need"
 
-        # Locked, answered correctly: opens the decrypted copy.
-        ACCESS.ask_password = lambda path, parent=None: (asked.append(path), "u")[1]
+        # Locked: a tab that asks, and is replaced by the document.
         vp.open_file(FX["encrypted"])
-        assert _wait_for(lambda: vp.tabs.count() == 2), \
-            "the right password did not open the file"
-        assert asked, "a locked PDF opened without asking for anything"
+        waiting = vp.tabs.currentWidget()
+        assert waiting.state == "locked" and waiting.password.isVisible()
+        assert vp._current() is None and not vp._print_btn.isEnabled()
+        waiting.password.setText("wrong")
+        waiting.password.returnPressed.emit()
+        assert waiting.state == "locked" and waiting._note.text()
+        vp.open_file(FX["encrypted"])
+        assert vp.tabs.count() == 2, "opened again, it is still the same tab"
+        waiting.password.setText("u")
+        waiting.buttons["unlock"].click()
         assert vp.tabs.count() == 2, "the right password did not open the file"
-        opened = vp.tabs.currentWidget().pdf_path
-        assert not PdfReader(opened, strict=False).is_encrypted, \
+        opened = vp.tabs.currentWidget()
+        assert not PdfReader(opened.pdf_path, strict=False).is_encrypted, \
             "the tab is on a file that still needs a password"
+        assert vp.tabs.tabText(1).strip() == os.path.basename(FX["encrypted"])
+        assert opened.save_suggestion == FX["encrypted"]
     finally:
-        ACCESS.ask_password = real_ask
         vp.deleteLater(); _app.processEvents()
 
     # And the wrong password is refused rather than half-opening something.

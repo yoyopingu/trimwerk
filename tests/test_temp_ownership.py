@@ -11,7 +11,7 @@ import pikepdf
 import tools._base as base
 import tools.pdf_access as access
 from tools.temp_ownership import abandoned_by_dead_process, check_private_dir
-from tests.support import _app
+from tests.support import FX, _app
 
 
 def test_suite_uses_private_temp_store_for_app_and_subprocesses():
@@ -166,15 +166,19 @@ def test_unlocked_directory_is_private_and_rejects_unsafe_existing_paths():
 
 
 def test_unlock_reports_io_failure_instead_of_claiming_wrong_password():
-    with patch.object(access, "is_locked", return_value=True), \
-         patch.object(access, "ask_password", return_value="secret") as prompt, \
-         patch.object(access, "unlock_to_temp", side_effect=OSError("disk full")), \
-         patch("PyQt6.QtWidgets.QMessageBox.question") as retry, \
-         patch("PyQt6.QtWidgets.QMessageBox.critical") as error:
-        assert access.ensure_openable("customer.pdf") is None
-        assert prompt.call_count == 1
-        assert not retry.called
-        assert error.called and "disk full" in error.call_args.args[2]
+    from tools.viewer.panel import PageViewerPanel
+
+    viewer = PageViewerPanel()
+    try:
+        viewer.open_file(FX["encrypted"])
+        waiting = viewer.tabs.currentWidget()
+        with patch("tools.viewer.panel.unlock_to_temp", side_effect=OSError("disk full")):
+            waiting.password_given.emit("secret")
+        assert waiting.state == "damaged" and "disk full" in waiting._details
+    finally:
+        viewer.close()
+        viewer.deleteLater()
+        _app.processEvents()
 
 
 def test_failed_tab_open_retires_only_the_newly_unlocked_copy():
@@ -184,12 +188,14 @@ def test_failed_tab_open_retires_only_the_newly_unlocked_copy():
         path = _unlocked_fixture(root)
         viewer = PageViewerPanel()
         try:
-            with patch.object(access, "ensure_openable", return_value=path), \
-                 patch("tools.viewer.panel.PdfTab", side_effect=ValueError("bad PDF")), \
-                 patch("tools.viewer.panel.QMessageBox.critical"):
+            with patch("tools.viewer.panel.PdfTab", side_effect=ValueError("bad PDF")):
                 assert viewer._add_pdf_tab(path) is None
                 assert os.path.exists(path), "an existing source was retired"
-                assert viewer._add_pdf_tab(os.path.join(root, "encrypted.pdf")) is None
+                viewer.open_file(FX["encrypted"])
+                waiting = viewer.tabs.currentWidget()
+                with patch("tools.viewer.panel.unlock_to_temp", return_value=path):
+                    waiting.password_given.emit("u")
+                assert waiting.state == "damaged"
                 assert not os.path.exists(path), "failed open leaked the new decrypted copy"
         finally:
             viewer.close()

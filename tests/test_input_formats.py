@@ -11,7 +11,7 @@ from unittest.mock import patch
 from PIL import Image
 from pypdf import PdfReader
 
-from tests.support import _TMP, _app
+from tests.support import _TMP, _app, _wait_for
 from tools.input_formats import IMAGE_EXTS, OFFICE_EXTS, ALL_EXTS, _registry_extensions
 from tools.jobs import Cancelled, null_progress
 from tools.multi_open import convert_files, convert_to_pdf, file_dialog_filter, images_to_pdf_bytes, classify
@@ -34,7 +34,6 @@ def test_input_picker_exposes_new_image_office_and_postscript_families():
 
 
 def test_single_image_open_uses_shared_converter_and_cleans_failed_output():
-    from PyQt6.QtWidgets import QMessageBox
     from tests.support import _dispose
     from tools.viewer.panel import PageViewerPanel
 
@@ -44,29 +43,32 @@ def test_single_image_open_uses_shared_converter_and_cleans_failed_output():
         viewer = PageViewerPanel()
         seen = []
         result = SimpleNamespace()
-        def convert(path, work):
+        def convert(path, work, _report):
             seen.append((path, work))
             output = os.path.join(work, 'image.pdf')
             Path(output).write_bytes(b'PDF')
             return output
-        viewer._add_pdf_tab = lambda path: result
+        viewer._add_pdf_tab = lambda path, waiting: result
         try:
             with patch('tools.multi_open.convert_to_pdf', side_effect=convert), \
-                 patch('tools.viewer.panel.delete_at_exit') as register:
-                assert viewer._open(image) is result
+                 patch('tools.viewer.panel.delete_at_exit', side_effect=lambda path: path) as register:
+                assert viewer._open(image) is None, "it is converted beside the window"
+                assert _wait_for(lambda: hasattr(result, 'save_suggestion'))
                 assert seen[0][0] == image and os.path.isdir(seen[0][1])
                 assert register.called
                 assert result.save_suggestion == os.path.join(folder, 'image.pdf')
             import shutil
             shutil.rmtree(seen[0][1])
 
-            def fail(path, work):
+            def fail(path, work, _report):
                 seen.append((path, work))
                 Path(work, 'partial.pdf').write_bytes(b'partial')
                 raise ValueError('bad image')
-            with patch('tools.multi_open.convert_to_pdf', side_effect=fail), \
-                 patch.object(QMessageBox, 'warning'):
-                assert viewer._open(image) is None
+            with patch('tools.multi_open.convert_to_pdf', side_effect=fail):
+                waiting = viewer.tabs.currentWidget()
+                waiting.buttons['retry'].click()
+                assert _wait_for(lambda: waiting.state == 'not converted')
+                assert 'bad image' in waiting._text.text()
             assert not os.path.exists(seen[-1][1])
         finally:
             _dispose(viewer)
