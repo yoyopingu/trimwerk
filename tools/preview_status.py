@@ -10,11 +10,13 @@ from tools.theme import _TV, _register_themed
 
 
 class PreviewStatusBar(QWidget):
+    HEIGHT = 30
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("previewStatusBar")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setFixedHeight(30)
+        self.setFixedHeight(self.HEIGHT)
         self.row = QHBoxLayout(self)
         self.row.setContentsMargins(12, 0, 12, 0)
         self.row.setSpacing(20)

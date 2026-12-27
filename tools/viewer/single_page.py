@@ -18,18 +18,16 @@ goes looking.
 """
 import logging
 import math
-import os
 import weakref
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
-                             QCheckBox, QDialog, QInputDialog, QLabel,
-                             QPushButton, QSizePolicy)
+                             QInputDialog, QSizePolicy)
 from PyQt6.QtCore import Qt, pyqtSignal, QTimer, QRect, QEvent
 from PyQt6.QtGui import QPixmap, QUndoCommand, QUndoStack
 from PyQt6 import sip
 from tools.i18n import tr
 from tools.app_state import AppState
-from tools.jobs import Progress, submit
-from tools.pagebox import crop_page_file, read_display_boxes
+from tools.jobs import submit
+from tools.pagebox import read_display_boxes
 from tools.page_numbering import number_label
 from tools.pdf_access import submit_with_unlocked_sources
 from tools.render.caches import _FullPageCache, _ThumbnailCache, _revision
@@ -40,44 +38,24 @@ from tools.leased_render import (LeasedPageTask as _PageRenderTask,
 from tools.render.region import cached_page_size_pt, covers, page_px_size, region_for_viewport, snap_scale
 from tools.system import memory_kb
 from tools.viewer.canvas import PdfPageCanvas
+from tools.viewer.cutting import PageCutting
 from tools.viewer.navigation import DocumentNavigation, physical_dpi
 from tools.viewer.page_colour import PageColour
 from tools.viewer.page_editing import PageEditing
 from tools.viewer.rulers import GuideHost, RulerBar, RulerCorner
 from tools.viewer.scrollbar import SlimScrollBar
+from tools.viewer.search_marks import SearchMarks
 from tools.viewer.tab_base import owning_tab
 from tools.viewer.viewport import (ScreenWatcher, anchored_scroll,
                                    clamp_scroll, clamp_zoom, document_track_position,
-                                   sheet_offset, sync_document_track, wheel_step)
+                                   sheet_offset, sync_document_track, wheel_step, scroll_to_show)
 from tools.preview_status import PreviewStatusBar
 from tools.theme import _TV, _register_themed
 
 
-class _QuickCropDialog(QDialog):
-    """Ask whether the drawn crop applies only to this page or all pages."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setWindowTitle(tr("Grob zuschneiden"))
-        self.setModal(True)
-        layout = QVBoxLayout(self)
-        layout.addWidget(QLabel(tr("Zuschnitt anwenden?")))
-        self.all_pages = QCheckBox(tr("Auf alle Seiten anwenden"))
-        layout.addWidget(self.all_pages)
-        buttons = QHBoxLayout()
-        buttons.addStretch()
-        self.cancel_btn = QPushButton(tr("Abbrechen"))
-        self.ok_btn = QPushButton(tr("Ausführen"))
-        self.ok_btn.setDefault(True)
-        self.cancel_btn.clicked.connect(self.reject)
-        self.ok_btn.clicked.connect(self.accept)
-        buttons.addWidget(self.cancel_btn)
-        buttons.addWidget(self.ok_btn)
-        layout.addLayout(buttons)
-
-
 class _PageSourceCommand(QUndoCommand):
-    def __init__(self, view, model, before, after, label, status, *, text_edit=False):
+    def __init__(self, view, model, before, after, label, status, *, text_edit=False,
+                 reframed=False):
         super().__init__(label)
         self._view = weakref.ref(view)
         self._model = model
@@ -85,6 +63,7 @@ class _PageSourceCommand(QUndoCommand):
         self._after = after
         self._status = status
         self.text_edit = text_edit
+        self._reframed = reframed       # it shows another part of the sheet
 
     def source_files(self):
         for mapping in (self._before, self._after):
@@ -105,6 +84,8 @@ class _PageSourceCommand(QUndoCommand):
                 tab.update_page_history_sources(mapping)
             if self.text_edit:
                 view.keep_picture()
+            if self._reframed:
+                view.cutting.drop(mapping)
             view.refresh()
 
     def undo(self):
@@ -142,6 +123,7 @@ class SinglePageView(GuideHost, QWidget):
         # "put me at the bottom of this page once its height is known" — see
         # _place_scroll. Never expressed as a coordinate.
         self._want_bottom = False
+        self._reveal = None     # a box of the page to bring into sight, likewise
         self._zoom_timer = QTimer()
         self._zoom_timer.setSingleShot(True)
         self._zoom_timer.timeout.connect(self._render)
@@ -185,7 +167,6 @@ class SinglePageView(GuideHost, QWidget):
         # Crop, text edits and ruler guides share it, to undo in actual order.
         self._quick_crop_undo = QUndoStack(self)
         self._quick_crop_undo.indexChanged.connect(AppState.get().history_changed)
-        self._crop_job = None
         self._swap_uid = None
         self._swap_key = None           # the page _last_pm may stand in for, see keep_picture
         self._region_stale = False
@@ -194,8 +175,11 @@ class SinglePageView(GuideHost, QWidget):
         _register_themed(self)
 
     def _setup(self):
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
+        # The columns of the pen and of the cut beside everything else, the status bar included.
+        beside = QHBoxLayout(self)
+        beside.setContentsMargins(0, 0, 0, 0)
+        beside.setSpacing(0)
+        layout = QVBoxLayout()
         layout.setSpacing(0)
 
         # Haupt-Bereich: Seite + rechte Leiste
@@ -209,7 +193,10 @@ class SinglePageView(GuideHost, QWidget):
         self._navigation = DocumentNavigation(text_edit=True)
         self._pen_btn = self._navigation.pen
         self.editing = PageEditing(self, self._view, self._pen_btn)
-        main.addWidget(self.editing.panel)
+        beside.addWidget(self.editing.panel)
+        self.cutting = PageCutting(self, self._view, self._navigation.crop, self._put_cropped)
+        beside.addWidget(self.cutting.column)
+        beside.addLayout(layout, 1)
         self._view.setSizePolicy(
             QSizePolicy.Policy.Expanding,
             QSizePolicy.Policy.Expanding)
@@ -247,11 +234,6 @@ class SinglePageView(GuideHost, QWidget):
         page_wrap.setColumnStretch(0, 1)
         main.addLayout(page_wrap, 1)
         main.addWidget(self._navigation)
-        self._crop_btn = self._navigation.crop
-        self._crop_btn.toggled.connect(self._set_quick_crop_mode)
-        self._view.crop_selected.connect(self._apply_quick_crop)
-        self._view.crop_cancelled.connect(
-            lambda: self._crop_btn.setChecked(False))
         self._num_lbl = self._navigation.page
         self._tot_lbl = self._navigation.total
         self._nav_btns = [self._navigation.previous, self._navigation.next]
@@ -270,6 +252,9 @@ class SinglePageView(GuideHost, QWidget):
         for w in (self._ruler_top, self._ruler_left, self._ruler_corner):
             w.setVisible(False)
 
+        marks = SearchMarks.get()
+        self._view.search_marks = lambda: marks.on(self.model, self._current)
+        marks.changed.connect(self._view.update)
         self._init_guide_host()
         self._view.repainted.connect(self._sync_rulers)
 
@@ -278,6 +263,8 @@ class SinglePageView(GuideHost, QWidget):
         # Untere Info-Leiste
         self._info_bar = PreviewStatusBar()
         self._size_lbl = self._info_bar.add_label(tr("Masse: —"))
+        self._cut_lbl = self._info_bar.add_label()
+        self._cut_lbl.hide()
         self._color_lbl = self._info_bar.add_label(tr("Farbprofil: —"))
         self._colour = PageColour(self, self._color_lbl)
         self._number_status = self._info_bar.add_label()
@@ -752,6 +739,15 @@ class SinglePageView(GuideHost, QWidget):
         if self._want_bottom and page_px_h > 0:
             self._scroll_y = max_sy
             self._want_bottom = False
+        if self._reveal is not None and page_px_h > 0:
+            x0, y0, x1, y1 = self._reveal
+            # A stand-in can be smaller than the page will be at this zoom.
+            # The place is looked up again until the page has its real size.
+            scale = self._display_scale(self._zoom)
+            if scale is not None and abs(self._page_px(scale)[1] - page_px_h) <= 1:
+                self._reveal = None
+            self._scroll_x = scroll_to_show(self._scroll_x, avail_w, x0 * page_px_w, x1 * page_px_w)
+            self._scroll_y = scroll_to_show(self._scroll_y, avail_h, y0 * page_px_h, y1 * page_px_h)
         self._scroll_x = clamp_scroll(self._scroll_x, page_px_w, avail_w)
         self._scroll_y = clamp_scroll(self._scroll_y, page_px_h, avail_h)
         self._sync_scrollbars(max_sx, max_sy)
@@ -1015,6 +1011,7 @@ class SinglePageView(GuideHost, QWidget):
         self._prerender_tasks.clear()
 
         self.pdf_path  = pdf_path
+        self.cutting.clear()
         self.model     = model
         self._current  = 0
         self._page_w_pt = 0.0
@@ -1487,96 +1484,14 @@ class SinglePageView(GuideHost, QWidget):
 
         QTimer.singleShot(0, self._colour.update)
 
-    def _set_quick_crop_mode(self, checked):
-        if checked and self.editing.finish(lambda: self._crop_btn.setChecked(True)):
-            self._crop_btn.setChecked(False)
-            return
-        self._view.set_crop_mode(checked)
-        if checked:
-            self.editing.cancel()
-            self._view.setFocus()
+    def _put_cropped(self, before, after, status):
+        self._quick_crop_undo.push(_PageSourceCommand(
+            self, self.model, before, after, tr("Rand abschneiden"), status, reframed=True))
 
-    def _cancel_quick_crop(self):
-        if self._crop_btn.isChecked():
-            self._crop_btn.setChecked(False)
-
-    def _ask_quick_crop_scope(self):
-        dlg = _QuickCropDialog(self)
-        try:
-            if dlg.exec() != QDialog.DialogCode.Accepted:
-                return None
-            return dlg.all_pages.isChecked()
-        finally:
-            dlg.deleteLater()
-
-    def _apply_quick_crop(self, fx0, fy0, fx1, fy1):
-        self._crop_btn.setChecked(False)
-        if not self.model or not self.pdf_path:
-            return
-        if not (0 <= self._current < len(self.model.order)):
-            return
-        apply_all = self._ask_quick_crop_scope()
-        if apply_all is None:
-            return
-        uids = (list(self.model.order) if apply_all
-                else [self.model.order[self._current]])
-        model = self.model
-
-        def sources():
-            return {uid: (*model.page_source(uid, self.pdf_path), model.get_rotation(uid))
-                    for uid in uids if uid in model.src}
-
-        asked_for = sources()
-
-        def work(job):
-            report = Progress(job)
-            after = {}
-            try:
-                for uid, (path, index, rotation) in asked_for.items():
-                    report.check()
-                    after[uid] = (crop_page_file(path, index, rotation,
-                                                 (fx0, fy0, fx1, fy1)), 0)
-            except BaseException:
-                discard(after)
-                raise
-            return after
-
-        def discard(after):
-            for path, _index in after.values():
-                try: os.unlink(path)
-                except OSError: pass
-
-        def done(after):
-            if sip.isdeleted(self):
-                return discard(after)
-            if sources() != asked_for:
-                # Edited, saved or deleted while the crops were being written.
-                discard(after)
-                AppState.get().status_message.emit(
-                    tr("Die Seiten wurden inzwischen geändert. Bitte erneut zuschneiden."))
-                return
-            before = {uid: model.foreign_src.get(uid) for uid in uids}
-            self._quick_crop_undo.push(_PageSourceCommand(
-                self, model, before, after, tr("Grob zuschneiden"),
-                tr("Seite grob zugeschnitten.")))
-
-        def failed(exc):
-            AppState.get().status_message.emit(
-                tr("Zuschneiden fehlgeschlagen: {p0}").format(p0=exc))
-
-        def finished():
-            if not sip.isdeleted(self):
-                self._crop_job = None
-                self._crop_btn.setEnabled(True)
-
-        # One file per page, so a long document takes seconds.
-        self._crop_btn.setEnabled(False)
-        if len(uids) > 1:
-            AppState.get().status_message.emit(tr("Seiten werden zugeschnitten …"))
-        self._crop_job = submit_with_unlocked_sources(
-            submit, work, [path for path, _, _ in asked_for.values()],
-            owner=owning_tab(self) or self, name="quick-crop",
-            on_done=done, on_error=failed, on_finished=finished)
+    def show_cut_size(self, text):
+        """What would be left of the page, or "" if nothing is to be cut off."""
+        self._cut_lbl.setVisible(bool(text))
+        self._cut_lbl.setText(tr("Ausschnitt {p0}").format(p0=text))
 
     # ── page changes ─────────────────────────────────────────────────────────
 
@@ -1593,6 +1508,7 @@ class SinglePageView(GuideHost, QWidget):
 
     def reset_page_edits(self):
         self.editing.cancel()
+        self.cutting.saved(self.model.rotations if self.model else {})
         # Once saving rebases the model, its old source mappings no longer
         # identify the pages they did when the undo commands were recorded.
         self._quick_crop_undo.clear()
@@ -1620,15 +1536,15 @@ class SinglePageView(GuideHost, QWidget):
             self, self.model, {uid: self.model.foreign_src.get(uid)}, {uid: (path, 0)},
             tr("Seite bearbeiten"), tr("Seite geändert. Mit Strg+S speichern."), text_edit=True))
 
-    def _turn_to(self, page, *, scroll_y=0.0, at_bottom=False):
+    def _turn_to(self, page, *, scroll_y=0.0, at_bottom=False, reveal=None):
         """Show another page, whichever control asked for it."""
-        self._cancel_quick_crop()
         self._current = page
         self._scroll_x = 0.0
         self._scroll_y = scroll_y
         # Recorded as intent, not as a coordinate: _place_scroll puts the
         # view at the bottom once something knows how tall the page is.
         self._want_bottom = at_bottom
+        self._reveal = reveal
         # These are the previous page's. _render measures the new one before
         # it lays the scroll out, and the wheel only uses fresh ones.
         self._page_w_pt = 0.0
@@ -1640,21 +1556,27 @@ class SinglePageView(GuideHost, QWidget):
             return
         if self.model and self._current < len(self.model.order) - 1:
             self._turn_to(self._current + 1)
-        else:
-            self._cancel_quick_crop()
 
     def prev_page(self, start_at_bottom=False):
         if self.editing.finish(lambda: self.prev_page(start_at_bottom)):
             return
         if self._current > 0:
             self._turn_to(self._current - 1, at_bottom=bool(start_at_bottom))
-        else:
-            self._cancel_quick_crop()
 
     def go_to(self, page_1based):
         if self.editing.finish(lambda: self.go_to(page_1based)):
             return
         self._turn_to(max(0, min(self._page_count() - 1, page_1based - 1)))
+
+    def show_place(self, position, box=None):
+        """Go to a page and bring `box`, in fractions of it, into sight."""
+        if self.editing.finish(lambda: self.show_place(position, box)):
+            return
+        if position != self._current:
+            self._turn_to(position, reveal=box)
+        elif box is not None:
+            self._reveal = box
+            self._render()
 
     def eventFilter(self, obj, event):
         if (obj is self._view and event.type() in (QEvent.Type.KeyPress, QEvent.Type.ShortcutOverride)
@@ -1664,9 +1586,7 @@ class SinglePageView(GuideHost, QWidget):
                 and event.key() == Qt.Key.Key_Escape and self.editing.escape()):
             return True
         if (obj is self._view and event.type() == QEvent.Type.KeyPress
-                and event.key() == Qt.Key.Key_Escape
-                and self._crop_btn.isChecked()):
-            self._crop_btn.setChecked(False)
+                and event.key() == Qt.Key.Key_Escape and self.cutting.leave()):
             return True
         if (obj is self._view and event.type() == QEvent.Type.Resize
                 and self.pdf_path and not self._manager_active):
@@ -1686,8 +1606,8 @@ class SinglePageView(GuideHost, QWidget):
         return super().eventFilter(obj, event)
 
     def history(self, redo=False):
-        """Undo or redo in the open text field, else the last page change."""
-        if self.editing.step(redo):
+        """Undo or redo in the open text field, a frame, or the last page change."""
+        if self.editing.step(redo) or self.cutting.history(redo):
             return
         if redo:
             self._quick_crop_undo.redo()
@@ -1699,7 +1619,9 @@ class SinglePageView(GuideHost, QWidget):
         state = self.editing.history_state()
         if state is not None:
             return state
-        return self._quick_crop_undo.canUndo(), self._quick_crop_undo.canRedo()
+        frames = self.cutting.history_state()
+        return (frames[0] or self._quick_crop_undo.canUndo(),
+                frames[1] or self._quick_crop_undo.canRedo())
 
     def _guide_stack(self):
         return self._quick_crop_undo

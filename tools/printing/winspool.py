@@ -17,7 +17,6 @@ import logging
 from contextlib import contextmanager
 from typing import NamedTuple
 
-TRAY_KEYWORD = "windows-tray"       # what prefs stores a remembered tray under
 
 # Fields of the DEVMODE that are in use, as bits of dmFields.
 _ORIENTATION, _PAPERSIZE, _PAPERLENGTH, _PAPERWIDTH = 0x1, 0x2, 0x4, 0x8

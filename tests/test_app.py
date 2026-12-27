@@ -1465,3 +1465,50 @@ def test_output_sheet_shortcuts_fit_and_show_physical_size():
         win.close()
         win.deleteLater()
         _app.processEvents()
+
+
+def test_the_bottom_row_is_the_same_in_every_view():
+    """The mark went away with the list of tools, and in "Seiten verwalten" and
+    with the pen the status bar ran along below the column."""
+    from tools.brand import AppBrand
+    from tools.preview_status import PreviewStatusBar
+    from tools.shell.window import MainWindow
+    win = MainWindow()
+    win.resize(1280, 800)
+    win.show()
+    try:
+        def check(view, bar=True):
+            _spin(10)
+            def place(widget):
+                corner = widget.mapTo(win, widget.rect().topLeft())
+                return corner.x(), corner.y(), widget.width(), widget.height()
+            brands = [place(w) for w in win.findChildren(AppBrand) if w.isVisible()]
+            bars = [place(w) for w in win.findChildren(PreviewStatusBar) if w.isVisible()]
+            assert len(brands) == 1 and len(bars) == int(bar), (view, brands, bars)
+            x, y, width, height = brands[0]
+            assert x == 0 and height == 30 and abs(y + height - win.height()) <= 1, (view, brands)
+            if bar:
+                # The two sides of a split view have a handle between them.
+                assert bars[0][1] == y and bars[0][3] == height, (view, brands, bars)
+                assert 0 <= bars[0][0] - width <= 5, (view, brands, bars)
+
+        check("start", bar=False)
+        win.viewer.open_file(FX["normal"])
+        check("view")
+        for index, tool in enumerate(win._by_nav):
+            if index and tool.NEEDS_DOCUMENT:
+                win._switch(index)
+                check(type(tool).__name__)
+        win._switch(0)
+        win.viewer._toggle_manage()
+        check("manage")
+        win.viewer._toggle_manage()
+        win.viewer.tabs.currentWidget().single._navigation.pen.click()
+        check("pen")
+        win.viewer.tabs.currentWidget().single._navigation.pen.click()
+        win.viewer.show_merge_tab([FX["normal"], FX["single"]])
+        check("merge")
+    finally:
+        win.close()
+        win.deleteLater()
+        _app.processEvents()

@@ -4,6 +4,7 @@ from PyQt6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QLineEdit, QScrollArea, QVBoxLayout, QWidget,
 )
 
+from tools.brand import AppBrand
 from tools.controls import IconButton, MenuButton
 from tools.i18n import tr
 from tools.scrollbar import use_slim_scrollbars
@@ -44,6 +45,7 @@ class OptionsColumn(QWidget):
         self.foot = QVBoxLayout()
         self.foot.setSpacing(0)
         outer.addLayout(self.foot)
+        outer.addWidget(AppBrand())
 
     @staticmethod
     def _section(layout, text, note=False):

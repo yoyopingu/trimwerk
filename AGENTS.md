@@ -44,11 +44,12 @@ Imports only point downwards.
 
 1. **`tools/render/`** — PDF → pixels. Depends on nothing above it.
    `document_cache` (pooled documents + the process-wide pdfium lock),
-   `raster`, `region`, `images`, `caches`, `queue` (one worker; a page turn
+   `raster`, `region`, `search`, `white_edge`, `images`, `caches`, `queue` (one worker; a page turn
    preempts thumbnails).
 2. **`tools/viewer/`** — `model`, `canvas`, `single_page`,
    `page_editing` (the pen mode of that page), `page_colour`, `page_grid`,
    `manage` (in-memory page-manager edits), `merge`, `tab`, `tab_base`,
+   `search`, `search_marks`, `cutting`, `cut_column`, `cut_frame`,
    `panel`, `rulers`, `shortcuts`.
 3. **`tools/printing/`** — `dialog` (what / on what / how), `panes` (its groups
    of controls; each knows only its own), `printers` (which queues exist and
@@ -268,6 +269,18 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   `BasePanel.use_side_switch()`) and not in the tool list either. Layout opens on
   the side that was used last. A sheet too small for the pages is still drawn;
   the reason stands above the button, which is off.
+- The bottom row is the same in every view: `AppBrand` (`tools/brand.py`) under the
+  column at the left, the `PreviewStatusBar` beside it, both 30 px high. A new
+  options column ends with an `AppBrand`, and no status bar runs below a column.
+- The search (`tools/viewer/search.py`) is about the document in front, as the page
+  manager shows it. `tools/render/search.py` reads the text of a page once and keeps
+  it with its places; the job is owned by the viewer panel. A view that shows pages
+  marks what is found with `SearchMarks` / `paint_marks` and is led to it by
+  `show_place(position, box)` and asked by `shown_position()`. Marks are for the
+  screen: never in the print preview. The field takes Enter and Escape for itself
+  (`ShortcutOverride`), or Enter would run the open tool.
+- Places of letters come from `region.shown_matrix()`, never from the height of the
+  page: a page with a CropBox or a `/Rotate` had them beside the text.
 - `PaperFormatSelector` always shows its size fields. They are grey and say how
   large the sheet is (`show_size()`), until "Benutzerdefiniert" is chosen. That
   brings back the size typed in last, so write other values after it.
@@ -309,6 +322,8 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   own tools on top (`add_tool`), page and zoom below. `GridNavigation` serves
   the grids and needs only what `CardGrid` offers. A grid has no percentage and
   no 1:1; it says which pages are in sight and can show all of them.
+  Its cards change size only through `CardGrid.set_card_width()`, which keeps the
+  pages in sight: the scroll bar counts pixels, not pages.
 - Switches and flat icon buttons come from `tools/controls.py`.
 - There is one icon, `app_icon()`: window, sidebar, `install.sh` and the Windows
   setup all draw it with that. `setDesktopFileName` has to name the shortcut
@@ -352,7 +367,9 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
 - Guides are shared too (`GuideHost` / `GuideSurface` in `rulers.py`). In both
   views a cyan guide belongs to its page (or N-Up sheet) and an orange one,
   pulled out with Shift held, to the document. Only orange ones are measured
-  (`tools/viewer/dimensions.py`). Guide changes are undo steps (the page view
+  (`tools/viewer/dimensions.py`). Distances are neutral, with arrows and white
+  number labels: only what somebody placed is in colour, or a distance looks
+  like one more guide. Guide changes are undo steps (the page view
   shares its page-edit stack, Layout has one per document). The toolbar arrows
   call `PageViewerPanel.history()`, which must match what Ctrl+Z does in the
   view on screen. They are grey until usable, so anything that changes a
@@ -483,15 +500,22 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   `single.editing.finish(then)` and returns if it is True. Escape discards.
   `keep_picture()` and `PageEditing._linger()` hold the old picture until the new page is
   drawn. Without them the text blinks at every step.
-- The viewer's rough-crop tool is the icon in `DocumentNavigation` (hidden in
-  shared `PreviewPane`s). `PdfPageCanvas` turns the drag into fractions of the
-  displayed page; `SinglePageView` asks whether to apply the crop to the
-  current page or all pages, writes a one-page temp PDF with the cut CropBox
-  via `pagebox.crop_page_file` and points `model.foreign_src` at it, so
-  rendering, saving and printing all see the cut page. Each application is one
-  `QUndoCommand` on the viewer's stack, reversible with Ctrl+Z/Ctrl+Y. Escape
-  cancels the active crop before the global viewer key filter returns to
-  single view.
+- "Rand abschneiden" is the crop icon of the viewer (hidden in shared
+  `PreviewPane`s). Its column (`cut_column.py`) takes the place of the tool list, as
+  the pen's does; `cutting.py` decides, `cut_frame.py` draws the frame on the canvas
+  and takes the mouse. Frames belong to a page (uid) and are kept in fractions of it
+  before the page manager's turn, so moving or turning the page does not matter.
+  They survive page turns, Escape and tab changes; only "Abschneiden", "Abbrechen"
+  and loading drop them. They have undo steps of their own, used first while the
+  tool is open.
+- Cutting and "Zuschnitt aufheben" write one-page temp PDFs with another CropBox
+  (`pagebox.crop_page_file`, `uncrop_page_file`) and point `model.foreign_src` at
+  them, so rendering, saving and printing all see the cut page: one `QUndoCommand`
+  on the viewer's stack for all pages. Such a command is `reframed`: it drops the
+  frames of its pages, which lay on another part of the sheet.
+- The white edge is found in `tools/render/white_edge.py`. A clean page and a scan are
+  judged differently: on a clean one a hairline counts, on a scan dust and the shadow
+  along the edge do not. The limits there are guesses tested on made-up scans.
 - Paper sizes come from `tools/paper.py`. No local size table.
 - N-Up is an optional second stage of Scale/Crop with its own paper format,
   margins, gutters, placement and 100% option. Its header toggles the stage
@@ -560,6 +584,10 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   keeps that part. "Eigenschaften" opens the driver's window; its answer holds
   for the open dialog and that printer. Folio's own controls are applied on top,
   and what is changed in the window is shown in them.
+- Paper size and tray are set in the driver's window only, as in every Windows
+  program. The dialog says which sheet that is (`SheetOptions.driver_sheet`) and
+  offers neither. Print to PDF has no driver and keeps the paper list. Nothing a
+  printer was last used with brings a paper or tray back there.
 - A driver that does not know a paper size keeps its own without a word.
   `job_settings` compares and refuses.
 - The sheet stays upright in the driver; landscape is turned in the page.
@@ -600,6 +628,8 @@ Setup, no odd/even subset, copy order as `1,2,3,1,2,3` vs `1,1,2,2,3,3`).
 The live dialog has moved on purpose. Do not revert these to match the HTML:
 
 - No hover tips. Nothing in `dialog.py` or `panes.py` calls `setToolTip`.
+- Als Bitmap stands beside Farbe on both systems. The one difference in layout on
+  Windows is Eigenschaften… and the line for the sheet.
 - No Farbraum dropdown. Kommentare & Formulare sits in the sheet-options
   footer. Graustufen on a real printer is a CUPS option; the spooled file
   keeps its colour so the job can be re-routed. Print to PDF is the

@@ -278,6 +278,8 @@ Four layers, and imports only ever point downwards.
 | `document_cache.py` | Open documents and their parsed pages, both pooled. Loading a page of a large PDF costs hundreds of milliseconds and hundreds of megabytes, so neither is done twice. Also owns the process-wide pdfium lock: libpdfium is not thread-safe even across different documents. |
 | `raster.py` | One page, one bitmap, through pdfium's progressive API — so a render that is no longer wanted stops in milliseconds instead of finishing. |
 | `region.py` | What to render for a viewport, and the whole-pixel geometry both sides agree on. Past a certain zoom the viewer renders only the window on screen. |
+| `search.py` | The text of a page with its places, read once, and what is found in it. |
+| `white_edge.py` | Where a page has something on it, on a clean page and on a scan. |
 | `images.py` | Whole-page renders, and the arithmetic of what scale to render at. |
 | `caches.py` | The thumbnail and full-page LRUs, evicted by what the user is looking at rather than by age. |
 | `queue.py` | One worker, a priority heap, and the render tasks. A page turn preempts the thumbnail in flight. |
@@ -285,7 +287,8 @@ Four layers, and imports only ever point downwards.
 **`tools/viewer/` — showing it.** One module per part: `model`, `canvas`,
 `single_page`, `page_editing`, `page_colour`, `page_grid`, `manage`, `merge`,
 `tab`, `panel`, `options_column` (shared by the page manager and the sort view),
-`navigation` (the column at the right edge) and `waiting` (the tab of a document
+`navigation` (the column at the right edge), `search`, `cutting` (with
+`cut_column` and `cut_frame`: trimming edges) and `waiting` (the tab of a document
 that cannot be shown yet, or not at all).
 
 **`tools/printing/` — putting it on paper.** `dialog` decides what to print, on
@@ -477,15 +480,30 @@ mirrored within each row for long-edge duplex printing on portrait stock;
 print the exported sides in their displayed order. Uneven jobs retain blank
 padding, including a blank back for an unpaired final page.
 
-### Crop with the mouse
+### Trim edges
 
-In the single-page viewer, click the crop icon in the navigation rail and drag
-a rectangle over the page. Releasing it asks whether the crop should apply to
-the current page or **all pages**, with **Run** and **Cancel**. It cuts the
-page roughly to that rectangle and refreshes the view; press **Esc** to leave
-the mode or cancel a drag, and **Ctrl+Z** in the viewer undoes the crop.
-Saving the document keeps the rough crop. For precise crop margins use
-**Crop / Scale** instead.
+Click the crop icon at the right edge of the viewer. Draw a frame on the page,
+move it, or drag its edges and corners; what lies outside of it goes. The fields
+beside it show the same in millimetres. **Each page by itself** gives every page
+a frame of its own, **All equal** one to all of them. A frame can be copied to
+other pages, for example `1, 3, 5-8`.
+
+**Find white edges** lays the frames by itself, for scans too, and leaves 2 mm
+around what is on the page. With **All equal** it only takes off what is white
+on every page.
+
+Nothing changes before **Trim** (Enter). It cuts all pages with a frame in one
+step, which **Ctrl+Z** undoes. **Esc** leaves the tool and remembers the frames,
+**Cancel** discards them. The edge is hidden, not deleted: **Undo trimming**
+brings it back, even after saving. For a new sheet size, bleed or cut marks use
+**Crop / Scale**.
+
+### Search
+
+Click the magnifying glass in the toolbar or press **Ctrl+F**. Every place is
+marked, in the viewer as well as in the page manager, greyscale and layout.
+**Enter** or **F3** goes to the next place, with **Shift** to the one before. A
+scanned page has no text to search; Folio says so and leads to OCR.
 
 ### Edit existing text
 

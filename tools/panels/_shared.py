@@ -18,9 +18,10 @@ from tools.leased_render import LeasedWindowTask as _WindowRenderTask
 from tools.render.region import covers, region_for_viewport
 from tools.viewer.navigation import DocumentNavigation, physical_dpi
 from tools.viewer.rulers import GuideHost, GuideSurface, RulerBar, RulerCorner
+from tools.viewer.search_marks import SearchMarks, paint_marks
 from tools.viewer.viewport import (ScreenWatcher, anchored_scroll, clamp_scroll,
                                    clamp_zoom, document_track_position, sheet_offset,
-                                   sync_document_track, wheel_step)
+                                   scroll_to_show, sync_document_track, wheel_step)
 
 
 # The visible-page geometry lives in tools.pagebox so the print path and the
@@ -182,6 +183,8 @@ class PreviewPane(GuideHost, QWidget):
         self._want_bottom = False
         self._details = {}          # key -> [task, image]
         self._used_details = set()
+        self._place_found = None    # the current place of the search, sheet pixels
+        self._reveal = False        # bring it into sight with the next drawing
         self._detail_signals = _WindowSignals()
         self._detail_signals.ready.connect(self._detail_ready)
         self._rendering = False
@@ -250,6 +253,7 @@ class PreviewPane(GuideHost, QWidget):
             self._page_row.addWidget(self.label, 1)
             self.navigation.rulers.hide()
         self.navigation.crop.hide()
+        SearchMarks.get().changed.connect(self.refresh)
         self.navigation.previous.clicked.connect(lambda: self._move_page(-1))
         self.navigation.next.clicked.connect(lambda: self._move_page(1))
         self.navigation.page.page_requested.connect(self._jump_page)
@@ -446,7 +450,31 @@ class PreviewPane(GuideHost, QWidget):
                     shown = QRectF(self._shown_window()).intersected(screen(clip))
                     window = flip.mapRect(shown).toAlignedRect()
             self.draw_page(painter, source, target, image, window)
+            if not (flip_x or flip_y):      # a mirrored strip is not read
+                self.draw_marks(painter, source, target)
             painter.restore()
+
+    def draw_marks(self, painter, source, target):
+        """What the search has found on a page that lies at `target`."""
+        model = AppState.get().page_model
+        place = paint_marks(painter, target, SearchMarks.get().of_source(model, tuple(source)))
+        if place is not None and self._place_found is None:
+            self._place_found = place
+
+    def reveal_mark(self):
+        """Draw again and scroll to the current place of the search, if the
+        sheet is larger than the view."""
+        self._reveal = True
+        self.refresh()
+
+    def _scroll_to_mark(self):
+        if not self._reveal or self._place_found is None or self._sheet_px is None:
+            return
+        self._reveal = False
+        place = self._place_found.translated(self._overhang[0], self._overhang[1])
+        self._set_scroll(
+            scroll_to_show(self._scroll_x, self.label.width(), place.left(), place.right()),
+            scroll_to_show(self._scroll_y, self.label.height(), place.top(), place.bottom()))
 
     def _detail_ready(self, key, image):
         if key in self._details:
@@ -545,6 +573,7 @@ class PreviewPane(GuideHost, QWidget):
         self._sheet_px = self._pm_rect = None
         self._overhang = (0, 0, 0, 0)
         self._used_details = set()
+        self._place_found = None
         try:
             pm, info = self._render_fn(avail_w, avail_h, self.zoom)
         except Exception as ex:
@@ -566,6 +595,7 @@ class PreviewPane(GuideHost, QWidget):
         self.label.update()
         self._sync_scrollbars()
         self._sync_rulers()
+        self._scroll_to_mark()
 
     def _set_rulers_visible(self, visible):
         for ruler in (self._ruler_corner, self._ruler_top, self._ruler_left):

@@ -220,11 +220,6 @@ class PrinterFields(QGridLayout):
         copies_row.addWidget(self.collate_sorted)
         copies_row.addWidget(self.collate_grouped)
         copies_row.addStretch()
-        # Beside the button the printer's name would be cut short, and on
-        # Windows the names are long.
-        bitmap_row = copies_row if printers.WINDOWS else printer_row
-        bitmap_row.addWidget(self.bitmap_check)
-        bitmap_row.addWidget(self.bitmap_dpi)
         self.addLayout(copies_row, 1, 1)
 
         self.addWidget(_field_label(tr("Farbe")), 2, 0)
@@ -236,7 +231,13 @@ class PrinterFields(QGridLayout):
         self.color_combo.addItem(tr("Farbe"),            "color")
         self.color_combo.addItem(tr("Graustufen"),       "mono")
         _shrinkable(self.color_combo, 12)
-        self.addWidget(self.color_combo, 2, 1)
+        # Beside the colour on both systems. Next to the printer it took the room
+        # of its name, which is long on Windows and has a button beside it there.
+        color_row = _flush(QHBoxLayout(), 10)
+        color_row.addWidget(self.color_combo, 1)
+        color_row.addWidget(self.bitmap_check)
+        color_row.addWidget(self.bitmap_dpi)
+        self.addLayout(color_row, 2, 1)
 
 
 class PageRange(QGroupBox):
@@ -497,13 +498,22 @@ class SheetOptions(_Pane):
             w.setVisible(False)
             paper_row.addWidget(w)
         self.paper_combo.currentIndexChanged.connect(self.sync_custom_paper)
-        fg.addLayout(paper_row, 0, 1)
+        # On Windows paper and tray are set in the driver's window, as in every
+        # program there. Folio only says which sheet that is.
+        self.driver_sheet = QLabel()
+        self.driver_sheet.setVisible(False)
+        paper_row.addWidget(self.driver_sheet, 1)
+        fg.addLayout(paper_row, 0, 1, 1, 2 if printers.WINDOWS else 1)
 
         self.source_combo = QComboBox()
         self.source_combo.addItem(tr("Fach: Standard"), None)
         _shrinkable(self.source_combo, 12)
         self.source_combo.setEnabled(False)
-        fg.addWidget(self.source_combo, 0, 2)
+        if printers.WINDOWS:
+            self.source_combo.setParent(self)
+            self.source_combo.hide()
+        else:
+            fg.addWidget(self.source_combo, 0, 2)
 
         self.duplex_check = QCheckBox(tr("Beidseitig"))
         fg.addWidget(self.duplex_check, 1, 0)
@@ -568,6 +578,22 @@ class SheetOptions(_Pane):
         for w in (self.paper_w_mm, self._paper_x, self.paper_h_mm):
             w.setVisible(on)
 
+    def leave_paper_to_driver(self):
+        """No list, only a line for the sheet the driver is set to.
+
+        The list keeps its first entry, "leave the paper alone": a size
+        remembered from an earlier version finds nothing to select."""
+        self.offer_papers([])
+        self.paper_combo.removeItem(self.paper_combo.count() - 1)
+        self.paper_combo.hide()
+        self.driver_sheet.show()
+        self.show_driver_sheet("")
+
+    def show_driver_sheet(self, name):
+        self.driver_sheet.setText(
+            tr("Papier: {p0} (im Drucker eingestellt)").format(p0=name) if name
+            else tr("Papier wie im Drucker eingestellt"))
+
     def selected_paper(self):
         """The media name for the job, or "" to leave the paper alone.
 
@@ -584,6 +610,8 @@ class SheetOptions(_Pane):
 
     def offer_papers(self, entries):
         """Offer (label, key) entries, opening on "leave the paper alone"."""
+        self.driver_sheet.hide()
+        self.paper_combo.show()
         self.paper_combo.blockSignals(True)
         self.paper_combo.clear()
         # First, and selected by default: leave the paper alone. A press with

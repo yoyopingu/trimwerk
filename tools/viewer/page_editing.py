@@ -103,7 +103,7 @@ class PageEditing(QObject):
         self.view.set_text_edit_mode(checked)
         self.panel.setVisible(checked)
         if checked:
-            self.page._cancel_quick_crop()
+            self.page.cutting.leave()
             self.view.setFocus()
             self.sync()
         else:

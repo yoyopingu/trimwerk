@@ -150,9 +150,6 @@ def _chosen(request, abilities, *, landscape):
     """
     start = request.driver_settings or winspool.default_settings(request.printer_name)
     size = _paper_mm(request)
-    tray = None
-    if request.paper_source and request.paper_source[0] == winspool.TRAY_KEYWORD:
-        tray = int(request.paper_source[1])
     paper = {}
     if size is not None:
         number = winspool.paper_for(size, abilities.papers,
@@ -160,7 +157,7 @@ def _chosen(request, abilities, *, landscape):
         paper = {"size": size} if number is None else {"paper": number}
     by_driver = _driver_copies(request.copies, request.collate, abilities)
     return winspool.accepted(request.printer_name, winspool.changed(
-        start, **paper, landscape=landscape, tray=tray,
+        start, **paper, landscape=landscape,
         duplex=(request.duplex_edge if request.duplex else "") if abilities.duplex else None,
         mono={"mono": True, "color": False}.get(request.color_mode),
         copies=request.copies if by_driver else 1,
@@ -201,8 +198,7 @@ def job_settings(request, abilities):
         # would come out scaled or cut on the wrong stock.
         raise RuntimeError(tr(
             "Der Druckertreiber übernimmt das Papierformat {wanted} mm nicht, er ist auf "
-            "{found} mm eingestellt. Bitte das Format unter „Eigenschaften“ wählen und die "
-            "Papiergröße auf „Wie im Drucker eingestellt“ lassen.").format(
+            "{found} mm eingestellt. Bitte das Format unter „Eigenschaften“ prüfen.").format(
                 wanted=_in_words(size), found=_in_words(sheet.millimetres)))
     return settings, sheet
 

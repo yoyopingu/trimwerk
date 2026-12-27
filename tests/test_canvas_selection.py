@@ -26,9 +26,9 @@ def test_text_cursor_tracks_glyphs_and_preserves_crop_and_guide_cursors():
         hover(10, 60, Qt.CursorShape.ArrowCursor)
         canvas.set_guides([60], [])
         hover(64, 60, Qt.CursorShape.SplitVCursor)
-        canvas.set_crop_mode(True)
+        canvas.cut_frame.show(True)
         hover(81, 80, Qt.CursorShape.CrossCursor)
-        canvas.set_crop_mode(False)
+        canvas.cut_frame.show(False)
         hover(64, 59, Qt.CursorShape.SplitVCursor)
         canvas.set_guides([], [])
         hover(64, 60, Qt.CursorShape.IBeamCursor)
@@ -85,7 +85,7 @@ def test_double_click_uses_glyph_indices_and_respects_crop_mode():
         ], 0, 0)
         QTest.mouseDClick(canvas, Qt.MouseButton.LeftButton, pos=QPoint(65, 30))
         assert canvas._selected_text() == 'y'
-        canvas.set_crop_mode(True)
+        canvas.cut_frame.show(True)
         QTest.mouseDClick(canvas, Qt.MouseButton.LeftButton, pos=QPoint(15, 30))
         assert canvas._selected_text() == 'y'
     finally:

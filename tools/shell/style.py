@@ -93,7 +93,7 @@ QPushButton#findingTitle {{
 QPushButton#findingTitle:hover, QPushButton#findingTitle:focus {{ color: {c["acc"]}; }}
 QPushButton#pageChip {{
     background: {c["raise"]}; color: {c["ink"]}; border: 1px solid {c["edge"]};
-    border-radius: 6px; padding: 0; min-height: 0; font-size: 12px;
+    border-radius: 6px; padding: 0; min-height: 24px; font-size: 12px;
 }}
 QPushButton#pageChip:hover {{ background: {c["hover"]}; }}
 QPushButton#pageChip:focus {{ border-color: {c["acc"]}; }}
@@ -134,10 +134,10 @@ QWidget#sidebar {{
 }}
 QWidget#appFooter {{
     background: transparent;
-    border-top: 1px solid {c["line"]};
+    border-top: 1px solid {c["edge"]};
 }}
 QLabel#appLogo {{ background: transparent; }}
-QLabel#appName {{ font-size: 14px; font-weight: 600; background: transparent; }}
+QLabel#appName {{ font-size: 13px; font-weight: 600; background: transparent; }}
 QLabel#appVersion {{
     color: {c["low"]}; font-size: 12px; background: transparent; border: none;
 }}
@@ -432,6 +432,18 @@ QFrame#separator {{
 /* ── Workspace toolbar and tabs ─────────────────────────── */
 QWidget#workspaceToolbar {{
     background: {c["panel"]}; border-bottom: 1px solid {c["edge"]};
+}}
+QWidget#searchField[open="true"] {{
+    background: {c["field"]}; border: 1px solid {c["edge"]}; border-radius: 6px;
+}}
+QWidget#searchField[open="true"][active="true"] {{ border: 2px solid {c["acc"]}; }}
+QWidget#searchField QLineEdit {{
+    background: transparent; border: none; padding: 0; min-height: 26px;
+}}
+QLabel#searchCount {{ color: {c["mid"]}; font-size: 12px; padding: 0 6px; }}
+QLabel#searchCount[bad="true"] {{ color: {c["bad"]}; }}
+QFrame#searchHint {{
+    background: {c["panel"]}; border: 1px solid {c["edge"]}; border-radius: 8px;
 }}
 QPushButton#workspacePrint {{
     background: {c["acc"]}; color: {c["on_acc"]}; font-weight: 600;

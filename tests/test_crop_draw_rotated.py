@@ -1,4 +1,4 @@
-"""Quick-crop rectangle signals and displayed-fraction mapping on rotated pages."""
+"""The frame of "Rand abschneiden", and what it means on a rotated page."""
 import os
 
 import pypdfium2 as pdfium
@@ -11,28 +11,51 @@ from tools.pagebox import crop_page_file
 from tools.viewer.canvas import PdfPageCanvas
 
 
-def test_canvas_quick_crop_reports_fractions_and_escape():
+def test_the_frame_is_drawn_moved_and_pulled_in_whole_millimetres():
     canvas = PdfPageCanvas()
     canvas.resize(400, 400)
     canvas.show()
+    frame = canvas.cut_frame
     try:
         pm = QPixmap(200, 200)
         pm.fill(Qt.GlobalColor.white)
         canvas.set_page(pm, [], 50, 50)
-        got, cancelled = [], []
-        canvas.crop_selected.connect(lambda *a: got.append(a))
-        canvas.crop_cancelled.connect(lambda: cancelled.append(True))
-        canvas.set_crop_mode(True)
-        QTest.mousePress(canvas, Qt.MouseButton.LeftButton, pos=QPoint(70, 70))
-        QTest.mouseMove(canvas, QPoint(230, 230))
-        QTest.mouseRelease(canvas, Qt.MouseButton.LeftButton, pos=QPoint(230, 230))
-        assert len(got) == 1
-        assert all(abs(a - b) < .02 for a, b in zip(got[0], (.1, .1, .9, .9))), got
+        kept = []
+        frame.released.connect(kept.append)
+        frame.show(True)
+        frame.set("page", (0., 0., 1., 1.), (100., 100.))      # two pixels are a millimetre
 
-        canvas.set_crop_mode(True)
-        QTest.keyClick(canvas, Qt.Key.Key_Escape)
-        assert cancelled == [True]
-        assert canvas._crop_start is None
+        def drag(start, end):
+            QTest.mousePress(canvas, Qt.MouseButton.LeftButton, pos=QPoint(*start))
+            QTest.mouseMove(canvas, QPoint(*end))
+            QTest.mouseRelease(canvas, Qt.MouseButton.LeftButton, pos=QPoint(*end))
+            box = kept[-1]
+            if box is not None:
+                frame.set("page", box, (100., 100.))
+            return box and tuple(round(100 * value, 6) for value in box)
+
+        assert drag((71, 71), (230, 231)) == (10, 10, 90, 90)
+        assert drag((150, 150), (170, 145)) == (20, 8, 100, 88), "moved, and stopped at the edge"
+        assert drag((90, 100), (130, 100)) == (40, 8, 100, 88), "pulled by the edge"
+        assert drag((250, 226), (240, 206)) == (40, 8, 95, 78), "pulled by a corner"
+        assert drag((130, 90), (400, 90)) == (90, 8, 95, 78), "5 mm are left at least"
+        assert drag((60, 240), (400, 400)) == (5, 95, 100, 100), "beside it a new one begins"
+        assert drag((60, 100), (64, 104)) is None, "too small to be meant"
+        count = len(kept)
+        QTest.mouseClick(canvas, Qt.MouseButton.LeftButton, pos=QPoint(100, 100))
+        assert len(kept) == count, "a click is no frame"
+
+        # Bringing the page up to date must not take a drag out of the hand.
+        QTest.mousePress(canvas, Qt.MouseButton.LeftButton, pos=QPoint(60, 60))
+        QTest.mouseMove(canvas, QPoint(160, 160))
+        frame.set("page", (0., 0., 1., 1.), (100., 100.))
+        QTest.mouseRelease(canvas, Qt.MouseButton.LeftButton, pos=QPoint(160, 160))
+        assert len(kept) == count + 1
+        QTest.mousePress(canvas, Qt.MouseButton.LeftButton, pos=QPoint(60, 60))
+        QTest.mouseMove(canvas, QPoint(160, 160))
+        frame.set("another page", (0., 0., 1., 1.), (100., 100.))
+        QTest.mouseRelease(canvas, Qt.MouseButton.LeftButton, pos=QPoint(160, 160))
+        assert len(kept) == count + 1
     finally:
         canvas.close()
         canvas.deleteLater()

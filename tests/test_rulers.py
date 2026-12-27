@@ -324,3 +324,22 @@ def test_the_rulers_measure_the_page_that_is_actually_on_screen():
     off = mismatch()
     assert off < 0.01, f"rulers off: the page and the scale differ by {off*100:.1f}%"
     return "scale matches the sheet with the bars on and off"
+
+
+def test_a_distance_does_not_look_like_a_guide():
+    """Both were a thin orange line across the page."""
+    from PyQt6.QtCore import QRectF
+    from PyQt6.QtGui import QImage, QPainter
+    from tools.viewer import dimensions
+
+    for paper in ("white", "black"):
+        image = QImage(400, 400, QImage.Format.Format_RGB32)
+        image.fill(getattr(Qt.GlobalColor, paper))
+        painter = QPainter(image)
+        # Narrow stretches as well: their numbers go beside the line.
+        dimensions.paint(painter, QRectF(0, 0, 400, 400), (0, 0, 1.0, 400, 400),
+                         [200, 206], [150, 153], ("v", 150, None))
+        painter.end()
+        seen = {image.pixelColor(x, y).getRgb()[:3] for x in range(400) for y in range(400)}
+        assert not [c for c in seen if max(c) - min(c) > 60], f"a coloured distance on {paper}"
+        assert len(seen) > 2, f"nothing to see on {paper}"

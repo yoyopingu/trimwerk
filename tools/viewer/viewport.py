@@ -16,6 +16,16 @@ def clamp_zoom(zoom):
     return max(MIN_ZOOM, min(MAX_ZOOM, float(zoom)))
 
 
+def scroll_to_show(scroll, avail, start, end, air=24):
+    """The scroll position that shows `start` to `end`. It stays as it is while
+    they are in sight, and puts them in the middle otherwise."""
+    if start - air >= scroll and end + air <= scroll + avail:
+        return scroll
+    if start >= scroll and end <= scroll + avail and end - start > avail - 2 * air:
+        return scroll
+    return max(0.0, (start + end - avail) / 2.0)
+
+
 def sheet_offset(size, avail, scroll):
     """Where the sheet starts on one axis: centred while it fits."""
     return max(0.0, (avail - size) / 2.0) - scroll

@@ -286,10 +286,15 @@ def test_a_late_render_keeps_the_place_the_wheel_is_holding():
 def test_crops_written_for_pages_changed_meanwhile_are_dropped():
     with _viewer("late_crop.pdf") as (_viewer_, [tab]):
         view = tab.single
-        view._ask_quick_crop_scope = lambda: True
-        view._apply_quick_crop(.1, .1, .9, .9)
-        assert not view._crop_btn.isEnabled()
-        tab.model.rotations[tab.model.order[2]] = 90
-        assert _wait_for(lambda: view._crop_job is None)
-        assert not tab.model.foreign_src and view._crop_btn.isEnabled()
+        cutting = view.cutting
+        view._navigation.crop.click()
+        cutting.set_same(True)
+        cutting._released((.1, .1, .9, .9))
+        cutting.apply()
+        assert not cutting.column.apply.isEnabled()
+        tab.model.selected = {tab.model.order[2]}
+        tab.model.delete_selected()
+        assert _wait_for(lambda: cutting.job is None)
+        assert not tab.model.foreign_src and cutting.column.apply.isEnabled()
+        assert "inzwischen" in cutting.column.message.toPlainText()
         assert not view._quick_crop_undo.canUndo()

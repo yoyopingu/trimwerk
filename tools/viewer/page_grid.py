@@ -8,7 +8,7 @@ near the viewport — a 500-page document needs only a few to show its first row
 from PyQt6 import sip
 from PyQt6.QtWidgets import (QWidget, QFrame, QApplication, QScrollArea,
                              QSizePolicy)
-from PyQt6.QtCore import Qt, QPoint, QRect, pyqtSignal, QMimeData, QTimer
+from PyQt6.QtCore import Qt, QEvent, QPoint, QRect, pyqtSignal, QMimeData, QTimer
 from PyQt6.QtGui import (QPixmap, QImage, QColor, QDrag, QPainter, QPen,
                          QTransform, QFont)
 from tools.i18n import tr
@@ -19,6 +19,8 @@ from tools.leased_render import LeasedThumbTask as _ThumbTask
 from tools.theme import (STATUS, _DROP_THICKNESS, _TV, _paint_drop_marker,
                          _register_themed)
 from tools.thumbnail_size import CARD_W, CARD_H, default_card_width, card_height
+from tools.viewer.search_marks import SearchMarks, paint_marks
+from tools.viewer.viewport import scroll_to_show
 
 
 GAP    = 10
@@ -58,7 +60,7 @@ def card_size(card_w, card_h):
 
 
 def paint_card(widget, pixmap, caption, card_w, card_h, selected,
-               page_index=None, stacked=False):
+               page_index=None, stacked=False, marks=()):
     """Draw one card: selection frame, thumbnail well, thumbnail, caption.
 
     Shared by both grids so the merge view and the page manager cannot drift
@@ -105,6 +107,7 @@ def paint_card(widget, pixmap, caption, card_w, card_h, selected,
         p.setPen(QPen(QColor(0, 0, 0, 45), 1))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawRect(page.adjusted(0, 0, -1, -1))
+        paint_marks(p, page, marks, small=True)
     else:
         paint_page_number(p, QRect(x, y, card_w, card_h), page_index)
 
@@ -135,6 +138,7 @@ class PageCard(QFrame):
         self._selected            = False
         self._drag_pos            = None
         self._pending_click       = False
+        self.search_marks = tuple       # what the search has found on this page
 
         self._pixmap = None
         self._thumb_satisfied = False
@@ -171,7 +175,7 @@ class PageCard(QFrame):
     def paintEvent(self, _e):
         paint_card(self, self._pixmap, self._caption,
                    self._card_w, self._card_h, self._selected,
-                   page_index=self._page_index)
+                   page_index=self._page_index, marks=self.search_marks())
 
     def mousePressEvent(self, e):
         if e.button() != Qt.MouseButton.LeftButton:
@@ -272,23 +276,18 @@ class CardGrid(QWidget):
 
     view_changed = pyqtSignal()     # other cards, or cards of another size
     FIRST_ROW = MARGIN              # where the first row begins
+    _kept_place = None              # (value of the scroll bar, the place() it stands for)
 
     def zoom_in(self):
         step = 20 if self._card_w < 300 else 40 if self._card_w < 600 else 80
-        self._card_w = min(1400, self._card_w + step)
-        self._card_h = card_height(self._card_w)
-        self._rebuild()
+        self.set_card_width(min(1400, self._card_w + step))
 
     def zoom_out(self):
         step = 20 if self._card_w <= 300 else 40 if self._card_w <= 600 else 80
-        self._card_w = max(60, self._card_w - step)
-        self._card_h = card_height(self._card_w)
-        self._rebuild()
+        self.set_card_width(max(60, self._card_w - step))
 
     def zoom_reset(self):
-        self._card_w = default_card_width(self)
-        self._card_h = card_height(self._card_w)
-        self._rebuild()
+        self.set_card_width(default_card_width(self))
 
     def wheelEvent(self, e):
         if e.modifiers() & Qt.KeyboardModifier.ControlModifier:
@@ -303,10 +302,40 @@ class CardGrid(QWidget):
     def card_width(self):
         return self._card_w
 
-    def set_card_width(self, width):
+    def set_card_width(self, width, place=None):
+        """Change the size, and stay where one is, or go to an earlier `place()`.
+
+        The scroll bar counts pixels. With other cards the same number is
+        another page, and where all of them fit there is no number at all.
+        """
+        place = place or self.place()
         self._card_w = width
         self._card_h = card_height(width)
         self._rebuild()
+        area = self._get_scroll_area()
+        if area is None or place is None:
+            return
+        # The scroll area would learn the new height only after this.
+        QApplication.sendEvent(area, QEvent(QEvent.Type.LayoutRequest))
+        card, part = place
+        columns, _count, pitch, _height = self.row_geometry()
+        bar = area.verticalScrollBar()
+        bar.setValue(round((card // columns + part) * pitch))
+        self._kept_place = bar.value(), place
+
+    def place(self):
+        """What is at the top: (first card of the row, how much of it is past)."""
+        area = self._get_scroll_area()
+        columns, count, pitch, _height = self.row_geometry()
+        if area is None or not count:
+            return None
+        value = area.verticalScrollBar().value()
+        # Not scrolled since the last change of size: the same card as then, or
+        # every step of the zoom would go a little further up.
+        if self._kept_place is not None and self._kept_place[0] == value:
+            return self._kept_place[1]
+        row = value // pitch
+        return row * columns, value / pitch - row
 
     def _per_row(self):
         # Before layout, width() returns 0; using a default prevents zero-column layouts
@@ -356,6 +385,16 @@ class CardGrid(QWidget):
         p = p.parent()              # QScrollArea
         return p if isinstance(p, QScrollArea) else None
 
+    def scroll_to(self, position):
+        """Bring a card into sight, in the middle if it was not."""
+        area = self._get_scroll_area()
+        columns, count, pitch, height = self.row_geometry()
+        if area is None or not 0 <= position < count:
+            return
+        bar, room = area.verticalScrollBar(), area.viewport().height()
+        top = self.FIRST_ROW + position // columns * pitch
+        bar.setValue(round(scroll_to_show(bar.value(), room, top, top + height)))
+
     def _connect_scroll(self):
         """Connect the parent scroll-bar to _schedule_visible (once only)."""
         if self._scroll_connected:
@@ -401,6 +440,11 @@ class PageGrid(CardGrid):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self._rebuild()
         _register_themed(self)
+        SearchMarks.get().changed.connect(self._marks_changed)
+
+    def _marks_changed(self):
+        for pos in self._live_cards:
+            self._cards[pos].update()
 
     def _apply_theme(self):
         self._rebuild()
@@ -512,6 +556,7 @@ class PageGrid(CardGrid):
         pm = QPixmap.fromImage(cached) if cached is not None else None
         card = PageCard(pos, uid, pm, 0, self, self._layout_w, self._layout_h,
                         page_index=orig)
+        card.search_marks = lambda: SearchMarks.get().on(self.model, pos)
         card.set_selected(self.model.is_selected(pos))
         card._thumb_satisfied = sufficient
         card._source_revision = _revision(src_path)

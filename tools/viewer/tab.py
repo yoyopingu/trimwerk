@@ -6,7 +6,7 @@ over it. Its children can find their owning tab through the widget hierarchy.
 """
 import os, logging, tempfile
 from contextlib import closing
-from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout, QFrame, QScrollArea, QStackedWidget, QWidget, QSizePolicy
+from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QVBoxLayout, QFrame, QScrollArea, QStackedWidget, QWidget, QSizePolicy
 from PyQt6.QtCore import Qt, pyqtSignal, QTimer
 from tools.app_state import AppState
 from tools.i18n import tr
@@ -51,8 +51,10 @@ class PdfTab(PdfTabBase):
         self._manage_message = self._manage_status.add_label()
         self._manage_message.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self._manage_status.row.setStretchFactor(self._manage_message, 1)
+        # As much room at the right as the message has, so that the name of the
+        # file stays in the middle.
+        self._manage_status.row.addStretch(1)
         self._manage_status.hide()
-        layout.addWidget(self._manage_status)
 
         # Einzelansicht
         self.single = SinglePageView()
@@ -135,8 +137,17 @@ class PdfTab(PdfTabBase):
         layout.setSpacing(0)
         panel = ManagePanel(self.model, self.pdf_path, grid, self, self._manage_message)
         layout.addWidget(panel)
-        layout.addWidget(grid_scroll, 1)
-        layout.addWidget(GridNavigation(grid_scroll, grid))
+        # The status bar lies beside the column, as in every other view.
+        beside = QGridLayout()
+        beside.setContentsMargins(0, 0, 0, 0)
+        beside.setSpacing(0)
+        beside.addWidget(grid_scroll, 0, 0)
+        self._manage_navigation = GridNavigation(grid_scroll, grid)
+        beside.addWidget(self._manage_navigation, 0, 1)
+        beside.addWidget(self._manage_status, 1, 0, 1, 2)
+        beside.setRowStretch(0, 1)
+        beside.setColumnStretch(0, 1)
+        layout.addLayout(beside, 1)
         panel.closed.connect(self._exit_manage)
         panel.greyscale_requested.connect(self.greyscale_requested)
         grid.order_about_to_change.connect(panel._save_history)
