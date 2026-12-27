@@ -144,6 +144,9 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 /* the same place in every view: below the column, in line with the status bar */
 #brand{grid-area:brand;display:flex;align-items:center;gap:8px;padding:0 16px;background:var(--panel);border-top:1px solid var(--edge);border-right:1px solid var(--edge);font-weight:600;white-space:nowrap}
 #brand svg{width:14px;height:17px}#brand small{font-size:12px;font-weight:400;color:var(--low)}
+.cutsz{display:flex;justify-content:space-between;margin:12px 0 10px;color:var(--mid)}.cutsz b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.cutr{display:flex;align-items:center;gap:10px}.cutr .c{flex:none}.cutr .f{flex:1;min-width:0}.cutf{flex-wrap:wrap}.cutf p{flex:1 0 100%;color:var(--mid);font-size:12px;line-height:1.45;margin-bottom:4px}
+#cv{position:absolute;inset:0;width:100%;height:100%;overflow:visible;touch-action:none}.cutoff{fill:#000;fill-opacity:.5;fill-rule:evenodd}
 /* the vertical rail at the right edge: page tools above, page and zoom below */
 #rail{grid-area:rail;width:50px;background:var(--panel);border-left:1px solid var(--edge);display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0;color:var(--mid);font-size:12px;font-variant-numeric:tabular-nums}
 #rail input:disabled{opacity:.38}#rail input{width:34px;height:28px;text-align:center;border:1px solid var(--edge);border-radius:var(--r);background:var(--field);color:var(--ink);font-size:13px;padding:0}
@@ -256,8 +259,8 @@ svg.p{display:block;background:#fff}
 .card{display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer;border-radius:var(--R);padding:14px 6px 8px;position:relative}
 .card:hover{background:#8882}
 .card .ph{width:calc(var(--w) - 24px);aspect-ratio:210/297;display:grid;place-items:center}
-.card svg.p{width:100%;height:auto;box-shadow:0 1px 4px #0004}
-.card svg.p.wide{height:auto;width:100%}
+.card svg.p{width:var(--cw,100%);height:auto;box-shadow:0 1px 4px #0004}
+.card svg.p.wide{height:auto;width:var(--cw,100%)}
 /* A picked page as the app shows it: tinted card, accent frame, plain number. */
 .card.sel{background:var(--pick);box-shadow:inset 0 0 0 2px var(--acc)}
 .ph{position:relative}
@@ -476,14 +479,18 @@ const D=[
    slight tint like a scan, and 11 is really grey. SHARE: coloured pixels in %. */
 const LOOK=[1,2,6],SHARE=[90,0,0,60,95,22,0,88,12,1.1,0,99,60];
 const RT={0:'',90:'translate(297 0) rotate(90)',180:'translate(210 297) rotate(180)',270:'translate(0 210) rotate(270)'};
-const pg=(p,at='',gray)=>{const fx=gray?'grayscale(1)':LOOK.includes(p.src)?'grayscale(1)'+(p.src==6?' sepia(.22)':''):'';const q=p.rot%180!=0;return `<svg class="p${q?' wide':''}" ${at} preserveAspectRatio="${at?'xMidYMid':'none'}" viewBox="0 0 ${q?'297 210':'210 297'}"><g ${fx?`style="filter:${fx}"`:''}><g transform="${RT[p.rot]}"><path fill="#fff" d="M0 0h210v297H0z"/>${p.els?p.els.filter(e=>e.id!=S.ed?.id).map(paint).join(''):p.src<0?'':D[p.src]()}</g></g>${hitsOn(p)}</svg>`};
+/* A page that was cut keeps its drawing and only shows a part of it: p.crop,
+   measured on the upright page. win() is that part as the page is turned now. */
+const win=p=>{const[x,y,w,h]=p.crop||[0,0,210,297];return{0:[x,y,w,h],90:[297-y-h,x,h,w],180:[210-x-w,297-y-h,w,h],270:[y,210-x-w,h,w]}[p.rot]};
+const unwin=(p,[x,y,w,h])=>({0:[x,y,w,h],90:[y,297-x-w,h,w],180:[210-x-w,297-y-h,w,h],270:[210-y-h,x,h,w]}[p.rot]);
+const pg=(p,at='',gray)=>{const fx=gray?'grayscale(1)':LOOK.includes(p.src)?'grayscale(1)'+(p.src==6?' sepia(.22)':''):'';const q=p.rot%180!=0;return `<svg class="p${q?' wide':''}" ${at} preserveAspectRatio="${at||p.crop?'xMidYMid':'none'}" viewBox="${win(p).join(' ')}" ${p.crop?`style="--cw:${Math.min(100,141.4*win(p)[2]/win(p)[3])}%"`:''}>${p.crop?(([x,y,w,h])=>`<svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="${x} ${y} ${w} ${h}">`)(win(p)):''}<g ${fx?`style="filter:${fx}"`:''}><g transform="${RT[p.rot]}"><path fill="#fff" d="M0 0h210v297H0z"/>${p.els?p.els.filter(e=>e.id!=S.ed?.id).map(paint).join(''):p.src<0?'':D[p.src]()}</g></g>${hitsOn(p)}${p.crop?'</svg>':''}</svg>`};
 const blank={src:-1,rot:0};
 
 /* state */
 let uid=0;const mk=(src,rot=0)=>({src,rot,id:++uid});
 const S={mode:'view',es:[],ed:null,ep:0,adding:null,crop:false,eclip:[],clip:[],nth:0,split:1,tool:null,page:0,zoom:1,fit:false,grey:false,book:false,from:null,rulers:false,lrul:true,lv:'sheet',mem:{},w:220,theme:'light',acc:'blue',over:true,gm:'Datei',box:'media',print:false,sheet:0,rep:false,report:null,msg:null,on:'',
  pages:D.slice(0,12).map((_,i)=>mk(i)),sel:new Set(),undo:[],redo:[],tab:0,dirty:false,anchor:0,pp:0};
-const F={paper:'Wie Vorlage',scale:100,ml:0,mr:0,mt:0,mb:0,bfmt:'Unverändert',bw:210,bh:297,mir:0,tfmt:'Abstände zur BleedBox',tw:204,th:291,eq:false,marks:false,nup:false,cols:2,rows:2,gap:0,
+const F={cutto:'one',cutr:'',paper:'Wie Vorlage',scale:100,ml:0,mr:0,mt:0,mb:0,bfmt:'Unverändert',bw:210,bh:297,mir:0,tfmt:'Abstände zur BleedBox',tw:204,th:291,eq:false,marks:false,nup:false,cols:2,rows:2,gap:0,
  booknorm:true,bpaper:'Wie Quellseite × 2',bq:true,bsw:420,bsh:297,pos:'Unten Mitte',start:1,skip:0,size:10,dist:20,tolOne:20,tolShare:20,share:1.500,how:'share',
  printer:'In PDF drucken',copies:1,sort:'a',range:'all',rng:'1-4',rev:false,hand:'size',fit:'fit',pct:100,psize:'Wie im Drucker eingestellt',duplex:false,ori:'auto'};
 const TOOLS=[['hash','Seitenzahlen','m','Auf jede Seite stempeln'],['scan','OCR – Texterkennung','m','Scans durchsuchbar machen'],['form','Formulare / Reduzieren','m','Felder ausfüllen und einbetten'],0,['check','Druckvorstufenprüfung','y','Auf Drucktauglichkeit prüfen'],['drop','Farbprofil / CMYK','y','Profil prüfen und umwandeln'],0,['out','Datei exportieren','k','PDF/X, TIFF, Word und mehr'],['zip','Komprimieren','k','Dateigröße verringern'],['plug','Plugin-Manager','k','Eigene Werkzeuge verwalten']];
@@ -513,10 +520,10 @@ const lead=t=>`<p class="lead">${t}</p>`;
 const CHECKS=['Seitenformat korrekt','Einheitliche Ausrichtung','Farbige Seiten erkennen','Nicht passwortgeschützt','Anschnitt / Endformat (TrimBox)','Schriften eingebettet','Bildauflösung ausreichend','Transparenz (wird beim Export reduziert)','Ebenen (OCG) auflisten'];
 const FACT={noTrim:[6,10],dpi:{3:142,6:180},glass:[0]};
 const active=()=>CHECKS.map((_,i)=>i).filter(i=>F['ck'+i]!==false&&(i||F.exp&&F.exp[0]=='A'));
-const state=()=>JSON.stringify([F.exp,active(),S.pages.map(p=>[p.id,p.rot,p.els&&JSON.stringify(p.els).length])]);
+const state=()=>JSON.stringify([F.exp,active(),S.pages.map(p=>[p.id,p.rot,p.crop,p.els&&JSON.stringify(p.els).length])]);
 function inspect(){
  const P=S.pages,on=active(),out=[],add=(k,t,s='',list=[])=>out.push({k,t,s,ids:list.map(p=>p.id)}),mmOf=p=>pageSize(p).join(' × ')+' mm';
- if(on.includes(0)){const w=F.exp=='A5'?[148,210]:PAPER[F.exp],bad=P.filter(p=>[210,297].join()!=w.join());bad.length?add('bad','Falsches Seitenformat',`210 × 297 mm statt ${w.join(' × ')} mm`,bad):add('ok','Seitenformat stimmt',F.exp)}
+ if(on.includes(0)){const w=F.exp=='A5'?[148,210]:PAPER[F.exp],sz=p=>pageSize({...p,rot:0}).map(Math.round),bad=P.filter(p=>sz(p).join()!=w.join());bad.length?add('bad','Falsches Seitenformat',`${sz(bad[0]).join(' × ')} mm statt ${w.join(' × ')} mm`,bad):add('ok','Seitenformat stimmt',F.exp)}
  if(on.includes(1)){const q=P.filter(p=>p.rot%180),h=P.filter(p=>p.rot%180==0),few=q.length<=h.length?q:h;q.length&&h.length?add('bad','Gemischte Ausrichtungen',`${h.length}-mal Hochformat, ${q.length}-mal Querformat. Abweichend:`,few):add('ok','Ausrichtung einheitlich',q.length?'Querformat':'Hochformat')}
  if(on.includes(2)){const c=P.filter(p=>p.src>=0&&SHARE[p.src]>0);c.length?add('note','Farbseiten',`${c.length} von ${P.length} Seiten`,c):add('ok','Keine Farbseiten')}
  if(on.includes(3))add('ok','Nicht passwortgeschützt');
@@ -565,10 +572,11 @@ const Q={open:false,q:'',i:0,from:0,hits:[],live:false,moving:false};
 const finding=()=>Q.open&&!empty()&&!isFiles();
 function seek(){
  const q=finding()?Q.q.trim().replace(/\s+/g,' ').toLowerCase():'';Q.hits=[];
- if(q)S.pages.forEach((p,n)=>els(p).forEach(e=>{if(e.k!='text')return;const t=e.txt.replace(/\s/g,' ').toLowerCase();
+ if(q)S.pages.forEach((p,n)=>els(p).forEach(e=>{if(e.k!='text'||gone(p,e))return;const t=e.txt.replace(/\s/g,' ').toLowerCase();
   for(let a=t.indexOf(q);a>=0;a=t.indexOf(q,a+q.length)){const b=a+q.length,[cx,cy]=mid(e);
    Q.hits.push({id:p.id,n,turn:`rotate(${e.rot} ${cx} ${cy})`,box:lay(e).L.map(l=>{const u=Math.max(a,l.i),v=Math.min(b,l.i+l.t.length);return u<v?[l.x+span(e,l.i,u),l.y-.86*l.big,span(e,u,v),1.12*l.big]:null}).filter(Boolean)})}}));
  Q.i=Math.max(0,Math.min(Q.i,Q.hits.length-1));findSync()}
+const gone=(p,e)=>{if(!p.crop)return false;const[x,y,w,h]=p.crop,b=around([e]);return b.x>=x+w||b.y>=y+h||b.x+b.w<=x||b.y+b.h<=y};
 const hitsOn=p=>Q.live&&p.id&&Q.hits.length?`<g transform="${RT[p.rot]}">${Q.hits.map((h,i)=>h.id!=p.id?'':`<g transform="${h.turn}">${h.box.map(([x,y,w,k])=>{const r=(c,o)=>`<rect class="${c}" x="${x-o}" y="${y-o+.6}" width="${w+2*o}" height="${k+2*o-1.2}" rx=".8"/>`;return i==Q.i?r('halo',2)+r('hit cur',2):r('hit',.6)}).join('')}</g>`).join('')}</g>`:'';
 const findBox=document.createElement('div');findBox.id='find';findBox.setAttribute('role','search');
 function findSync(){
@@ -601,7 +609,7 @@ function strip(){
 /* The same screen light and dark. A click opens it full size. */
 function over(){
  const o=$('#over');o.hidden=!S.over;$('#app').hidden=S.over;if(!S.over){o.innerHTML='';return}
- const h=[S.print?'print':S.mode,S.acc,...(S.mode=='manage'?[S.grey?'grey':'sel']:S.mode=='layout'&&S.book?['book']:editing()?['edit','p'+(S.page+1)]:S.tool=='check'&&S.rep&&S.report?['report','p'+(S.page+1)]:[])].join();
+ const h=[S.print?'print':S.mode,S.acc,...(S.mode=='manage'?[S.grey?'grey':'sel']:S.mode=='layout'&&S.book?['book']:S.tool=='cut'?['cut','p'+(S.page+1)]:editing()?['edit','p'+(S.page+1)]:S.tool=='check'&&S.rep&&S.report?['report','p'+(S.page+1)]:[])].join();
  o.innerHTML=Object.entries(DS).map(([k,d])=>`<figure><figcaption><b>${d}</b></figcaption><div class="w"><iframe tabindex="-1" title="${d}" src="?embed=${k}#one,${h},${k}"></iframe><button data-a="theme:${k}" aria-label="${d} groß ansehen"></button></div></figure>`).join('');fitOver();
 }
 const fitOver=()=>document.querySelectorAll('#over .w').forEach(w=>{const f=w.firstChild,k=w.clientWidth/1360;f.style.transform=`scale(${k})`;f.style.height=Math.ceil(w.clientHeight/k)+'px'});
@@ -620,7 +628,10 @@ function sheet(){const[a,b]=piece();return F.nup?[a*F.cols+F.gap*(F.cols-1),b*F.
 /* Broschüre is the other side of Layout. It takes the pages as they are, puts
    two on each side of a sheet and orders them so that the stack folds. */
 const isBook=()=>S.mode=='layout'&&S.book,AUTO='Wie Quellseite × 2';
-const pageSize=p=>p.rot%180?[297,210]:[210,297];
+const pageSize=p=>win(p).slice(2);
+/* Layout takes its page upright. "Wie Vorlage" and the boxes that follow the
+   page have its real size, also after a cut. */
+function fromPage(){const[w,h]=PAPER['Wie Vorlage']=pageSize({...at(S.page),rot:0}),was=[F.bw,F.bh,F.tw,F.th].join();if(F.bfmt[0]=='U'){F.bw=w;F.bh=h}if(F.tfmt[1]=='b'){F.tw=F.bw-6;F.th=F.bh-6}return was!=[F.bw,F.bh,F.tw,F.th].join()}
 const bookPage=()=>[Math.max(...S.pages.map(p=>pageSize(p)[0])),Math.max(...S.pages.map(p=>pageSize(p)[1]))];
 function bookSheet(){if(F.bpaper==AUTO){const[w,h]=bookPage();return[2*w,h]}if(F.bpaper=='Benutzerdefiniert')return[F.bsw,F.bsh];const[a,b]=PAPER[F.bpaper];return F.bq?[b,a]:[a,b]}
 const bookFits=()=>{const[w,h]=bookPage(),[a,b]=bookSheet();return F.booknorm||w<=a/2+.5&&h<=b+.5};
@@ -764,7 +775,7 @@ function handles(){
  return[...H.map(([i,j])=>({i,j,p:pt(i,j)})),...(one&&!S.crop?[{turn:true,p:pt(0,-1,18*px),q:pt(0,-1)}]:[])]}
 function marks(){
  const l=chosen(),A1='stroke="var(--mark)" stroke-width="1.5"';let g='';
- if(!S.adding)g+=els().filter(e=>e.k=='text'&&!S.es.includes(e.id)).map(e=>frame(e,'stroke="var(--mark)" stroke-width="1" stroke-dasharray="3 3" opacity=".55"')).join('');
+ if(!S.adding)g+=els().filter(e=>e.k=='text'&&!S.es.includes(e.id)&&!gone(at(S.page),e)).map(e=>frame(e,'stroke="var(--mark)" stroke-width="1" stroke-dasharray="3 3" opacity=".55"')).join('');
  if(S.crop&&l[0]?.full){const e=l[0],[x,y,w,h]=e.full,[a,b,c,d]=e.o,kx=e.w/c,ky=e.h/d,ox=e.fx?a+c-x-w:x-a,oy=e.fy?b+d-y-h:y-b;const[cx,cy]=mid(e);g+=`<rect x="${e.x+ox*kx}" y="${e.y+oy*ky}" width="${w*kx}" height="${h*ky}" transform="rotate(${e.rot} ${cx} ${cy})" fill="none" vector-effect="non-scaling-stroke" stroke="var(--mark)" stroke-dasharray="3 3"/>`}
  g+=l.map(e=>frame(e,A1)).join('');if(l.length>1){const b=around(l);g+=`<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="none" vector-effect="non-scaling-stroke" ${A1} stroke-dasharray="6 3"/>`}
  const s=(S.crop?5:4)*px,fill=S.crop?'var(--mark)':'#fff';
@@ -794,7 +805,7 @@ $('#view').addEventListener('compositionend',()=>{if(!S.ed)return;let txt='',f=[
  const old=live(),grown=txt.length-old.txt.length,to=S.ed.sel[1]+grown;remember('type');S.ed.sel=[to,to];setEls(els().map(q=>q.id==old.id?settle(q,{txt,f}):q));redraw()});
 document.addEventListener('selectionchange',()=>{const s=S.ed&&reach();if(s&&String(s)!=String(S.ed.sel)){S.ed.sel=s;S.ed.last=null;side()}});
 function overlay(p){const e=S.ed&&els().find(e=>e.id==S.ed.id),q=p.rot%180!=0;
- return`<svg id="ov" viewBox="0 0 ${q?'297 210':'210 297'}" preserveAspectRatio="none"><g id="og" transform="${RT[p.rot]}">${e?field(e):''}<g id="mk"></g><g id="hv"></g></g></svg>`}
+ return`<svg id="ov" viewBox="${win(p).join(' ')}" preserveAspectRatio="none"><g id="og" transform="${RT[p.rot]}">${e?field(e):''}<g id="mk"></g><g id="hv"></g></g></svg>`}
 function ready(k){px=1/k;$('#mk').innerHTML=marks();const t=$('#tx'),a=document.activeElement;if(!t||a?.closest?.('#side')&&a.tagName!='BUTTON')return;t.focus({preventScroll:true});mark(S.ed.sel)}
 
 const loc=e=>{const p=new DOMPoint(e.clientX,e.clientY).matrixTransform($('#og').getScreenCTM().inverse());return[p.x,p.y]};
@@ -837,13 +848,60 @@ $('#view').addEventListener('contextmenu',e=>{if(!editing())return;if(e.target.c
  const l=chosen(),obj=l.length&&l.every(q=>q.k!='text'&&!q.body),img=l.length==1&&l[0].k=='img',p=$('#pop'),a=$('#app').getBoundingClientRect();p.dataset.m='ctx';p.className='menu';
  p.innerHTML=[['Ausschneiden','Strg+X','cut',l.length],['Kopieren','Strg+C','copy',l.length],['Hier einfügen','','paste:here',S.eclip.length],['Löschen','Entf','del',l.length],0,['Bild zuschneiden','','crop',img],['Bild ersetzen …','','replace',img],0,['In den Vordergrund','','lay:front',obj&&stacks('front')],['In den Hintergrund','','lay:back',obj&&stacks('back')]].map(x=>x?`<button data-a="e:${x[2]}" ${x[3]?'':'disabled'}>${x[0]}<kbd>${x[1]}</kbd></button>`:'<hr>').join('');
  p.hidden=false;p.style.left=Math.min(e.clientX-a.left,a.width-p.offsetWidth-8)+'px';p.style.top=Math.min(e.clientY-a.top,a.height-p.offsetHeight-8)+'px'});
+/* Grob zuschneiden: a frame on the page instead of a rectangle that is final once
+   the mouse is let go. S.cut is what falls away on each side as a part of the
+   page, not in mm, so that one frame also suits pages of another size. */
+const cutting=()=>S.tool=='cut'&&S.mode=='view'&&!empty();
+const cutOff=()=>S.cut||{l:0,r:0,t:0,b:0},cutAny=()=>Object.values(cutOff()).some(v=>v>.0005);
+const cutMm=()=>{const[w,h]=pageSize(at(S.page)),c=cutOff();return{l:c.l*w,r:c.r*w,t:c.t*h,b:c.b*h}};
+const cutSize=()=>{const[w,h]=pageSize(at(S.page)),c=cutMm();return[w-c.l-c.r,h-c.t-c.b]};
+const CUTMIN=5,OTHER={l:'r',r:'l',t:'b',b:'t'};
+const setCut=(k,v)=>{const[w,h]=pageSize(at(S.page)),L=k=='l'||k=='r'?w:h,c={...cutOff()};c[k]=Math.max(0,Math.min(L-CUTMIN-c[OTHER[k]]*L,v))/L;S.cut=c};
+const cutPages=()=>F.cutto=='all'?S.pages.map((_,i)=>i):F.cutto=='rng'?[...new Set(parse(F.cutr||''))]:[S.page];
+function cutter(){
+ const c=cutMm(),n=cutPages().length,any=cutAny(),[w,h]=cutSize(),here=pageSize(at(S.page)).map(Math.round).join(),odd=cutPages().filter(i=>pageSize(S.pages[i]).map(Math.round).join()!=here).length;
+ const f=(k,t)=>`<div><label for="c-${k}">${t}</label><div class="num"><input id="c-${k}" data-cut="${k}" inputmode="decimal" value="${String(+c[k].toFixed(1)).replace('.',',')}"><i>mm</i><button data-a="cutstep:${k}:-1" aria-label="Weniger" tabindex="-1">−</button><button data-a="cutstep:${k}:1" aria-label="Mehr" tabindex="-1">+</button></div></div>`;
+ const tip=any?'Rahmen verschieben oder an den Griffen ziehen. Daneben ziehen beginnt neu.':'Auf der Seite einen Rahmen aufziehen. Was außerhalb liegt, fällt weg.';
+ return`<div class="head">${btn('back','back','Zur Werkzeugliste (Esc)')}<span class="tile tm">${ic('crop')}</span><h2>Grob zuschneiden</h2></div><div class="scroll">
+ <p class="ehint">${tip}</p>
+ ${grp('Abschneiden',`<div class="two">${f('l','Links')}${f('r','Rechts')}${f('t','Oben')}${f('b','Unten')}</div><div class="cutsz"><span>Neue Größe</span><b>${mm(w,h)}</b></div><button class="btn wide" data-a="cutall" ${any?'':'disabled'}>Ganze Seite</button>`)}
+ ${grp('Anwenden auf',rad('cutto','one',`Diese Seite (${S.page+1})`)+rad('cutto','all',`Alle ${S.pages.length} Seiten`)+`<div class="line cutr">${rad('cutto','rng','Seiten')}<input class="f" id="f-cutr" data-f="cutr" placeholder="z. B. 1-3, 8" aria-label="Seiten" value="${F.cutr||''}"></div><p class="hint">${odd?`${odd==1?'Eine Seite hat':odd+' Seiten haben'} ein anderes Format. Dort wird im gleichen Verhältnis zugeschnitten.`:''}</p>`)}
+ </div><div class="foot line1 cutf"><p>${!any?'Noch nichts abgeschnitten.':n?`${n} ${n==1?'Seite wird':'Seiten werden'} zugeschnitten.`:'Bitte Seiten angeben.'}<br>Der Rand wird ausgeblendet, nicht gelöscht.</p><button class="btn" data-a="back" title="Abbrechen (Esc)">Abbrechen</button><button class="btn pri" data-a="cutgo" title="Zuschneiden (Eingabe)" ${any&&n?'':'disabled'}>Zuschneiden</button></div>`}
+function cutDraw(k){
+ const v=$('#cv'),[w,h]=pageSize(at(S.page)),c=cutMm(),x=c.l,y=c.t,[a,b]=cutSize(),s=5/k,any=cutAny(),R=st=>`<rect x="${x}" y="${y}" width="${a}" height="${b}" fill="none" vector-effect="non-scaling-stroke" ${st}/>`;S.ck=k;
+ v.innerHTML=`<path class="cutoff" d="M0 0h${w}v${h}h${-w}zM${x} ${y}v${b}h${a}v${-b}z"/>${R('stroke="#fff" stroke-width="4"')+R('stroke="var(--mark)" stroke-width="2"')}${CUTH.map(([i,j])=>`<rect x="${x+(i+1)*a/2-s}" y="${y+(j+1)*b/2-s}" width="${2*s}" height="${2*s}" fill="#fff" vector-effect="non-scaling-stroke" stroke="var(--mark)" stroke-width="1.5"/>`).join('')}`}
+const CUTH=[[-1,-1],[0,-1],[1,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0]];
+const cutAt=e=>{const b=$('#sh').getBoundingClientRect(),[w,h]=pageSize(at(S.page));return[(e.clientX-b.left)/b.width*w,(e.clientY-b.top)/b.height*h]};
+/* a handle, else the whole edge, else inside or not. Nothing is cut at first,
+   then the frame is the page itself and a drag inside draws a new one. */
+function cutGrip([x,y]){const c=cutMm(),[a,b]=cutSize(),g=9/S.ck,H=CUTH.find(([i,j])=>Math.hypot(c.l+(i+1)*a/2-x,c.t+(j+1)*b/2-y)<g);if(H)return H;
+ const u=x-c.l,v=y-c.t,m=5/S.ck,inx=u>-m&&u<a+m,iny=v>-m&&v<b+m;if(iny&&Math.abs(u)<m)return[-1,0];if(iny&&Math.abs(u-a)<m)return[1,0];if(inx&&Math.abs(v)<m)return[0,-1];if(inx&&Math.abs(v-b)<m)return[0,1];
+ return cutAny()&&inx&&iny?'move':null}
+const cutShow=()=>{cutDraw(S.ck);side();status()};
+$('#view').addEventListener('pointerdown',e=>{
+ const v=$('#view');if(!cutting()||e.button||S.over||S.print||e.target==v&&e.offsetX>v.clientWidth)return;e.preventDefault();shut();if(document.activeElement?.closest?.('#side'))document.activeElement.blur();
+ const p=cutAt(e),g=cutGrip(p),was=S.cut,[w,h]=pageSize(at(S.page)),c0=cutMm(),lim=(v,a,b)=>Math.max(a,Math.min(b,v));let moved=false;
+ /* a rough cut lands on whole millimetres; finer ones can be typed */
+ const put4=(l,t,r,b)=>{const q=Math.round;S.cut={l:q(l)/w,t:q(t)/h,r:q(r)/w,b:q(b)/h}};
+ const mv=m=>{const q=cutAt(m),dx=q[0]-p[0],dy=q[1]-p[1];if(!moved&&Math.hypot(dx,dy)*S.ck<4)return;moved=true;
+  if(g=='move'){const x=lim(dx,-c0.l,c0.r),y=lim(dy,-c0.t,c0.b);put4(c0.l+x,c0.t+y,c0.r-x,c0.b-y)}
+  else if(g){const[i,j]=g;put4(i<0?lim(c0.l+dx,0,w-c0.r-CUTMIN):c0.l,j<0?lim(c0.t+dy,0,h-c0.b-CUTMIN):c0.t,i>0?lim(c0.r-dx,0,w-c0.l-CUTMIN):c0.r,j>0?lim(c0.b-dy,0,h-c0.t-CUTMIN):c0.b)}
+  else{const X=[lim(p[0],0,w),lim(q[0],0,w)].sort((a,b)=>a-b),Y=[lim(p[1],0,h),lim(q[1],0,h)].sort((a,b)=>a-b);put4(X[0],Y[0],w-X[1],h-Y[1])}
+  cutShow()};
+ const up=()=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);if(!moved||!cutting())return;const[a,b]=cutSize();if(a<CUTMIN-1||b<CUTMIN-1){S.cut=was;cutShow()}};
+ addEventListener('pointermove',mv);addEventListener('pointerup',up);addEventListener('pointercancel',up)});
+$('#view').addEventListener('pointermove',e=>{if(!cutting()||e.buttons||S.over||!$('#cv'))return;const g=cutGrip(cutAt(e));$('#view').style.cursor=g=='move'?'move':g?g[0]&&g[1]?(g[0]==g[1]?'nwse-resize':'nesw-resize'):g[0]?'ew-resize':'ns-resize':'crosshair'});
+function cutGo(){
+ const l=cutPages(),c=cutOff();if(!cutting()||!cutAny()||!l.length)return;const size=mm(...cutSize());step(copyPages());
+ S.pages=S.pages.map((p,i)=>{if(!l.includes(i))return p;const[x,y,w,h]=win(p);return{...p,crop:unwin(p,[x+c.l*w,y+c.t*h,w*(1-c.l-c.r),h*(1-c.t-c.b)])}});
+ S.cut=null;swapView(()=>{S.tool=null});toast(`${l.length==1?`Seite ${l[0]+1} zugeschnitten: ${size}`:`${l.length} Seiten zugeschnitten`}. Strg+Z macht es rückgängig.`)}
 const photo=([x,y,w,h],n)=>land(0,160,[C.y,C.b,C.c][n%3],[60,150,105][n%3]).replace('x="0" y="0" width="210" height="160"',`x="${x}" y="${y}" width="${w}" height="${h}"`);
 let shots=0;
 /* Every tab is a document with its own pages, history and place. The one in
    front lives in S, the others wait in DOCS. A tab with S.files is not a
    document but a list of files to sort, then merge or open one by one. */
-const OWN=['name','mode','tool','pages','sel','undo','redo','page','sheet','dirty','report','rep','mem','grey','from','book','zoom','fit','w','files','fsel','flast','st'];
-const fresh=o=>({name:'',mode:'view',tool:null,pages:[],sel:new Set(),undo:[],redo:[],page:0,sheet:0,dirty:false,report:null,rep:false,mem:{},grey:false,from:null,book:false,zoom:1,fit:false,w:220,files:null,fsel:new Set(),flast:null,st:null,...o});
+const OWN=['name','mode','tool','pages','sel','undo','redo','page','sheet','dirty','report','rep','mem','grey','from','cut','book','zoom','fit','w','files','fsel','flast','st'];
+const fresh=o=>({name:'',mode:'view',tool:null,pages:[],sel:new Set(),undo:[],redo:[],page:0,sheet:0,dirty:false,report:null,rep:false,mem:{},grey:false,from:null,cut:null,book:false,zoom:1,fit:false,w:220,files:null,fsel:new Set(),flast:null,st:null,...o});
 S.name='Stadtgarten_Programm.pdf';S.files=null;S.st=null;S.ask=null;S.job=null;S.fsel=new Set();S.flast=null;
 const DOCS=[{},fresh({name:'Visitenkarten_Bogen.pdf',pages:[7,8].map(i=>mk(i))})];
 const park=()=>{commit();if(S.halt){S.halt();toast('Umwandeln abgebrochen')}quiet();if(S.mode=='start')return;S.mem[key()]={zoom:S.zoom,w:S.w,fit:S.fit,top:$('#view').scrollTop,left:$('#view').scrollLeft};if(DOCS[S.tab])DOCS[S.tab]=Object.fromEntries(OWN.map(k=>[k,S[k]]))};
@@ -1035,6 +1093,7 @@ function editKey(e){const k=e.key.toLowerCase(),c=e.ctrlKey||e.metaKey,n=S.es.le
  e.preventDefault();return true}
 
 function side(){
+ if(S.mode=='layout')fromPage();
  const el=$('#side');el.className=isGrid()?'mg':S.tool||S.mode=='layout'?'form':'';$('#body').className=empty()?'empty':'';
  const old=el.querySelector('.scroll')?.scrollTop||0;
  if(isFiles()){el.innerHTML=filesSide();el.querySelector('.scroll').scrollTop=old;return}
@@ -1048,6 +1107,7 @@ function side(){
   inset('trim','var(--trim)','Endformat','TrimBox',mm(F.tw,F.th),row('Format',sel('tfmt',['Abstände zur BleedBox',...sizes('tfmt'),'Benutzerdefiniert']))+`<div class="wh"><span>B</span>${num('tw','mm')}<span>H</span>${num('th','mm')}</div>`+chk('marks','Schnittmarken hinzufügen')+row('Muster',sel('mk',['Eckmarken mit Schnitthilfen (1 mm)','Eckmarken'])))+
   `<div class="box nup${F.nup?' open':''}"><button data-a="nup" role="switch" aria-checked="${F.nup}"><b>N-Up Layout<small>${F.nup?'Aktiv':'Aus'}</small></b><u>${F.nup?mm(...sheet()):''}</u><i class="sw"></i></button>${F.nup?`<div class="in" style="padding-left:0">${chk('prep','Zuschneiden / Skalieren anwenden',1)}${row('Ausgabeformat',sel('nfmt',['Wie Quellseite × Raster',...sizes('nfmt')]))}${row('Reihenfolge',sel('nord',['Alle Seiten der Reihe nach','Seite wiederholen','Schneiden und stapeln']))}<div class="two"><div><label>Spalten</label>${num('cols')}</div><div><label>Zeilen</label>${num('rows')}</div><div><label>Abstand</label>${num('gap','mm')}</div></div></div>`:''}</div>`+
   `</div><div class="foot top">${chk('allp','Alle PDF-Seiten')}<span>${F.allp?S.pages.length+' Seiten':'Seite '+(S.page+1)}</span></div><div class="foot"><button class="btn" data-a="reset">Zurücksetzen</button><span class="grow"></span><button class="btn pri" data-a="run">Ausführen</button></div>`;el.querySelector('.scroll').scrollTop=old;return}
+ if(S.tool=='cut'){el.className='edit';el.innerHTML=cutter();el.querySelector('.scroll').scrollTop=old;return}
  if(S.tool=='edit'){el.className='edit';el.innerHTML=editor();el.querySelector('.scroll').scrollTop=old;return}
  if(S.on!=S.tool+S.mode){S.on=S.tool+S.mode;quiet()}
  if(S.tool){const t=TOOLS.find(x=>x&&x[0]==S.tool),[go,html]=FORM[S.tool](),sw=S.tool=='check'?`<div class="seg mswitch" role="group" aria-label="Ansicht der Prüfung">${[[0,'Prüfungen'],[1,'Bericht']].map(([k,t])=>`<button data-a="rep:${k}" class="${+(S.rep&&!!S.report)==k?'on':''}" aria-pressed="${+(S.rep&&!!S.report)==k}" ${k&&!S.report?'disabled title="Erscheint nach der Prüfung"':''}>${t}</button>`).join('')}</div>`:'';
@@ -1103,7 +1163,8 @@ const MINW=84;
 function stage(){
  /* another page or another tool: an open text is applied, nothing stays picked */
  const here=editing()&&!empty()?at(S.page).id:0;if(here!=S.ep){const c=commit();S.ep=here;S.es=[];S.adding=null;S.crop=false;if(c)chrome();if(here)side()}
- if(!here)$('#view').style.cursor='';
+ if(!here&&!cutting())$('#view').style.cursor='';
+ if(S.mode=='layout'&&!empty()&&fromPage())side();
  seek();Q.live=true;const v=$('#view'),top=v.scrollTop,left=v.scrollLeft;geo=null;
  if(S.st){v.innerHTML=stateView();return}
  if(empty()){v.innerHTML=`<div class="start mid"><div class="blank"><svg class="cm" viewBox="0 0 412 492" fill="none" stroke="currentColor"><path d="M44 0v18M368 0v18M44 474v18M368 474v18M0 44h18M0 448h18M394 44h18M394 448h18M206 1v18M197 10h18M206 473v18M197 482h18"/><circle cx="206" cy="10" r="5.500"/><circle cx="206" cy="482" r="5.500"/></svg><div><div class="inks">${['c','m','y','k'].map(k=>`<span class="tile t${k}"></span>`).join('')}</div><h2>Datei hier ablegen</h2><p>PDF, Bilder, Office- und PostScript-Dateien</p><button class="btn pri" data-a="jump:view">Datei öffnen …</button></div></div></div>`;return}
@@ -1120,20 +1181,20 @@ function stage(){
   const boxes=(x,y,s)=>{const cx0=x+105*s,cy0=y+148.5*s,R=(w,h,c)=>`<rect x="${cx0-w*s/2}" y="${cy0-h*s/2}" width="${w*s}" height="${h*s}" fill="none" stroke="${c}" stroke-width="1.500" vector-effect="non-scaling-stroke"/>`;
    let m='';if(F.marks)for(const sx of[-1,1])for(const sy of[-1,1]){const cx=cx0+sx*F.tw*s/2,cy=cy0+sy*F.th*s/2;m+=`<path d="M${cx+sx*3} ${cy}h${sx*6}M${cx} ${cy+sy*3}v${sy*6}" stroke="#000" stroke-width=".35"/>`}
    return R(F.bw+2*F.mir,F.bh+2*F.mir,'#cc2f45')+R(F.tw,F.th,'#0a8f66')+m};
-  const place=(q,x,y,s)=>pg({...q,rot:0},`x="${x}" y="${y}" width="${210*s}" height="${297*s}"`)+boxes(x,y,s);
+  const place=(q,x,y,s)=>{const[a,b]=pageSize({...q,rot:0});return pg({...q,rot:0},`x="${x+(210-a)*s/2}" y="${y+(297-b)*s/2}" width="${a*s}" height="${b*s}"`)+boxes(x,y,s)};
   const s=F.scale/100,[pw,ph]=piece(),one=(q,x,y)=>place(q,x+(pw+F.ml-F.mr-210*s)/2,y+(ph+F.mt-F.mb-297*s)/2,s);
   if(isBook())g=bookArt();else if(onSheet())for(let i=0;i<F.cols*F.rows;i++)g+=one(at(S.page+i),(i%F.cols)*(pw+F.gap),(i/F.cols|0)*(ph+F.gap));else g=one(p,0,0);
   v.innerHTML=`<div class="mid${ruled()?' rul':''}"><svg class="sheet" id="sh" style="width:${w*k}px;overflow:hidden" viewBox="0 0 ${w} ${h}">${g}</svg></div>`;if(ruled())geo={k};
  }else{
-  const q=p.rot%180!=0,w=q?297:210,h=q?210:297,k=Math.min(fitW()/w,fitH()/h)*S.zoom;
-  let ov='';if(S.tool=='hash'&&S.page>=F.skip){const P=F.pos,d=F.dist*.353,x=P.includes('links')?d:P.includes('rechts')?210-d:105,y=P.includes('Oben')?d+4:297-d;ov=`<svg viewBox="0 0 210 297" style="position:absolute;inset:0"><text x="${x}" y="${y}" text-anchor="${P.includes('links')?'start':P.includes('rechts')?'end':'middle'}" font-size="${F.size*.353}" fill="#111" id="pn"></text></svg>`}
-  v.innerHTML=`<div class="mid${S.rulers?' rul':''}"><div class="sheet" id="sh" style="position:relative;width:${Math.round(w*k)}px;height:${Math.round(h*k)}px">${pg(p)}${ov}${G.frames?`<svg id="frames" viewBox="0 0 ${w} ${h}" fill="none" stroke-width="1.500" style="position:absolute;inset:0;pointer-events:none"><rect width="${w}" height="${h}" stroke="#cc2f45" vector-effect="non-scaling-stroke"/>${p.src<0||FACT.noTrim.includes(p.src)?'':`<rect x="3" y="3" width="${w-6}" height="${h-6}" stroke="#0a8f66" vector-effect="non-scaling-stroke"/>`}</svg>`:''}${here?overlay(p):''}</div></div>`;if(here)ready(k);
+  const[w,h]=pageSize(p),k=Math.min(fitW()/w,fitH()/h)*S.zoom;
+  let ov='';if(S.tool=='hash'&&S.page>=F.skip){const P=F.pos,d=F.dist*.353,x=P.includes('links')?d:P.includes('rechts')?w-d:w/2,y=P.includes('Oben')?d+4:h-d;ov=`<svg viewBox="0 0 ${w} ${h}" style="position:absolute;inset:0"><text x="${x}" y="${y}" text-anchor="${P.includes('links')?'start':P.includes('rechts')?'end':'middle'}" font-size="${F.size*.353}" fill="#111" id="pn"></text></svg>`}
+  v.innerHTML=`<div class="mid${S.rulers?' rul':''}"><div class="sheet" id="sh" style="position:relative;width:${Math.round(w*k)}px;height:${Math.round(h*k)}px">${pg(p)}${ov}${G.frames?`<svg id="frames" viewBox="0 0 ${w} ${h}" fill="none" stroke-width="1.500" style="position:absolute;inset:0;pointer-events:none"><rect width="${w}" height="${h}" stroke="#cc2f45" vector-effect="non-scaling-stroke"/>${p.src<0||FACT.noTrim.includes(p.src)?'':`<rect x="3" y="3" width="${w-6}" height="${h-6}" stroke="#0a8f66" vector-effect="non-scaling-stroke"/>`}</svg>`:''}${here?overlay(p):cutting()?`<svg id="cv" viewBox="0 0 ${w} ${h}"></svg>`:''}</div></div>`;if(here)ready(k);if(cutting())cutDraw(k);
   if($('#pn'))$('#pn').textContent=`${F.pre?F.pre+' ':''}${S.page-F.skip+ +F.start}${F.suf?' '+F.suf.replace('{gesamt}',S.pages.length):''}`;
   if(S.rulers)geo={k};
  }
  v.scrollTop=top;v.scrollLeft=left;mat();rule();
 }
-function mat(){const m=$('#view .mid'),p=m?.querySelector('.sheet');if(!p)return;const a=m.getBoundingClientRect(),b=p.getBoundingClientRect(),k=b.width/(S.mode=='layout'?shown()[0]:at(S.page).rot%180?297:210);
+function mat(){const m=$('#view .mid'),p=m?.querySelector('.sheet');if(!p)return;const a=m.getBoundingClientRect(),b=p.getBoundingClientRect(),k=b.width/(S.mode=='layout'?shown()[0]:pageSize(at(S.page))[0]);
  m.style.setProperty('--g',k*(k<1.300?20:10)+'px');m.style.setProperty('--gx',b.left-a.left+'px');m.style.setProperty('--gy',b.top-a.top+'px')}
 function rule(){
  const v=$('#view');v.querySelectorAll('.ruler').forEach(e=>e.remove());if(!geo)return;
@@ -1144,15 +1205,15 @@ function rule(){
 }
 function status(){
  const el=$('#status'),ra=$('#rail'),e=empty(),fm=isFiles(),g=isGrid();el.hidden=e;ra.hidden=false;
- const bk=isBook(),n=fm?S.files.length:bk?Math.ceil(S.pages.length/4)*2:S.pages.length,cur=bk?S.sheet:S.page,q=at(S.page).rot%180!=0;
- const info=fm?[`${n} ${n==1?'Datei':'Dateien'}`,`${S.fsel.size} ausgewählt`]:S.mode=='manage'?S.grey?[`${n} Seiten`,`SW: ${n-greyNums()[2]}`,`Farbe: ${greyNums()[2]}`,...(S.from!=null?[`Bereich ab Seite ${S.pages.findIndex(p=>p.id==S.from)+1}: jetzt die letzte Seite anklicken`]:[])]:[`${n} Seiten`,`${S.sel.size} ausgewählt`]:bk?[`Bogen ${(cur>>1)+1} / ${n/2}, ${cur%2?'Rückseite':'Vorderseite'}`,(({l,r})=>`Seiten ${[l,r].map(i=>i<S.pages.length?i+1:'leer').join(' und ')}`)(spread(cur)),mm(...bookSheet())]:S.mode=='layout'?[`Seite ${cur+1} / ${n}`,`MediaBox ${mm(...shown())}`,`BleedBox ${mm(F.bw+2*F.mir,F.bh+2*F.mir)}`,`TrimBox ${mm(F.tw,F.th)}`]:[`${q?'297 × 210':'210 × 297'} mm`,'RGB',...(editing()&&chosen().length?(b=>[`Auswahl ${mm(b.w,b.h)}`,`links ${Math.round(b.x)} mm, oben ${Math.round(b.y)} mm`])(around(chosen())):[])];
+ const bk=isBook(),n=fm?S.files.length:bk?Math.ceil(S.pages.length/4)*2:S.pages.length,cur=bk?S.sheet:S.page;
+ const info=fm?[`${n} ${n==1?'Datei':'Dateien'}`,`${S.fsel.size} ausgewählt`]:S.mode=='manage'?S.grey?[`${n} Seiten`,`SW: ${n-greyNums()[2]}`,`Farbe: ${greyNums()[2]}`,...(S.from!=null?[`Bereich ab Seite ${S.pages.findIndex(p=>p.id==S.from)+1}: jetzt die letzte Seite anklicken`]:[])]:[`${n} Seiten`,`${S.sel.size} ausgewählt`]:bk?[`Bogen ${(cur>>1)+1} / ${n/2}, ${cur%2?'Rückseite':'Vorderseite'}`,(({l,r})=>`Seiten ${[l,r].map(i=>i<S.pages.length?i+1:'leer').join(' und ')}`)(spread(cur)),mm(...bookSheet())]:S.mode=='layout'?[`Seite ${cur+1} / ${n}`,`MediaBox ${mm(...shown())}`,`BleedBox ${mm(F.bw+2*F.mir,F.bh+2*F.mir)}`,`TrimBox ${mm(F.tw,F.th)}`]:[mm(...pageSize(at(S.page))),'RGB',...(cutting()?[`Ausschnitt ${mm(...cutSize())}`]:[]),...(editing()&&chosen().length?(b=>[`Auswahl ${mm(b.w,b.h)}`,`links ${Math.round(b.x)} mm, oben ${Math.round(b.y)} mm`])(around(chosen())):[])];
  el.innerHTML=`<div>${info.map(t=>`<span>${t}</span>`).join('')}</div>${fm?'':`<span class="doc${info.length>3?' tightdoc':''}" title="${S.name}">${S.name}</span>`}`;
  /* Each view has tools of its own at the top. They stay there and are greyed out
     where they make no sense: without N-Up there is no sheet, and a booklet is
     nothing but sheets. Below, page and zoom are the same everywhere. */
  document.querySelectorAll('.pgs button').forEach(b=>b.classList.toggle('on',b.dataset.id==at(S.page).id));
  const own=g?'':S.mode=='layout'?btn('rulers','ruler','Lineale (Strg+R)',S.lrul)+'<hr>'+btn('lv:page','one',bk?'Einzelne Seite zeigen (hier nicht verfügbar)':'Einzelne Seite zeigen',!bk&&!onSheet(),bk)+btn('lv:sheet','grid',F.nup||bk?'Druckbogen zeigen':'Druckbogen zeigen (N-Up ist aus)',bk||onSheet(),!bk&&!F.nup)
-  :btn(editing()?'back':'tool:edit','text','Text und Objekte bearbeiten',editing(),e)+btn('rulers','ruler','Lineale (Strg+R)',S.rulers&&!e,e)+btn('demo','crop','Grob zuschneiden',0,e);
+  :btn(editing()?'back':'tool:edit','text','Text und Objekte bearbeiten',editing(),e)+btn('rulers','ruler','Lineale (Strg+R)',S.rulers&&!e,e)+btn(cutting()?'back':'tool:cut','crop','Grob zuschneiden',cutting(),e);
  ra.innerHTML=own+`<span class="grow"></span>${btn('go:-1','up',fm?'Vorherige Dateien':g?'Vorherige Seiten':'Vorherige Seite')}${g?'<output class="rng" id="pgno" aria-label="Angezeigte Seiten"></output>':`<input type="text" id="pgno" aria-label="Seite" ${e?'disabled':''}>`}<small>von ${e?0:n}</small>${btn('go:1','down',fm?'Nächste Dateien':g?'Nächste Seiten':'Nächste Seite')}<hr>`+(g?`<span>&nbsp;</span>${btn('thumb:30','plus','Vorschaubilder vergrößern')}${btn('thumb:-30','minus','Vorschaubilder verkleinern')}${btn('fit','fitall',S.fit?'Vorherige Größe':fm?'Alle Dateien zeigen':'Alle Seiten zeigen',S.fit)}`
   :`${btn('zoom:+','plus','Vergrößern',0,e)}<span id="pct"></span>${btn('zoom:-','minus','Verkleinern',0,e)}<button class="t" data-a="zoom:real" title="Originalgröße (Strg+1)" ${e?'disabled':''}>1:1</button>`);pct();pos();
 }
@@ -1179,7 +1240,7 @@ function pos(){
 /* every view keeps its own zoom and place */
 const key=()=>S.mode+(isBook()?'book':'');
 function swapView(f){S.mem[key()]={zoom:S.zoom,w:S.w,fit:S.fit,top:$('#view').scrollTop,left:$('#view').scrollLeft};f();const m=S.mem[key()]||{zoom:1,w:220,top:0,left:0};S.zoom=m.zoom;S.w=m.w;S.fit=!!m.fit;all();$('#view').scrollTo(m.left,m.top);pos()}
-const pct=()=>{if(isGrid())return;if(empty()){$('#pct').textContent='–';return}const s=$('#sh')||$('#view .sheet');if($('#pct'))$('#pct').textContent=s?Math.round(s.getBoundingClientRect().width/((S.mode=='layout'?shown()[0]:at(S.page).rot%180?297:210)*96/25.4)*100)+'%':''};
+const pct=()=>{if(isGrid())return;if(empty()){$('#pct').textContent='–';return}const s=$('#sh')||$('#view .sheet');if($('#pct'))$('#pct').textContent=s?Math.round(s.getBoundingClientRect().width/((S.mode=='layout'?shown()[0]:pageSize(at(S.page))[0])*96/25.4)*100)+'%':''};
 
 /* print */
 const list=()=>{let a=S.pages.map((_,i)=>i);if(F.range=='cur')a=[Math.min(S.page,a.length-1)];if(F.range=='rng')a=parse(F.rng);return F.rev?a.reverse():a};
@@ -1190,7 +1251,7 @@ function print(){
  const sides=h=='nup'?Math.ceil(a.length/2):h=='book'?bn/2:h=='poster'?a.length*4:a.length,sheets=(S.sides=sides,F.duplex||h=='book'?Math.ceil(sides/2):sides)*F.copies,n=h=='poster'?a.length:sides;
  S.pp=Math.max(0,Math.min(S.pp,n-1));const i=S.pp;let pv='';
  if(!a.length)pv='';else if(h=='size')pv=pg(at(a[i]));else if(h=='nup')pv=two(a[i*2]??-1,a[i*2+1]??-1);else if(h=='book'){const[l,r]=i%2?[i,bn-1-i]:[bn-1-i,i];pv=two(a[l]??-1,a[r]??-1)}
- else pv=pg({...at(a[i]),rot:0}).replace('</svg>','')+'<path d="M105 0v297M0 148.500h210" stroke="#cc2f45" stroke-width="1.200" stroke-dasharray="5 4"/></svg>';
+ else{const q={...at(a[i]),rot:0},[x,y,w,h]=win(q);pv=pg(q).replace(/<\/svg>$/,'')+`<path d="M${x+w/2} ${y}v${h}M${x} ${y+h/2}h${w}" stroke="#cc2f45" stroke-width="1.200" stroke-dasharray="5 4"/></svg>`}
  const hand={size:()=>rad('fit','fit','Anpassen')+`<div class="line">${rad('fit','fix','Feste Größe')}<div style="width:128px">${num('pct','%')}</div></div>`+rad('fit','shrink','Verkleinern'),poster:()=>'<p class="hint">Jede Seite wird auf 2 × 2 Blätter verteilt.</p>',nup:()=>'<p class="hint">Zwei Seiten nebeneinander auf jedem Blatt.</p>',book:()=>'<p class="hint">Seiten werden für Falz und Rückstichheftung angeordnet.</p>'}[h]();
  el.innerHTML=`<div id="dlg" role="dialog" aria-modal="true" aria-label="Drucken"><div class="dt">Drucken${btn('closeprint','x','Schließen')}</div>
  <div class="pv"><div class="m">${pv}</div><p>${{fit:'Anpassen',fix:F.pct+' %',shrink:'Verkleinern'}[F.fit]}, ${F.psize.startsWith('Wie')?'Papier wie im Drucker eingestellt':F.psize}</p><div class="n">${btn('pp:-1','left','Zurück',0,i<1)}<span>${n?i+1:0} von ${n}</span>${btn('pp:1','right','Weiter',0,i>=n-1)}</div></div>
@@ -1223,7 +1284,7 @@ const EDGE=['ml','mr','mt','mb'];
    switching their format to custom, as in the app */
 const put=(k,v)=>{if(!EDGE.includes(k))v=Math.max(['copies','cols','rows','size','scale','pct','bw','bh','tw','th'].includes(k)?1:0,v);if(k=='cols'||k=='rows')v=Math.min(6,v|0);F[k]=v;
  if(F.eq&&EDGE.includes(k))EDGE.forEach(e=>F[e]=v);if(k=='bw'||k=='bh')F.bfmt='Benutzerdefiniert';if(k=='tw'||k=='th')F.tfmt='Benutzerdefiniert';if((k=='bw'||k=='bh')&&F.tfmt[0]=='A'&&F.tfmt[1]=='b'){F.tw=F.bw-6;F.th=F.bh-6}};
-const fmt=k=>{if(k=='bfmt'&&F.bfmt!='Benutzerdefiniert'){[F.bw,F.bh]=F.bfmt[0]=='U'?[210,297]:piece();if(F.tfmt[1]=='b'){F.tw=F.bw-6;F.th=F.bh-6}}if(k=='tfmt'&&F.tfmt!='Benutzerdefiniert')[F.tw,F.th]=PAPER[F.tfmt]||[F.bw-6,F.bh-6];if(k=='eq'&&F.eq)EDGE.forEach(e=>F[e]=F.ml)};
+const fmt=k=>{if(k=='bfmt'&&F.bfmt!='Benutzerdefiniert'){[F.bw,F.bh]=F.bfmt[0]=='U'?PAPER['Wie Vorlage']:piece();if(F.tfmt[1]=='b'){F.tw=F.bw-6;F.th=F.bh-6}}if(k=='tfmt'&&F.tfmt!='Benutzerdefiniert')[F.tw,F.th]=PAPER[F.tfmt]||[F.bw-6,F.bh-6];if(k=='eq'&&F.eq)EDGE.forEach(e=>F[e]=F.ml)};
 const A={
  fopen:()=>findOpen(),findx:()=>findClose(),hit:d=>{const n=Q.hits.length;if(!n)return;Q.i=(Q.i+ +d+n)%n;Q.from=Q.hits[Q.i].n;toHit();$('#fq').focus()},
  nop:()=>{},e:(k,v,ev)=>E[k](v,ev),book:k=>swapView(()=>{S.book=k=='1'}),bookreset:()=>{Object.assign(F,{bpaper:AUTO,bq:true,booknorm:true});all()},nup:()=>{F.nup=!F.nup;S.lv='sheet';all()},lv:k=>{S.lv=k;stage();status()},thumb:d=>{const w=parseInt($('#view .grid').style.getPropertyValue('--w')),n=seen()[0];S.fit=false;S.w=Math.max(MINW,Math.min(340,w+ +d));stage();$('#view').scrollTop=n?cards()[n]:0;status()},
@@ -1236,7 +1297,7 @@ const A={
   /* a view of the first document, if a list of files or nothing is in front */
   if(S.tab<0||!DOCS.length){DOCS.splice(0,9,fresh({name:'Stadtgarten_Programm.pdf',pages:D.slice(0,12).map((_,i)=>mk(i))}));S.tab=0;Object.assign(S,DOCS[0])}else if(S.files||S.st){let i=DOCS.findIndex((d,i)=>i!=S.tab&&!d.files&&!d.st);if(i<0){addDocs([{name:'Stadtgarten_Programm.pdf',pages:D.slice(0,12).map((_,i)=>mk(i))}],0);i=0}else{park();front(i)}}else if(S.mode=='start')Object.assign(S,DOCS[S.tab]);
   S.print=k=='print';if(k!='print')swapView(()=>{S.mode=k;S.tool=null});else{if(S.mode=='start')S.mode='view';all()}},
- mode:k=>swapView(()=>{S.mode=k;S.tool=null}),tool:k=>{if(empty())return;swapView(()=>{S.tool=k})},back:()=>swapView(()=>{S.tool=null}),
+ mode:k=>swapView(()=>{S.mode=k;S.tool=null}),tool:k=>{if(empty())return;if(k=='cut'){S.cut=null;F.cutto='one';F.cutr=''}swapView(()=>{S.tool=k})},cutgo:()=>cutGo(),cutall:()=>{S.cut=null;redraw()},cutstep:(k,d)=>{setCut(k,Math.round(cutMm()[k])+ +d);redraw()},back:()=>swapView(()=>{S.tool=null}),
  theme:k=>{S.theme=k;S.over=false;if(isFiles()&&!S.files){S.mode='view';return openFiles()}all()},over:()=>{S.over=true;all()},
  main:()=>{const p=$('#pop'),open=!p.hidden&&p.dataset.m=='main';shut();if(open)return;p.dataset.m='main';p.className='menu big';p.style.left='8px';p.style.top=$('#title').offsetHeight+2+'px';p.hidden=false;$('.mainmenu').classList.add('on');A.gm(S.gm)},
  gm:m=>{S.gm=m;$('#pop').innerHTML=`<div class="gl">${['Datei','Einstellungen','Hilfe'].map(x=>`<button data-a="gm:${x}" class="${x==m?'on':''}">${x}${ic('right')}</button>`).join('')}</div><div class="gr">${items(m)}</div>`},acc:k=>{S.acc=k;all()},tab:i=>{if(+i==S.tab)return;park();front(+i)},close:i=>{i=+i;if(i==S.tab)commit();docAt(i).dirty?leave(i,()=>closeTab(S.tab)):closeTab(i)},f:k=>FA[k](),fcard:(id,_,e)=>{id=+id;if(S.msg?.k=='busy')return;const l=S.files,i=l.findIndex(f=>f.id==id),a=l.findIndex(f=>f.id==S.flast);if(e.shiftKey&&a>=0)l.slice(Math.min(a,i),Math.max(a,i)+1).forEach(f=>S.fsel.add(f.id));else{if(e.ctrlKey||e.metaKey)S.fsel.has(id)?S.fsel.delete(id):S.fsel.add(id);else S.fsel=new Set([id]);S.flast=id}side();stage();status()},rulers:()=>{if(S.mode=='layout')S.lrul=!S.lrul;else S.rulers=!S.rulers;all()},
@@ -1253,7 +1314,7 @@ const A={
  find:i=>{const l=S.report.items[i].ids.filter(id=>S.pages.some(p=>p.id==id)),k=l.indexOf(at(S.page).id);A.show(l[(k+1)%l.length])},
  go:d=>{if(isGrid()){if(!document.querySelector('#view .ph'))return;const y=cards(),[a,b]=seen(),V=$('#view').clientHeight,half=document.querySelector('#view .ph').offsetHeight/2+36;
   return moveTo(+d>0?y[b+1]??1e9:a?y.find(t=>t+V>=y[a-1]+half):0)}if(isBook())S.sheet=Math.max(0,Math.min(Math.ceil(S.pages.length/4)*2-1,S.sheet+ +d));else S.page=Math.max(0,Math.min(S.pages.length-1,S.page+ +d));stage();status()},
- zoom:k=>{if(k=='real'){const s=$('#sh')||$('#view .sheet'),r=s.getBoundingClientRect().width/((S.mode=='layout'?shown()[0]:at(S.page).rot%180?297:210)*96/25.4);S.zoom/=r}else S.zoom=k=='fit'?1:S.zoom*(k=='+'?1.200:1/1.200);S.zoom=Math.max(.5,Math.min(4,S.zoom));stage();status()},
+ zoom:k=>{if(k=='real'){const s=$('#sh')||$('#view .sheet'),r=s.getBoundingClientRect().width/((S.mode=='layout'?shown()[0]:pageSize(at(S.page))[0])*96/25.4);S.zoom/=r}else S.zoom=k=='fit'?1:S.zoom*(k=='+'?1.200:1/1.200);S.zoom=Math.max(.5,Math.min(4,S.zoom));stage();status()},
  grey:k=>{S.grey=k=='1';S.from=null;side();$('#side .scroll').scrollTop=0;stage();status()},
  greyreset:()=>{S.pages.forEach(p=>setGrey(p));S.from=null;side();stage();status()},
  convert:()=>{const n=greyNums()[0];toast(`${n} ${n==1?'Seite':'Seiten'} umgewandelt, Ergebnis in neuem Tab (Beispiel)`)},
@@ -1271,7 +1332,7 @@ const A={
  asknth:()=>{S.nth=2;side();$('#f-nth').focus();$('#f-nth').select()},
  copy:()=>{if(!S.sel.size)return;S.clip=S.pages.filter(p=>S.sel.has(p.id));toast(S.clip.length+(S.clip.length==1?' Seite':' Seiten')+' kopiert');side()},
  cutp:()=>{if(!S.sel.size||S.sel.size==S.pages.length)return A.del();S.clip=S.pages.filter(p=>S.sel.has(p.id));A.del()},
- paste:()=>{if(!S.clip.length)return toast('Nichts zum Einfügen. Zuerst Strg+C.');insert(S.clip.map(p=>mk(p.src,p.rot)))},
+ paste:()=>{if(!S.clip.length)return toast('Nichts zum Einfügen. Zuerst Strg+C.');insert(S.clip.map(p=>({...p,id:++uid})))},
  /* one question instead of two commands: 1 page per file, or N */
  split:(_,__,e)=>{const p=$('#pop'),q=e.target.closest('button').getBoundingClientRect(),a=$('#app').getBoundingClientRect(),n=S.sel.size||S.pages.length;p.className='menu ask';p.dataset.m='split';p.hidden=false;
   p.innerHTML=`<b>${S.sel.size?'Auswahl':'Dokument'} in einzelne Dateien</b><div class="r"><label for="f-split">Seiten pro Datei</label><input class="f" id="f-split" data-f="split" value="${S.split}"></div><p id="parts"></p><button class="btn pri wide" data-a="demo">Zielordner wählen …</button>`;
@@ -1285,14 +1346,14 @@ addEventListener('click',e=>{const b=e.target.closest('[data-a]'),m=/^(menu:|mai
  if(!b&&isFiles()&&S.fsel.size&&S.msg?.k!='busy'&&!S.over&&e.target.closest('#view'))return FA.none();
  if(!b&&S.mode=='manage'&&!S.grey&&S.sel.size&&!S.over&&e.target.closest('#view'))return A.pick('none');if(!b||b.disabled)return;const[a,x,y]=b.dataset.a.split(':');if(S.ed&&!['e','demo','undo','redo','rulers','zoom','main','gm'].includes(a)&&commit())redraw();A[a](x,y,e)});
 addEventListener('mouseover',e=>{const b=e.target.closest?.('.gl button');if(b&&!b.classList.contains('on'))A.gm(b.dataset.a.slice(3))});
-addEventListener('change',e=>{if(e.target.id=='try'){const k=e.target.value;if(k){plain();SIT[k][1]()}return}if(e.target.id=='pw')return;if(e.target.closest('#set'))return cfgInput(e.target);const t=e.target,k=t.dataset.f,x=t.dataset.e;
+addEventListener('change',e=>{if(e.target.id=='try'){const k=e.target.value;if(k){plain();SIT[k][1]()}return}if(e.target.id=='pw')return;if(e.target.closest('#set'))return cfgInput(e.target);const t=e.target,k=t.dataset.f,x=t.dataset.e;if(t.dataset.cut){const v=parseFloat(t.value.replace(',','.'));if(!isNaN(v))setCut(t.dataset.cut,v);side();stage();status();document.getElementById(t.id)?.focus();return}
  if(x){if(x=='fam'){if(FONTS.includes(t.value))style('fam',t.value)}else{const v=parseFloat(t.value.replace(',','.'));isNaN(v)?side():setNum(x,v)}document.getElementById(t.id)?.focus();return}
  if(t.dataset.pages){const n=parse(t.value);if(n.length||!t.value.trim())setPages(t.dataset.pages,n);side();stage();status();return}
  if(t.id=='pgno'){A.go((parseInt(t.value)||1)-1-(isBook()?S.sheet:S.page));return}if(!k)return;
  if(k=='nth'||k=='split')return;
  if(k=='fpick'){const n=parse(t.value,S.files.length);S.fsel=new Set(n.map(i=>S.files[i].id));side();stage();status();if(n.length){const[a,b]=seen(),k=Math.min(...n);if(k<a||k>b)moveTo(cards()[k])}return}
  if(k=='pick'){const n=parse(t.value);if(n.length)S.sel=new Set(n.map(i=>S.pages[i].id));side();stage();status();if(n.length){const[a,b]=seen(),k=Math.min(...n);if(k<a||k>b)moveTo(cards()[k])}return}
- if(t.dataset.n){const v=parseFloat(t.value.replace(',','.'));if(isNaN(v)){t.value=F[k];return}put(k,v)}else{F[k]=t.type=='checkbox'?t.checked:t.value;fmt(k)}if(k=='range')S.pp=0;if(k=='rng')F.range='rng';
+ if(t.dataset.n){const v=parseFloat(t.value.replace(',','.'));if(isNaN(v)){t.value=F[k];return}put(k,v)}else{F[k]=t.type=='checkbox'?t.checked:t.value;fmt(k)}if(k=='range')S.pp=0;if(k=='rng')F.range='rng';if(k=='cutr')F.cutto='rng';
  if(S.print)print();else{side();stage();status()}document.getElementById(t.id)?.focus()});
 addEventListener('input',e=>{const u=e.target;if(u.closest('#set')){if(u.id=='g-nn'){S.cfg.nn=u.value;$('#adde').textContent='';$('[data-a="cfgadd"]').disabled=!u.value.trim()}else if(u.dataset.n&&u.dataset.g in S.cfg.d)cfgFoot(u.value.trim()!=S.cfg.d[u.dataset.g]);return}if(u.dataset?.u!=null)u.closest('.sl').previousElementSibling.lastChild.textContent=u.value.replace('.',',')+u.dataset.u;
  if(e.target.id=='f-split')parts()});
@@ -1335,6 +1396,7 @@ addEventListener('keydown',e=>{if(isFiles()&&!S.over){const k=e.key.toLowerCase(
   if(e.target.tagName=='INPUT'){if(k=='enter'){e.preventDefault();e.target.blur()}return}if(c&&k=='p'){e.preventDefault();return}if(busy)return;
   const go=c?{a:FA.all,d:FA.none,c:FA.copy,x:FA.cut,v:FA.paste,z:e.shiftKey?A.redo:A.undo,y:A.redo}[k]:k=='delete'||k=='backspace'?FA.del:k==' '&&e.target.matches('.card')?()=>e.target.click():k=='enter'&&e.target.tagName!='BUTTON'?FA.merge:null;if(go){e.preventDefault();go()}return}
  if(editing()&&!S.print&&!S.over&&editKey(e))return;
+ if(cutting()&&!S.print&&!S.over&&e.key=='Enter'&&e.target.tagName!='BUTTON'&&e.target.id!='pgno'){e.preventDefault();if(e.target.tagName=='INPUT')e.target.dispatchEvent(new Event('change',{bubbles:true}));return cutGo()}
  if(e.key=='Enter'&&e.target.dataset?.pages){e.preventDefault();return e.target.blur()}
  /* the picked pages are out of sight here, so no key may touch them */
  if(S.mode=='manage'&&S.grey&&!S.print&&!S.over&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)){const k=e.key.toLowerCase();
@@ -1352,12 +1414,12 @@ addEventListener('keydown',e=>{if(isFiles()&&!S.over){const k=e.key.toLowerCase(
 let drag;
 addEventListener('dragstart',e=>{const c=e.target.closest?.('.card');if(c){drag=+c.dataset.a.split(':')[1];e.dataTransfer.setData('text/plain','');e.dataTransfer.effectAllowed='copyMove'}});
 addEventListener('dragover',e=>{if(drag==null)return;const c=e.target.closest('.card');document.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop','after'));if(c){e.preventDefault();c.classList.add('drop');if(isFiles()){const b=c.getBoundingClientRect();c.classList.toggle('after',e.clientX>b.left+b.width/2)}}});
-addEventListener('drop',e=>{const c=e.target.closest('.card');if(drag==null||!c)return;e.preventDefault();const to=+c.dataset.a.split(':')[1];if(isFiles()){const mv=S.fsel.has(drag)?S.fsel:new Set([drag]),after=c.classList.contains('after');if(mv.has(to))return;const m=S.files.filter(f=>mv.has(f.id)),l=S.files.filter(f=>!mv.has(f.id));l.splice(l.findIndex(f=>f.id==to)+after,0,...m);if(l.some((f,i)=>f!==S.files[i]))fset(l,mv);return}const mv=S.sel.has(drag)?S.sel:new Set([drag]);if(e.ctrlKey){snap();S.pages=S.pages.toSpliced(S.pages.findIndex(p=>p.id==to),0,...S.pages.filter(p=>mv.has(p.id)).map(p=>mk(p.src,p.rot)));all()}else if(!mv.has(to)){snap();const m=S.pages.filter(p=>mv.has(p.id)),r=S.pages.filter(p=>!mv.has(p.id));r.splice(r.findIndex(p=>p.id==to),0,...m);S.pages=r;all()}});
+addEventListener('drop',e=>{const c=e.target.closest('.card');if(drag==null||!c)return;e.preventDefault();const to=+c.dataset.a.split(':')[1];if(isFiles()){const mv=S.fsel.has(drag)?S.fsel:new Set([drag]),after=c.classList.contains('after');if(mv.has(to))return;const m=S.files.filter(f=>mv.has(f.id)),l=S.files.filter(f=>!mv.has(f.id));l.splice(l.findIndex(f=>f.id==to)+after,0,...m);if(l.some((f,i)=>f!==S.files[i]))fset(l,mv);return}const mv=S.sel.has(drag)?S.sel:new Set([drag]);if(e.ctrlKey){snap();S.pages=S.pages.toSpliced(S.pages.findIndex(p=>p.id==to),0,...S.pages.filter(p=>mv.has(p.id)).map(p=>({...p,id:++uid})));all()}else if(!mv.has(to)){snap();const m=S.pages.filter(p=>mv.has(p.id)),r=S.pages.filter(p=>!mv.has(p.id));r.splice(r.findIndex(p=>p.id==to),0,...m);S.pages=r;all()}});
 addEventListener('dragend',()=>{drag=null;document.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop'))});
 $('#view').addEventListener('scroll',()=>{rule();pos()});
 addEventListener('resize',()=>{if(S.over)return fitOver();stage();status()});
 /* #dark,layout or #light,tool=check opens a given state directly */
-for(const h of location.hash.slice(1).split(',')){if(['start','view','manage','layout'].includes(h))S.mode=h;if(h=='files')setTimeout(()=>A.jump('files'));if(h=='print')S.print=true;if(h.startsWith('set='))setTimeout(()=>{S.over=false;all();cfgOpen(h.slice(4))});if(h.startsWith('sit='))setTimeout(()=>{plain();SIT[h.slice(4)][1]()});if(['light','dark'].includes(h)){S.theme=h;S.over=false}if(['folio','orange','green','mono'].includes(h))S.acc=h;if(h.startsWith('tool='))S.tool=h.slice(5);if(h=='grey')S.grey=true;if(h=='book')S.book=true;if(h=='edit')S.tool='edit';if(h=='report'){S.tool='check';S.rep=true;S.report=inspect()}if(/^p\d+$/.test(h))S.page=h.slice(1)-1;if(h=='none')S.sel=new Set();if(h=='sel')S.sel=new Set([2,3]);if(h=='nup')F.nup=true;if(h=='one')S.over=false;if(h.startsWith('find='))setTimeout(()=>{findOpen();findType(decodeURIComponent(h.slice(5)))});if(h=='main')setTimeout(()=>A.main());if(['bleed','trim'].includes(h))S.box=h}
+for(const h of location.hash.slice(1).split(',')){if(['start','view','manage','layout'].includes(h))S.mode=h;if(h=='files')setTimeout(()=>A.jump('files'));if(h=='print')S.print=true;if(h.startsWith('set='))setTimeout(()=>{S.over=false;all();cfgOpen(h.slice(4))});if(h.startsWith('sit='))setTimeout(()=>{plain();SIT[h.slice(4)][1]()});if(['light','dark'].includes(h)){S.theme=h;S.over=false}if(['folio','orange','green','mono'].includes(h))S.acc=h;if(h.startsWith('tool='))S.tool=h.slice(5);if(h=='grey')S.grey=true;if(h=='book')S.book=true;if(h=='edit')S.tool='edit';if(h=='cut')S.tool='cut';if(h.startsWith('cut=')){const[l,t,r,b]=h.slice(4).split('-').map(v=>v/100);S.tool='cut';S.cut={l,t,r,b}}if(h=='report'){S.tool='check';S.rep=true;S.report=inspect()}if(/^p\d+$/.test(h))S.page=h.slice(1)-1;if(h=='none')S.sel=new Set();if(h=='sel')S.sel=new Set([2,3]);if(h=='nup')F.nup=true;if(h=='one')S.over=false;if(h.startsWith('find='))setTimeout(()=>{findOpen();findType(decodeURIComponent(h.slice(5)))});if(h=='main')setTimeout(()=>A.main());if(['bleed','trim'].includes(h))S.box=h}
 all();
 }
 </script>
