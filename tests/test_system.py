@@ -117,3 +117,17 @@ def test_fonts_are_read_from_their_files_without_fontconfig():
         found[style] = (weight == "200", slant != "0")
     assert found == {"Regular": (False, False), "Bold": (True, False),
                      "Bold Italic": (True, True)}, found
+
+
+def test_a_missing_program_is_installed_the_way_this_linux_does_it():
+    lines = {"pacman": "sudo pacman -S tesseract tesseract-data-deu",
+             "apt": "sudo apt install tesseract-ocr tesseract-ocr-deu",
+             "dnf": "sudo dnf install tesseract tesseract-langpack-deu",
+             "zypper": "sudo zypper install tesseract-ocr tesseract-ocr-traineddata-german",
+             "": "tesseract tesseract-data-deu"}
+    with patch.object(system, "WINDOWS", False):
+        for present, line in lines.items():
+            with patch.object(system.shutil, "which",
+                              lambda name, present=present: name if name == present else None):
+                assert system.how_to_install("Tesseract",
+                                             "tesseract tesseract-data-deu") == line

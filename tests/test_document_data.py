@@ -6,10 +6,12 @@ from tests.support import _TMP, _app
 
 import pikepdf
 from pikepdf import Array, Dictionary, Name, String
+from pypdf import PdfWriter
 
 from tools.export import export_pdf_parts
 from tools.jobs import null_progress
 from tools.multi_open import merge_documents
+from tools.pagebox import write_view_pages
 from tools.panels.forms import _fill_form
 from tools.panels.grayscale import _grey_vector
 from tools.shell.window import MainWindow
@@ -195,3 +197,19 @@ def test_filling_a_form_keeps_the_document_data():
     out = os.path.join(_TMP, "filled.pdf")
     _fill_form(source, out, {"name": "B"}, False, null_progress())
     _expect_kept(out, source)
+
+
+def test_a_page_from_elsewhere_ends_what_the_file_vouched_for():
+    source = os.path.join(_TMP, "claims.pdf")
+    _rich(source)
+    with pikepdf.open(source, allow_overwriting_input=True) as pdf:
+        pdf.Root.OutputIntents = Array([Dictionary(Type=Name.OutputIntent, S=Name.GTS_PDFX)])
+        pdf.save(source)
+    other = _rich(os.path.join(_TMP, "claims-other.pdf"))
+    for foreign, kept in ((None, True), (other, False)):
+        writer, out = PdfWriter(), os.path.join(_TMP, "claims-out.pdf")
+        pages = [(source, 0), (foreign or source, 1)]
+        write_view_pages(writer, pages, document=(source, [0, None if foreign else 1]))
+        writer.write(out)
+        with pikepdf.open(out) as pdf:
+            assert ("/OutputIntents" in pdf.Root) is kept

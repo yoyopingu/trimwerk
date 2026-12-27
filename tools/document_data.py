@@ -9,7 +9,7 @@ and whatever points at a page is pointed at its new place.
 """
 import logging
 import os
-from contextlib import closing
+from contextlib import closing, suppress
 
 from pypdf import PdfReader, PdfWriter
 from pypdf.generic import (ArrayObject, DictionaryObject, IndirectObject,
@@ -31,6 +31,8 @@ def keep_document_data(writer, written, reader, homes, *, claims=True):
     `homes` says for each page in `written` which page of `reader` it is, or
     None for a page that came from somewhere else.
     """
+    # With such a page in it the file is no longer the one that was vouched for.
+    claims = claims and all(home is not None for home in homes)
     root = reader.trailer["/Root"].get_object()
     targets = {}                # object number in the source -> written page
     for page, home in zip(written, homes):
@@ -61,18 +63,20 @@ def carry_over(result, source, homes=None):
     For tools that put their output together page by page. `homes` is as above
     and follows the pages of `source` where it is left out.
     """
+    staged = result + ".document"
     try:
         with PdfReader(source, strict=False) as reader, closing(PdfWriter(clone_from=result)) as writer:
             keep_document_data(writer, writer.pages, reader,
                                range(len(writer.pages)) if homes is None else homes,
                                claims=False)
-            staged = result + ".document"
             with open(staged, "wb") as stream:
                 writer.write(stream)
         os.replace(staged, result)      # `result` is itself still a staged file
     except Exception:
         logging.warning("%s: the document data could not be carried over",
                         result, exc_info=True)
+        with suppress(OSError):
+            os.remove(staged)
 
 
 def outline_items(writer, reader, written):

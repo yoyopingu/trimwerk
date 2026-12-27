@@ -9,6 +9,7 @@ Imported before anything else, by the logging: standard library only.
 """
 import importlib.util
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -223,13 +224,38 @@ def _version(path):
         c if c.isdigit() else " " for c in path).split()]
 
 
+# The package managers install.sh knows, with their names for the Arch packages.
+_MANAGERS = (("pacman", "sudo pacman -S"), ("apt", "sudo apt install"),
+             ("dnf", "sudo dnf install"), ("zypper", "sudo zypper install"))
+_SUSE_LANGUAGES = {"deu": "german", "eng": "english", "fra": "french",
+                   "ita": "italian", "spa": "spanish"}
+
+
+def _package(manager, arch):
+    language = arch.removeprefix("tesseract-data-")
+    if language != arch:
+        if manager == "apt":
+            return "tesseract-ocr-" + language.replace("_", "-")
+        if manager == "dnf":
+            return "tesseract-langpack-" + language
+        if manager == "zypper":
+            return "tesseract-ocr-traineddata-" + _SUSE_LANGUAGES.get(language, language)
+    elif arch == "tesseract" and manager in ("apt", "zypper"):
+        return "tesseract-ocr"
+    return arch
+
+
 def how_to_install(program, arch_package):
     """The line below "… not found"."""
     if WINDOWS:
         return {"Ghostscript": "https://ghostscript.com/releases/gsdnld.html",
                 "Tesseract": "https://github.com/UB-Mannheim/tesseract/wiki",
                 "LibreOffice": "https://www.libreoffice.org/download/"}.get(program, program)
-    return f"sudo pacman -S {arch_package}"
+    for manager, command in _MANAGERS:
+        if shutil.which(manager):
+            packages = " ".join(_package(manager, name) for name in arch_package.split())
+            return f"{command} {packages}"
+    return arch_package
 
 
 def profile_dirs():

@@ -20,6 +20,19 @@ after one small change. Preserve the rules in `AGENTS.md` while doing so.
 
 ## Coverage recorded so far
 
+### Other PDF writers, and the files not read before — 2026-12-27
+
+Every place that writes a PDF was listed; merge, split, greyscale, OCR
+fallback, form filling, the damaged-page path of the colour conversion and
+pages moved to a new tab lost document data and now keep it (tests in
+tests/test_document_data.py for merge, split, greyscale and forms; OCR, colour
+conversion and the new tab have none of their own). Compress keeps it as it is.
+Missing-program messages named pacman on every Linux.
+
+Read page_editing.py, page_colour.py, system.py, printing/printers.py,
+qt_output.py, panes.py, winspool.py and gdi_output.py once: nothing else found.
+Nothing was run on Windows, so the inventory boxes stay open.
+
 ### Window, start-up and shutdown compared with similar programs — 2026-12-27
 
 Read tools/shell/instance.py, the closing and saving paths of viewer/panel.py
@@ -32,9 +45,7 @@ F11, recent files, missing command-line files, --help/--version, and a socket
 name per user. Links that point straight at a page had survived before; only
 named ones broke.
 
-Open: the tag tree of tagged PDFs is not carried; split files and documents
-merged from several inputs keep no bookmarks; tools that rewrite a document
-with their own writer were not checked. Unverified: snapping and the maximized
+Open: the tag tree of tagged PDFs is not carried. Unverified: snapping and the maximized
 frameless window on Windows, and dragging on a real desktop.
 
 ### Layout preview pass — 2026-12-25
