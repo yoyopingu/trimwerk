@@ -32,9 +32,8 @@ is changed only once the template is agreed on. Tick a step when it is agreed.
        Three forms: a line above the
        button for the tool in use, a small window only for decisions, and the
        page area for a document that cannot be shown.
-7. [ ] Design the settings: one window for Darstellung, Leistung,
-       Druckvorstufe, Papierformate and Allgemein (with the language). Drawn in
-       the template, not agreed yet.
+7. [x] Design the settings: one window for Darstellung, Leistung,
+       Druckvorstufe, Papierformate and Allgemein (with the language).
 
 ## Not drawn, but must stay when building
 
@@ -57,5 +56,5 @@ is changed only once the template is agreed on. Tick a step when it is agreed.
 
 ## Afterwards
 
-Build it into the app in steps: colours, then the window border with the tabs,
-then the views. No function of the current app may get lost.
+Build it into the app in stages, see `docs/redesign-implementation.md`. No
+function of the current app may get lost.
