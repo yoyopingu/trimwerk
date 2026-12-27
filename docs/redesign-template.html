@@ -125,13 +125,13 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .btn.quiet{background:var(--soft);color:var(--soft-ink);border-color:transparent;font-weight:600;padding:0 18px}
 .btn.wide{width:100%}
 
-#body{flex:1;min-height:0;display:grid;grid-template:minmax(0,1fr) 30px/auto minmax(0,1fr) auto auto;grid-template-areas:"side stage track rail" "side status status status"}
-#body.manage{grid-template-areas:"side stage track rail" "status status status status"}
-#body.empty{grid-template-rows:minmax(0,1fr) 0}
+#body{flex:1;min-height:0;display:grid;grid-template:minmax(0,1fr) 30px/auto minmax(0,1fr) auto auto;grid-template-areas:"side stage track rail" "brand status status status"}
+#body.empty{grid-template-areas:"side stage track rail" "brand stage track rail"}
 #side{grid-area:side;width:296px;background:var(--panel);border-right:1px solid var(--edge);display:flex;flex-direction:column;min-height:0}
 #side.form{width:384px}#side.mg{width:246px}
-.brand{flex:none;height:48px;display:flex;align-items:center;gap:9px;padding:0 16px;border-top:1px solid var(--line);font-weight:600}
-.brand svg{width:18px;height:22px}.brand small{font-size:12px;font-weight:400;color:var(--low)}
+/* the same place in every view: below the column, in line with the status bar */
+#brand{grid-area:brand;display:flex;align-items:center;gap:8px;padding:0 16px;background:var(--panel);border-top:1px solid var(--edge);border-right:1px solid var(--edge);font-weight:600;white-space:nowrap}
+#brand svg{width:14px;height:17px}#brand small{font-size:12px;font-weight:400;color:var(--low)}
 /* the vertical rail at the right edge: page tools above, page and zoom below */
 #rail{grid-area:rail;width:50px;background:var(--panel);border-left:1px solid var(--edge);display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0;color:var(--mid);font-size:12px;font-variant-numeric:tabular-nums}
 #rail input:disabled{opacity:.38}#rail input{width:34px;height:28px;text-align:center;border:1px solid var(--edge);border-radius:var(--r);background:var(--field);color:var(--ink);font-size:13px;padding:0}
@@ -413,7 +413,7 @@ svg.p{display:block;background:#fff}
 <main id="app">
   <header id="title"></header>
   <div id="bar"></div>
-  <div id="body"><aside id="side"></aside><section id="stage"><div id="view"></div></section><div id="track" role="scrollbar" aria-orientation="vertical" aria-label="Dokument"><i></i><b hidden></b></div><nav id="rail" aria-label="Werkzeuge, Seite und Zoom"></nav><footer id="status"></footer></div>
+  <div id="body"><aside id="side"></aside><div id="brand"><svg viewBox="0 0 22 26"><path d="M2 1h12l7 7v17H2z" fill="var(--acc)"/><path d="M14 1v7h7z" fill="var(--on)" opacity=".55"/><path d="M6 13h10M6 17h10M6 21h6" stroke="var(--on)" stroke-width="1.600"/></svg> Folio <small>v0</small></div><section id="stage"><div id="view"></div></section><div id="track" role="scrollbar" aria-orientation="vertical" aria-label="Dokument"><i></i><b hidden></b></div><nav id="rail" aria-label="Werkzeuge, Seite und Zoom"></nav><footer id="status"></footer></div>
   <div id="veil" hidden></div><div id="set" hidden></div><div id="ask" hidden></div><div id="pop" class="menu" hidden></div><div id="toast" role="status" hidden></div>
 </main>
 <script>
@@ -987,7 +987,7 @@ function editKey(e){const k=e.key.toLowerCase(),c=e.ctrlKey||e.metaKey,n=S.es.le
  e.preventDefault();return true}
 
 function side(){
- const el=$('#side');el.className=isGrid()?'mg':S.tool||S.mode=='layout'?'form':'';$('#body').className=isGrid()?'manage':empty()?'empty':'';
+ const el=$('#side');el.className=isGrid()?'mg':S.tool||S.mode=='layout'?'form':'';$('#body').className=empty()?'empty':'';
  const old=el.querySelector('.scroll')?.scrollTop||0;
  if(isFiles()){el.innerHTML=filesSide();el.querySelector('.scroll').scrollTop=old;return}
  if(S.mode=='manage'){el.innerHTML=manage();el.querySelectorAll('.pagesf').forEach(t=>t.style.height=Math.min(55,t.scrollHeight+2)+'px');el.querySelector('.scroll').scrollTop=old;return}
@@ -1004,7 +1004,7 @@ function side(){
  if(S.on!=S.tool+S.mode){S.on=S.tool+S.mode;quiet()}
  if(S.tool){const t=TOOLS.find(x=>x&&x[0]==S.tool),[go,html]=FORM[S.tool](),sw=S.tool=='check'?`<div class="seg mswitch" role="group" aria-label="Ansicht der Prüfung">${[[0,'Prüfungen'],[1,'Bericht']].map(([k,t])=>`<button data-a="rep:${k}" class="${+(S.rep&&!!S.report)==k?'on':''}" aria-pressed="${+(S.rep&&!!S.report)==k}" ${k&&!S.report?'disabled title="Erscheint nach der Prüfung"':''}>${t}</button>`).join('')}</div>`:'';
   el.innerHTML=`<div class="head">${btn('back','back','Zur Werkzeugliste')}${tile(t)}<h2>${t[1]}</h2></div>${sw}<div class="scroll">${html}</div>${msg()}<div class="foot line1">${S.tool=='plug'?'<button class="btn" data-a="demo">Plugin installieren …</button><span class="grow"></span>':''}<button class="btn pri" data-a="run" ${able()?'':'disabled'} ${S.tool=='check'&&!active().length?'title="Mindestens eine Prüfung auswählen"':''}>${go}</button></div>`;el.querySelector('.scroll').scrollTop=old;return}
- el.innerHTML=`<div class="list">${TOOLS.map(t=>t?`<button class="tool" data-a="tool:${t[0]}" ${empty()?'disabled':''}>${tile(t)}<b>${t[1]}<small>${t[3]}</small></b>${ic('right').replace('"i"','"i go"')}</button>`:'<hr>').join('')}</div><div class="brand"><svg viewBox="0 0 22 26"><path d="M2 1h12l7 7v17H2z" fill="var(--acc)"/><path d="M14 1v7h7z" fill="var(--on)" opacity=".55"/><path d="M6 13h10M6 17h10M6 21h6" stroke="var(--on)" stroke-width="1.600"/></svg> Folio <small>v0</small></div>`;
+ el.innerHTML=`<div class="list">${TOOLS.map(t=>t?`<button class="tool" data-a="tool:${t[0]}" ${empty()?'disabled':''}>${tile(t)}<b>${t[1]}<small>${t[3]}</small></b>${ic('right').replace('"i"','"i go"')}</button>`:'<hr>').join('')}</div>`;
 }
 /* Greyscale. Folio finds the pages that look grey; F['g'+id] is what was
    decided by hand (1 grey, 0 colour) and always wins. A page that is saved in
