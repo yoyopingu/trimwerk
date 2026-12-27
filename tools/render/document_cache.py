@@ -259,7 +259,18 @@ def _retire_locked(handle, doomed):
         doomed.append(handle)
 
 
-def _checkout(path):
+class Unwanted(Exception):
+    """`wanted` said no: nobody is waiting for this document any more."""
+
+
+def _check_wanted(wanted):
+    """Under the registry lock. release() takes it too, so a caller that was
+    given up before the release cannot put the document back after it."""
+    if wanted is not None and not wanted():
+        raise Unwanted()
+
+
+def _checkout(path, wanted=None):
     """Reserve the handle for `path`, opening the document if needed.
 
     Returns None when the path cannot be stat'd, i.e. cannot be cached.
@@ -273,6 +284,7 @@ def _checkout(path):
             return None
 
         with _registry_lock:
+            _check_wanted(wanted)
             handle = _registry.get(key)
             if handle is not None:
                 _registry.move_to_end(key)
@@ -286,7 +298,10 @@ def _checkout(path):
 
         doomed = []
         with _registry_lock:
-            if _stat_key(path) != key:
+            if wanted is not None and not wanted():
+                doomed.append(doc)
+                handle = None
+            elif _stat_key(path) != key:
                 doomed.append(doc)
                 handle = None
             else:
@@ -325,13 +340,13 @@ def _checkin(handle):
 
 
 @contextmanager
-def page_document(path):
+def page_document(path, *, wanted=None):
     """Yield an open document for `path`, with the pdfium locks held.
 
     The document stays alive for the whole block even if it is evicted meanwhile.
     Do not keep a reference to it, or to anything loaded from it, past the block.
     """
-    handle = _checkout(path)
+    handle = _checkout(path, wanted)
     if handle is None:
         # Not cacheable (nothing to stat). Behave the way this code did before
         # the cache existed: open, use, close.
@@ -354,7 +369,7 @@ def page_document(path):
 
 
 @contextmanager
-def open_page(path, index):
+def open_page(path, index, *, wanted=None):
     """Yield a loaded page of `path`, with the pdfium locks held.
 
     The page stays loaded afterwards — do not close it, and do not keep a
@@ -365,7 +380,7 @@ def open_page(path, index):
     or a text extraction needs one page, which is nearly everywhere. Fall back
     to page_document only when the whole document is the subject.
     """
-    handle = _checkout(path)
+    handle = _checkout(path, wanted)
     if handle is None:
         # Not cacheable (nothing to stat): open, use, close, like before.
         with PDFIUM_LOCK:

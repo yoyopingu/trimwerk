@@ -81,6 +81,7 @@ class PageCutting(QObject):
             return
         if on:
             self.page.editing.cancel()
+            self.page.bookmarks.leave()
             self.column.say("")
         else:
             self.stop()

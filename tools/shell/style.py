@@ -322,6 +322,8 @@ QListWidget::item:selected, QListView::item:selected,
 QTreeView::item:selected, QTableView::item:selected {{
     background: {c["soft"]}; color: {c["ink"]};
 }}
+/* The bookmarks lie in their column, without a box of their own. */
+QTreeView#bookmarkTree {{ background: transparent; border: none; border-radius: 0; padding: 0 8px; }}
 QHeaderView::section {{
     background: {c["field"]}; color: {c["mid"]};
     border: none; border-bottom: 1px solid {c["line"]};

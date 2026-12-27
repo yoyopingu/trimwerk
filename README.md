@@ -194,6 +194,11 @@ chooses the place). **F11** is full screen, **Datei ▸ Zuletzt geöffnet** list
 the last ten files, and closing while an export or a tool is still running asks
 first. `--version` and `--help` answer in the terminal.
 
+Links in a PDF can be clicked in the preview: to another page, or to a web or
+mail address (nothing that opens a file or starts a program). The bookmark
+button at the right, or **F4**, lists the bookmarks where the tools stand.
+**Alt+←** goes back to where you came from.
+
 Drag the free space of the title row to move the window, its edges and corners to
 resize it.
 

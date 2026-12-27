@@ -143,6 +143,9 @@ class DocumentNavigation(_Column):
         super().__init__(parent)
         self.pen = (self.add_tool("text", tr("Text und Objekte bearbeiten"))
                     if text_edit else None)
+        # Only the page view of a document has them, like the pen.
+        self.bookmarks = (self.add_tool("bookmark", tr("Lesezeichen"))
+                          if text_edit else None)
         self.rulers = self.add_tool("ruler", tr("Lineale und Hilfslinien"))
         self.crop = self.add_tool("crop", tr("Rand abschneiden"))
         self._column.addStretch(1)

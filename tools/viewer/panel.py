@@ -102,6 +102,21 @@ class _ViewerKeyFilter(QObject):
                 return False
             self._escape()
             return True
+        if k == Qt.Key.Key_F4 and mods == Qt.KeyboardModifier.NoModifier:
+            view = self._vp.page_view_in_front()
+            tab = self._vp._current()
+            if tab is None or view is not tab.single:
+                return False
+            if not event.isAutoRepeat():
+                tab.single._navigation.bookmarks.click()
+            return True
+        if k in (Qt.Key.Key_Left, Qt.Key.Key_Right) and mods == Qt.KeyboardModifier.AltModifier:
+            view = self._vp.page_view_in_front()
+            tab = self._vp._current()
+            if tab is None or view is not tab.single:
+                return False
+            tab.single.links.back(forward=k == Qt.Key.Key_Right)
+            return True
         view_button = {Qt.Key.Key_F5: self._vp._preview_btn, Qt.Key.Key_F6: self._vp._manage_btn,
                        Qt.Key.Key_F7: self._vp._layout_btn}.get(k)
         if view_button is not None and mods == Qt.KeyboardModifier.NoModifier:
@@ -152,7 +167,7 @@ class _ViewerKeyFilter(QObject):
         tab = self._vp._current()
         if tab is not None and tab.single.editing.escape():
             return
-        if tab is not None and tab.single.cutting.leave():
+        if tab is not None and (tab.single.cutting.leave() or tab.single.bookmarks.leave()):
             return
         if self._vp._search_field.is_open:
             self._vp._close_search()
@@ -274,7 +289,10 @@ class PageViewerPanel(QWidget):
     def _sync_print_button(self):
         """A view has one filled button. Where a tool or the editing column
         brings its own, Drucken steps back to a tint."""
-        quiet = self._tool_open or self._editing_page()
+        # The bookmarks bring no button of their own.
+        tab = self._current()
+        quiet = self._tool_open or (self._editing_page()
+                                    and not tab.single.bookmarks.active())
         if self._print_btn.property("quiet") != quiet:
             self._print_btn.setProperty("quiet", quiet)
             self._print_btn.setIcon(icon("print", "soft_ink" if quiet else "on_acc"))
@@ -285,7 +303,8 @@ class PageViewerPanel(QWidget):
         """Whether the column of the pen or of the cut stands where the tools are."""
         tab = self._current()
         return tab is not None and not tab.in_manage_mode() and (
-            tab.single.editing.active() or tab.single.cutting.active())
+            tab.single.editing.active() or tab.single.cutting.active()
+            or tab.single.bookmarks.active())
 
     def leave_page_columns(self):
         """Close the column of the pen or of the cut, for a tool that takes its place."""
@@ -293,6 +312,7 @@ class PageViewerPanel(QWidget):
         if tab is not None:
             tab.single.editing.cancel()
             tab.single.cutting.leave()
+            tab.single.bookmarks.leave()
 
     def _pen_toggled(self):
         # The column takes the place of an open tool, as one tool does of another.
@@ -887,6 +907,7 @@ class PageViewerPanel(QWidget):
         tab.greyscale_requested.connect(self.greyscale_requested)
         tab.single.editing.mode_changed.connect(self._pen_toggled)
         tab.single.cutting.mode_changed.connect(self._pen_toggled)
+        tab.single.bookmarks.mode_changed.connect(self._pen_toggled)
         if in_front:
             self.tabs.setCurrentIndex(index)
             self.tab_opened.emit()

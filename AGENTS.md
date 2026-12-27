@@ -44,12 +44,12 @@ Imports only point downwards.
 
 1. **`tools/render/`** — PDF → pixels. Depends on nothing above it.
    `document_cache` (pooled documents + the process-wide pdfium lock),
-   `raster`, `region`, `search`, `white_edge`, `images`, `caches`, `queue` (one worker; a page turn
+   `raster`, `region`, `search`, `links`, `white_edge`, `images`, `caches`, `queue` (one worker; a page turn
    preempts thumbnails).
 2. **`tools/viewer/`** — `model`, `canvas`, `single_page`,
    `page_editing` (the pen mode of that page), `page_colour`, `page_grid`,
    `manage` (in-memory page-manager edits), `merge`, `tab`, `tab_base`,
-   `search`, `search_marks`, `cutting`, `cut_column`, `cut_frame`,
+   `search`, `search_marks`, `links`, `bookmarks`, `cutting`, `cut_column`, `cut_frame`,
    `panel`, `rulers`, `shortcuts`.
 3. **`tools/printing/`** — `dialog` (what / on what / how), `panes` (its groups
    of controls; each knows only its own), `printers` (which queues exist and
@@ -269,6 +269,13 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   names the document in front in its title. Closing while `running_work()` or a
   tool job is under way asks first. A file named but not there reaches
   `open_file()`, which shows it in a `WaitingTab`.
+- Links and bookmarks are read with pdfium in jobs (`tools/render/links.py`),
+  followed by `tools/viewer/links.py`. Targets count in the file they were read
+  from and are mapped to positions through `PageModel.home`. A cut or edited page
+  takes its links from the document, not from its one-page file. Only web and
+  mail addresses are opened: the address comes from somebody else's file.
+- The bookmarks column (`tools/viewer/bookmarks.py`) takes the place of the tool
+  list, as the pen's and the cut's do; only one of the three is open.
 - The three-line button holds the main menu. A menu is hidden, so its actions
   are also added to the window, or their shortcuts do not fire. F10 opens it.
 - Speichern in the toolbar is Ctrl+S. It and the dot in the tab both ask

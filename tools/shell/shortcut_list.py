@@ -46,6 +46,8 @@ def shortcut_groups():
             ("← →", tr("Seite für Seite, auf breiten Seiten seitwärts")),
             ("Home  /  End", tr("Erste / letzte Seite")),
             ("Ctrl+G", tr("Gehe zu Seite …")),
+            ("F4", tr("Lesezeichen")),
+            ("Alt+←  /  Alt+→", tr("Nach einem Verweis zurück / wieder vor")),
             ("Ctrl+R", tr("Lineale")),
             ("Enter", tr("Offenes Werkzeug ausführen")),
         ]),

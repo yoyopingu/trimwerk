@@ -66,6 +66,9 @@ def tr(text: str) -> str:
 
 # ── English translations (key = German source string) ─────────────────────────
 _EN: dict[str, str] = {
+    "Lesezeichen": "Bookmarks",
+    "Die Zielseite ist nicht mehr im Dokument.": "The target page is no longer in the document.",
+    "Nach einem Verweis zurück / wieder vor": "Back / forward after following a link",
     "Es läuft noch ein Vorgang": "A task is still running",
     "Beim Schließen wird er abgebrochen, und die Ausgabe bleibt unvollständig oder fehlt.": "Closing stops it, and the output will be incomplete or missing.",
     "Trotzdem schließen": "Close anyway",

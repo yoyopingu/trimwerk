@@ -79,6 +79,7 @@ class PdfPageCanvas(GuideSurface, QWidget):
     text_field_toggled = pyqtSignal(QPointF)
     text_place_chosen = pyqtSignal(QRectF)          # where to add something, same measure
     text_area_selected = pyqtSignal(QRectF, bool)   # in fractions of the page; added to the rest
+    link_clicked = pyqtSignal(object)               # what PageLinks.at() answered
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -102,6 +103,9 @@ class PdfPageCanvas(GuideSurface, QWidget):
         self.text_drag = None       # the open field or group, while it is dragged from here
         self.text_group = FieldGroup(self)
         self.search_marks = tuple   # what the search has found on this page
+        self.link_at = lambda x, y: None    # the link at a place, in fractions of the page
+        self.link_hint = str
+        self._link = None           # pressed on, and followed if it is not dragged
         self.placing = False        # the next click or drag says where to add something
         self._text_area = None      # (corner, corner, add) of the selection rectangle
 
@@ -439,12 +443,26 @@ class PdfPageCanvas(GuideSurface, QWidget):
                 guide = self._guide_at(point)
             if guide is not None:
                 shape = self._guide_shape(guide)
+            elif point is not None and not self._dragging and self._link_under(point):
+                shape = Qt.CursorShape.PointingHandCursor
             elif point is not None and (self._dragging or self._char_at(point, exact=True) >= 0):
                 shape = Qt.CursorShape.IBeamCursor
             else:
                 shape = Qt.CursorShape.ArrowCursor
         if self.cursor().shape() != shape:
             self.setCursor(shape)
+        target = (self._link_under(point)
+                  if shape == Qt.CursorShape.PointingHandCursor else None)
+        hint = "" if target is None else self.link_hint(target)
+        if self.toolTip() != hint:
+            self.setToolTip(hint)
+
+    def _link_under(self, point):
+        sheet = self._sheet_rect()
+        if sheet is None or sheet.width() <= 0 or sheet.height() <= 0:
+            return None
+        return self.link_at((point.x() - sheet.x()) / sheet.width(),
+                            (point.y() - sheet.y()) / sheet.height())
 
     def enterEvent(self, e):
         self._update_cursor(e.position())
@@ -494,6 +512,8 @@ class PdfPageCanvas(GuideSurface, QWidget):
             if self._grab_guide(e.position().toPoint()):
                 self._update_cursor(e.position())
                 return
+            target = self._link_under(e.position())
+            self._link = None if target is None else (target, e.position())
             idx = self._char_at(e.position())
             self._sel_start = idx
             self._sel_end   = idx
@@ -564,6 +584,14 @@ class PdfPageCanvas(GuideSurface, QWidget):
                 self._update_cursor(e.position())
                 return
             self._dragging = False
+            pressed, self._link = self._link, None
+            # A drag over a link selects its text, as over any other.
+            if (pressed is not None and (e.position() - pressed[1]).manhattanLength()
+                    < QApplication.startDragDistance()):
+                self._sel_start = self._sel_end = -1
+                self.update()
+                self.link_clicked.emit(pressed[0])
+                return
             self._update_cursor(e.position())
 
     def mouseDoubleClickEvent(self, e):
