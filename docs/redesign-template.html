@@ -249,7 +249,11 @@ input[type=range]{width:100%;accent-color:var(--acc);margin:0}
 .mid.rul{padding:46px 26px 26px 46px}
 .sheet{display:block;background:#fff;box-shadow:var(--shade);overflow:visible}
 svg.p{display:block;background:#fff}
-.ruler{position:absolute;background:var(--panel);color:var(--low);z-index:2;pointer-events:none}
+.ruler{position:absolute;background:var(--panel);color:var(--low);z-index:2;touch-action:none}.ruler.top{cursor:ns-resize}.ruler.left{cursor:ew-resize}
+/* Guides are lines somebody has put there: in colour, across the whole view.
+   Distances are something one reads: neutral, with arrows, between two lines. */
+.guides{position:absolute;z-index:1;pointer-events:none;overflow:hidden}.guides .g{stroke-width:1;shape-rendering:crispEdges}.guides .g.on{stroke-width:2}.guides .new{stroke-dasharray:6 4}.guides .grab{stroke:transparent;stroke-width:9;pointer-events:stroke}.guides .h{cursor:ns-resize}.guides .v{cursor:ew-resize}
+.guides .halo{stroke:#fff;stroke-opacity:.85;stroke-width:4;fill:none}.guides .dim{stroke:#454b57;fill:none}.guides .tip{fill:#454b57;stroke:#fff;stroke-opacity:.85;stroke-width:1.5;paint-order:stroke}.guides rect{fill:#fff;stroke:#8b919d}.guides text{fill:#22262e;font-size:11px;font-weight:600;text-anchor:middle;font-variant-numeric:tabular-nums}
 .ruler text{fill:currentColor;font-size:10px}.ruler path{stroke:currentColor;fill:none}
 
 #status{grid-area:status;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:0 16px;background:var(--panel);border-top:1px solid var(--edge);color:var(--mid);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -489,7 +493,7 @@ const blank={src:-1,rot:0};
 
 /* state */
 let uid=0;const mk=(src,rot=0)=>({src,rot,id:++uid});
-const S={mode:'view',es:[],ed:null,ep:0,adding:null,crop:false,eclip:[],clip:[],nth:0,split:1,tool:null,page:0,zoom:1,fit:false,grey:false,book:false,from:null,cuts:{},csame:false,cundo:[],credo:[],rulers:false,lrul:true,lv:'sheet',mem:{},w:220,theme:'light',acc:'blue',over:true,gm:'Datei',box:'media',print:false,sheet:0,rep:false,report:null,msg:null,on:'',
+const S={mode:'view',es:[],ed:null,ep:0,adding:null,crop:false,eclip:[],clip:[],nth:0,split:1,tool:null,page:0,zoom:1,fit:false,grey:false,book:false,from:null,cuts:{},csame:false,cundo:[],credo:[],gpin:[],gpage:{},glay:[],rulers:false,lrul:true,lv:'sheet',mem:{},w:220,theme:'light',acc:'blue',over:true,gm:'Datei',box:'media',print:false,sheet:0,rep:false,report:null,msg:null,on:'',
  pages:D.slice(0,12).map((_,i)=>mk(i)),sel:new Set(),undo:[],redo:[],tab:0,dirty:false,anchor:0,pp:0};
 const F={paper:'Wie Vorlage',scale:100,ml:0,mr:0,mt:0,mb:0,bfmt:'Unverändert',bw:210,bh:297,mir:0,tfmt:'Abstände zur BleedBox',tw:204,th:291,eq:false,marks:false,nup:false,cols:2,rows:2,gap:0,
  booknorm:true,bpaper:'Wie Quellseite × 2',bq:true,bsw:420,bsh:297,pos:'Unten Mitte',start:1,skip:0,size:10,dist:20,tolOne:20,tolShare:20,share:1.500,how:'share',
@@ -935,8 +939,8 @@ let shots=0;
 /* Every tab is a document with its own pages, history and place. The one in
    front lives in S, the others wait in DOCS. A tab with S.files is not a
    document but a list of files to sort, then merge or open one by one. */
-const OWN=['name','mode','tool','pages','sel','undo','redo','page','sheet','dirty','report','rep','mem','grey','from','cuts','csame','cundo','credo','book','zoom','fit','w','files','fsel','flast','st'];
-const fresh=o=>({name:'',mode:'view',tool:null,pages:[],sel:new Set(),undo:[],redo:[],page:0,sheet:0,dirty:false,report:null,rep:false,mem:{},grey:false,from:null,cuts:{},csame:false,cundo:[],credo:[],book:false,zoom:1,fit:false,w:220,files:null,fsel:new Set(),flast:null,st:null,...o});
+const OWN=['name','mode','tool','pages','sel','undo','redo','page','sheet','dirty','report','rep','mem','grey','from','cuts','csame','cundo','credo','gpin','gpage','glay','book','zoom','fit','w','files','fsel','flast','st'];
+const fresh=o=>({name:'',mode:'view',tool:null,pages:[],sel:new Set(),undo:[],redo:[],page:0,sheet:0,dirty:false,report:null,rep:false,mem:{},grey:false,from:null,cuts:{},csame:false,cundo:[],credo:[],gpin:[],gpage:{},glay:[],book:false,zoom:1,fit:false,w:220,files:null,fsel:new Set(),flast:null,st:null,...o});
 S.name='Stadtgarten_Programm.pdf';S.files=null;S.st=null;S.ask=null;S.job=null;S.fsel=new Set();S.flast=null;
 const DOCS=[{},fresh({name:'Visitenkarten_Bogen.pdf',pages:[7,8].map(i=>mk(i))})];
 const park=()=>{commit();if(S.halt){S.halt();toast('Umwandeln abgebrochen')}quiet();if(S.mode=='start')return;S.mem[key()]={zoom:S.zoom,w:S.w,fit:S.fit,top:$('#view').scrollTop,left:$('#view').scrollLeft};if(DOCS[S.tab])DOCS[S.tab]=Object.fromEntries(OWN.map(k=>[k,S[k]]))};
@@ -1237,9 +1241,51 @@ function rule(){
  const v=$('#view');v.querySelectorAll('.ruler').forEach(e=>e.remove());if(!geo)return;
  const a=v.getBoundingClientRect(),b=$('#sh').getBoundingClientRect(),W=v.clientWidth,H=v.clientHeight,x0=b.left-a.left,y0=b.top-a.top,k=geo.k,st=k>4?10:k>1.500?25:50;
  const draw=(L,o,vert)=>{let d='',t='';for(let m=Math.ceil(-o/k/(st/5))*(st/5);m*k+o<L;m+=st/5){const q=Math.round(m*k+o)+.5,big=Math.abs(m%st)<.01;if(q<22)continue;d+=vert?`M22 ${q}h${big?-9:-4}`:`M${q} 22v${big?-9:-4}`;if(big)t+=vert?`<text transform="translate(9 ${q}) rotate(-90)" text-anchor="middle">${Math.round(m)}</text>`:`<text x="${q}" y="10" text-anchor="middle">${Math.round(m)}</text>`}
-  return `<svg class="ruler" width="${vert?22:L}" height="${vert?L:22}" style="left:${v.scrollLeft}px;top:${v.scrollTop}px;border-${vert?'right':'bottom'}:1px solid var(--line)"><path d="${d}"/>${t}</svg>`};
- v.insertAdjacentHTML('beforeend',draw(H,y0,1)+draw(W,x0,0));
+  return `<svg class="ruler ${vert?'left':'top'}" width="${vert?22:L}" height="${vert?L:22}" style="left:${v.scrollLeft}px;top:${v.scrollTop}px;border-${vert?'right':'bottom'}:1px solid var(--line)"><path d="${d}"/>${t}</svg>`};
+ v.insertAdjacentHTML('beforeend',draw(H,y0,1)+draw(W,x0,0));guides();
 }
+/* Guides, pulled out of the rulers: cyan ones belong to the page, orange ones
+   (with Shift) to the whole document. {a:'v'|'h', m: mm from the left or top} */
+const PIN='#ff8c00',OWNG='#00aae6',GR={hot:null,at:null,drag:null};
+const gStore=pin=>{const l=S.mode=='layout';return pin?l?S.glay:S.gpin:S.gpage[(l?'l':'')+(isBook()?'b'+S.sheet:at(S.page).id)]||=[]};
+const gView=()=>{const v=$('#view'),a=v.getBoundingClientRect(),b=$('#sh').getBoundingClientRect();return{x:b.left-a.left,y:b.top-a.top,w:b.width,h:b.height,k:geo.k,W:v.clientWidth,H:v.clientHeight,a}};
+function guides(){
+ const v=$('#view');v.querySelectorAll('.guides').forEach(e=>e.remove());if(!geo||!$('#sh'))return;
+ const G=gView(),lines=[],free=!editing()&&!cutting(),d=GR.drag;
+ for(const pin of[false,true])gStore(pin).forEach((g,i)=>{if(d?.g!=g)lines.push({g,pin,i})});
+ if(d?.now)lines.push({g:d.now,pin:d.pin,fresh:1});
+ const px=g=>Math.round(g.a=='v'?G.x+g.m*G.k:G.y+g.m*G.k)+.5;
+ let o='',nums='';/* the numbers lie on top of every line */for(const{g,pin,i,fresh}of lines){const q=px(g),l=g.a=='v'?`M${q} 0V${G.H}`:`M0 ${q}H${G.W}`;o+=`<path class="g${fresh?' new':''}${GR.hot==g?' on':''}" stroke="${pin?PIN:OWNG}" d="${l}"/>`+(free&&!fresh?`<path class="grab ${g.a}" data-g="${+pin}:${i}" d="${l}"/>`:'')}
+ /* the part of the page that is in sight */
+ const x0=Math.max(22,G.x),y0=Math.max(22,G.y),x1=Math.min(G.W,G.x+G.w),y1=Math.min(G.H,G.y+G.h),taken=[],pins=a=>lines.filter(l=>l.pin&&l.g.a==a).map(l=>l.g.m);
+ /* one distance: a line between two arrows, and the number in the middle */
+ const dim=(across,a,b,at)=>{const o0=across?G.x:G.y,lo=across?x0:y0,hi=across?x1:y1,A=o0+a*G.k,B=o0+b*G.k,l=Math.max(A,lo),r=Math.min(B,hi);if(r-l<2)return'';
+  const P=(p,q)=>across?`${p} ${q}`:`${q} ${p}`,t=String(+(b-a).toFixed(1)).replace('.',',')+' mm',w=t.length*6.3+10,h=18,c=(l+r)/2,room=r-l,tip=Math.min(8,room/2-1);at=Math.round(at)+.5;
+  /* beside a line that is not in sight there is no arrow: it goes on there */
+  const head=(p,s)=>tip>3?`<path class="tip" d="M${P(p+s*1.5,at)}L${P(p+s*(1.5+tip),at-3.5)}L${P(p+s*(1.5+tip),at+3.5)}Z"/>`:'';
+  let s=`M${P(l+2,at)}L${P(r-2,at)}`,bx={x:(across?c:at)-w/2,y:(across?at:c)-h/2};const need=across?w:h;
+  if(room<need+2*tip+6)across?bx.y+=h/2+9:bx.x+=w/2+9;
+  const hit=()=>taken.some(e=>bx.x<e.x+e.w+2&&bx.x+w+2>e.x&&bx.y<e.y+h+2&&bx.y+h+2>e.y);for(let n=0;n<8&&hit();n++)across?bx.y+=h+3:bx.x+=w+3;taken.push({...bx,w});
+  nums+=`<rect x="${Math.round(bx.x)+.5}" y="${Math.round(bx.y)+.5}" width="${Math.round(w)}" height="${h}" rx="4"/><text x="${bx.x+w/2}" y="${bx.y+13.5}">${t}</text>`;
+  return `<path class="halo" d="${s}"/><path class="dim" d="${s}"/>${A>=lo?head(l,1):''}${B<=hi?head(r,-1):''}`};
+ const chain=(l,L)=>{l=[...new Set(l.filter(m=>m>0&&m<L))].sort((a,b)=>a-b);return l.length?[0,...l,L].slice(1).map((m,i)=>[[0,...l][i],m]):[]},L={v:G.w/G.k,h:G.h/G.k};
+ for(const[a,b]of chain(pins('h'),L.h))o+=dim(0,a,b,x0+32);
+ for(const[a,b]of chain(pins('v'),L.v))o+=dim(1,a,b,y0+18);
+ /* the line that is held or pointed at also says how far it is from both edges */
+ const F=d?.now?d.pin&&d.now:lines.some(l=>l.pin&&l.g==GR.hot)&&GR.hot;
+ if(F&&GR.at&&F.m>0&&F.m<L[F.a]){const ac=F.a=='v',q=ac?Math.min(GR.at[1]+34,y1-18):Math.min(GR.at[0]+54,x1-40);o+=dim(ac,0,F.m,q)+dim(ac,F.m,L[F.a],q)}
+ v.insertAdjacentHTML('beforeend',`<svg class="guides" width="${G.W}" height="${G.H}" style="left:${v.scrollLeft}px;top:${v.scrollTop}px">${o+nums}</svg>`)}
+$('#view').addEventListener('pointerdown',e=>{
+ if(!geo||e.button||S.over||S.print)return;const ru=e.target.closest?.('.ruler'),gr=e.target.closest?.('.grab');if(!ru&&!gr)return;e.preventDefault();e.stopImmediatePropagation();
+ let pin=e.shiftKey,g=null,a=ru?.classList.contains('left')?'v':'h';if(gr){const[p,i]=gr.dataset.g.split(':');pin=p=='1';g=gStore(pin)[i];a=g.a}
+ const was=pin;GR.drag={g,now:null,pin};
+ const mv=m=>{const G=gView(),x=m.clientX-G.a.left,y=m.clientY-G.a.top;GR.at=[x,y];if(!g)pin=m.shiftKey;
+  const p=a=='v'?x:y;GR.drag={g,pin,now:p<22?null:{a,m:Math.round((p-(a=='v'?G.x:G.y))/G.k*2)/2}};guides()};
+ /* let go over the ruler or beside the page, it is gone */
+ const up=()=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);const n=GR.drag.now,G=gView(),L=a=='v'?G.w/G.k:G.h/G.k;GR.drag=null;
+  if(g&&n){n.m<0||n.m>L?gStore(was).splice(gStore(was).indexOf(g),1):g.m=n.m}else if(g&&GR.at&&(a=='v'?GR.at[0]:GR.at[1])<22)gStore(was).splice(gStore(was).indexOf(g),1);else if(n&&n.m>=0&&n.m<=L)gStore(pin).push(n);guides()};
+ GR.at=null;addEventListener('pointermove',mv);addEventListener('pointerup',up);addEventListener('pointercancel',up)},true);
+$('#view').addEventListener('pointermove',e=>{if(!geo||GR.drag||e.buttons)return;const g=e.target.closest?.('.grab');if(!g&&!GR.hot)return;const v=$('#view').getBoundingClientRect();if(g){const[p,i]=g.dataset.g.split(':');GR.hot=gStore(p=='1')[i]}else GR.hot=null;GR.at=[e.clientX-v.left,e.clientY-v.top];guides()});
 function status(){
  const el=$('#status'),ra=$('#rail'),e=empty(),fm=isFiles(),g=isGrid();el.hidden=e;ra.hidden=false;
  const bk=isBook(),n=fm?S.files.length:bk?Math.ceil(S.pages.length/4)*2:S.pages.length,cur=bk?S.sheet:S.page;
@@ -1456,7 +1502,7 @@ addEventListener('dragend',()=>{drag=null;document.querySelectorAll('.drop').for
 $('#view').addEventListener('scroll',()=>{rule();pos()});
 addEventListener('resize',()=>{if(S.over)return fitOver();stage();status()});
 /* #dark,layout or #light,tool=check opens a given state directly */
-for(const h of location.hash.slice(1).split(',')){if(['start','view','manage','layout'].includes(h))S.mode=h;if(h=='files')setTimeout(()=>A.jump('files'));if(h=='print')S.print=true;if(h.startsWith('set='))setTimeout(()=>{S.over=false;all();cfgOpen(h.slice(4))});if(h.startsWith('sit='))setTimeout(()=>{plain();SIT[h.slice(4)][1]()});if(['light','dark'].includes(h)){S.theme=h;S.over=false}if(['folio','orange','green','mono'].includes(h))S.acc=h;if(h.startsWith('tool='))S.tool=h.slice(5);if(h=='grey')S.grey=true;if(h=='book')S.book=true;if(h=='edit')S.tool='edit';if(h=='cut')S.tool='cut';if(h.startsWith('cut=')){const[l,t,r,b]=h.slice(4).split('-').map(v=>v/100);S.tool='cut';putCut({l,t,r,b})}if(h=='report'){S.tool='check';S.rep=true;S.report=inspect()}if(/^p\d+$/.test(h))S.page=h.slice(1)-1;if(h=='none')S.sel=new Set();if(h=='sel')S.sel=new Set([2,3]);if(h=='nup')F.nup=true;if(h=='one')S.over=false;if(h.startsWith('find='))setTimeout(()=>{findOpen();findType(decodeURIComponent(h.slice(5)))});if(h=='main')setTimeout(()=>A.main());if(['bleed','trim'].includes(h))S.box=h}
+for(const h of location.hash.slice(1).split(',')){if(h=='guides'){S.rulers=S.lrul=true;S.gpin=[{a:'v',m:45},{a:'v',m:150},{a:'h',m:70},{a:'h',m:210}];S.glay=S.gpin.map(g=>({...g}))}if(['start','view','manage','layout'].includes(h))S.mode=h;if(h=='files')setTimeout(()=>A.jump('files'));if(h=='print')S.print=true;if(h.startsWith('set='))setTimeout(()=>{S.over=false;all();cfgOpen(h.slice(4))});if(h.startsWith('sit='))setTimeout(()=>{plain();SIT[h.slice(4)][1]()});if(['light','dark'].includes(h)){S.theme=h;S.over=false}if(['folio','orange','green','mono'].includes(h))S.acc=h;if(h.startsWith('tool='))S.tool=h.slice(5);if(h=='grey')S.grey=true;if(h=='book')S.book=true;if(h=='edit')S.tool='edit';if(h=='cut')S.tool='cut';if(h.startsWith('cut=')){const[l,t,r,b]=h.slice(4).split('-').map(v=>v/100);S.tool='cut';putCut({l,t,r,b})}if(h=='report'){S.tool='check';S.rep=true;S.report=inspect()}if(/^p\d+$/.test(h))S.page=h.slice(1)-1;if(h=='none')S.sel=new Set();if(h=='sel')S.sel=new Set([2,3]);if(h=='nup')F.nup=true;if(h=='one')S.over=false;if(h.startsWith('find='))setTimeout(()=>{findOpen();findType(decodeURIComponent(h.slice(5)))});if(h=='main')setTimeout(()=>A.main());if(['bleed','trim'].includes(h))S.box=h}
 all();
 }
 </script>
