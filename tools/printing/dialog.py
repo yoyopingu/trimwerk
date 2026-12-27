@@ -657,8 +657,8 @@ class PrintDialog(QDialog):
     def selected_paper(self):
         """The media name for the job, or "" to leave the paper alone.
 
-        A Windows driver says which sheet "as set on the printer" is. Naming it
-        then changes nothing for the job, and the preview shows the real sheet.
+        On Windows the sheet is set in the driver, which says what it is. Naming
+        it changes nothing for the job, and the preview shows the real sheet.
         """
         return self._sheet.selected_paper() or self._driver_paper
 
@@ -861,8 +861,7 @@ class PrintDialog(QDialog):
             # one that was stored — which is exactly what a remembered tray is.
             self._source_keyword = keyword
             for choice in choices:
-                label = info.get("tray_names", {}).get(choice, choice)
-                label += tr("  (Standard)") if choice == default else ""
+                label = choice + (tr("  (Standard)") if choice == default else "")
                 self.source_combo.addItem(label, choice)
             self.source_combo.setEnabled(True)
         else:
@@ -886,16 +885,10 @@ class PrintDialog(QDialog):
     # ── The Windows driver ───────────────────────────────────────────────────
 
     def _apply_driver_abilities(self, info):
-        """Offer what the driver has. It answers after the dialog is open."""
+        """Follow the driver. It answers after the dialog is open."""
         if not info:
             self.status_lbl.setText(tr(DRIVER_IS_SILENT))
             return
-        if info.get("papers"):
-            chosen = self.paper_combo.currentData()
-            self._sheet.offer_papers(info["papers"])
-            index = self.paper_combo.findData(chosen)
-            if index > 0:           # picked while the driver was still answering
-                self.paper_combo.setCurrentIndex(index)
         self._show_driver_paper(info.get("paper", ""))
         self._hw_margin_mm = info.get("margin", self._hw_margin_mm)
         self._can_duplex = info.get("duplex", True)
@@ -936,28 +929,21 @@ class PrintDialog(QDialog):
         self._driver_paper = key
         size = paper_size_pt(key)
         if size:
-            name = key if size_pt(key) else "{:.0f} × {:.0f} mm".format(
-                *(side / MM_TO_PT for side in size))
-            self.paper_combo.setItemText(
-                0, tr("{p0} (im Drucker eingestellt)").format(p0=name))
+            self._sheet.show_driver_sheet(
+                key if size_pt(key) else "{:.0f} × {:.0f} mm".format(
+                    *(side / MM_TO_PT for side in size)))
 
     def _show_driver_choices(self, changes):
         def pick(combo, data):
             index = combo.findData(data)
             if index >= 0:
                 combo.setCurrentIndex(index)
-            return index >= 0
 
-        if "paper" in changes:
-            # "As set on the printer" now means the sheet picked in the window.
-            self.paper_combo.setCurrentIndex(0)
         if "duplex" in changes:
             self._sheet.set_sides({"duplex": changes["duplex"] is not None,
                                    "duplex_edge": changes["duplex"]})
         if "mono" in changes:
             pick(self.color_combo, "mono" if changes["mono"] else "color")
-        if "tray" in changes:
-            pick(self.source_combo, str(changes["tray"]))
         if "copies" in changes:
             self.copies_spin.setValue(changes["copies"])
         if "landscape" in changes:
@@ -1291,8 +1277,11 @@ class PrintDialog(QDialog):
         self._driver_settings, self._driver_paper = None, ""
         self._can_duplex = True
         info = printers.find(printer_name)
-        self._sheet.offer_papers(
-            (printers.queue_papers(info) if info else []) or printers.fallback_papers())
+        if printers.WINDOWS:
+            self._sheet.leave_paper_to_driver()
+        else:
+            self._sheet.offer_papers(
+                (printers.queue_papers(info) if info else []) or printers.fallback_papers())
 
         # Restore saved sides on open. After a switch the controls stay hidden
         # while the queue supplies its default; start from simplex so a queue
@@ -1470,6 +1459,8 @@ class PrintDialog(QDialog):
         if self._queue_request is not None:
             return tr(LOADING_PRINTER_DEFAULTS)
         if self.handling != "size" and not self._imposition_paper():
+            if printers.WINDOWS and not self._is_pdf_printer():
+                return tr(DRIVER_IS_SILENT)     # there is no paper list to choose from
             return tr("Poster, Mehrere und Broschüre benötigen ein bekanntes "
                       "Papierformat. Bitte eine Papiergröße wählen.")
         if not self._preview.ready_for_print():

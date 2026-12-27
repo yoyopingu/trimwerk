@@ -1290,15 +1290,15 @@ _EN: dict[str, str] = {
     "Seite {p0}: max={p1}, farbig={p2}%": "Page {p0}: max={p1}, color={p2}%",
 
     "Eigenschaften…": "Properties…",
-    "{p0} (im Drucker eingestellt)": "{p0} (set on the printer)",
+    "Papier: {p0} (im Drucker eingestellt)": "Paper: {p0} (set on the printer)",
     "Der Druckertreiber antwortet nicht. Ist der Drucker erreichbar?":
         "The printer driver does not answer. Can the printer be reached?",
     "Die Druckereigenschaften konnten nicht geöffnet werden: {p0}":
         "The printer properties could not be opened: {p0}",
     "Die Druckereigenschaften gelten für diesen Auftrag.":
         "The printer properties apply to this job.",
-    "Der Druckertreiber übernimmt das Papierformat {wanted} mm nicht, er ist auf {found} mm eingestellt. Bitte das Format unter „Eigenschaften“ wählen und die Papiergröße auf „Wie im Drucker eingestellt“ lassen.":
-        "The printer driver does not accept the paper size {wanted} mm, it is set to {found} mm. Please choose the size under “Properties” and leave the paper size on “As set on the printer”.",
+    "Der Druckertreiber übernimmt das Papierformat {wanted} mm nicht, er ist auf {found} mm eingestellt. Bitte das Format unter „Eigenschaften“ prüfen.":
+        "The printer driver does not accept the paper size {wanted} mm, it is set to {found} mm. Please check the size under “Properties”.",
     "Kein Dateimanager gefunden.": "No file manager was found.",
     "Die Datei ist in einem anderen Programm geöffnet oder schreibgeschützt: {p0}":
         "The file is open in another program or write-protected: {p0}",

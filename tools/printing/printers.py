@@ -84,7 +84,7 @@ def qt_printers():
 def ask_queue(printer_name, job):
     """The queue's trays and defaults, or None once `job` is cancelled.
 
-    Windows answers for the paper sizes, the margin and duplex here as well. A
+    Windows answers for the sheet that is set, its margin and duplex instead. A
     driver may have to ask a printer that is switched off, and takes seconds.
     """
     if WINDOWS:
@@ -103,15 +103,10 @@ def _ask_driver(printer_name):
         can = winspool.abilities(printer_name)
         sheet = gdi_output.sheet_for(printer_name, settings)
     set_to = winspool.describe(settings)
-    trays = {str(number): name for number, name in can.trays}
     return {
-        "sources": ((winspool.TRAY_KEYWORD, list(trays), str(set_to["tray"]))
-                    if len(trays) > 1 else None),
-        "tray_names": trays,
         "defaults": {"duplex": set_to["duplex"] is not None,
                      "duplex_edge": set_to["duplex"] or "long",
                      "color_mode": "mono" if set_to["mono"] else "color"},
-        "papers": _driver_papers(can.papers),
         "paper": paper_key(*sheet.millimetres), "margin": sheet.margin_mm,
         "duplex": can.duplex, "abilities": can}
 
@@ -130,20 +125,6 @@ def paper_key(width_mm, height_mm):
                                (width_mm, height_mm)):
             return name
     return custom_paper_key(round(width_mm, 1), round(height_mm, 1))
-
-
-def _driver_papers(papers):
-    """A driver's papers as (label, key), one entry for each size.
-
-    What tells two papers of one size apart (borderless, tabs) is the driver's
-    affair and is chosen in its window.
-    """
-    entries = {}
-    for sheet in papers:
-        entries.setdefault(
-            paper_key(sheet.width, sheet.height),
-            f"{sheet.name}  ({sheet.width:.0f} × {sheet.height:.0f} mm)")
-    return [(label, key) for key, label in entries.items()]
 
 
 def find(printer_name):

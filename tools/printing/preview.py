@@ -23,6 +23,7 @@ from tools.render.document_cache import PDFIUM_LOCK as _pdfium_lock
 from tools.theme import _TV
 from tools.render.document_cache import open_document as _open_pdf
 from tools.ghostscript import unlink
+from tools.printing import printers
 from tools.printing.content import DOCUMENT, prepare_print_page
 from tools.render.placeholder import paint_page_number, source_page_index
 from tools.printing.handling import (
@@ -588,6 +589,10 @@ class _PrintPreview(QWidget):
             self._show_message(tr("Keine Seiten ausgewählt."))
             return
         if self._handling != "size" and self._paper_size() is None:
+            if printers.WINDOWS and self._physical:
+                # Paper is set in the driver there, so there is nothing to choose.
+                self._show_message(tr("Papier wie im Drucker eingestellt"))
+                return
             self._show_message(tr(
                 "Für diese Anordnung wird ein bekanntes Papierformat benötigt. "
                 "Bitte eine Papiergröße wählen."))

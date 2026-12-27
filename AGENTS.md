@@ -367,7 +367,9 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
 - Guides are shared too (`GuideHost` / `GuideSurface` in `rulers.py`). In both
   views a cyan guide belongs to its page (or N-Up sheet) and an orange one,
   pulled out with Shift held, to the document. Only orange ones are measured
-  (`tools/viewer/dimensions.py`). Guide changes are undo steps (the page view
+  (`tools/viewer/dimensions.py`). Distances are neutral, with arrows and white
+  number labels: only what somebody placed is in colour, or a distance looks
+  like one more guide. Guide changes are undo steps (the page view
   shares its page-edit stack, Layout has one per document). The toolbar arrows
   call `PageViewerPanel.history()`, which must match what Ctrl+Z does in the
   view on screen. They are grey until usable, so anything that changes a
@@ -582,6 +584,10 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   keeps that part. "Eigenschaften" opens the driver's window; its answer holds
   for the open dialog and that printer. Folio's own controls are applied on top,
   and what is changed in the window is shown in them.
+- Paper size and tray are set in the driver's window only, as in every Windows
+  program. The dialog says which sheet that is (`SheetOptions.driver_sheet`) and
+  offers neither. Print to PDF has no driver and keeps the paper list. Nothing a
+  printer was last used with brings a paper or tray back there.
 - A driver that does not know a paper size keeps its own without a word.
   `job_settings` compares and refuses.
 - The sheet stays upright in the driver; landscape is turned in the page.
@@ -622,6 +628,8 @@ Setup, no odd/even subset, copy order as `1,2,3,1,2,3` vs `1,1,2,2,3,3`).
 The live dialog has moved on purpose. Do not revert these to match the HTML:
 
 - No hover tips. Nothing in `dialog.py` or `panes.py` calls `setToolTip`.
+- Als Bitmap stands beside Farbe on both systems. The one difference in layout on
+  Windows is Eigenschaften… and the line for the sheet.
 - No Farbraum dropdown. Kommentare & Formulare sits in the sheet-options
   footer. Graustufen on a real printer is a CUPS option; the spooled file
   keeps its colour so the job can be re-routed. Print to PDF is the

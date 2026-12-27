@@ -121,7 +121,7 @@ def test_the_dialogs_controls_reach_the_driver():
     with Driver() as driver:
         settings, sheet = gdi_output.job_settings(_request(
             paper_key="A3", duplex=True, duplex_edge="short", color_mode="mono", copies=3,
-            paper_source=(winspool.TRAY_KEYWORD, "2"), orient_idx=2), driver.can)
+            driver_settings=_settings(tray=2), orient_idx=2), driver.can)
     said = winspool.describe(settings)
     assert (said["paper"], said["duplex"], said["mono"], said["tray"], said["copies"]) == \
         (8, "short", True, 2, 3)
@@ -203,14 +203,22 @@ def _with_dialog(driver, check):
 def test_the_dialog_shows_what_the_driver_offers():
     def check(dialog):
         assert dialog.properties_btn.isVisible() and dialog.properties_btn.isEnabled()
-        assert dialog.paper_combo.itemText(0).startswith("A4 ("), dialog.paper_combo.itemText(0)
+        # Paper and tray belong to the driver's window, as in other programs.
+        sheet = dialog._sheet.driver_sheet
+        assert sheet.isVisible() and "A4" in sheet.text(), sheet.text()
         assert dialog.selected_paper() == "A4", "the driver says which sheet is set"
-        assert dialog.paper_combo.findData("SRA3") > 0
-        assert dialog.source_combo.findData("2") >= 0
+        assert dialog.paper_combo.isHidden() and dialog.source_combo.isHidden()
+        assert dialog.paper_combo.count() == 1, "a remembered size could be selected unseen"
         assert not dialog.duplex_check.isEnabled(), "this printer has no duplex unit"
         dialog.printer_combo.setCurrentIndex(
             dialog.printer_combo.findData(printers.PDF_PRINTER))
         assert not dialog.properties_btn.isEnabled(), "a PDF has no driver"
+        assert dialog.paper_combo.isVisible() and dialog.paper_combo.findData("SRA3") > 0, \
+            "nothing else can say how large the pages of the PDF are"
+        assert sheet.isHidden() and dialog.source_combo.isHidden()
+        dialog.printer_combo.setCurrentIndex(dialog.printer_combo.findData("Presse"))
+        _settle_queries(dialog)
+        assert dialog.paper_combo.isHidden() and dialog.selected_paper() == "A4"
     _with_dialog(Driver(duplex=False), check)
 
 
@@ -221,12 +229,11 @@ def test_changes_in_the_drivers_window_are_shown_and_printed():
 
     def check(dialog):
         dialog.properties_btn.click()
-        assert dialog.paper_combo.currentIndex() == 0 and dialog.selected_paper() == "A3"
-        assert dialog.paper_combo.itemText(0).startswith("A3 (")
+        assert dialog.selected_paper() == "A3"
+        assert "A3" in dialog._sheet.driver_sheet.text()
         assert dialog.duplex_check.isChecked()
         assert dialog.duplex_edge_combo.currentData() == "short"
         assert dialog.color_combo.currentData() == "mono"
-        assert dialog.source_combo.currentData() == "2"
         assert dialog.copies_spin.value() == 4 and dialog.orient_idx == 2
         said = winspool.describe(gdi_output.job_settings(
             dialog._print_request([0], None), driver.can)[0])
