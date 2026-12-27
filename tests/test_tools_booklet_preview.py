@@ -147,11 +147,48 @@ def test_booklet_preview_follows_model_without_snapshot():
         panel.out_fmt.set_format(tr('Benutzerdefiniert (mm)'))
         panel.out_fmt.set_custom_size(100, 100)
         panel.norm_check.setChecked(False)
-        preview, problem = panel._render_preview(600, 500, 1.0)
-        assert preview is None and problem, 'preview hid the full-size fitting error'
+        preview, _ = panel._render_preview(600, 500, 1.0)
+        assert preview is not None, 'an impossible sheet must stay in sight'
+        assert not panel._problem_label.isHidden() and '100' in panel._problem_label.text()
+        assert not panel.run_btn.isEnabled()
         panel.norm_check.setChecked(True)
+        assert panel._problem_label.isHidden() and panel.run_btn.isEnabled()
         preview, _ = panel._render_preview(600, 500, 1.0)
         assert preview is not None
+    finally:
+        panel.close()
+        panel.deleteLater()
+
+
+def test_booklet_column_says_what_comes_out():
+    """Five pages need two folded sheets and leave three sides blank. The size
+    fields show the sheet in grey and keep the operator's own size."""
+    _open(FX['normal'])
+    panel = ImposePanel()
+    try:
+        panel._page_image = lambda *a: None
+        _, info = panel._render_preview(600, 500, 1.0)
+        assert panel._summary.text() == ' '.join((
+            tr('{p0} Seiten auf {p1} Bögen, beidseitig.').format(p0=5, p1=2),
+            tr('{p0} Seiten bleiben leer.').format(p0=3)))
+        assert '420' in info and '297' in info
+        fields = panel.out_fmt.width_mm, panel.out_fmt.height_mm
+        size = lambda: tuple(round(field.value()) for field in fields)
+        assert size() == (420, 297) and not any(field.isEnabled() for field in fields)
+
+        panel.out_fmt.set_format(tr('Benutzerdefiniert (mm)'))
+        assert all(field.isEnabled() for field in fields)
+        panel.out_fmt.set_custom_size(500, 300)
+        panel.out_fmt.set_format('A3')
+        panel.out_fmt.landscape.setChecked(True)
+        assert size() == (420, 297)
+        panel.out_fmt.landscape.setChecked(False)
+        panel.out_fmt.set_format(tr('Benutzerdefiniert (mm)'))
+        assert size() == (500, 300), 'the own size was lost'
+
+        panel.norm_check.setChecked(False)
+        panel._reset.click()
+        assert panel.out_fmt.special() and panel.norm_check.isChecked()
     finally:
         panel.close()
         panel.deleteLater()

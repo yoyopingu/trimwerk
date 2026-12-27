@@ -876,7 +876,8 @@ def test_a_form_tool_keeps_the_page_on_screen():
             assert win._stage.currentWidget() is panel, cls.__name__
             assert not win._tool_column.isVisible(), cls.__name__
             assert not win._sidebar.isVisible(), cls.__name__
-            assert panel.back_btn.isVisible() == (cls is not CropResizePanel), cls.__name__
+            assert not panel.back_btn.isVisible(), cls.__name__
+            assert win.viewer._layout_btn.isChecked(), cls.__name__
             assert win.viewer._top_bar.isVisible() and win.viewer.tabs.tabBar().isVisible()
             assert not win.viewer.tabs.pages.isVisible()
             assert panel._tool_splitter is not None
@@ -1127,6 +1128,37 @@ def test_greyscale_is_the_other_side_of_manage_pages():
         _app.processEvents()
         assert not tab.in_manage_mode() and win._nav_index == 0
         assert viewer._preview_btn.isChecked()
+    finally:
+        win.close(); win.deleteLater(); _app.processEvents()
+
+
+def test_layout_has_two_sides_and_opens_on_the_last_one():
+    win = MAIN.MainWindow()
+    try:
+        win.show()
+        win.viewer.open_file(FX["normal"])
+        _app.processEvents()
+        assert all(not isinstance(win._by_nav[i], (CropResizePanel, ImposePanel))
+                   for i, _ in win._btns)
+        viewer = win.viewer
+        crop, booklet = win._by_nav[win._layout_index], win._by_nav[win._booklet_index]
+        viewer._layout_btn.click()
+        _app.processEvents()
+        assert crop.isVisible()
+        place = crop._switch.mapTo(win, crop._switch.rect().topLeft())
+        crop._switch.book.click()
+        _app.processEvents()
+        assert booklet.isVisible() and viewer._layout_btn.isChecked()
+        assert viewer.active_tool_preview is booklet._pane
+        assert booklet._switch.mapTo(win, booklet._switch.rect().topLeft()) == place
+        assert booklet._switch.book.isChecked() and crop._switch.crop.isChecked()
+
+        viewer._preview_btn.click()
+        assert not viewer._layout_btn.isChecked()
+        viewer._layout_btn.click()
+        assert win._nav_index == win._booklet_index, "it forgot the side"
+        booklet._switch.crop.click()
+        assert win._nav_index == win._layout_index
     finally:
         win.close(); win.deleteLater(); _app.processEvents()
 

@@ -74,6 +74,10 @@ QToolButton#framedIcon {{
 QToolButton#framedIcon:hover {{ background: {c["hover"]}; }}
 QToolButton#framedIcon:focus {{ border-color: {c["acc"]}; }}
 QToolButton#framedIcon:disabled {{ background: transparent; }}
+QLabel#layoutProblem {{
+    background: rgba(217,32,32,36); color: {c["ink"]};
+    border: 1px solid rgb(217,32,32); border-radius: 6px; padding: 7px 9px;
+}}
 QWidget#subOption {{ background: transparent; }}
 QWidget#greyGrid {{ background: {c["canvas"]}; }}
 QToolButton#flatIcon:pressed {{ background: {c["press"]}; }}

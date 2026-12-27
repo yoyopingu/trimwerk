@@ -14,12 +14,13 @@ nothing to choose a mode between.
 """
 from contextlib import ExitStack
 from PyQt6 import sip
-from PyQt6.QtCore import Qt, QRect, QRectF
+from PyQt6.QtCore import Qt, QRect, QRectF, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QPen, QPixmap
-from PyQt6.QtWidgets import QVBoxLayout, QGroupBox, QCheckBox, QLabel
+from PyQt6.QtWidgets import QVBoxLayout, QGroupBox, QCheckBox, QLabel, QPushButton
 from tools._base import BasePanel, make_label
 from tools.source_lifetime import _lease_source_paths, _release_source_paths
 from tools.app_state import AppState
+from tools.controls import LayoutSwitch
 from tools.i18n import tr
 from tools.jobs import submit
 from tools.panels._shared import PaperFormatSelector, _visible_size, PreviewPane, PreviewPageBar, MM_TO_PT
@@ -41,11 +42,15 @@ class ImposePanel(BasePanel):
     ICON, INK     = "book", "c"
     NEEDS_DOCUMENT = True
     SUBTITLE      = "Seiten für Hefte anordnen"
+    RUN_LABEL     = "Broschüre erstellen …"
+
+    crop_requested = pyqtSignal()
 
     def __init__(self, parent=None):
         self._sheet_index = 0
         self._sides = []
         self._sizes = []
+        self._problem = None        # why the sheet on show cannot be made
         self._metadata_key = None
         self._pending_key = None
         self._metadata_job = None
@@ -58,9 +63,20 @@ class ImposePanel(BasePanel):
 
     def _setup(self):
         right = self.setup_split_view()
+        self.use_side_switch(LayoutSwitch(book=True))
+        self._switch.crop.clicked.connect(self.crop_requested)
+        self._summary = make_label("", dim=True)
+        self._footer_rows.insertWidget(0, self._summary)
+        self._problem_label = QLabel()
+        self._problem_label.setObjectName("layoutProblem")
+        self._problem_label.setTextFormat(Qt.TextFormat.PlainText)
+        self._problem_label.setWordWrap(True)
+        self._problem_label.hide()
+        self._footer_rows.insertWidget(1, self._problem_label)
         self._pane = PreviewPane(
             lambda w, h, z: self._render_preview(w, h, z, async_load=True),
-            page_step=self._step_sheet)
+            page_step=self._step_sheet, rulers=True,
+            guide_page=lambda: ("booklet", self._sheet_index))
         self._preview = self._pane.label
         self._preview_info = self._pane.info
         self._sheet_bar = PreviewPageBar('Blattseite')
@@ -68,6 +84,13 @@ class ImposePanel(BasePanel):
         self._sheet_status = QLabel()
         self._sheet_status.setObjectName('dimLabel')
         self._pane.add_navigation(self._sheet_bar, self._sheet_status)
+        # The same column as on the other side. A booklet has no single page.
+        single = self._pane.navigation.add_tool(
+            "one", tr("Einzelne Seite zeigen"), line_before=True)
+        single.setEnabled(False)
+        sheet = self._pane.navigation.add_tool("grid", tr("Druckbogen zeigen"))
+        sheet.setChecked(True)
+        sheet.clicked.connect(lambda: sheet.setChecked(True))
         self._set_sheet_range()
         right.layout().addWidget(self._pane)
         self._apply_theme()
@@ -91,6 +114,7 @@ class ImposePanel(BasePanel):
         self._metadata_key = self._pending_key = self._metadata_error = None
         self._sizes = []
         self._sides = []
+        self._show_problem(None)
         self._sheet_index = 0
         self._set_sheet_range()
         self._pane.refresh()
@@ -108,6 +132,30 @@ class ImposePanel(BasePanel):
         self._sheet_status.setText(tr('Blatt {p0} / {p1} · {p2}').format(
             p0=self._sheet_index // 2 + 1 if total else 0, p1=total // 2,
             p2=tr('Vorderseite') if self._sheet_index % 2 == 0 else tr('Rückseite')))
+        self._summary.setText(self._summary_text())
+
+    def _summary_text(self):
+        total = sum(page is not None for side in self._sides for page in side)
+        if not total:
+            return ""
+        sheets = len(self._sides) // 2
+        blank = sum(len(side) for side in self._sides) - total
+        text = (tr("{p0} Seiten auf 1 Bogen, beidseitig.") if sheets == 1
+                else tr("{p0} Seiten auf {p1} Bögen, beidseitig.")).format(p0=total, p1=sheets)
+        if blank:
+            text += " " + (tr("Eine Seite bleibt leer.") if blank == 1
+                           else tr("{p0} Seiten bleiben leer.").format(p0=blank))
+        return text
+
+    def _can_run(self):
+        return not self._problem
+
+    def _show_problem(self, problem):
+        self._problem = problem
+        self._problem_label.setText(f"⚠  {problem}" if problem else "")
+        self._problem_label.setVisible(bool(problem))
+        if not getattr(self, "_async_running", False):
+            self.run_btn.setEnabled(self._can_run())
 
     def _show_sheet(self, index):
         self._cancel_images()
@@ -206,12 +254,12 @@ class ImposePanel(BasePanel):
         self._set_sheet_range()
         page_w, page_h = _largest_size(sizes)
         sheet_w, sheet_h = self.out_fmt.target_size_pt() or (page_w * 2, page_h)
+        self._pane.sheet_size_pt = sheet_w, sheet_h
+        self.out_fmt.show_size(sheet_w, sheet_h)
         fit = self.norm_check.isChecked()
-        if not fit:
-            problem = full_scale_problem(page_w, page_h, sheet_w / 2, sheet_h,
-                                         need_w=page_w * 2, need_h=page_h)
-            if problem:
-                return None, problem
+        # Refused above the button, but still drawn: what does not fit is seen.
+        self._show_problem(None if fit else full_scale_problem(
+            page_w, page_h, sheet_w / 2, sheet_h, need_w=page_w * 2, need_h=page_h))
         scale = self._pane.page_scale(min(avail_w / sheet_w, avail_h / sheet_h), zoom)
         px_w, px_h = max(1, int(sheet_w * scale)), max(1, int(sheet_h * scale))
         area = self._pane.begin_sheet(px_w, px_h)
@@ -228,6 +276,8 @@ class ImposePanel(BasePanel):
             width, height = max(1, int(pw * factor * scale)), max(1, int(ph * factor * scale))
             rect = QRect(int((slot + .5) * sheet_w / 2 * scale - width / 2),
                          int(sheet_h * scale / 2 - height / 2), width, height)
+            painter.setClipRect(QRectF(slot * sheet_w / 2 * scale, 0,
+                                       sheet_w / 2 * scale, sheet_h * scale))
             image = self._page_image(sources[page], sizes[page], width)
             if image is None:
                 paint_page_number(painter, rect, sources[page][1])
@@ -236,10 +286,14 @@ class ImposePanel(BasePanel):
                 self._pane.draw_page(painter, sources[page], QRectF(rect), image)
             painter.setPen(QPen(QColor(_TV['acc']), 1))
             painter.drawRect(rect.adjusted(0, 0, -1, -1))
+        painter.setClipping(False)
         painter.setPen(QPen(QColor(_TV['dim']), 1, Qt.PenStyle.DashLine))
         painter.drawLine(px_w // 2, 0, px_w // 2, px_h)
         painter.end()
-        info = f'{sheet_w / MM_TO_PT:.0f}×{sheet_h / MM_TO_PT:.0f} mm'
+        shown = [str(page + 1) for page in self._sides[self._sheet_index] if page is not None]
+        info = (tr("Seiten {p0} und {p1}").format(p0=shown[0], p1=shown[1]) if len(shown) == 2
+                else f"{tr('Seite')} {shown[0]}" if shown else tr("Leere Seite"))
+        info += f'  ·  {sheet_w / MM_TO_PT:.0f}×{sheet_h / MM_TO_PT:.0f} mm'
         if pending:
             info += ' · ' + tr('rendert …')
         return pm, info
@@ -266,21 +320,41 @@ class ImposePanel(BasePanel):
         self.AUTO_FORMAT = tr("Wie Quellseite × 2  (automatisch)")
         self.out_fmt = PaperFormatSelector(after=[self.AUTO_FORMAT])
         self.out_fmt.set_format(self.AUTO_FORMAT)
-        self.out_fmt.changed.connect(lambda: self._pane.refresh())
+        self.out_fmt.changed.connect(self._settings_changed)
         ol.addWidget(self.out_fmt)
         ol.addWidget(make_label(tr(
-            "Der Bogen, auf den gedruckt wird. Zwei Seiten liegen nebeneinander\n"
-            "darauf — A3 quer nimmt also zwei A4-Seiten auf."), dim=True))
+            "Der Bogen, auf den gedruckt wird. Zwei Seiten liegen nebeneinander "
+            "darauf, A3 quer nimmt also zwei A4-Seiten auf."), dim=True))
         layout.addWidget(ob)
 
         nb = QGroupBox(tr("Seiten normalisieren")); nl = QVBoxLayout(nb)
         nl.addWidget(make_label(tr(
-            "Alle Seiten werden auf ihre Hälfte des Bogens gebracht\n"
-            "(Proportionen bleiben erhalten, Rand wird aufgefüllt)."), dim=True))
+            "Alle Seiten werden auf ihre Hälfte des Bogens gebracht. "
+            "Proportionen bleiben erhalten, der Rand wird aufgefüllt."), dim=True))
         self.norm_check = QCheckBox(tr("Vor dem Ausschießen normalisieren"))
         self.norm_check.setChecked(True); nl.addWidget(self.norm_check)
-        self.norm_check.toggled.connect(lambda: self._pane.refresh())
+        self.norm_check.toggled.connect(self._settings_changed)
         layout.addWidget(nb)
+        self._reset = QPushButton(tr("Zurücksetzen"))
+        self._reset.setObjectName("secondaryBtn")
+        self._reset.clicked.connect(self._reset_values)
+
+    def build_action_row(self, row):
+        row.addWidget(self._reset)
+        super().build_action_row(row)
+
+    def _busy_changed(self, busy):
+        self._reset.setEnabled(not busy)
+
+    def _settings_changed(self, *_):
+        # A hidden preview does not draw, and what was refused may be fine now.
+        self._show_problem(None)
+        self._pane.refresh()
+
+    def _reset_values(self):
+        self.out_fmt.set_format(self.AUTO_FORMAT)
+        self.out_fmt.landscape.setChecked(False)
+        self.norm_check.setChecked(True)
 
     def _run_action(self):
         src = self.require_pdf()

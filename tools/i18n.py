@@ -1477,6 +1477,13 @@ _EN: dict[str, str] = {
     "{p0} Seiten werden umgewandelt.": "{p0} pages will be converted.",
     "Bereich ab Seite {p0}: jetzt die letzte Seite anklicken":
         "Range from page {p0}: now click the last page",
+    # Layout and its booklet side
+    "Broschüre erstellen …": "Create booklet …",
+    "{p0} Seiten auf 1 Bogen, beidseitig.": "{p0} pages on 1 sheet, double-sided.",
+    "{p0} Seiten auf {p1} Bögen, beidseitig.": "{p0} pages on {p1} sheets, double-sided.",
+    "Eine Seite bleibt leer.": "One page stays blank.",
+    "{p0} Seiten bleiben leer.": "{p0} pages stay blank.",
+    "Seiten {p0} und {p1}": "Pages {p0} and {p1}",
     # The column at the right edge
     "Vorherige Seiten": "Previous pages",
     "Nächste Seiten": "Next pages",
@@ -1794,14 +1801,14 @@ _EN: dict[str, str] = {
     "Seiten in Falzreihenfolge auf größere Bögen ausschießen.":
         "Impose pages onto larger sheets in folding order.",
     "Wie Quellseite × 2  (automatisch)": "Same as source page × 2  (automatic)",
-    "Der Bogen, auf den gedruckt wird. Zwei Seiten liegen nebeneinander\n"
-    "darauf — A3 quer nimmt also zwei A4-Seiten auf.":
+    "Der Bogen, auf den gedruckt wird. Zwei Seiten liegen nebeneinander "
+    "darauf, A3 quer nimmt also zwei A4-Seiten auf.":
         "The sheet that goes through the printer. Two pages sit side by side "
-        "on it — A3 landscape therefore takes two A4 pages.",
-    "Alle Seiten werden auf ihre Hälfte des Bogens gebracht\n"
-    "(Proportionen bleiben erhalten, Rand wird aufgefüllt).":
-        "Every page is fitted to its half of the sheet\n"
-        "(proportions are kept, the remainder is padded).",
+        "on it, so A3 landscape takes two A4 pages.",
+    "Alle Seiten werden auf ihre Hälfte des Bogens gebracht. "
+    "Proportionen bleiben erhalten, der Rand wird aufgefüllt.":
+        "Every page is fitted to its half of the sheet. "
+        "Proportions are kept, the remainder is padded.",
     "Seiten in Falzreihenfolge auf größere Bögen ausschießen": "Impose pages onto larger sheets in folding order",
     "Vor dem Ausschießen normalisieren": "Normalize before imposing",
     "Die PDF hat keine Seiten.": "The PDF has no pages.",

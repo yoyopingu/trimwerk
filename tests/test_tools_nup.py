@@ -905,8 +905,8 @@ def test_booklet_accounts_for_widest_and_tallest_pages_separately():
         # A sheet that holds the largest-area square still clips the wide page.
         panel.out_fmt.set_format("Benutzerdefiniert (mm)")
         panel.out_fmt.set_custom_size(600 / MM, 300 / MM)
-        image, problem = panel._render_preview(400, 400, 1.0)
-        assert image is None and problem
+        image, _ = panel._render_preview(400, 400, 1.0)
+        assert image is not None and panel._problem and not panel.run_btn.isEnabled()
         try:
             panel._run_action()
         except ValueError:

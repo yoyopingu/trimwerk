@@ -524,6 +524,15 @@ class BasePanel(QWidget):
         host.setMaximumWidth(scroll.maximumWidth())
         return host
 
+    def use_side_switch(self, switch):
+        """For a tool that is one side of a view: the switch between the two
+        stands where the others have their title."""
+        self._title_label.hide()
+        self._switch = switch
+        head = self._tool_header.layout()
+        head.setContentsMargins(18, 12, 18, 4)
+        head.addWidget(switch)
+
     def show_back_button(self):
         """For a tool opened from the list, which its column has replaced."""
         button = getattr(self, "back_btn", None)    # a plugin may build its own

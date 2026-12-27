@@ -264,6 +264,13 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
 - Graustufen is the second side of "Seiten verwalten" and not in the tool list.
   `PagesSwitch` stands at the same place on both sides, so both columns are 296
   wide. The panel stays one per window; the page manager is one per tab.
+- Broschüre is the second side of Layout in the same way (`LayoutSwitch`,
+  `BasePanel.use_side_switch()`) and not in the tool list either. Layout opens on
+  the side that was used last. A sheet too small for the pages is still drawn;
+  the reason stands above the button, which is off.
+- `PaperFormatSelector` always shows its size fields. They are grey and say how
+  large the sheet is (`show_size()`), until "Benutzerdefiniert" is chosen. That
+  brings back the size typed in last, so write other values after it.
 - `GreyGrid` (`tools/panels/_grey_grid.py`) paints its cards itself. The frame
   says what a page becomes: neutral is grey, petrol is colour, thin was found by
   Folio, thick was set by hand, dashed is grey in the file already. Shift takes
@@ -676,8 +683,8 @@ The live dialog has moved on purpose. Do not revert these to match the HTML:
   `/NeedAppearances`, and a naive page subset drops `/AcroForm`. Both used
   to print empty boxes.
 
-**N-Up Layout** lives in **Zuschneiden / Skalieren**, and **Broschüre /
-Ausschießen** has its own sidebar entry. The dialog's imposition is print-time
+**N-Up Layout** lives in **Zuschneiden / Skalieren**, and **Broschüre** is the
+other side of Layout. The dialog's imposition is print-time
 only.
 
 ## Tests, the heap fault

@@ -1,11 +1,16 @@
 """Option sections and measurement editors in Scale/Crop."""
-from PyQt6.QtCore import Qt, QSignalBlocker, pyqtSignal
+from PyQt6.QtCore import QRectF, Qt, QSignalBlocker, pyqtSignal
+from PyQt6.QtGui import QColor, QPainter
 from PyQt6.QtWidgets import (QCheckBox, QGridLayout, QHBoxLayout,
                              QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 
 from tools.i18n import tr
+from tools.icons import paint_icon
 from tools.panels._shared import MM_TO_PT, CompactSpinBox, size_text
-from tools.viewer.box_overlay import BOX_COLOURS
+from tools.theme import _TV
+
+# The outlines lie on white paper and keep one colour; these follow the theme.
+_STRIPES = {"MediaBox": "low", "BleedBox": "bleed", "TrimBox": "trim"}
 
 
 def measurement(name, minimum=0, maximum=2000):
@@ -87,13 +92,55 @@ class Insets(QWidget):
         return tuple(field.value() * MM_TO_PT for field in self.fields)
 
 
+class _Stripe(QWidget):
+    """The colour of a PDF box, which its outline on the page has too."""
+
+    def __init__(self, token):
+        super().__init__()
+        self._token = token
+        self.setFixedSize(3, 30)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(_TV[self._token]))
+        painter.drawRoundedRect(self.rect(), 1.5, 1.5)
+        painter.end()
+
+
+class _HeaderSign(QWidget):
+    """The arrow of a section that opens, or the switch of one that is on or off."""
+
+    def __init__(self, button, switch):
+        super().__init__()
+        self._button, self._switch = button, switch
+        self.setFixedSize(*((32, 18) if switch else (16, 16)))
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        button.toggled.connect(self.update)
+
+    def paintEvent(self, event):
+        on = self._button.isChecked()
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if self._switch:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(_TV["acc" if on else "low"]))
+            painter.drawRoundedRect(self.rect(), 9, 9)
+            painter.setBrush(QColor(_TV["on_acc" if on else "panel"]))
+            painter.drawEllipse(QRectF(16 if on else 2, 2, 14, 14))
+        else:
+            paint_icon(painter, "down" if on else "right", QRectF(self.rect()), _TV["mid"])
+        painter.end()
+
+
 class BoxSection(QWidget):
     """A keyboard-focusable header keeps the output measurements in view.
 
     `name` selects the outline colour for PDF boxes. A section without a
     corresponding box can omit the colour stripe and secondary label.
     """
-    def __init__(self, title, name, label=None):
+    def __init__(self, title, name, label=None, switch=False):
         super().__init__()
         self.setObjectName("boxSection")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
@@ -107,13 +154,10 @@ class BoxSection(QWidget):
         self.button.setAccessibleName(f"{title} · {display}" if display else title)
         self.button.setCursor(Qt.CursorShape.PointingHandCursor)
         header = QHBoxLayout(self.button)
-        header.setContentsMargins(12, 6, 12, 6)
+        header.setContentsMargins(0, 3, 4, 3)
         header.setSpacing(9)
         if name:
-            stripe = QLabel()
-            stripe.setFixedSize(4, 28)
-            stripe.setStyleSheet(f"background:{BOX_COLOURS[name]};border-radius:2px;")
-            header.addWidget(stripe)
+            header.addWidget(_Stripe(_STRIPES[name]))
         heading = QVBoxLayout()
         heading.setSpacing(1)
         self.caption = QLabel(title)
@@ -128,16 +172,15 @@ class BoxSection(QWidget):
         self.size_label = QLabel("—")
         self.size_label.setObjectName("boxSize")
         header.addWidget(self.size_label)
-        self.arrow = QLabel("▸")
-        header.addWidget(self.arrow)
+        header.addWidget(_HeaderSign(self.button, switch))
         for label in self.button.findChildren(QLabel):
             label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self.button.setFixedHeight(52)
+        self.button.setFixedHeight(44)
         layout.addWidget(self.button)
         self.body = QWidget()
         self.body.setObjectName("boxBody")
         self.form = QVBoxLayout(self.body)
-        self.form.setContentsMargins(12, 10, 12, 12)
+        self.form.setContentsMargins(12 if name else 0, 4, 0, 8)
         self.form.setSpacing(6)
         layout.addWidget(self.body)
         self.body.hide()
@@ -145,7 +188,6 @@ class BoxSection(QWidget):
 
     def _expand(self, checked):
         self.body.setVisible(checked)
-        self.arrow.setText("▾" if checked else "▸")
 
     def set_size(self, width, height):
         text = size_text(width, height)

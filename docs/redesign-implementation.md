@@ -36,7 +36,7 @@ is built, and by which rules. Tick a stage when it is finished and committed.
        replaces the Protokoll box. Greyed-out list when no document is open.
 4. [x] **Right column.** Own scrollbar and own tools for each view.
 5. [x] **Seiten verwalten** with the switch Seiten | Graustufen.
-6. [ ] **Layout** with the switch Zuschneiden / Skalieren | Broschüre.
+6. [x] **Layout** with the switch Zuschneiden / Skalieren | Broschüre.
 7. [ ] **Editing column and check report.**
 8. [ ] **Dateien öffnen**, for sorting and merging.
 9. [ ] **Waiting, errors, closing, printing.** Holds most of the new behaviour,

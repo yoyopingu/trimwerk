@@ -698,8 +698,9 @@ class PreviewPane(GuideHost, QWidget):
 
 
 class PaperFormatSelector(QWidget):
-    """A paper-size dropdown, with a width x height row that appears when the
-    user picks "Benutzerdefiniert (mm)".
+    """A paper-size dropdown with a width x height row below it. The row can be
+    edited with "Benutzerdefiniert (mm)"; otherwise it says how large the
+    chosen sheet is (`show_size`), in grey.
 
     Crop/Scale had this and N-Up did not, so the same choice was offered in one
     tool and not the other. One widget now, and the paper list comes from
@@ -749,10 +750,12 @@ class PaperFormatSelector(QWidget):
             s.setSuffix(" mm")
             s.setFixedWidth(90)
             s.setValue(value)                     # set BEFORE connecting
-            signal = self.dimensions_edited if always_show_dimensions else self.changed
-            s.valueChanged.connect(lambda _: signal.emit())
+            s.valueChanged.connect(self._size_typed)
             return s
 
+        # The operator's own size, put aside while the row shows another sheet.
+        self._own_mm = width_mm, height_mm
+        self._was_custom = False
         self.width_mm = spin(width_mm)
         self.height_mm = spin(height_mm)
         self._w_lbl = QLabel(tr("B")); self._w_lbl.setObjectName("dimLabel")
@@ -851,13 +854,31 @@ class PaperFormatSelector(QWidget):
         if idx >= 0:
             self.combo.setCurrentIndex(idx)
 
+    def _size_typed(self, *_):
+        if self._always_show_dimensions:
+            self.dimensions_edited.emit()
+        else:
+            self.changed.emit()
+
+    def show_size(self, width, height):
+        """The sheet that comes out, in points, unless it is typed in here."""
+        if self._always_show_dimensions or self.is_custom():
+            return
+        for field, points in ((self.width_mm, width), (self.height_mm, height)):
+            with QSignalBlocker(field):
+                field.setValue(points / MM_TO_PT)
+
     def set_custom_size(self, width_mm, height_mm):
+        if not self.is_custom():
+            self._own_mm = width_mm, height_mm
         with QSignalBlocker(self.width_mm), QSignalBlocker(self.height_mm):
             self.width_mm.setValue(width_mm)
             self.height_mm.setValue(height_mm)
         self.changed.emit()
 
     def _orientation_changed(self):
+        if not self.is_custom():
+            self._sync_custom_row()
         if self._always_show_dimensions and self.is_custom():
             self.set_custom_size(self.height_mm.value(), self.width_mm.value())
         else:
@@ -875,8 +896,20 @@ class PaperFormatSelector(QWidget):
         self.changed.emit()
 
     def _sync_custom_row(self):
-        show = self._always_show_dimensions or self.is_custom()
+        usable = self._always_show_dimensions or self.is_custom()
         for w in (self.width_mm, self.height_mm, self._w_lbl, self._h_lbl):
-            w.setVisible(show)
+            w.setEnabled(usable)
+        if not self._always_show_dimensions:
+            custom, was_custom = self.is_custom(), self._was_custom
+            self._was_custom = custom
+            if was_custom and not custom:
+                self._own_mm = self.width_mm.value(), self.height_mm.value()
+            if custom:
+                if not was_custom:
+                    for field, value in zip((self.width_mm, self.height_mm), self._own_mm):
+                        with QSignalBlocker(field):
+                            field.setValue(value)
+            elif self.target_size_pt() is not None:
+                self.show_size(*self.target_size_pt())
         # Nothing to turn when the entry is not a sheet.
         self.landscape.setEnabled(self.special() is None)

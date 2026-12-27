@@ -8,10 +8,11 @@ from tools.render.queue import _ThumbSignals, _ThumbTask, _render_queue, _thumb_
 from tools.theme import INK, PAPER, _TV
 from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QHBoxLayout, QLabel,
                              QPushButton, QSpinBox, QWidget)
-from PyQt6.QtCore import Qt, QRect, QRectF, QPointF, QSignalBlocker
+from PyQt6.QtCore import pyqtSignal, Qt, QRect, QRectF, QPointF, QSignalBlocker
 from PyQt6.QtGui import QBrush, QColor, QPainter, QPen, QPixmap, QRegion
 from PyQt6 import sip
 from tools.app_state import AppState
+from tools.controls import LayoutSwitch
 from tools._base import BasePanel, make_separator
 from tools.source_lifetime import _lease_source_paths, _release_source_paths
 from tools.i18n import tr
@@ -58,6 +59,8 @@ class CropResizePanel(BasePanel):
     SUBTITLE      = ""
     RUN_LABEL     = "Ausführen"
 
+    booklet_requested = pyqtSignal()
+
     def __init__(self, parent=None):
         self._media_target = None
         self._crop_target = None
@@ -82,6 +85,8 @@ class CropResizePanel(BasePanel):
         self._preview_index = 0
         self._page_positions = []
         right_w = self.setup_split_view()
+        self.use_side_switch(LayoutSwitch(book=False))
+        self._switch.book.clicked.connect(self.booklet_requested)
         self._footer_rows.insertLayout(0, self._scope)
         # Beside the button it switches off, and outside the scrolling options.
         self._problem_label = QLabel()
@@ -242,22 +247,23 @@ class CropResizePanel(BasePanel):
         self._page_bar.setValue(self._page_bar.value() + direction)
 
     def build_ui(self, layout):
+        layout.setSpacing(3)
         self.media = BoxSection(tr("Papierformat"), "MediaBox", tr("Blattgröße"))
         self.sheet = BoxSection(tr("Beschnitt"), "BleedBox")
         self.trim = BoxSection(tr("Endformat"), "TrimBox")
         self.sections = (self.media, self.sheet, self.trim)
-        self.nup = BoxSection(tr("N-Up Layout"), "", tr("Aus"))
+        self.nup = BoxSection(tr("N-Up Layout"), "", tr("Aus"), switch=True)
         self.nup.button.setAccessibleName(tr("N-Up Layout"))
         self._section_group = QButtonGroup(self)
         for section in self.sections:
             self._section_group.addButton(section.button)
+            if section is not self.media:
+                layout.addWidget(make_separator())
             layout.addWidget(section)
-        layout.addSpacing(5)
         divider = make_separator()
         divider.setObjectName("nupDivider")
         divider.setFixedHeight(1)
         layout.addWidget(divider)
-        layout.addSpacing(5)
         layout.addWidget(self.nup)
         self.media.button.setChecked(True)
 
@@ -267,7 +273,6 @@ class CropResizePanel(BasePanel):
         self._build_nup_controls()
         for selector in (self._crop_format, self._media_format, self._trim_format,
                          self.out_fmt):
-            selector.landscape.setVisible(selector.target_size_pt() is not None)
             # Leave room for four-digit stock sizes and the unit at 340 px.
             for field in (selector.width_mm, selector.height_mm):
                 field.setFixedWidth(112)
@@ -335,7 +340,6 @@ class CropResizePanel(BasePanel):
 
     def _build_nup_controls(self):
         self._sheet_index = 0
-        self.nup.button.setProperty("nupToggle", True)
         self.nup.button.setToolTip(tr("Zum Ein- oder Ausschalten von N-Up anklicken."))
         options = self.nup.form
         self.nup_use_preparation = QCheckBox(tr("Zuschneiden / Skalieren anwenden"))
@@ -445,7 +449,6 @@ class CropResizePanel(BasePanel):
         self._update_preview()
 
     def _nup_stock_changed(self):
-        self.out_fmt.landscape.setVisible(self.out_fmt.target_size_pt() is not None)
         self._update_preview()
 
     def _gap_link_changed(self, *_):
@@ -571,7 +574,6 @@ class CropResizePanel(BasePanel):
             self._crop_target = None
         if size is not None:
             self._set_bleed_fields_mm(size[0] / MM_TO_PT, size[1] / MM_TO_PT)
-        self._crop_format.landscape.setVisible(size is not None)
         self._crop_scale.setEnabled(self._bleed_scales_content())
         self._update_preview()
 
@@ -617,7 +619,6 @@ class CropResizePanel(BasePanel):
         size = self._trim_format.target_size_pt()
         if size is not None:
             self._set_trim_fields_mm(size[0] / MM_TO_PT, size[1] / MM_TO_PT)
-        self._trim_format.landscape.setVisible(size is not None)
         self._update_preview()
 
     def _reset_trim_size(self):
@@ -719,27 +720,19 @@ class CropResizePanel(BasePanel):
         t = _TV
         super()._apply_theme()
         self._tool_left_w.setStyleSheet(self._tool_left_w.styleSheet() + f"""
-            QWidget#boxSection {{background:{t['panel_bg']};border:1px solid {t['border']};
-                                 border-radius:7px;}}
+            QWidget#boxSection {{background:transparent;border:none;}}
             QWidget#boxBody, QWidget#boxBody > QWidget, QPushButton#boxHeader QLabel {{
                 background:transparent;
             }}
-            QPushButton#boxHeader {{background:{t['btn_bg']};border:1px solid transparent;
+            QPushButton#boxHeader {{background:transparent;border:1px solid transparent;
                                     border-radius:6px;padding:0;}}
             QPushButton#boxHeader:hover {{background:{t['hover']};}}
-            QPushButton#boxHeader:checked {{background:{t['sel_bg']};}}
             QPushButton#boxHeader:focus {{border:1px solid {t['acc']};}}
             QLabel#boxTitle {{font-weight:600;font-size:13px;}}
             QLabel#boxName {{font-size:11px;color:{t['dim']};}}
             QLabel#boxSize {{font-size:12px;color:{t['text']};}}
-            QFrame#separator {{border:none;background:{t['border']};}}
-            QPushButton#boxHeader[nupToggle="true"] QLabel#boxName {{
-                padding:1px 5px;border:1px solid {t['border']};border-radius:4px;
-            }}
-            QPushButton#boxHeader[nupToggle="true"]:checked QLabel#boxName {{
-                color:{t['text']};border-color:{t['acc']};
-            }}
-            QFrame#nupDivider {{border:none;background:{t['acc']};}}
+            QFrame#separator {{border:none;background:{t['line']};}}
+            QFrame#nupDivider {{border:none;background:{t['border']};}}
             QWidget#boxBody QDoubleSpinBox, QWidget#boxBody QComboBox {{
                 min-height:30px;background:{t['input_bg']};
             }}
@@ -747,12 +740,6 @@ class CropResizePanel(BasePanel):
             QWidget#boxBody QPushButton#secondaryBtn:checked {{
                 background:{t['sel_bg']};border-color:{t['acc']};
             }}
-        """)
-        self._tool_footer.setStyleSheet(self._tool_footer.styleSheet() + f"""
-            QFrame#separator {{border:none;background:{t['border']};}}
-            QLabel#layoutProblem {{background:rgba(217,32,32,36);color:{t['text']};
-                                   border:1px solid rgb(217,32,32);border-radius:6px;
-                                   padding:7px 9px;}}
         """)
         self._preview.setStyleSheet(f"background:{t['card_bg']};")
         # The preview is a pixmap painted over that label, and it paints its own
@@ -802,7 +789,6 @@ class CropResizePanel(BasePanel):
         self.out_fmt.reset()
         with QSignalBlocker(self.out_fmt):
             self.out_fmt.landscape.setChecked(False)
-        self.out_fmt.landscape.hide()
         self._nup_edges.link.setChecked(True)
         for field in self._nup_edges.fields:
             field.setValue(_NUP_EDGE_MM)
@@ -820,7 +806,6 @@ class CropResizePanel(BasePanel):
             with QSignalBlocker(selector):
                 selector.reset()
                 selector.landscape.setChecked(False)
-                selector.landscape.hide()
         with QSignalBlocker(self._media_pct):
             self._media_pct.setValue(100)
         with QSignalBlocker(self._crop_scale):
@@ -845,7 +830,6 @@ class CropResizePanel(BasePanel):
         """React to MediaBox format / custom-size / orientation changes."""
         size = self._media_format.target_size_pt()
         self._media_target = ("size", size) if size is not None else None
-        self._media_format.landscape.setVisible(size is not None)
         if size is None:
             for field in self._crop_edges.fields:
                 with QSignalBlocker(field):
@@ -872,7 +856,6 @@ class CropResizePanel(BasePanel):
         instruction in other units; the percentage readout tracks any of them.
         """
         self._media_target = ("percent", val / 100.0)
-        self._media_format.landscape.setVisible(True)
         with QSignalBlocker(self._media_format.landscape):
             self._media_format.landscape.setChecked(False)
         size = self._current_preview_size()
@@ -898,9 +881,10 @@ class CropResizePanel(BasePanel):
             custom = fmt.combo.findText(tr("Benutzerdefiniert (mm)"))
             if custom >= 0:
                 fmt.combo.setCurrentIndex(custom)
+            # First, because it brings back the size that was typed in last.
+            fmt._sync_custom_row()
             fmt.width_mm.setValue(width_pt / MM_TO_PT)
             fmt.height_mm.setValue(height_pt / MM_TO_PT)
-            fmt._sync_custom_row()
         finally:
             for control, was_blocked in zip(controls, blocked):
                 control.blockSignals(was_blocked)
@@ -938,7 +922,6 @@ class CropResizePanel(BasePanel):
             self._media_target = None
             with QSignalBlocker(self._media_format):
                 self._media_format.reset()
-                self._media_format.landscape.hide()
         self._update_preview()
 
     def _get_target_pages(self):
@@ -1247,6 +1230,7 @@ class CropResizePanel(BasePanel):
         """Returns the sheet, and whether every piece on it has its artwork."""
         width, height = stock
         self._pane.sheet_size_pt = stock
+        self.out_fmt.show_size(*stock)
         px_w, px_h = max(1, int(width * scale)), max(1, int(height * scale))
         result, painter = self._new_sheet(width, height, px_w, px_h)
         sheet = QRectF(0, 0, px_w, px_h)
@@ -1314,6 +1298,7 @@ class CropResizePanel(BasePanel):
         if sheet is not None:
             media_w, media_h = sheet
             self._pane.sheet_size_pt = sheet
+            self.out_fmt.show_size(*sheet)
             fit = self._pane.page_scale(
                 min(avail_w / media_w, avail_h / media_h), zoom)
             width, height = max(1, int(media_w * fit)), max(1, int(media_h * fit))
@@ -1455,6 +1440,7 @@ class CropResizePanel(BasePanel):
         if not bypass and not pending_boxes:
             self._show_page_box_sizes((media_w, media_h), press.bleed, press.trim)
         self._pane.sheet_size_pt = (media_w, media_h)
+        self._media_format.show_size(media_w, media_h)
         fit = self._fit(avail_w, avail_h, media_w, media_h)
         cs = self._pane.page_scale(fit, zoom)
         cw_px = max(1, int(media_w * cs))

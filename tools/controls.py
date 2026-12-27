@@ -115,15 +115,31 @@ class CommandRow(QPushButton):
         painter.end()
 
 
-class PagesSwitch(Segments):
-    """At the top of "Seiten verwalten": the pages, or their greyscale side.
-    Both sides carry one, so it does not move when it is used."""
+class _SideSwitch(Segments):
+    """The two sides of one view, at the top of its options column. Both sides
+    carry one, so it does not move when it is used. It says where one is; only
+    the main window changes that."""
+
+    def __init__(self, names, side):
+        self.buttons = [SegmentButton(name) for name in names]
+        super().__init__(*self.buttons, stretch=True)
+        for index, button in enumerate(self.buttons):
+            here = index == side
+            button.setChecked(here)
+            button.clicked.connect(lambda _=False, b=button, on=here: b.setChecked(on))
+
+
+class PagesSwitch(_SideSwitch):
+    """"Seiten verwalten": the pages, or what becomes grey."""
 
     def __init__(self, grey):
-        self.pages = SegmentButton(tr("Seiten"))
-        self.grey = SegmentButton(tr("Graustufen"))
-        super().__init__(self.pages, self.grey, stretch=True)
-        for button, on in ((self.pages, not grey), (self.grey, grey)):
-            button.setChecked(on)
-            # It says where one is. Only the main window changes that.
-            button.clicked.connect(lambda _=False, b=button, on=on: b.setChecked(on))
+        super().__init__((tr("Seiten"), tr("Graustufen")), int(grey))
+        self.pages, self.grey = self.buttons
+
+
+class LayoutSwitch(_SideSwitch):
+    """"Layout": single pages and N-Up, or a booklet."""
+
+    def __init__(self, book):
+        super().__init__((tr("Zuschneiden / Skalieren"), tr("Broschüre")), int(book))
+        self.crop, self.book = self.buttons

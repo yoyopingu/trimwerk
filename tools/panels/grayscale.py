@@ -426,12 +426,8 @@ class GrayscalePanel(BasePanel):
 
     def _setup(self):
         right_w = self.setup_split_view()
-        # The switch stands where a tool has its title.
-        self._title_label.hide()
-        self._switch = PagesSwitch(grey=True)
+        self.use_side_switch(PagesSwitch(grey=True))
         self._switch.pages.clicked.connect(self.pages_requested)
-        self._tool_header.layout().setContentsMargins(18, 12, 18, 4)
-        self._tool_header.layout().addWidget(self._switch)
         self._count_label = make_label("", dim=True)
         self._footer_rows.insertWidget(0, self._count_label)
 
