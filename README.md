@@ -18,7 +18,7 @@ finished yet.
 On Arch, Debian/Ubuntu, Fedora or openSUSE:
 
 ```bash
-git clone https://github.com/yoyopingu/vibecoded-pdf-editor-for-printing-linux-native-.git folio
+git clone https://github.com/yoyopingu/folio-pdf.git folio
 cd folio
 ./install.sh
 ```
