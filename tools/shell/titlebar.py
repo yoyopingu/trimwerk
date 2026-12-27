@@ -4,9 +4,9 @@ move the window by, and the window buttons.
 """
 from PyQt6.QtWidgets import QWidget, QHBoxLayout, QMenu
 from PyQt6.QtCore import Qt, QPoint
-from PyQt6.QtGui import QKeySequence, QAction, QActionGroup
+from PyQt6.QtGui import QKeySequence, QAction
 from tools.controls import IconButton
-from tools.i18n import tr, get_language
+from tools.i18n import tr
 
 TITLE_HEIGHT = 44
 
@@ -110,36 +110,18 @@ class TitleBar(QWidget):
 
         # Einstellungen
         menu_settings = mb.addMenu(tr("Einstellungen"))
-        act_appear = QAction(tr("Darstellung…"), self)
-        act_appear.triggered.connect(self._win._open_appearance)
-        menu_settings.addAction(act_appear)
-        act_perf = QAction(tr("Leistung…"), self)
-        act_perf.setShortcut(QKeySequence("Ctrl+,"))
-        act_perf.triggered.connect(self._win._open_performance)
-        menu_settings.addAction(act_perf)
-        act_prepress = QAction(tr("Druckvorstufe…"), self)
-        act_prepress.triggered.connect(self._win._open_prepress)
-        menu_settings.addAction(act_prepress)
-        act_general = QAction(tr("Allgemein…"), self)
-        act_general.triggered.connect(self._win._open_general)
-        menu_settings.addAction(act_general)
-
-        # Sprache submenu
-        menu_lang = menu_settings.addMenu(tr("Sprache"))
-        language_group = QActionGroup(menu_lang)
-        language_group.setExclusive(True)
-        act_de = QAction(tr("Deutsch"), self)
-        act_de.setCheckable(True)
-        act_de.setChecked(get_language() == "de")
-        act_de.triggered.connect(lambda: self._win._set_language("de"))
-        language_group.addAction(act_de)
-        menu_lang.addAction(act_de)
-        act_en = QAction(tr("English"), self)
-        act_en.setCheckable(True)
-        act_en.setChecked(get_language() == "en")
-        act_en.triggered.connect(lambda: self._win._set_language("en"))
-        language_group.addAction(act_en)
-        menu_lang.addAction(act_en)
+        for section, label in (("look", tr("Darstellung…")), ("performance", tr("Leistung…")),
+                               ("prepress", tr("Druckvorstufe…")), ("paper", tr("Papierformate…")),
+                               ("general", tr("Allgemein…")), (None, ""),
+                               ("general", tr("Sprache…"))):
+            if section is None:
+                menu_settings.addSeparator()
+                continue
+            action = QAction(label, self)
+            action.triggered.connect(
+                lambda _=False, section=section: self._win.open_settings(section))
+            menu_settings.addAction(action)
+        menu_settings.actions()[0].setShortcut(QKeySequence("Ctrl+,"))
 
         # Hilfe
         menu_help = mb.addMenu(tr("Hilfe"))

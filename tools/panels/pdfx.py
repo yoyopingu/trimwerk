@@ -142,8 +142,12 @@ class PdfxOptions(QWidget):
                 p0=version, p1=name, p2=dpi))
 
     def _open_settings(self):
-        from tools.shell.settings import PrepressDialog
-        PrepressDialog(self.window()).exec()
+        from tools.shell.settings_window import SettingsWindow
+        dialog = SettingsWindow(self.window(), "prepress")
+        try:
+            dialog.exec()
+        finally:
+            dialog.deleteLater()
         self.refresh_condition()
 
     # ── the export ───────────────────────────────────────────────────────────

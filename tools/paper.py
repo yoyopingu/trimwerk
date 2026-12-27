@@ -60,6 +60,14 @@ _BUILTIN = (
     ("Folio",      612.00,  936.00),
 )
 
+# How the settings show them. Every built-in size is in one group.
+GROUPS = (
+    ("ISO A", ("A0", "A1", "A2", "A3", "A4", "A5", "A6")),
+    ("Rohbogen", ("SRA3", "SRA4", "RA3", "RA4")),
+    ("ISO B", ("B3", "B4", "B5")),
+    ("Nordamerika", ("Letter", "Legal", "Tabloid", "Executive", "Folio")),
+)
+
 _CUSTOM_KEY = "paper/custom"     # "name:w_pt:h_pt" per entry
 _HIDDEN_KEY = "paper/hidden"     # names the shop does not offer
 
@@ -181,8 +189,8 @@ def label(name):
             f"{size[1] / MM_TO_PT:.0f}mm)")
 
 
-def add_custom(name, w_mm, h_mm):
-    """Add or replace one of the shop's own sizes. Returns the name used."""
+def check_custom(name, w_mm, h_mm):
+    """The name an own size would get, or a ValueError that says what is wrong."""
     name = (name or "").strip()
     if not name:
         raise ValueError(tr("Ein Papierformat braucht einen Namen."))
@@ -194,6 +202,12 @@ def add_custom(name, w_mm, h_mm):
         raise ValueError(tr("{p0} ist bereits ein mitgeliefertes Format.").format(p0=name))
     if not (1.0 <= w_mm <= 5000.0 and 1.0 <= h_mm <= 5000.0):
         raise ValueError(tr("Die Blattmaße müssen zwischen 1 und 5000 mm liegen."))
+    return name
+
+
+def add_custom(name, w_mm, h_mm):
+    """Add or replace one of the shop's own sizes. Returns the name used."""
+    name = check_custom(name, w_mm, h_mm)
     kept = [e for e in _read_list(_CUSTOM_KEY)
             if e.rsplit(":", 2)[0] != name]
     kept.append(f"{name}:{w_mm * MM_TO_PT:.4f}:{h_mm * MM_TO_PT:.4f}")

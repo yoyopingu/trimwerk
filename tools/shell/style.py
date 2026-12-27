@@ -453,6 +453,20 @@ QPushButton#workspacePrint:disabled {{ background: {c["press"]}; color: {c["off"
 
 /* ── Switches ───────────────────────────────────────────── */
 QWidget#segments {{ background: {c["recess"]}; border-radius: 6px; }}
+QWidget#settingsList {{ background: {c["panel"]}; border-right: 1px solid {c["line"]}; }}
+QWidget#settingsPage {{ background: {c["panel"]}; }}
+QWidget#paperRow {{ background: transparent; }}
+QWidget#settingsFoot {{ background: {c["chrome"]}; border-top: 1px solid {c["line"]}; }}
+QFrame#thinLine {{ background: {c["line"]}; border: none; }}
+QPushButton#settingsSection {{
+    background: transparent; color: {c["ink"]}; border: 1px solid transparent;
+    border-radius: 6px; padding: 0 10px; min-height: 34px; text-align: left;
+}}
+QPushButton#settingsSection:hover {{ background: {c["hover"]}; }}
+QPushButton#settingsSection:checked {{
+    background: {c["soft"]}; color: {c["soft_ink"]}; font-weight: 600;
+}}
+QPushButton#settingsSection:focus {{ border-color: {c["acc"]}; }}
 QPushButton#segment {{
     background: transparent; color: {c["mid"]};
     border: 1px solid transparent; border-radius: 6px;

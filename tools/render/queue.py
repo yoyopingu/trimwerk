@@ -573,7 +573,7 @@ def prerender_enabled():
 
 def apply_performance_settings(prerender=True, thumb_bytes=None,
                                full_page_bytes=None):
-    """Apply performance settings at runtime (called from PerformanceDialog).
+    """Apply performance settings at runtime (called from the settings window).
 
     The two caches are bounded by memory, not by a number of entries: a
     rendered page is whatever its size and the window make it. Counting them

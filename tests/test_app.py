@@ -558,7 +558,8 @@ def test_every_performance_setting_changes_something():
     it claims to control actually moves."""
     from tools.render.queue import apply_performance_settings, prerender_enabled
     from tools.render.caches import _ThumbnailCache, _FullPageCache
-    from tools.shell.settings import AppSettings, PerformanceDialog
+    from tools.shell.settings import AppSettings
+    from tools.shell.settings_window import SettingsWindow
 
     before = (_ThumbnailCache.MAX_BYTES, _FullPageCache.MAX_BYTES,
               prerender_enabled())
@@ -579,7 +580,7 @@ def test_every_performance_setting_changes_something():
                                    full_page_bytes=before[1])
 
     # And nothing is left in the dialog that AppSettings cannot answer for.
-    dlg = PerformanceDialog()
+    dlg = SettingsWindow()
     try:
         s = AppSettings.get()
         for gone in ("speed_preset", "render_threads", "thumb_threads"):
@@ -716,38 +717,30 @@ def test_a_restricted_pdf_opens_and_a_locked_one_asks_for_the_password():
     return "restricted opens silently, locked asks once, wrong password refused"
 
 
-def test_enter_saves_a_settings_dialog_rather_than_discarding_it():
-    """Enter runs the tool in every panel; in a settings dialog it threw the
-    settings away.
-
-    Every QPushButton in a QDialog is autoDefault, so Qt made the first in tab
-    order the default — and _dlg_buttons adds Cancel before Save, so Cancel
-    was it in three of the four. The prepress dialog was worse: its default
-    was "Profil installieren…" further up the page, so Enter opened a file
-    picker. Found while giving the print dialog its Enter back; the same
-    defect, in a helper all four share.
-    """
+def test_enter_saves_the_settings_and_only_when_something_changed():
+    """Every QPushButton in a QDialog is autoDefault, so Qt made the first in
+    tab order the default: Enter threw the settings away or opened the file
+    picker of "Profil installieren…"."""
     from PyQt6.QtWidgets import QPushButton
-    from tools.shell import settings as S
+    from tools.shell.settings_window import SettingsWindow
 
-    for name in ("AppearanceDialog", "PerformanceDialog",
-                 "PrepressDialog", "GeneralDialog"):
-        dlg = getattr(S, name)()
-        try:
-            dlg.show(); _app.processEvents()
-            defaults = [b.text().strip() for b in dlg.findChildren(QPushButton)
-                        if b.isDefault()]
-            assert defaults == ["Speichern"], \
-                f"{name}: Enter would press {defaults}, not Save"
-            # Cancel keeps its own Enter, so tabbing to it and pressing Enter
-            # still means cancel rather than save.
-            cancel = [b for b in dlg.findChildren(QPushButton)
-                      if b.text().strip() == "Abbrechen"]
-            assert cancel and cancel[0].autoDefault(), \
-                f"{name}: a focused Cancel would save instead of cancelling"
-        finally:
-            dlg.close(); dlg.deleteLater(); _app.processEvents()
-    return "all four settings dialogs save on Enter"
+    window = SettingsWindow()
+    try:
+        window.show(); _app.processEvents()
+        assert [b for b in window.findChildren(QPushButton) if b.isDefault()] == [window.save_btn]
+        # A focused Cancel cancels on Enter.
+        assert window.cancel_btn.autoDefault()
+        assert not window.save_btn.isEnabled(), "there is nothing to save yet"
+        before = window._ram_spin.value()
+        window._ram_spin.setValue(before + 1)
+        assert window.save_btn.isEnabled() and window._changed_note.text()
+        window._ram_spin.setValue(before)
+        assert not window.save_btn.isEnabled() and not window._changed_note.text()
+        for key, _sign, _label in SettingsWindow.SECTIONS:
+            window.show_section(key)
+            assert window._nav[key].isChecked()
+    finally:
+        window.close(); window.deleteLater(); _app.processEvents()
 
 
 def test_a_decrypted_copy_is_private_and_does_not_outlive_its_tab():

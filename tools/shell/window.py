@@ -9,7 +9,7 @@ import os
 from PyQt6.QtWidgets import QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QStackedWidget, QScrollArea, QFrame, QLabel, QFileDialog, QMessageBox
 from PyQt6.QtCore import Qt, QTimer
 from tools._base import BasePanel
-from tools.i18n import tr, set_language
+from tools.i18n import tr
 from tools.viewer.panel import PageViewerPanel
 from tools.plugin_manager import PluginManagerPanel, discover_plugins
 from tools.panels.colour_profile import ColourProfilePanel
@@ -22,8 +22,8 @@ from tools.panels.impose import ImposePanel
 from tools.panels.ocr import OcrPanel
 from tools.panels.page_numbers import PageNumbersPanel
 from tools.panels.preflight import PreflightPanel
-from tools.shell.settings import AppearanceDialog, GeneralDialog, PerformanceDialog, PrepressDialog
-from tools.shell.style import apply_theme_globally, app_icon
+from tools.shell.settings_window import SettingsWindow
+from tools.shell.style import app_icon
 from tools.shell.titlebar import TitleBar
 from tools.shell.tool_list import ToolButton
 from tools.version import VERSION
@@ -440,34 +440,11 @@ class MainWindow(QMainWindow):
             "<i>" + tr("open source") + "</i>"
         )
 
-    def _set_language(self, lang: str):
-        set_language(lang)
-        QMessageBox.information(
-            self, tr("Sprache"),
-            tr("Die gewählte Sprache wird beim nächsten Öffnen der Anwendung verwendet."),
-        )
-
-    def _exec_settings(self, dialog):
+    def open_settings(self, section="look"):
         # A parented dialog survives exec() and keeps receiving signals until
         # explicitly deleted or the entire window closes.
+        dialog = SettingsWindow(self, section)
         try:
             dialog.exec()
         finally:
             dialog.deleteLater()
-
-    def _open_appearance(self):
-        dlg = AppearanceDialog(self)
-        dlg.theme_changed.connect(self._apply_theme)
-        self._exec_settings(dlg)
-
-    def _open_performance(self):
-        self._exec_settings(PerformanceDialog(self))
-
-    def _open_prepress(self):
-        self._exec_settings(PrepressDialog(self))
-
-    def _open_general(self):
-        self._exec_settings(GeneralDialog(self))
-
-    def _apply_theme(self, theme: str):
-        apply_theme_globally(theme)

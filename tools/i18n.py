@@ -27,6 +27,12 @@ def get_language() -> str:
     return _CURRENT_LANG
 
 
+def saved_language() -> str:
+    """The language of the next launch, which may differ from this session's."""
+    lang = QSettings("Folio", "Folio").value("locale/language", "de") if QSettings else "de"
+    return lang if lang in ("de", "en") else "de"
+
+
 def set_language(lang: str) -> None:
     """Save the next launch's language without mixing languages in this session."""
     lang = lang if lang in ("de", "en") else "de"
@@ -920,6 +926,43 @@ _EN: dict[str, str] = {
     "Erneut versuchen": "Try again",
     "Das Passwort stimmt nicht.": "The password is not correct.",
     "Immer noch nicht gefunden.": "Still not found.",
+    "Papierformate…": "Paper sizes…",
+    "Sprache…": "Language…",
+    "Einstellungen gespeichert.": "Settings saved.",
+    "Farbschema": "Colour scheme",
+    "PDF-Seitenrahmen anzeigen": "Show PDF page boxes",
+    "Blättern": "Turning pages",
+    "Seiten im Hintergrund vorbereiten": "Prepare pages in the background",
+    "Seitenspeicher": "Page memory",
+    "Höchstens": "At most",
+    "PDF/X-Standard": "PDF/X standard",
+    "Für moderne Druckmaschinen. Transparenz bleibt erhalten.": "For modern presses. Transparency is kept.",
+    "Für ältere Systeme. Seiten mit Transparenz werden zu Bildern, auch Schrift und Vektoren darauf.": "For older systems. Pages with transparency become images, including the text and vectors on them.",
+    "Druckbedingung": "Printing condition",
+    "Bildauflösung": "Image resolution",
+    "Kein ICC-Profil nötig.": "No ICC profile needed.",
+    "Eigene Formate": "Your own sizes",
+    "Name des neuen Formats": "Name of the new size",
+    "Programmstart": "Start",
+    "Letzte Datei automatisch öffnen": "Open the last file automatically",
+    "Gespeichert. Die Sprache wechselt beim nächsten Start.": "Saved. The language changes at the next start.",
+    "Zeichnet Endformat und Beschnitt als farbige Linien über die Seite. Gedruckt werden sie nicht.": "Draws trim size and bleed as coloured lines over the page. They are not printed.",
+    "Die nächsten Seiten sind dann schon fertig, wenn weitergeblättert wird.": "The next pages are then ready by the time you turn to them.",
+    "Mehr Speicher hält mehr Seiten bereit. Bei großen Dokumenten muss Folio sie dann seltener neu zeichnen.": "More memory keeps more pages ready. Folio then has to redraw large documents less often.",
+    "Bilder darüber werden beim Export verkleinert, kleinere bleiben, wie sie sind. PDF/X-3 wandelt Seiten mit Transparenz in dieser Auflösung um. Höher heißt größere Dateien und längeres Warten.": "Images above this are reduced on export, smaller ones stay as they are. PDF/X-3 converts pages with transparency at this resolution. Higher means larger files and longer waiting.",
+    "Profil installieren?": "Install the profile?",
+    "Angehakte Formate stehen in allen Werkzeugen und beim Drucken zur Auswahl.": "Ticked sizes are offered in every tool and when printing.",
+    "Eine neue Sprache gilt ab dem nächsten Start von Folio.": "A new language applies from the next start of Folio.",
+    "Geändert, noch nicht gespeichert": "Changed, not saved yet",
+    "≈ {p0} GB — etwa {p1} Seiten üblicher Größe": "≈ {p0} GB — about {p1} pages of usual size",
+    "Noch keine.": "None yet.",
+    "Profil installiert: {p0}": "Profile installed: {p0}",
+    "Profil fehlt ({p0}). Bis es installiert ist, exportiert Folio mit generischem CMYK und vermerkt das im Bericht.": "Profile missing ({p0}). Until it is installed, Folio exports with generic CMYK and notes that in the report.",
+    "„{p0}“ wird als Profil für {p1} eingerichtet und gilt sofort.": "“{p0}” is set up as the profile for {p1} and applies at once.",
+    "Installieren": "Install",
+    "{p0} löschen": "Delete {p0}",
+    "Rohbogen": "Untrimmed sheets",
+    "Nordamerika": "North America",
     "Dateien öffnen": "Open files",
     "Was soll mit den Dateien passieren?": "What should happen with the files?",
     "Keine Auswahl": "No selection",

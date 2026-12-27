@@ -367,13 +367,13 @@ def test_press_layout_refuses_unflattened_printable_annotation():
 
 def test_page_box_setting_refreshes_the_open_document_preview():
     from tools.app_state import AppState
-    from tools.shell.settings import AppearanceDialog
+    from tools.shell.settings_window import SettingsWindow
 
     state = AppState.get()
     before = state.show_page_boxes()
     state.set_show_page_boxes(False)
     viewer, single = _open_single_view(FX["normal"])
-    dialog = AppearanceDialog()
+    dialog = SettingsWindow()
     try:
         assert single._view._page_boxes is None
         dialog._page_boxes.setChecked(True)

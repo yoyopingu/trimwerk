@@ -102,28 +102,25 @@ def test_hidden_custom_size_is_not_offered_but_still_resolves():
         _clean()
 
 
-def test_paper_list_rebuild_preserves_pending_visibility():
+def test_paper_settings_wait_for_speichern():
     from PyQt6.QtCore import Qt
-    from tools.shell.settings import PrepressDialog
+    from PyQt6.QtTest import QTest
+    from tools.shell.settings_window import SettingsWindow
     _clean()
-    dlg = PrepressDialog()
+    window = SettingsWindow(section="paper")
     try:
-        def row(name):
-            return next(i for i in range(dlg._paper_list.count())
-                        if dlg._paper_list.item(i).data(Qt.ItemDataRole.UserRole) == name)
-
-        dlg._paper_list.item(row("A4")).setCheckState(Qt.CheckState.Unchecked)
-        dlg._paper_name.setText("Hausformat")
-        dlg._add_paper()
-        assert dlg._paper_list.item(row("A4")).checkState() == Qt.CheckState.Unchecked
-        dlg._paper_list.setCurrentRow(row("Hausformat"))
-        dlg._remove_paper()
-        assert dlg._paper_list.item(row("A4")).checkState() == Qt.CheckState.Unchecked
-        assert "A4" not in paper.hidden_names()
-        dlg._save_paper_visibility()
-        assert "A4" in paper.hidden_names()
+        window.show(); _app.processEvents()
+        window._offered["A4"].setChecked(False)
+        window._paper_name.setText("Hausformat")
+        # Enter adds the size; it must not press Speichern with it in the field.
+        QTest.keyClick(window._paper_name, Qt.Key.Key_Return)
+        assert window.isVisible() and "Hausformat" in window._offered
+        assert not window._offered["A4"].isChecked(), "the list was rebuilt, the tick is not"
+        assert not paper.custom_sizes() and not paper.hidden_names(), "nothing is written yet"
+        window.reject()
+        assert not paper.custom_sizes() and not paper.hidden_names(), "discarded"
     finally:
-        dlg.close(); dlg.deleteLater(); _app.processEvents()
+        window.close(); window.deleteLater(); _app.processEvents()
         _clean()
 
 
@@ -185,39 +182,45 @@ def test_the_built_in_list_covers_what_a_print_shop_runs():
     return f"{len(names)} sizes, SRA and RA included"
 
 
-def test_the_settings_page_edits_the_same_list_everything_reads():
-    """The dialog is the only way in for an operator, so it is the path worth
+def test_the_settings_window_edits_the_same_list_everything_reads():
+    """The window is the only way in for an operator, so it is the path worth
     testing rather than the module underneath it."""
-    from PyQt6.QtCore import Qt
-    from tools.shell.settings import PrepressDialog
+    from tools.shell.settings_window import SettingsWindow
     _clean()
-    dlg = PrepressDialog()
+
+    def edit(change):
+        window = SettingsWindow(section="paper")
+        try:
+            change(window)
+            window._save()
+        finally:
+            window.close(); window.deleteLater(); _app.processEvents()
+
+    def add(window):
+        for taken in ("A4", "Custom.1x1"):
+            window._paper_name.setText(taken)
+            window._add_paper()
+            assert window._paper_msg.text(), "it refused silently"
+        window._paper_name.setText("Sonderformat")
+        window._paper_w.setValue(210); window._paper_h.setValue(600)
+        window._add_paper()
+        assert not window._paper_msg.text()
+        window._offered["A0"].setChecked(False)
+
     try:
-        before = dlg._paper_list.count()
-        dlg._paper_name.setText("Sonderformat")
-        dlg._paper_w.setValue(210); dlg._paper_h.setValue(600)
-        dlg._add_paper()
-        assert dlg._paper_list.count() == before + 1, "the row never appeared"
-        assert "Sonderformat" in paper.custom_sizes()
-
-        # A built-in refuses to be deleted, and says why rather than doing
-        # nothing.
-        for i in range(dlg._paper_list.count()):
-            if dlg._paper_list.item(i).data(Qt.ItemDataRole.UserRole) == "A4":
-                dlg._paper_list.setCurrentRow(i)
-                break
-        dlg._remove_paper()
-        assert "A4" in paper.builtin_names() and paper.size_pt("A4")
-        assert dlg._paper_msg.text(), "it refused silently"
-
-        # The shop's own one does go.
-        for i in range(dlg._paper_list.count()):
-            if dlg._paper_list.item(i).data(Qt.ItemDataRole.UserRole) == "Sonderformat":
-                dlg._paper_list.setCurrentRow(i)
-                break
-        dlg._remove_paper()
-        assert "Sonderformat" not in paper.custom_sizes(), "it would not delete"
+        paper.set_hidden("Sonderformat", True)      # left over from a deleted size
+        assert sorted(n for _t, names in paper.GROUPS for n in names) == \
+            sorted(paper.builtin_names()), "every size that ships can be switched off"
+        edit(add)
+        w, h = paper.custom_sizes()["Sonderformat"]
+        assert (round(w / paper.MM_TO_PT), round(h / paper.MM_TO_PT)) == (210, 600)
+        assert "Sonderformat" in paper.sizes() and "A0" not in paper.sizes()
+        # A size of the shop's own can be switched off, and deleted for good.
+        edit(lambda window: window._offered["Sonderformat"].setChecked(False))
+        assert "Sonderformat" not in paper.sizes()
+        edit(lambda window: window._remove_paper("Sonderformat"))
+        assert "Sonderformat" not in paper.custom_sizes()
+        assert "Sonderformat" not in paper.hidden_names()
+        assert "A0" in paper.hidden_names(), "what was not touched stays"
     finally:
-        dlg.close(); dlg.deleteLater(); _app.processEvents()
         _clean()
-    return "add, refuse to delete a built-in, delete your own"

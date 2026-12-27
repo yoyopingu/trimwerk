@@ -3,7 +3,7 @@ import os
 from unittest.mock import patch
 
 from PyQt6.QtCore import QSettings
-from PyQt6.QtGui import QAction, QPalette
+from PyQt6.QtGui import QPalette
 from PyQt6.QtWidgets import (
     QComboBox, QDoubleSpinBox, QLineEdit, QPlainTextEdit, QSpinBox,
     QTextEdit, QVBoxLayout, QWidget,
@@ -11,6 +11,7 @@ from PyQt6.QtWidgets import (
 
 from tests.support import _TMP, _app
 from tools import i18n
+from tools.shell.settings_window import SettingsWindow
 from tools.shell.style import apply_theme_globally
 from tools.shell.window import MainWindow
 from tools.theme import shell_colours
@@ -123,40 +124,32 @@ def test_dragging_maximized_window_uses_its_monitor_offset():
     assert moves == [QPoint(20, 30)]
 
 
-def test_language_menu_saves_for_next_launch_and_keeps_session_open():
+def test_language_is_saved_for_next_launch_and_keeps_session_open():
     settings = QSettings(os.path.join(_TMP, 'language-preference.ini'), QSettings.Format.IniFormat)
     window = MainWindow()
+
+    def choose(language):
+        dialog = SettingsWindow(window, "general")
+        dialog._language.setCurrentIndex(dialog._language.findData(language))
+        dialog._save()
+        dialog.deleteLater()
+
     try:
         window.show()
         with patch.object(i18n, 'QSettings', return_value=settings), \
              patch.object(i18n, '_CURRENT_LANG', 'de'), \
-             patch('tools.shell.window.QMessageBox.information') as notice, \
              patch('os.execv', side_effect=AssertionError('must not restart')):
-            # Use the real menu actions to cover exclusive checks as well as saving.
-            actions = window._title_bar.findChildren(QAction)
-            english = next(a for a in actions if a.text() == 'English')
-            german = next(a for a in actions if a.text() == 'Deutsch')
-            english.trigger()
+            choose('en')
             assert settings.value('locale/language') == 'en'
-            assert i18n.get_language() == 'de'
-            assert i18n.tr('Sprache') == 'Sprache'
+            assert i18n.get_language() == 'de' and i18n.tr('Sprache') == 'Sprache'
             assert window.isVisible()
-            assert english.isChecked() and not german.isChecked()
-            notice.assert_called_once_with(
-                window, 'Sprache',
-                'Die gewählte Sprache wird beim nächsten Öffnen der Anwendung verwendet.',
-            )
+            assert 'nächsten Start' in window.viewer._viewer_info.text()
             # Startup applies the saved preference; choosing the other option can undo it.
             i18n.load_language()
-            assert i18n.get_language() == 'en'
-            assert i18n.tr('Sprache') == 'Language'
-            german.trigger()
+            assert i18n.get_language() == 'en' and i18n.tr('Sprache') == 'Language'
+            choose('de')
             assert settings.value('locale/language') == 'de'
-            assert i18n.get_language() == 'en'
-            assert german.isChecked() and not english.isChecked()
-            assert notice.call_args.args[1] == 'Language'
-            assert 'next time' in notice.call_args.args[2]
-            assert window.isVisible()
+            assert i18n.get_language() == 'en' and window.isVisible()
     finally:
         window.close()
         window.deleteLater()
