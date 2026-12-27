@@ -90,7 +90,8 @@ is right on the other.
 
 1. Read the comment above the code. It usually says why the obvious way was
    wrong.
-2. Make one change at a time.
+2. Make one change at a time. A change you can see is drawn first in
+   [the design template](redesign-template.html) and approved there.
 3. Run the tests for that part: `python3 tests/run.py printing`.
 4. Try it by hand, in light and dark, and for printing also on paper.
 5. Commit it.

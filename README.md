@@ -13,6 +13,21 @@ Written in Python with PyQt6. The interface ships in German and English
 The version is **0**: Folio is used for real work, but it is not declared
 finished yet.
 
+## Quick start (Linux)
+
+On Arch, Debian/Ubuntu, Fedora or openSUSE:
+
+```bash
+git clone https://github.com/yoyopingu/vibecoded-pdf-editor-for-printing-linux-native-.git folio
+cd folio
+./install.sh
+```
+
+The script asks for your password to install system programs, then adds Folio
+to the application menu and a `folio` command. LibreOffice, needed for Office
+files, is not installed by it. Other ways, and Windows, are under
+[Install](#install).
+
 ---
 
 ## What it does
@@ -24,6 +39,10 @@ finished yet.
   and drop, rotate, delete, duplicate, cut/copy/paste, insert blank pages,
   insert pages from other files, undo/redo. Edits live in memory until you
   save, and every tool sees the document as the manager shows it.
+- A pen that edits the text, images and drawings on a page
+  ([details](#edit-existing-text)), and trimming of white edges
+  ([details](#trim-edges)).
+- Search through the whole document, clickable links and a bookmarks column.
 - Opening several files at once goes straight to a sort preview, where they can
   be merged into one document or opened as separate tabs. Images and Office
   documents, vector drawings and PostScript files are converted on the way in.
@@ -109,7 +128,8 @@ Pillow 11.3+ provides PFM reading and QOI encoding.
 
 ### Windows
 
-Windows 10 (1809) or newer, 64 bit. Run `Folio-Setup-<version>.exe`. It needs
+Windows 10 (1809) or newer, 64 bit. There is no ready-made download yet: build
+the setup as described below, then run `Folio-Setup-<version>.exe`. It needs
 no administrator rights, installs for the current user, and brings every program
 Folio uses with it: Python, Ghostscript, Poppler, Tesseract (German and English),
 OCRmyPDF and a LibreOffice of its own for Office files, which leaves an installed
@@ -216,10 +236,9 @@ resize it.
 The app is single-instance: launching it again while a window is open hands the
 files to that window instead of starting a second copy.
 
-`install.sh` / `uninstall.sh` install a copy of Folio for the current user, with
-a desktop entry and a `folio` command; they are optional and not needed to run
-from the repo. `install.sh` installs the system programs and Python packages it
-needs, except LibreOffice.
+`install.sh` / `uninstall.sh` install and remove a copy of Folio for the current
+user (see [Quick start](#quick-start-linux)); neither is needed to run from the
+repo.
 
 ### When something goes wrong
 
@@ -233,7 +252,7 @@ A native crash cannot announce itself as it happens: a segfault leaves no
 interpreter to build a dialog with. It is reported at the next start instead,
 once, and cleared after.
 
-**Help → Fehlerprotokoll anzeigen** ("Show error log") opens the folder holding
+**☰ ▸ Hilfe ▸ Fehlerprotokoll anzeigen** ("Show error log") opens the folder holding
 both log files. Started from the desktop entry the app has no terminal, so
 these are the only record:
 
@@ -283,7 +302,7 @@ this needs the reproduction.
 That is a way around the fault, not a fix. Chasing it properly means ASAN or
 valgrind against Qt and pdfium, which has not been done.
 
-The tests are grouped by subject — `test_viewer_zoom.py`, `test_printing.py`,
+The tests are grouped by subject — `test_viewer_zoom.py`, `test_printing_spool.py`,
 `test_render.py` and so on — over `tests/support.py`, which holds the
 QApplication, the fixture PDFs and the helpers more than one subject uses.
 
@@ -334,8 +353,8 @@ settings, and touches no widget, which is what lets it be tested directly: it
 is the part that has to be right when the shop is billing for the output.
 
 **`tools/panels/` — the tools.** One module per sidebar entry —
-booklet, compress, crop/scale, page numbers, export, greyscale, forms,
-OCR, preflight, PDF/X (a format of export), colour profile — over shared helpers in `_shared.py`,
+booklet, compress, crop/scale (with N-Up), page numbers, export, greyscale,
+forms, OCR, preflight, PDF/X (a format of export), colour profile — over shared helpers in `_shared.py`,
 `_verify.py`, `_colour.py`, `_cropmarks.py`, `_icc.py`, `_prepress.py` and
 `_imposition.py`.
 
@@ -367,6 +386,14 @@ And the rest of `tools/`:
 | `paper.py` | The paper sizes the application offers, in one place — built-ins plus whatever the shop adds in Einstellungen ▸ Papierformate. Every size dropdown in the app is built from it: the tools, the print dialog and its fallback list. There were three separate tables before, and they had drifted: the tools reached A0 and had never heard of SRA3. Hiding a size takes it off the dropdowns without stopping it resolving, so a job saved with one keeps working. |
 | `logging_setup.py` | The log files and everything that feeds them: rotation, the exception hooks for the main thread and every worker thread, Qt's own message handler, and `faulthandler` for native crashes. Installed from `app.py` before the panels are imported, so a failure while importing them is still recorded. Deliberately Qt-free — it hands failures to a registered reporter rather than drawing anything itself. |
 | `shell/crash_report.py` | The other half: the dialog that shows a failure to the user, the plain-language guesses at its cause, and the report of a native crash the previous run died of. Marshals onto the GUI thread, since the thread that failed is rarely the one that may build a widget. |
+| `ghostscript.py` | Finding and running Ghostscript, one conversion on several cores. |
+| `pdf_access.py` | Opening PDFs that have a password. |
+| `pagebox.py` | Page boxes, and the one place that writes the page manager's pages. |
+| `publish.py` | Putting a finished file in its place without damaging the old one. |
+| `source_lifetime.py`, `leased_render.py`, `temp_ownership.py` | Who owns temporary PDFs, and when they are deleted. |
+| `pdf_text.py`, `pdf_objects.py`, `text_stamp.py`, `fonts.py` | Editing and stamping what is on a page. |
+| `page_numbering.py` | Page-number text and placement, shared by preview and export. |
+| `pageverify.py` | Worker process that compares a converted page with its original. |
 | `plugin_manager.py` | Discovers `BasePanel` subclasses in `plugins/`, and the panel for installing them. |
 
 Drop a `.py` file defining a `BasePanel` subclass with a `PLUGIN_NAME` into
