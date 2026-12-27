@@ -38,12 +38,6 @@ QMainWindow, QWidget {{
 }}
 QLabel {{ color: {c["ink"]}; background: transparent; }}
 QLabel#dimLabel {{ color: {c["mid"]}; font-size: 12px; }}
-QLabel#formLabel {{
-    color: {c["mid"]};
-    min-width: 180px;
-    max-width: 220px;
-    qproperty-wordWrap: true;
-}}
 QLabel#sectionLabel {{ color: {c["ink"]}; font-weight: 600; }}
 QLabel:disabled, QLabel#dimLabel:disabled {{ color: {c["off"]}; }}
 

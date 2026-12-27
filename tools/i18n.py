@@ -57,7 +57,6 @@ _EN: dict[str, str] = {
     "LibreOffice-Timeout nach {p0}s ({p1} MB)": "LibreOffice timed out after {p0}s ({p1} MB)",
     "Prüfung läuft in diesem Prozess weiter …": "Verification continues in this process …",
     "Prüfe {p0} Seiten in {p1} Prozessen …{p2}": "Checking {p0} pages in {p1} processes …{p2}",
-    "Ab welchem Abstand ein Pixel als farbig zählt:": "Minimum distance for a pixel to count as coloured:",
     "Beschädigte Seiten isoliert nachkonvertieren …": "Retrying damaged pages individually …",
     "PDF konnte nicht geöffnet werden: {p0}": "Could not open PDF: {p0}",
     "PDFium-Fehler beim Öffnen: {p0}": "PDFium error while opening: {p0}",
@@ -67,11 +66,9 @@ _EN: dict[str, str] = {
     "Keine Schreibberechtigung.": "Write permission denied.",
     "Zielverzeichnis nicht gefunden.": "Destination directory missing.",
     "Datei konnte nicht kopiert werden: {p0}": "Could not copy file: {p0}",
-    "Thumbnails": "Thumbnails",
     "Formularfeld „{p0}“ kommt in mehreren Dateien vor. Bitte vor dem Zusammenführen umbenennen oder reduzieren.": "Form field ‘{p0}’ occurs in multiple files. Rename or flatten it before merging.",
     "Das Dokument hätte {p0} Seiten. Höchstens {p1} Seiten sind möglich.": "The document would have {p0} pages. At most {p1} pages are possible.",
     "Zu viele Seiten zum Zusammenführen: Mit „{p0}“ sind es {p1}, höchstens {p2} sind möglich. Bitte in mehreren Teilen zusammenführen.": "Too many pages to merge: with ‘{p0}’ there are {p1}, at most {p2} are possible. Please merge in several parts.",
-    "Zusammenführen nicht möglich": "Cannot merge",
     "Die Formularstruktur konnte nicht sicher gelesen werden.": "The form structure could not be read safely.",
     "Datei: {p0}\nPlugins werden beim Start geladen.": "File: {p0}\nPlugins are loaded on startup.",
     "Zu jeder Schnittbox muss eine BleedBox angegeben werden.": "Each trim box must have a bleed box.",
@@ -108,7 +105,6 @@ _EN: dict[str, str] = {
         "The current page view contains no pages.",
     "Die aktuelle Seitenansicht konnte nicht vorbereitet werden: {p0}":
         "The current page view could not be prepared: {p0}",
-    "PDF-Seitenrahmen in der Dokumentansicht anzeigen": "Show PDF page boxes in the document view",
     "Beschnitt": "Bleed",
     "Papierformat": "Paper size",
     "Blattgröße": "Sheet size",
@@ -129,7 +125,6 @@ _EN: dict[str, str] = {
         "The BleedBox does not fit inside the sheet size.",
     "Skaliert die Blattgröße relativ zur Ausgangsseite.":
         "Scales the sheet size relative to the original page.",
-    "Das Medienformat ist zu klein.": "The media size is too small.",
     "Grob zuschneiden": "Quick crop",
     "Zuschnitt anwenden?": "Apply this crop?",
     "Auf alle Seiten anwenden": "Apply to all pages",
@@ -139,36 +134,20 @@ _EN: dict[str, str] = {
     "Der Ausschnitt ist zu klein.": "The crop area is too small.",
     "Zuschneiden fehlgeschlagen: {p0}": "Cropping failed: {p0}",
     "Seite grob zugeschnitten.": "Page cropped roughly.",
-    "Motiv und Anschnitt": "Artwork and bleed",
     "Endformat": "Finished size",
     "Wie Vorlage": "Original size",
     "Ränder": "Margins",
-    "In die BleedBox einpassen": "Fit proportionally to BleedBox",
-    "BleedBox füllen und zuschneiden": "Fill BleedBox and crop",
-    "Auf BleedBox strecken": "Stretch to BleedBox",
-    "Mit Sicherheitsabstand einpassen": "Fit inside trim with a safe margin",
-    "Eigene Skalierung": "Custom scale",
-    "Abstand zur Schnittkante": "Safe margin",
     "Abstand und Versatz sind zu groß für das Endformat.": "Reduce the safe margin or offset to fit the finished size.",
     "Das Motiv liegt außerhalb der BleedBox.": "Artwork lies outside the BleedBox.",
     "Breite": "Width",
     "Höhe": "Height",
-    "Anschnitt": "Bleed",
     "Zurücksetzen": "Reset",
-    "Motiv": "Artwork",
-    "Versatz rechts": "Offset right",
-    "Versatz unten": "Offset down",
-    "Schnittmarken außerhalb der BleedBox": "Cut marks outside the BleedBox",
     "Die BleedBox liegt außerhalb der gewählten Fläche.":
         "The BleedBox lies outside the chosen area.",
     "Die TrimBox passt nicht in die BleedBox.": "The TrimBox does not fit inside the BleedBox.",
     "Für Schnittmarken rund um die BleedBox mindestens 0,6 mm Platz lassen.":
         "Leave at least 0.6 mm around the BleedBox for cut marks.",
-    "Abstände zur CropBox": "Insets from CropBox",
     "Abstände zur BleedBox": "Insets from BleedBox",
-    "Die BleedBox folgt dem Endformat und dem Anschnitt.": "Finished size and bleed determine the BleedBox.",
-    "Endformat X": "Trim offset X",
-    "Endformat Y": "Trim offset Y",
     "Datei exportieren": "Export File",
     "Exportieren…": "Export…",
     "Ausgabeformat": "Output format",
@@ -184,9 +163,6 @@ _EN: dict[str, str] = {
     "Rich Text (Textfluss)": "Rich Text (flowing text)",
     "EPUB (festes Layout)": "EPUB (fixed layout)",
     "PostScript": "PostScript",
-    "Rückgängig": "Undo",
-    "Wiederholen": "Redo",
-    "Rechteck in der Vorschau ziehen. Esc bricht ab. Danach lassen sich die Ränder genau einstellen.": "Drag a rectangle in the preview. Esc cancels. Fine-tune the margins afterwards.",
     # Save As conversion formats
     'TIFF (mehrseitig)': 'TIFF (multiple pages)',
     'PGM (Graustufen)': 'PGM (grayscale)',
@@ -222,8 +198,6 @@ _EN: dict[str, str] = {
 
     # ── Menu bar ──────────────────────────────────────────────────────────────
     "Datei": "File",
-    "PDF öffnen…": "Open PDF…",
-    "Mehrere PDFs öffnen…": "Open Multiple PDFs…",
     "Beenden": "Quit",
     "Einstellungen": "Settings",
     "Leistung…": "Performance…",
@@ -232,8 +206,6 @@ _EN: dict[str, str] = {
     "Darstellung": "Appearance",
     "Allgemein": "General",
     "Sprache": "Language",
-    "Die gewählte Sprache wird beim nächsten Öffnen der Anwendung verwendet.":
-        "The selected language will be used the next time you open the application.",
     "Hilfe": "Help",
     "Über Folio": "About Folio",
     "Fehlerprotokoll anzeigen": "Show error log",
@@ -314,7 +286,6 @@ _EN: dict[str, str] = {
         "be determined from this alone.",
 
     # ── Sidebar ───────────────────────────────────────────────────────────────
-    "Seiten-Viewer": "Page Viewer",
     "Zurück zu den Werkzeugen": "Back to tools",
     "PDF/X (druckfertig, CMYK)": "PDF/X (press-ready, CMYK)",
 
@@ -322,80 +293,15 @@ _EN: dict[str, str] = {
     "Komprimieren": "Compress",
     "Zuschneiden / Skalieren": "Crop / Scale",
     "Seitenzahlen": "Page Numbers",
-    "Bild → PDF": "Image → PDF",
-    "Bild ↔ PDF": "Image ↔ PDF",
     "Graustufen": "Grayscale",
     "Formulare / Reduzieren": "Forms / Flatten",
     "OCR": "OCR",
     "OCR — Texterkennung": "OCR — Text Recognition",
     "Druckvorstufenprüfung": "Preflight Check",
-    "Farbprofil": "Color Profile",
     "Farbprofil / CMYK": "Color Profile / CMYK",
-    "Aufschlag / Ausschuss": "Imposition",
-    "Ausschießen (2-up)": "Impose (2-up)",
-
-    # ── Panel TITLE fields ────────────────────────────────────────────────────
-    "Zusammenführen / Trennen": "Merge / Split",
-    "Bild zu/von PDF": "Image to/from PDF",
-    "Graustufen-Konvertierung": "Grayscale Conversion",
-    "Ausschießen (2-up / Broschüre)": "Impose (2-up / Booklet)",
-    "OCR -- Texterkennung": "OCR — Text Recognition",
-
-    # ── Tool subtitles ────────────────────────────────────────────────────────
-    "PDF-Dateigrösse reduzieren — Ghostscript oder pikepdf":
-        "Reduce PDF file size — Ghostscript or pikepdf",
-    "PDF-Dateigröße reduzieren. Ergebnis wird als neuer Tab geöffnet.":
-        "Reduce PDF file size. Result opens as a new tab.",
-    "PDFs zusammenführen oder in Teile aufteilen.":
-        "Merge PDFs or split into parts.",
-    "Seiten zuschneiden oder auf ein anderes Format skalieren":
-        "Crop or scale pages to a different format",
-    "Seitenzahlen automatisch einfügen":
-        "Automatically insert page numbers",
-    "Seitenzahlen auf jede Seite stempeln.":
-        "Stamp page numbers onto every page.",
-    "Bilder zu einer PDF zusammenfügen":
-        "Combine images into a PDF",
-    "Bilder in PDF umwandeln oder PDF-Seiten als Bilder exportieren.":
-        "Convert images to PDF or export PDF pages as images.",
-    "PDF in Graustufen umwandeln":
-        "Convert PDF to grayscale",
-    "Visuell graue Seiten in echtes DeviceGray umwandeln. Farbseiten bleiben unverändert.":
-        "Convert visually gray pages to true DeviceGray. Color pages remain unchanged.",
-    "Formularfelder aus PDF entfernen / einbetten":
-        "Remove / embed form fields from PDF",
-    "Formularfelder ausfüllen und einbetten.":
-        "Fill in and embed form fields.",
-    "Text aus Scans erkennen (OCR)":
-        "Recognize text from scans (OCR)",
-    "Gescannte PDFs durchsuchbar machen.":
-        "Make scanned PDFs searchable.",
-    "PDF auf Druckprobleme prüfen":
-        "Check PDF for print issues",
-    "PDF auf Drucktauglichkeit prüfen.":
-        "Check PDF for print readiness.",
-    "ICC-Farbprofil einbetten oder entfernen":
-        "Embed or remove ICC color profile",
-    "ICC-Profile prüfen und in CMYK umwandeln.":
-        "Check ICC profiles and convert to CMYK.",
-    "Seiten für den Druck anordnen":
-        "Arrange pages for printing",
-    "Mehrere Seiten auf größere Bögen anordnen.":
-        "Arrange multiple pages on larger sheets.",
-
-    # ── BasePanel ────────────────────────────────────────────
-    "Log...": "Log...",
-    "  Ausführen": "  Run",
-
-    # ── Page Viewer toolbar ───────────────────────────────────────────────────
-    "  Öffnen...": "  Open...",
-    "  Seiten verwalten  [Tab]": "  Manage Pages  [Tab]",
-    "  Drucken": "  Print",
 
     # ── Manage panel ──────────────────────────────────────────────────────────
     "Seiten verwalten": "Manage Pages",
-    "← Einzelansicht": "← Single page",
-    "Zur Einzelansicht (Esc)": "Return to single-page view (Esc)",
     "Seitenbereich": "Page range",
     "Seitenbereich eingeben und mit Enter bestätigen": "Enter a page range and press Enter",
     "z. B. 1, 3, 5-8": "e.g. 1, 3, 5–8",
@@ -408,29 +314,19 @@ _EN: dict[str, str] = {
     "Jede n-te Seite …": "Every Nth page…",
     "Seitenabstand": "Page interval",
     "Anwenden": "Apply",
-    "Exportieren und trennen": "Export and split",
-    "Auswahl als PDF extrahieren …": "Extract selection to PDF…",
     "Seitenausrichtung wird geprüft …": "Checking page orientation…",
     "Keine passenden Seiten.": "No matching pages.",
     "Bearbeiten": "Edit",
-    "Ausgabe": "Output",
     "Wiederholen (Strg+Y)": "Redo (Ctrl+Y)",
     "Leere Seite nach der Auswahl einfügen": "Insert blank page after the selection",
-    "Auswahl  (z.B. 1, 3, 5-8)": "Selection  (e.g. 1, 3, 5–8)",
-    "z.B. 1, 3, 5-8, 12  →  Enter": "e.g. 1, 3, 5–8, 12  →  Enter",
     "Alle auswählen  (Strg+A)": "Select all  (Ctrl+A)",
     "Auswahl aufheben  (Strg+D)": "Deselect all  (Ctrl+D)",
     "Thumbnails verkleinern": "Smaller thumbnails",
     "Thumbnails vergrößern": "Larger thumbnails",
-    "Zoom zurücksetzen": "Reset zoom",
     "Auswahl 90° gegen den Uhrzeigersinn drehen": "Rotate selection 90° counter-clockwise",
-    "Auswahl um 180° drehen": "Rotate selection 180°",
     "Auswahl 90° im Uhrzeigersinn drehen": "Rotate selection 90° clockwise",
     "Löschen  (Entf)": "Delete  (Del)",
-    "Kopieren  (Strg+C)": "Copy  (Ctrl+C)",
     "Einfügen  (Strg+V)": "Paste  (Ctrl+V)",
-    "Rückgängig  (Strg+Z)": "Undo  (Ctrl+Z)",
-    "Extrahieren...": "Extract...",
     "Als neuen Tab öffnen": "Open as new tab",
     "Datei, Einstellungen, Hilfe": "File, Settings, Help",
     "Tab schließen": "Close tab",
@@ -443,47 +339,23 @@ _EN: dict[str, str] = {
     "Kopieren  (hier behalten)": "Copy  (keep here)",
     "Verschieben  (hier entfernen)": "Move  (remove here)",
     "{p0} Seite(n) in neuen Tab verschoben.": "Moved {p0} page(s) into a new tab.",
-    "Leere Seite einfügen": "Insert blank page",
-    "Aus Datei(en) einfügen...": "Insert from file(s)...",
     "Speichern": "Save",
-    "Jede Seite als Datei": "Each page as file",
-    "Alle N Seiten...": "Every N pages...",
-    "◀  Einzelansicht  [Tab / Esc]": "◀  Single view  [Tab / Esc]",
 
     # ── Print dialog ──────────────────────────────────────────────────────────
     "Drucken": "Print",
-    "Drucker:": "Printer:",
-    "Seiten:": "Pages:",
-    "Alle": "All",
-    "Kopien:": "Copies:",
-    "Duplex:": "Duplex:",
     "Aus": "Off",
-    "Lange Seite": "Long edge",
-    "Kurze Seite": "Short edge",
     "Lange Seite (Buch)": "Long edge (book)",
     "Kurze Seite (Notizblock)": "Short edge (notepad)",
-    "Sortiert": "Collated",
-    "Farbkonvertierung:": "Color conversion:",
-    "Unverändert (Druckertreiber entscheidet)": "Unchanged (printer driver decides)",
-    "→ CMYK (für CMYK-Drucker)": "→ CMYK (for CMYK printers)",
-    "→ sRGB (für RGB-Drucker)": "→ sRGB (for RGB printers)",
     "  Drucken  ": "  Print  ",
 
     # ── Print dialog (full) ─────────────────────────────────────────────────────
     "Drucker": "Printer",
     "Kopien": "Copies",
-    "Kommentare & Formulare": "Comments & Forms",
     "Als Bitmap": "As bitmap",
     "Alle  (1 – {n})": "All  (1 – {n})",
     "Aktuelle": "Current",
     "Bereich": "Range",
     "Umgekehrt": "Reverse",
-    "Druckt die gewählten Seiten in umgekehrter Reihenfolge.":
-        "Prints the chosen pages in reverse order.",
-    "Sortiert: der ganze Satz, dann der nächste Satz.":
-        "Collated: the whole set, then the next set.",
-    "Gruppiert: alle Kopien von Seite 1, dann Seite 2, dann Seite 3.":
-        "Grouped: every copy of page 1, then page 2, then page 3.",
     "Dokument": "Document",
     "Dokument und Markierungen": "Document and Markups",
     "Ausgewählte Stempel oder Markierungen konnten nicht für den Druck übernommen werden.":
@@ -492,18 +364,6 @@ _EN: dict[str, str] = {
         "The selected page content could not be prepared for printing.",
     "Dokument und Stempel": "Document and Stamps",
     "Nur Formularfelder": "Form fields only",
-    "Was auf das Papier kommt, wie in Adobe Acrobat.\n\n"
-    "Dokument: Seiteninhalt und Formularfelder, keine Kommentare.\n"
-    "Dokument und Markierungen: zusätzlich Kommentare und Zeichnungen.\n"
-    "Dokument und Stempel: Seiteninhalt, Formularfelder und Stempel.\n"
-    "Nur Formularfelder: nur die ausgefüllten Werte, ohne das "
-    "Formular — zum Bedrucken von Vordrucken.":
-        "What goes on the paper, as in Adobe Acrobat.\n\n"
-        "Document: page contents and form fields, no comments.\n"
-        "Document and Markups: comments and drawings as well.\n"
-        "Document and Stamps: page, form fields and stamps.\n"
-        "Form fields only: just the filled-in values, without the form — "
-        "for printing onto pre-printed stock.",
     "Größe": "Size",
     "Poster": "Poster",
     "Mehrere": "Multiple",
@@ -543,74 +403,15 @@ _EN: dict[str, str] = {
     " · Druckbereich {margin:g} mm": " · Printable area {margin:g} mm",
     "{n} Seiten / Bogen · {order}": "{n} pages / sheet · {order}",
     "Broschüre · Bindung {bind}": "Booklet · Binding {bind}",
-    "Alle Seiten  (1 – {n})": "All pages  (1 – {n})",
     "z.B.  1-3, 5, 7-9": "e.g.  1-3, 5, 7-9",
-    "Skalierung:": "Scaling:",
     "Feste Größe": "Fixed size",
-    "Druckt in der Größe daneben — 100 % ist 1:1, Inhalt kann am Rand beschnitten werden":
-        "Prints at the size beside it — 100 % is 1:1, content may be clipped at the edge",
-    "Größe relativ zum Original. 100 % druckt 1:1.": "Size relative to the original. 100 % prints 1:1.",
-    "Auf bedruckbaren Bereich verkleinern": "Shrink to printable area",
-    "Skaliert hoch und runter — Seite füllt den Druckbereich vollständig (Acrobat: Fit Page)":
-        "Scales up and down — the page completely fills the print area (Acrobat: Fit Page)",
-    "Verkleinert nur wenn nötig, vergrössert nie (Acrobat: Shrink to Printable Area)":
-        "Shrinks only when necessary, never enlarges (Acrobat: Shrink to Printable Area)",
     "Automatisch": "Automatic",
-    "Papier:": "Paper:",
-    "Sortieren  (1,2,3 / 1,2,3)": "Collate  (1,2,3 / 1,2,3)",
-    "Farbe:": "Color:",
-    "Beidseitig drucken  (Duplex)": "Print double-sided  (duplex)",
-    "Als Bitmap drucken": "Print as bitmap",
     "Benutzerdefiniert…": "Custom…",
     "Wie im Drucker eingestellt": "As set on the printer",
-    "Welche Formate in allen Werkzeugen und im Druckdialog zur Auswahl "
-    "stehen. Abgewählte werden nirgends mehr angeboten; eigene "
-    "Formate erscheinen überall, wo ein Format gewählt wird.":
-        "Which sizes are offered in every tool and in the print dialog. "
-        "Unticked ones are offered nowhere; your own sizes appear everywhere "
-        "a size is chosen.",
     "Name": "Name",
     "Hinzufügen": "Add",
-    "Eigenes entfernen": "Remove own",
-    "Eigenes Format": "Your own size",
-    "{p0} hinzugefügt.": "{p0} added.",
-    "{p0} entfernt.": "{p0} removed.",
-    "Mitgelieferte Formate lassen sich nicht löschen — "
-    "das Häkchen entfernen blendet sie überall aus.":
-        "Sizes that ship with the app cannot be deleted — unticking one hides "
-        "it everywhere instead.",
     "Papier im Schacht: {p0}": "Paper in the tray: {p0}",
     "Papier wie im Drucker eingestellt": "Paper as set on the printer",
-    "Drucker-Standard lässt das Papier so, wie die Warteschlange es "
-    "eingestellt hat — richtig, solange im Drucker liegt, worauf "
-    "gedruckt werden soll.\n\n"
-    "Eine Größe hier zu wählen überschreibt das. Wird eine "
-    "kleinere genannt als eingelegt ist, wird nur diese Fläche "
-    "bedruckt; wird eine größere genannt, verkleinert der Drucker.":
-        "Printer default leaves the paper as the queue has it set — right, "
-        "as long as what you mean to print on is what is loaded.\n\n"
-        "Choosing a size here overrides that. Name one smaller than what is "
-        "loaded and only that area is printed; name a larger one and the "
-        "printer shrinks to fit.",
-    "Druckt die Seiten so, wie sie in der Vorschau aussehen.\n\n"
-    "Normalerweise wird die PDF an den Drucker geschickt und dort "
-    "erneut interpretiert — mit einer anderen Schrift-Ersetzung als "
-    "in der Vorschau, wenn die Datei ihre Schriften nicht mitbringt.\n"
-    "Als Bitmap wird stattdessen genau das gedruckt, was die Vorschau "
-    "zeigt.\n\n"
-    "Dafür ist der Text im Druckauftrag nicht mehr markierbar und "
-    "die Datei wird größer.":
-        "Prints the pages exactly as they look in the preview.\n\n"
-        "Normally the PDF is sent to the printer and interpreted again "
-        "there — substituting fonts differently from the preview, when the "
-        "file does not carry its own.\n"
-        "As a bitmap, what gets printed is what the preview shows.\n\n"
-        "In exchange the text in the job is no longer selectable, and the "
-        "file is larger.",
-    "Auflösung der Rasterung. 300 dpi ist für Text und normale "
-    "Grafiken üblich, 600 dpi für feine Linien und kleine Schrift.":
-        "Resolution of the rasterisation. 300 dpi is usual for text and "
-        "ordinary graphics, 600 dpi for fine lines and small type.",
     "Achtung: Der Ausdruck wird anders aussehen als die Vorschau "
     "— die Schriften {p1} sind nicht eingebettet. „Als Bitmap "
     "drucken“ druckt genau das, was die Vorschau zeigt.":
@@ -624,17 +425,8 @@ _EN: dict[str, str] = {
         "Warning: the print will not look like the preview. This file's "
         "fonts do not survive the print path. “Print as bitmap” prints "
         "exactly what the preview shows.",
-    "Lange Seite: Rückseite steht gleich herum wie die Vorderseite "
-    "(Bindung an der langen Kante, wie ein Buch).\n"
-    "Kurze Seite: Rückseite ist um 180° gedreht "
-    "(Bindung an der kurzen Kante, wie ein Notizblock).":
-        "Long edge: the back is the same way up as the front "
-        "(bound on the long edge, like a book).\n"
-        "Short edge: the back is rotated 180° "
-        "(bound on the short edge, like a notepad).",
     "Drucker werden geladen…": "Loading printers…",
     "Drucker-Standardeinstellungen werden geladen…": "Loading printer defaults…",
-    "Kein Drucker gefunden": "No printer found",
     "In PDF drucken": "Print to PDF",
     "PDF wird geschrieben…": "Writing the PDF…",
     "PDF gespeichert ({pages} Seite(n)): {path}":
@@ -642,22 +434,6 @@ _EN: dict[str, str] = {
     "PDF gespeichert ({pages} Bogen): {path}":
         "PDF saved ({pages} sheets): {path}",
     "Fertig — PDF gespeichert.": "Done — PDF saved.",
-    "Dieser Drucker unterstützt kein Duplex-Drucken.":
-        "This printer does not support duplex printing.",
-    "Dieser Drucker druckt nur in Graustufen.":
-        "This printer prints in grayscale only.",
-    "Randloser Druck — bei gleichem Seitenformat keine Skalierung":
-        "Borderless printing — no scaling when the paper size matches",
-    "Dieser Drucker unterstützt randlosen Druck (full-bleed). "
-    "'An Seite anpassen' ändert eine A4-Seite auf A4-Papier nicht.":
-        "This printer supports borderless (full-bleed) printing. "
-        "'Fit to page' does not change an A4 page on A4 paper.",
-    "Druckrand: ca. {m:.1f} mm  (roter Rahmen in Vorschau)":
-        "Print margin: approx. {m:.1f} mm  (red frame in preview)",
-    "Ca. {m:.1f} mm Hardware-Rand kann nicht bedruckt werden. "
-    "'An Seite anpassen' verkleinert den Inhalt auf den bedruckbaren Bereich.":
-        "Approx. {m:.1f} mm hardware margin cannot be printed. "
-        "'Fit to page' shrinks the content to the printable area.",
     "Ungültiger Seitenbereich — bitte Zahlen zwischen 1 und {n} eingeben.":
         "Invalid page range — please enter numbers between 1 and {n}.",
     "Kein gültiger Seitenbereich für {n}-seitige Datei.":
@@ -737,8 +513,6 @@ _EN: dict[str, str] = {
     "QPainter konnte nicht gestartet werden.": "QPainter could not be started.",
     "Qt-Druckfehler: {e}": "Qt print error: {e}",
     "Re-centre: keine Seiten.": "Re-centre: no pages.",
-    "Druckauftrag gesendet: {pages} Seite(n) × {copies} Kopie(n) = {total} Blatt.":
-        "Print job sent: {pages} page(s) × {copies} copy/copies = {total} sheet(s).",
     "Druckauftrag gesendet: {pages} {unit} × {copies} Kopie(n) "
     "= {total} Blatt.":
         "Print job sent: {pages} {unit} × {copies} copy/copies = {total} sheet(s).",
@@ -752,23 +526,16 @@ _EN: dict[str, str] = {
     "Fertig — an Drucker gesendet.": "Done — sent to printer.",
 
     # ── Manage panel / save & split dialogs / main buttons ──────────────────────
-    "Öffnen...": "Open...",
-    "Auswahl als Datei speichern": "Save selection as file",
     "Zuerst Seiten auswählen.": "Select pages first.",
     "Auswahl speichern als": "Save selection as",
     "Zielordner wählen": "Choose target folder",
     "Seite(n) gespeichert.": "page(s) saved.",
     "Bitte eine andere Zieldatei als die Quelldatei wählen.": "Please choose a destination other than the source file.",
     "Dateien erstellt": "files created",
-    "Seiten pro Teil": "Pages per part",
     "Wie viele Seiten pro Datei?": "How many pages per file?",
-    "Seitenbereiche": "Page ranges",
-    "Bereiche eingeben": "Enter ranges",
-    "Seiten gesamt": "pages total",
 
     # ── Tools: grayscale / N-Up / imposition / CMYK / workers ───────────────────
     "Vorgang läuft bereits — bitte warten.": "Operation already running — please wait.",
-    "Prüfung läuft bereits — bitte warten.": "Check already running — please wait.",
     "Keine PDF geöffnet": "No PDF open",
     "Datei nicht mehr auffindbar": "File no longer found",
     "Die Datei ist nicht mehr auffindbar:\n{p0}\n\n"
@@ -799,22 +566,11 @@ _EN: dict[str, str] = {
     "Benutzerdefiniert (mm)": "Custom (mm)",
     "B": "W",
     "H": "H",
-    "Auf Format zuschneiden / skalieren": "Crop / scale to format",
     "  Felder laden": "  Load fields",
     "CMYK-Profil:": "CMYK profile:",
     "Benannte Profile nutzen die passende .icc-Datei aus {p0} — fehlt sie, wird generisch konvertiert.":
         "Named profiles use the matching .icc file from {p0} — if it is missing, a generic conversion is used.",
-    "Rand oben": "Top margin",
-    "unten": "bottom",
-    "Rand links": "Left margin",
-    "rechts": "right",
-    "Abstand H": "Gap H",
     "V": "V",
-    "Quellseiten in Originalgröße (100 %)": "Source pages at original size (100%)",
-    "Seiten werden nicht verkleinert. Das Ausgabeformat muss groß "
-    "genug sein, sonst meldet das Werkzeug, wie groß es sein müsste.":
-        "Pages are not scaled down. The output format has to be large enough; "
-        "if it is not, the tool reports the size it would need.",
     "Bei 100 % ist kein Platz: Seite {p0}×{p1} mm, Feld {p2}×{p3} mm. "
     "Nötig wäre ein Ausgabeformat von mindestens {p4}×{p5} mm.":
         "No room at 100%: page {p0}×{p1} mm, slot {p2}×{p3} mm. "
@@ -832,16 +588,13 @@ _EN: dict[str, str] = {
     "English": "English",
     "PDF (*.pdf)": "PDF (*.pdf)",
     "Python-Dateien (*.py)": "Python files (*.py)",
-    "Mehrere PDFs öffnen": "Open multiple PDFs",
     "Datei öffnen": "Open file",
     "PDF(s) einfügen": "Insert PDF(s)",
-    "PDFs einfügen": "Insert PDFs",
     "Extrahieren als": "Extract as",
     "Speichern als": "Save as",
     "Gehe zu Seite": "Go to page",
     "Kopieren": "Copy",
     "Alles auswählen": "Select all",
-    "⚠ Inhalt wird beschnitten": "⚠ Content will be clipped",
     "Anpassen": "Fit",
     "Verkleinern": "Shrink",
     "Inhalt wird beschnitten": "Content will be clipped",
@@ -858,19 +611,9 @@ _EN: dict[str, str] = {
     "OCR läuft …": "OCR running …",
     "Fertig.": "Done.",
     "Fehler.": "Error.",
-    "Bild-Konvertierung fehlgeschlagen": "Image conversion failed",
-    "LibreOffice fehlt": "LibreOffice missing",
-    "LibreOffice wird benötigt um Office-Dateien zu öffnen.\nInstallation: sudo pacman -S libreoffice-still":
-        "LibreOffice is required to open Office files.\nInstallation: sudo pacman -S libreoffice-still",
-    "Office-Konvertierung fehlgeschlagen": "Office conversion failed",
-    "Alle unterstützten Dateien (*.pdf *.png *.jpg *.jpeg *.tif *.tiff *.bmp *.webp *.docx *.doc *.xlsx *.xls *.pptx *.ppt *.odt *.ods *.odp *.rtf *.pages);;PDF (*.pdf);;Bilder (*.png *.jpg *.jpeg *.tif *.tiff *.bmp *.webp);;Office (*.docx *.doc *.xlsx *.xls *.pptx *.ppt *.odt *.ods *.odp *.rtf *.pages)":
-        "All supported files (*.pdf *.png *.jpg *.jpeg *.tif *.tiff *.bmp *.webp *.docx *.doc *.xlsx *.xls *.pptx *.ppt *.odt *.ods *.odp *.rtf *.pages);;PDF (*.pdf);;Images (*.png *.jpg *.jpeg *.tif *.tiff *.bmp *.webp);;Office (*.docx *.doc *.xlsx *.xls *.pptx *.ppt *.odt *.ods *.odp *.rtf *.pages)",
     "z.B. Seite ": "e.g. page ",
     "z.B.  / {gesamt}": "e.g.  / {gesamt}",
     # Merge / multi-open panels
-    "Dateien zusammenführen": "Merge files",
-    "Dateien öffnen — Folio": "Open files — Folio",
-    "Dateien sortieren und zusammenführen": "Sort and merge files",
     "Dateien auswählen": "Select files",
     "Nur PDF-Dateien": "PDF files only",
     "Dateien, die umgewandelt werden": "Files to be converted",
@@ -964,21 +707,8 @@ _EN: dict[str, str] = {
     "Rohbogen": "Untrimmed sheets",
     "Nordamerika": "North America",
     "Dateien öffnen": "Open files",
-    "Was soll mit den Dateien passieren?": "What should happen with the files?",
     "Keine Auswahl": "No selection",
-    "Drag & Drop zum Umsortieren": "Drag & drop to reorder",
-    "  Drag & Drop zum Umsortieren  |  Klick zum Auswählen  |  Entf zum Entfernen":
-        "  Drag & drop to reorder  |  Click to select  |  Del to remove",
-    "Drag & Drop zum Umsortieren  ·  Strg/Shift zum Mehrfachauswählen":
-        "Drag & drop to reorder  ·  Ctrl/Shift for multiple selection",
-    "Entfernen  (Entf)": "Remove  (Del)",
-    "✗  Abbrechen": "✗  Cancel",
     "{p0} Dateien": "{p0} files",
-    "  Zusammenführen": "  Merge",
-    "  Zusammenführen...": "  Merge...",
-    "  Einzeln öffnen": "  Open separately",
-    "  🔗  Zusammenführen  ": "  🔗  Merge  ",
-    "Fehler: Keine Dateien konvertiert": "Error: no files converted",
     # ── Open dialogs / supported formats ──────────────────────────────────────
     "Datei öffnen…": "Open File…",
     "Mehrere Dateien öffnen…": "Open Multiple Files…",
@@ -987,10 +717,6 @@ _EN: dict[str, str] = {
     "Bilder": "Images",
     "Office & Text": "Office & Text",
     "Alle Dateien": "All files",
-    "Konvertiere {p0} …": "Converting {p0} …",
-    "LibreOffice hat nicht innerhalb von 120 Sekunden geantwortet.":
-        "LibreOffice did not respond within 120 seconds.",
-    "LibreOffice hat keine PDF erzeugt.": "LibreOffice produced no PDF.",
     "Datei nicht gefunden": "File not found",
     "Format nicht unterstützt": "Format not supported",
     'Folio kann "{p0}" nicht öffnen.': 'Folio cannot open "{p0}".',
@@ -1018,8 +744,6 @@ _EN: dict[str, str] = {
     "Installation z.B.:  {p2}":
         "Language pack missing: {p0}\nAvailable: {p1}\n"
         "Install e.g.:  {p2}",
-    "Seiten konnten nicht gerendert werden (poppler installiert?):\n{p0}":
-        "Could not render pages (is poppler installed?):\n{p0}",
     "Das PDF enthält keine Seiten.": "This PDF has no pages.",
     "Die Datei ist beschädigt oder keine gültige PDF.\n{p0}":
         "This file is damaged or not a valid PDF.\n{p0}",
@@ -1033,7 +757,6 @@ _EN: dict[str, str] = {
     # The OCR language names used to live here as tr() keys — moved into
     # OcrPanel._LANG_NAMES as (German, English) pairs, since a language name
     # is not a sentence and collided here with the "Deutsch" menu item below.
-    "Ausschneiden  (Strg+X)": "Cut  (Ctrl+X)",
     "Zuerst Dateien auswählen.": "Select files first.",
     "Zwischenablage ist leer.": "Clipboard is empty.",
     "Rückgängig.": "Undone.",
@@ -1044,14 +767,6 @@ _EN: dict[str, str] = {
     "{p0} Datei(en) eingefügt.": "{p0} file(s) pasted.",
     "Auswahl speichern als ({p0} Seiten)": "Save selection as ({p0} pages)",
     "{p0} Seite(n) gespeichert als: {p1}": "{p0} page(s) saved as: {p1}",
-    "Nicht konvertierte Dateien": "Files that were not converted",
-    "Diese Dateien fehlen im Ergebnis:\n\n{p0}":
-        "These files are missing from the result:\n\n{p0}",
-    "{p0} Datei(en) konnten nicht konvertiert werden":
-        "{p0} file(s) could not be converted",
-    "Seiten: ?": "Pages: ?",
-    "Seiten: nach Konvertierung": "Pages: after conversion",
-    "Seiten: nach Konvertierung bekannt": "Pages: known after conversion",
     # Plugin manager
     "Plugin-Ordner öffnen": "Open plugin folder",
     "Plugin auswählen für Details...": "Select a plugin for details...",
@@ -1079,44 +794,22 @@ _EN: dict[str, str] = {
     "Rückgängig (Strg+Z)": "Undo (Ctrl+Z)",
     "Ziehen: Hilfslinie für diese Seite · Umschalt+Ziehen: Hilfslinie für alle Seiten":
         "Drag: guide for this page · Shift+drag: guide for all pages",
-    '  Datei prüfen':
-        '  Check file',
-    'PDF/X-Prüfbericht erscheint hier...':
-        'PDF/X check report appears here...',
     'PDF/X exportiert':
         'PDF/X exported',
     'Ghostscript: PDF/X-Konvertierung …':
         'Ghostscript: PDF/X conversion …',
     '(unbenannt)':
         '(unnamed)',
-    'Das Ausgabeprofil beschreibt, für welche Druckbedingung die Datei separiert wurde. Es wird als Output-Intent eingebettet — die Druckerei liest daran ab, ob die Datei zu ihrer Maschine passt.':
-        'The output profile records which printing condition the file was separated for. It is embedded as an output intent — the print shop reads it to tell whether the file suits their press.',
-    'Ausgabeprofil:':
-        'Output profile:',
-    'Benannte Profile nutzen die passende .icc-Datei aus ~/.local/share/folio/icc/ — fehlt sie, wird ein generisches CMYK-Profil eingebettet und im Bericht vermerkt.':
-        'Named profiles use the matching .icc file from ~/.local/share/folio/icc/ — without it a generic CMYK profile is embedded and the report says so.',
     'Die Ausgabe trägt keine PDF/X-Kennung.':
         'The output carries no PDF/X identifier.',
     'Die Ausgabe hat keinen Output-Intent.':
         'The output has no output intent.',
     'Der Output-Intent enthält kein ICC-Profil.':
         'The output intent contains no ICC profile.',
-    '⚠  RGB vorhanden — wird beim Export nach CMYK konvertiert.':
-        '⚠  RGB present — will be converted to CMYK on export.',
-    '✓  Keine RGB-Farben gefunden.':
-        '✓  No RGB colours found.',
-    '✓  Jede Seite hat eine TrimBox.':
-        '✓  Every page has a TrimBox.',
-    'Ebenen (in PDF/X-3 nicht zulässig, werden aufgelöst):':
-        'Layers (not permitted in PDF/X-3, resolved on export):',
-    '✓  Keine Ebenen (OCG).':
-        '✓  No layers (OCG).',
     'Ausgabebedingung: {p0}  ({p1})':
         'Output condition: {p0}  ({p1})',
     'PDF/X-Export abgeschlossen ({p0}).':
         'PDF/X export finished ({p0}).',
-    'Der Export erzeugt {p0}: alle Farben in CMYK, alle Schriften eingebettet, Transparenz reduziert, TrimBox auf jeder Seite. Ebenen (OCG) werden dabei gemäß ihrer Standard-Sichtbarkeit aufgelöst — ausgeschaltete Ebenen sind in der Ausgabe nicht mehr enthalten.':
-        'The export produces {p0}: all colour in CMYK, all fonts embedded, transparency flattened, a TrimBox on every page. Layers (OCG) are resolved by their default visibility — a layer switched off is not in the output.',
     "⚠  Profil '{p0}' nicht installiert — generisches CMYK eingebettet.\n   .icc-Datei nach {p1} legen.":
         "⚠  Profile '{p0}' is not installed — generic CMYK embedded.\n   Put the .icc file in {p1}.",
     'Ausgabebedingung: {p0}':
@@ -1131,18 +824,10 @@ _EN: dict[str, str] = {
         'Export failed: {p0}\nSome files could not be restored:\n{p1}',
     'PDF/X-Export hat Seite(n) beschädigt: {p0} — die Datei wurde nicht gespeichert.':
         'The PDF/X export damaged page(s): {p0} — the file was not saved.',
-    '⚠  {p0} Seite(n) ohne TrimBox — wird beim Export ergänzt.':
-        '⚠  {p0} page(s) without a TrimBox — added on export.',
-    '   ✓ {p0} — sichtbar, wird eingerechnet':
-        '   ✓ {p0} — visible, will be included',
-    '   ✗ {p0} — ausgeschaltet, entfällt':
-        '   ✗ {p0} — switched off, dropped',
     'Kein CMYK-ICC-Profil gefunden. PDF/X verlangt ein eingebettetes Ausgabeprofil.\n.icc-Datei nach {p0} legen.':
         'No CMYK ICC profile found. PDF/X requires an embedded output profile.\nPut the .icc file in {p0}.',
     "⚠  Profil '{p0}' nicht installiert — generische CMYK-Konvertierung verwendet.\n   .icc-Datei nach {p1} legen.":
         "⚠  Profile '{p0}' is not installed — generic CMYK conversion used.\n   Put the .icc file in {p1}.",
-    'Druckfertige PDF/X-3 erzeugen.':
-        'Produce a press-ready PDF/X-3.',
     'PDF/X exportieren':
         'Export PDF/X',
     'PDF/X wird erzeugt …':
@@ -1153,48 +838,20 @@ _EN: dict[str, str] = {
         'What the file brings with it — bleed, fonts, image resolution — is shown by “Druckvorstufenprüfung”.',
     '{p0}  (Profil fehlt — generisches CMYK)':
         '{p0}  (profile missing — generic CMYK)',
-    'Ausgabebedingung: {p0}   ·   Bilder: {p1} dpi':
-        'Output condition: {p0}   ·   Images: {p1} dpi',
-    'Erzeugt {p0}: alle Farben in CMYK gegen das eingestellte Ausgabeprofil, alle Schriften eingebettet, Transparenz reduziert, Ebenen aufgelöst, Bilder auf Druckauflösung. Das Ergebnis wird geprüft, bevor es gespeichert wird.':
-        'Produces {p0}: all colour in CMYK against the configured output profile, all fonts embedded, transparency flattened, layers resolved, images at press resolution. The result is checked before it is saved.',
     'Der Beschnitt hat sich verändert auf Seite(n): {p0} — die Datei wurde nicht gespeichert.':
         'The trim geometry changed on page(s): {p0} — the file was not saved.',
     '{p0} ({p1})':
         '{p0} ({p1})',
     'Druckvorstufe':
         'Prepress',
-    'Ausgabebedingung:':
-        'Output condition:',
-    'Bildauflösung:':
-        'Image resolution:',
     'Profil installieren…':
         'Install profile…',
-    'Bilder über der eingestellten Auflösung werden beim PDF/X-Export\nreduziert — 300 dpi ist, was die Maschine belichten kann. Bilder\ndarunter bleiben unverändert.':
-        'Images above the configured resolution are downsampled on PDF/X export\n— 300 dpi is what the press can image. Images below it are left\nunchanged.',
     'ICC-Profil auswählen':
         'Choose an ICC profile',
-    'Profil installiert':
-        'Profile installed',
-    'Generisches CMYK — kein ICC-Profil nötig.':
-        'Generic CMYK — no ICC profile needed.',
-    'Kein Profil nötig':
-        'No profile needed',
-    'Die generische Ausgabebedingung braucht keine ICC-Datei.':
-        'The generic output condition needs no ICC file.',
     'Kein CMYK-Profil':
         'Not a CMYK profile',
-    'Profil installieren':
-        'Install profile',
-    'Installiert nach {p0}':
-        'Installed to {p0}',
-    '✓  Profil installiert: {p0}':
-        '✓  Profile installed: {p0}',
-    '✗  Profil fehlt ({p0}). Der Export nutzt so lange generisches CMYK und vermerkt das im Bericht. Mit „Profil installieren…“ eine heruntergeladene .icc-Datei hinzufügen.':
-        '✗  Profile missing ({p0}). Until it is there the export uses generic CMYK and says so in the report. Use “Install profile…” to add a downloaded .icc file.',
     'Diese Datei ist kein CMYK-Profil ({p0}). Ein Profil in einem anderen Farbraum würde jeden Export falsch separieren.':
         'This file is not a CMYK profile ({p0}). A profile in another colour space would separate every export wrongly.',
-    '„{p0}“ als Profil für {p1} installieren?':
-        'Install “{p0}” as the profile for {p1}?',
     'unlesbar':
         'unreadable',
     'Druckvorstufe…':
@@ -1213,24 +870,12 @@ _EN: dict[str, str] = {
         'Image resolution …',
     'Alle Schriften eingebettet':
         'All fonts embedded',
-    'Kein Anschnitt definiert — Endformat = Seitenformat':
-        'No bleed defined — trim size = page size',
     'Schriften nicht eingebettet: {p0}':
         'Fonts not embedded: {p0}',
-    'Bilder unter {p0} dpi: {p1}':
-        'Images below {p0} dpi: {p1}',
     'Bildauflösung mindestens {p0} dpi':
         'Image resolution at least {p0} dpi',
-    'Ebenen: {p0} sichtbar, {p1} ausgeschaltet — beim PDF/X-Export wird beides aufgelöst':
-        'Layers: {p0} visible, {p1} switched off — the PDF/X export resolves both',
-    'Anschnitt nur auf einem Teil der Seiten (ohne TrimBox: {p0})':
-        'Bleed on only some pages (no TrimBox on: {p0})',
     'Anschnitt: {p0} mm': 'Bleed: {p0} mm',
     'Anschnitt: {p0}–{p1} mm': 'Bleed: {p0}–{p1} mm',
-    '{p0} — knapp, üblich sind 3 mm':
-        '{p0} — tight; 3 mm is usual',
-    'Seite {p0} ({p1} dpi)':
-        'page {p0} ({p1} dpi)',
     'Das eingebettete Ausgabeprofil ist nicht CMYK.':
         'The embedded output profile is not CMYK.',
     'Die Ausgabe enthält noch Ebenen (OCG).':
@@ -1249,22 +894,10 @@ _EN: dict[str, str] = {
         'Transparency (flattened on export)',
     'Transparenz …':
         'Transparency …',
-    'Keine Transparenz — Vektoren bleiben Vektoren':
-        'No transparency — vectors stay vectors',
-    'Transparenz auf {p0} Seite(n) — beim PDF/X-Export werden diese Seiten in Pixel umgewandelt (Vektoren gehen dort verloren) und der Export dauert entsprechend länger: {p1}':
-        'Transparency on {p0} page(s) — the PDF/X export converts those pages to pixels (vectors are lost there) and takes correspondingly longer: {p1}',
     'Alle Farben in CMYK gegen das eingestellte Ausgabeprofil, alle Schriften eingebettet, Bilder auf Druckauflösung. Vektoren und Schrift bleiben scharf in jeder Größe. Das Ergebnis wird geprüft, bevor es gespeichert wird.':
         'All colour in CMYK against the configured output profile, all fonts embedded, images at press resolution. Vectors and type stay sharp at any size. The result is checked before it is saved.',
     '{p0}   ·   {p1}   ·   Bilder: {p2} dpi':
         '{p0}   ·   {p1}   ·   Images: {p2} dpi',
-    'Transparenz auf {p0} Seite(n) — PDF/X-3 kann sie nicht darstellen, diese Seiten werden in Pixel umgewandelt (Vektoren gehen dort verloren) und der Export dauert entsprechend länger: {p1}':
-        'Transparency on {p0} page(s) — PDF/X-3 cannot represent it, so those pages are converted to pixels (vectors are lost there) and the export takes correspondingly longer: {p1}',
-    'Transparenz auf {p0} Seite(n) — PDF/X-4 behält sie, nichts wird gerastert':
-        'Transparency on {p0} page(s) — PDF/X-4 keeps it, nothing is rasterised',
-    'Standard:':
-        'Standard:',
-    'Gilt für zwei Dinge: Bilder über diesem Wert werden reduziert\n(darunterliegende bleiben unverändert). Bei PDF/X-3 werden Seiten\nmit Transparenz in dieser Auflösung in Pixel umgewandelt; dabei\ngehen dort auch Vektoren und Schrift als solche verloren.\nPDF/X-4 erhält die Transparenz.\nHöher heißt größere Dateien und längere Exportzeiten.':
-        'Images above this value are downsampled; those below are left alone.\nIn PDF/X-3, pages with transparency are converted to pixels at this\nresolution, including their vector artwork and text. PDF/X-4 preserves\ntransparency. Higher values mean larger files and longer exports.',
     'PDF/X-4 — moderne Pressen, Transparenz bleibt erhalten':
         'PDF/X-4 — modern presses, transparency preserved',
     'PDF/X-3 — ältere RIPs, Transparenz wird reduziert':
@@ -1279,8 +912,6 @@ _EN: dict[str, str] = {
         'Separating image {p0} / {p1} …',
     'Bilder werden separiert …':
         'Separating images …',
-    '  Komprimieren':
-        '  Compress',
     'Datei ist bereits {p0} — unverändert übernommen.':
         'The file is already {p0} — passed through unchanged.',
     'nicht lesbar':
@@ -1303,12 +934,8 @@ _EN: dict[str, str] = {
     "Eine oder mehrere Seiten konnten nicht gelesen werden.": "One or more pages could not be read.",
     "Keine Seiten ausgewählt": "No pages selected",
     "Kein Ausgabepfad angegeben.": "No output path specified.",
-    "Mindestens eine PDF hinzufügen.": "Add at least one PDF.",
-    "Bilder hinzufügen.": "Add images.",
     "Keine Formularfelder gefunden.": "No form fields found.",
-    "Rendere Seiten …": "Rendering pages …",
     "Starte ocrmypdf …": "Starting ocrmypdf …",
-    "N-Up läuft …": "N-Up running …",
     "Prüfung abgeschlossen.": "Check complete.",
     "Ghostscript-Fehler": "Ghostscript error",
     "Unsicheres Verzeichnis für temporäre Dokumente: {p0}":
@@ -1324,10 +951,8 @@ _EN: dict[str, str] = {
     "Prüfung läuft …": "Checking …",
     "Formular wird ausgefüllt …": "Filling in the form …",
     "Formular wird reduziert …": "Flattening the form …",
-    "Bilder werden exportiert …": "Exporting images …",
     "Ghostscript: komprimiere …": "Ghostscript: compressing …",
     "Ghostscript: CMYK-Konvertierung …": "Ghostscript: converting to CMYK …",
-    "Ghostscript: reduziere …": "Ghostscript: flattening …",
     "Komprimiere Streams …": "Compressing streams …",
     "Prüfe Seiten …": "Checking pages …",
     "Komprimiere …": "Compressing …",
@@ -1335,19 +960,9 @@ _EN: dict[str, str] = {
     "Ghostscript hat keine Ausgabedatei erzeugt.": "Ghostscript produced no output file.",
     "Konvertierte Seiten prüfen …": "Verifying converted pages …",
     "Drucker-Standard": "Printer default",
-    "Papierfach:": "Paper source:",
     "  (Standard)": "  (default)",
-    "Aus welchem Schacht das Papier gezogen wird.\nDrucker-Standard: keine Vorgabe senden — die Warteschlange entscheidet.":
-        "Which tray the paper is drawn from.\nPrinter default: send no preference — the queue decides.",
-    "Drucker-Standard: keine Vorgabe senden — der Drucker bzw. die Warteschlange entscheidet.\nDie Farbinformation bleibt in jedem Fall in der Datei erhalten.":
-        "Printer default: send no preference — the printer or queue decides.\nThe colour information is kept in the file either way.",
-    "Dieser Drucker meldet nur Graustufen — die Farbe bleibt in der Datei erhalten und kann anderswo gedruckt werden.":
-        "This printer reports greyscale only — the colour stays in the file and can be printed elsewhere.",
     "Aktuelle Seite kann nicht ermittelt werden — bitte »Alle Seiten« oder einen Bereich wählen.":
         "Cannot determine the current page — please choose \u00abAll pages\u00bb or a range.",
-    "{p0} Dateien zusammengeführt ({p1} Seiten)": "{p0} files merged ({p1} pages)",
-    "Keine der gewählten Dateien enthielt Seiten.": "None of the selected files contained any pages.",
-    "Ohne Seiten übersprungen: {p0}": "Skipped, no pages: {p0}",
     "Reduzieren hat Seiteninhalt entfernt — die Datei wurde nicht gespeichert. Bitte ohne 'Reduzieren' erneut speichern.":
         "Flattening removed page content — the file was not saved. Please save again without 'flatten'.",
     "Reduzieren hat die ausgefüllten Werte nicht ins Seitenbild übernommen — die Datei wurde nicht gespeichert. Bitte ohne 'Reduzieren' erneut speichern.":
@@ -1356,11 +971,6 @@ _EN: dict[str, str] = {
         "Compression changed the page count ({p0} → {p1}) — file not saved.",
     "Komprimierung hat Seite(n) beschädigt: {p0} — Datei nicht gespeichert.":
         "Compression damaged page(s): {p0} — file not saved.",
-    "Reduzieren hat Seite(n) beschädigt: {p0} — die unreduzierte Datei wurde behalten.":
-        "Flattening damaged page(s): {p0} — the unflattened file was kept.",
-    "Seitenzahl": "page count",
-    "Farbumwandlung hat Seite(n) {p0} geschwärzt — es wird ohne Umwandlung gedruckt.":
-        "Colour conversion blacked out page(s) {p0} — printing without conversion.",
     "ACHTUNG: {p0} Seite(n) wurden bei der Konvertierung beschädigt und blieben deshalb unverändert: {p1}":
         "WARNING: {p0} page(s) were damaged by the conversion and were therefore left unchanged: {p1}",
     "Prüfe Seite {p0} / {p1} …{p2}": "Verifying page {p0} / {p1} …{p2}",
@@ -1368,12 +978,8 @@ _EN: dict[str, str] = {
     "{p0} Seite(n) einzeln nachkonvertiert.": "{p0} page(s) re-converted individually.",
     "ACHTUNG: {p0} Seite(n) wurden bei der Konvertierung beschädigt und blieben deshalb unverändert farbig: {p1}":
         "WARNING: {p0} page(s) were damaged by the conversion and were therefore left unchanged, in colour: {p1}",
-    "Ghostscript beendet mit Code {p0}": "Ghostscript exited with code {p0}",
     "Ghostscript hat nach 15 Minuten nicht geantwortet und wurde abgebrochen. Die PDF ist vermutlich beschädigt oder sehr groß.":
         "Ghostscript did not respond within 15 minutes and was aborted. The PDF is probably damaged or very large.",
-    "{p0} Seite(n) konnte Ghostscript nicht umwandeln und blieben farbig.":
-        "Ghostscript could not convert {p0} page(s); they were left in colour.",
-    "Dokument hat nur {p0} Seiten.": "Document only has {p0} pages.",
     "OCR hat keine Ausgabedatei erzeugt.": "OCR produced no output file.",
     "ocrmypdf beendet mit Code {p0}": "ocrmypdf exited with code {p0}",
     "Kein OCR-Programm gefunden.\nInstallation:  {p0}":
@@ -1386,8 +992,6 @@ _EN: dict[str, str] = {
         "Ghostscript not found.\nInstallation:  {p0}",
     "Zusammengeführt": "Merged",
     "Mit Seitenzahlen": "With page numbers",
-    "Aus Bildern": "From images",
-    "Ebenen verarbeitet": "Layers processed",
     "CMYK konvertiert": "CMYK converted",
     "Formular ausgefüllt": "Form filled",
     "Französisch": "French",
@@ -1399,34 +1003,21 @@ _EN: dict[str, str] = {
     "U.S. Web Coated (SWOP) v2 — US-Rollenoffset, Magazine (gestrichen)": "U.S. Web Coated (SWOP) v2 — US web offset, magazines (coated)",
     "Coated GRACoL 2006 — US-Bogenoffset, hochwertiges gestrichenes Papier": "Coated GRACoL 2006 — US sheet offset, high-quality coated paper",
     "PDF ist passwortgeschützt": "PDF is password-protected",
-    "Nicht verschlüsselt": "Not encrypted",
     "Gemischte Ausrichtungen": "Mixed orientations",
-    "Einheitlich: {p0}": "Uniform: {p0}",
     "Keine Farbseiten erkannt": "No color pages detected",
-    "Farbseiten: {p0}": "Color pages: {p0}",
-    "BERICHT -- {p0}": "REPORT -- {p0}",
-    "PROBLEME ({p0}):": "ISSUES ({p0}):",
-    "BESTANDEN:": "PASSED:",
     "Die Ausgabe hat keinen PDF/X-Output-Intent.": "The output has no PDF/X output intent.",
     "Das eingebettete Ausgabeprofil ist ungültig.": "The embedded output profile is invalid.",
     "Die Seitengröße für die Rasterung konnte nicht bestimmt werden.": "The page size for rasterization could not be determined.",
     "Die Seite ist für eine sichere Rasterung zu groß.": "The page is too large to rasterize safely.",
     "Die PDF/X-3-Ausgabe enthält Transparenz auf Seite(n): {p0}": "The PDF/X-3 output contains transparency on page(s): {p0}",
-    "BESTANDEN": "PASSED",
-    "FEHLER ({p0} Problem(e))": "FAILED ({p0} issue(s))",
     "Farbraum: {p0}": "Color space: {p0}",
     "nicht erkennbar": "not recognizable",
-    "Die ausgewählten Prüfungen haben keine Probleme gefunden.": "The selected checks found no problems.",
     "Keine wirksamen Prüfungen ausgewählt.": "No applicable checks selected.",
-    "✓  CMYK — druckfertig.": "✓  CMYK — print-ready.",
     "Profil: {p0}  ({p1})": "Profile: {p0}  ({p1})",
     "Profil: Standard (generisch)": "Profile: Standard (generic)",
     "⚠  Gemischt (RGB + CMYK) — vor Profidruck vollständig in CMYK umwandeln.": "⚠  Mixed (RGB + CMYK) — convert fully to CMYK before professional printing.",
     "⚠  RGB — vor Profidruck in CMYK umwandeln.": "⚠  RGB — convert to CMYK before professional printing.",
     "ℹ  Farbraum nicht eindeutig erkennbar.": "ℹ  Color space not clearly recognizable.",
-    "⚠  Einige RGB-Bilder noch vorhanden (eingebettete Profile).": "⚠  Some RGB images still present (embedded profiles).",
-    "✓  Farbraum erfolgreich in CMYK konvertiert.": "✓  Color space successfully converted to CMYK.",
-    "(Verifikation nicht möglich)": "(Verification not possible)",
     "⚠  RGB-Farbräume sind in der Ausgabe noch vorhanden.": "⚠  RGB color spaces are still present in the output.",
     "⚠  Farbräume konnten nicht vollständig geprüft werden.": "⚠  Color spaces could not be checked completely.",
     "✓  Bei der Farbraumprüfung wurde kein RGB gefunden.": "✓  No RGB was found by the color space check.",
@@ -1441,11 +1032,7 @@ _EN: dict[str, str] = {
     "Seite {p0} enthält Anmerkungen oder Formularfelder. Die Tesseract-Ersatzmethode würde diese entfernen; bitte ocrmypdf verwenden oder sie vorher reduzieren oder entfernen.": "Page {p0} contains annotations or form fields. The Tesseract fallback would remove them; use ocrmypdf or flatten or remove them first.",
     "Eine zugeschnittene Seite enthält Anmerkungen oder Formularfelder. Bitte diese vor der OCR reduzieren oder entfernen.": "A cropped page contains annotations or form fields. Flatten or remove them before OCR.",
     "Die Standardsichtbarkeit der Ebenen ist nicht eindeutig.": "The default layer visibility is ambiguous.",
-    "▲  Hoch": "▲  Up",
-    "▼  Runter": "▼  Down",
-    "✕  Entfernen  (Entf)": "✕  Remove  (Del)",
     "am Ende": "at the end",
-    "LibreOffice nicht gefunden.\nsudo pacman -S libreoffice-still": "LibreOffice not found.\nsudo pacman -S libreoffice-still",
     "Nicht unterstützt: {p0}": "Not supported: {p0}",
     "Verarbeite: {p0}": "Processing: {p0}",
     # Plugin manager
@@ -1455,7 +1042,6 @@ _EN: dict[str, str] = {
     "Plugin-Ordner:  {p0}": "Plugin folder:  {p0}",
     "Lege eine .py-Datei mit einer BasePanel-Unterklasse und PLUGIN_NAME in den Plugin-Ordner. Nach einem Neustart erscheint das Plugin in der Seitenleiste.":
         "Place a .py file with a BasePanel subclass and PLUGIN_NAME in the plugin folder. After a restart the plugin appears in the sidebar.",
-    "Name:    {p0}\nTitel:   {p1}\nInfo:    {p2}": "Name:    {p0}\nTitle:   {p1}\nInfo:    {p2}",
     # Tool names, window controls, plugin subtitle (tr'd at use-site)
     "N-Up Layout": "N-Up Layout",
     "Aktiv": "On",
@@ -1615,7 +1201,6 @@ _EN: dict[str, str] = {
     # Start page
     "Datei hier ablegen": "Drop a file here",
     "PDF, Bilder, Office- und PostScript-Dateien": "PDF, images, Office and PostScript files",
-    "Eigene Werkzeuge installieren und verwalten.": "Install and manage custom tools.",
 
     # ── Dynamic status / progress messages (f-string templates) ─────────────────
     "Fehler: {p0}": "Error: {p0}",
@@ -1624,19 +1209,16 @@ _EN: dict[str, str] = {
     "Ergebnis geöffnet: {p0}": "Result opened: {p0}",
     "Gespeichert: {p0}": "Saved: {p0}",
     "Gespeichert als: {p0}": "Saved as: {p0}",
-    "Speicherfehler: {p0}": "Could not save: {p0}",
     "Diese Seite kann nicht dargestellt werden.": "This page cannot be displayed.",
     "Seiten werden zugeschnitten …": "Cropping pages …",
     "Die Seiten wurden inzwischen geändert. Bitte erneut zuschneiden.":
         "The pages have changed in the meantime. Please crop again.",
-    "Gespeichert: {p0} Seiten": "Saved: {p0} pages",
     "Gespeichert: {p0} Seiten -> {p1}": "Saved: {p0} pages -> {p1}",
     "Text gespeichert: {p0}": "Text saved: {p0}",
     "Seite {p0}": "Page {p0}",
     "Seite {p0} / {p1}": "Page {p0} / {p1}",
     "Seite {p0}   ({p1} / {p2} ausgewählt)": "Page {p0}   ({p1} / {p2} selected)",
     "Seite (1 – {p0}):": "Page (1 – {p0}):",
-    "nach Seite {p0}": "after page {p0}",
     "{p0} Seiten": "{p0} pages",
     "+{p0} Seiten": "+{p0} pages",
     "{p0} Seiten ausgewählt": "{p0} pages selected",
@@ -1646,48 +1228,22 @@ _EN: dict[str, str] = {
     "{p0} Seite(n) kopiert.  Strg+V = Einfügen (auch in anderen Tabs).": "{p0} page(s) copied.  Ctrl+V = Paste (also in other tabs).",
     "{p0} Seite(n) ausgeschnitten.  Strg+V = Einfügen.": "{p0} page(s) cut.  Ctrl+V = Paste.",
     "{p0} Seite(n) eingefügt.": "{p0} page(s) pasted.",
-    "{p0} Seite(n) extrahiert.": "{p0} page(s) extracted.",
     "{p0} Seite(n) als neuer Tab geöffnet.": "{p0} page(s) opened as a new tab.",
-    "OK: {p0} Seite(n) {p1} eingefügt": "OK: {p0} page(s) {p1} inserted",
-    "Datei {p0}": "File {p0}",
-    "Datei {p0} von {p1}": "File {p0} of {p1}",
     "Datei:   {p0}": "File:   {p0}",
-    "Seiten: {p0}": "Pages: {p0}",
     "Seiten:  {p0}": "Pages:  {p0}",
-    "Seiten: {p0}  |  {p1} KB": "Pages: {p0}  |  {p1} KB",
-    "Größe: {p0:.0f} KB": "Size: {p0:.0f} KB",
     "Masse: {p0:.0f} × {p1:.0f} mm": "Size: {p0:.0f} × {p1:.0f} mm",
     "Farbprofil: {p0}": "Color profile: {p0}",
-    "{p0} Datei(en)": "{p0} file(s)",
-    "{p0} Datei(en) ausgewählt": "{p0} file(s) selected",
-    "{p0} Dateien ausgewählt": "{p0} files selected",
-    "{p0} Dateien zusammengeführt": "{p0} files merged",
-    "In {p0} Dateien aufgeteilt": "Split into {p0} files",
-    "Teil 1 von {p0}": "Part 1 of {p0}",
-    "  Zusammenführen  ({p0})": "  Merge  ({p0})",
-    "  Einzeln öffnen  ({p0})": "  Open separately  ({p0})",
-    "  —  {p0} werden noch konvertiert": "  —  {p0} still converting",
-    "  🔗  Konvertieren & zusammenführen  ({p0})": "  🔗  Convert & merge  ({p0})",
     "Konvertierung fehlgeschlagen:\n{p0}": "Conversion failed:\n{p0}",
     "Konvertierung abgeschlossen.\n{p0}\n{p1}": "Conversion complete.\n{p0}\n{p1}",
-    "PDF aus {p0} Bildern erstellt": "PDF created from {p0} images",
-    "{p0} Bilder exportiert": "{p0} images exported",
     "Seitenzahlen auf {p0} Seiten hinzugefügt": "Page numbers added to {p0} pages",
     "Broschüre: {p0} Seiten auf {p1} Blattseiten.": "Booklet: {p0} pages on {p1} sheet sides.",
-    "{p0}×{p1}-up: {p2} Seiten auf {p3} Bögen.": "{p0}×{p1}-up: {p2} pages on {p3} sheets.",
     "Fertig. {p0} Seiten auf {p1} Blatt ({p2}×{p3}).": "Done. {p0} pages on {p1} sheets ({p2}×{p3}).",
     "Fertig. {p0} → {p1}  ({p2}%)": "Done. {p0} → {p1}  ({p2}%)",
     "Formular ausgefüllt ({p0} Felder)": "Form filled ({p0} fields)",
     "{p0} Feld(er) geladen.": "{p0} field(s) loaded.",
-    "{p0} Ebene(n) gefunden.": "{p0} layer(s) found.",
     "OCR Seite {p0} / {p1} …": "OCR page {p0} / {p1} …",
-    "--- Seite {p0} ---\n": "--- Page {p0} ---\n",
     "OCR abgeschlossen ({p0})": "OCR complete ({p0})",
-    "OCR abgeschlossen — Text gespeichert ({p0})": "OCR complete — text saved ({p0})",
     "Seite {p0}: max={p1}, farbig={p2}%": "Page {p0}: max={p1}, color={p2}%",
-    "Seite {p0}: {p1:.0f}x{p2:.0f}pt != {p3:.0f}x{p4:.0f}pt": "Page {p0}: {p1:.0f}x{p2:.0f}pt != {p3:.0f}x{p4:.0f}pt",
-    "⚠  Profil '{p0}' nicht installiert — generische CMYK-Konvertierung verwendet.\n   .icc-Datei nach ~/.local/share/folio/icc/ legen.":
-        "⚠  Profile '{p0}' not installed — using generic CMYK conversion.\n   Place the .icc file in ~/.local/share/folio/icc/.",
 
     "Eigenschaften…": "Properties…",
     "{p0} (im Drucker eingestellt)": "{p0} (set on the printer)",
@@ -1705,48 +1261,21 @@ _EN: dict[str, str] = {
 
     # ── Settings dialog ───────────────────────────────────────────────────────
     "Leistung": "Performance",
-    "Design:": "Theme:",
     "Hell": "Light",
     "Dunkel": "Dark",
-    "Vorschau-Threads:": "Preview threads:",
-    "Voraus-Rendering:": "Pre-rendering:",
     "Seiten": "Pages",
     "% RAM": "% RAM",
     "Abbrechen": "Cancel",
 
-    # ── Common section labels ─────────────────────────────────────────────────
-    "BILDER  nach  PDF": "IMAGES  to  PDF",
-    "PDF  nach  BILDER  (aktuell geöffnete PDF)": "PDF  to  IMAGES  (currently open PDF)",
-
     # ── Compress panel ────────────────────────────────────────────────────────
-    "Methode:": "Method:",
-    "Ghostscript (empfohlen)": "Ghostscript (recommended)",
-    "pikepdf (schnell, verlustfrei)": "pikepdf (fast, lossless)",
-    "GS Qualität:": "GS Quality:",
-    "Screen (72 dpi)": "Screen (72 dpi)",
-    "Ebook (150 dpi)": "Ebook (150 dpi)",
-    "Printer (300 dpi)": "Printer (300 dpi)",
-    "Prepress (300 dpi, Farbtreue)": "Prepress (300 dpi, color accurate)",
-    "Default": "Default",
-    "Ausgabe:": "Output:",
-    "Neue Datei erstellen": "Create new file",
-    "Original überschreiben": "Overwrite original",
     "Screen  (72 dpi — Web)": "Screen  (72 dpi — Web)",
     "Ebook   (150 dpi — Tablet)": "Ebook   (150 dpi — Tablet)",
     "Drucker (300 dpi — Standard)": "Printer (300 dpi — Standard)",
     "Vordruck (300 dpi — Profidruck)": "Prepress (300 dpi — Professional)",
 
     # ── Crop / Scale panel ────────────────────────────────────────────────────
-    "Format:": "Format:",
-    "Breite (mm):": "Width (mm):",
-    "Höhe (mm):": "Height (mm):",
-    "Ausrichtung:": "Orientation:",
     "Hochformat": "Portrait",
     "Querformat": "Landscape",
-    "Skalieren (Inhalt anpassen)": "Scale (fit content)",
-    "Zuschneiden (Ränder abschneiden)": "Crop (cut margins)",
-    "Alle Seiten": "All pages",
-    "Auswahl...": "Selection...",
 
     # ── Page numbers panel ────────────────────────────────────────────────────
     "Position:": "Position:",
@@ -1756,118 +1285,37 @@ _EN: dict[str, str] = {
     "Oben Mitte": "Top center",
     "Oben Rechts": "Top right",
     "Oben Links": "Top left",
-    "Schriftgrösse:": "Font size:",
     "Startnummer:": "Start number:",
-    "Arabisch (1, 2, 3)": "Arabic (1, 2, 3)",
-    "Römisch (i, ii, iii)": "Roman (i, ii, iii)",
     "Präfix:": "Prefix:",
     "Suffix:": "Suffix:",
 
-    # ── Image → PDF panel ─────────────────────────────────────────────────────
-    "Bilder hinzufügen": "Add images",
-    "Entfernen": "Remove",
-    "Hoch": "Up",
-    "Runter": "Down",
-    "Seitenformat:": "Page format:",
-    "An Seite anpassen": "Fit to page",
-
     # ── Grayscale panel ───────────────────────────────────────────────────────
     "Ghostscript": "Ghostscript",
-    "pikepdf + Pillow": "pikepdf + Pillow",
-
-    # ── Forms panel ───────────────────────────────────────────────────────────
-    "Aktion:": "Action:",
-    "Formularfelder einbetten (flatten)": "Flatten form fields",
-    "Formularfelder entfernen": "Remove form fields",
-    "Felder laden": "Load fields",
 
     # ── OCR panel ─────────────────────────────────────────────────────────────
     "Sprache:": "Language:",
     "Deutsch (deu)": "German (deu)",
-    "Englisch (eng)": "English (eng)",
     "Deutsch + Englisch": "German + English",
-    "Engine:": "Engine:",
-    "ocrmypdf (empfohlen)": "ocrmypdf (recommended)",
-    "DPI:": "DPI:",
-    "Durchsuchbare PDF erstellen": "Create searchable PDF",
-    "Nur Text extrahieren": "Extract text only",
 
     # ── Preflight panel ───────────────────────────────────────────────────────
     "Schriften eingebettet": "Fonts embedded",
-    "Transparenz vorhanden": "Transparency present",
-    "Überdrucken aktiv": "Overprint active",
-    "CMYK-Farbraum": "CMYK color space",
-    "Bildauflösung < 150 dpi": "Image resolution < 150 dpi",
-    "Anschnitt vorhanden": "Bleed present",
-    "Seitenformat prüfen": "Check page format",
-    "Prüfen": "Check",
-
-    # ── Color profile panel ───────────────────────────────────────────────────
-    "Profil:": "Profile:",
-    "Profil einbetten": "Embed profile",
-    "Profil entfernen": "Remove profile",
-    "Aktuelles Profil:": "Current profile:",
-    "Kein Profil eingebettet": "No profile embedded",
-
-    # ── Imposition panel ──────────────────────────────────────────────────────
-    "Layout:": "Layout:",
-    "2-seitig (Booklet)": "2-up (Booklet)",
-    "4-seitig": "4-up",
-    "Ausschuss (Drucker)": "Imposition (printer)",
-    "Rand (mm):": "Margin (mm):",
 
     # ── File dialog strings ───────────────────────────────────────────────────
     "PDF öffnen": "Open PDF",
     "PDF Dateien (*.pdf)": "PDF Files (*.pdf)",
     "PDF speichern als": "Save PDF as",
-    "Ausgabe-Ordner wählen": "Select output folder",
     "PDFs öffnen": "Open PDFs",
     "Bilder öffnen": "Open images",
-    "Bilder (*.png *.jpg *.jpeg *.tiff *.tif *.bmp *.webp)":
-        "Images (*.png *.jpg *.jpeg *.tiff *.tif *.bmp *.webp)",
 
     # ── all_tools.py panel strings ────────────────────────────────────────────
-    "PDFs hinzufügen. Reihenfolge per Drag & Drop.":
-        "Add PDFs. Drag & drop to reorder.",
-    "+ Hinzufügen": "+ Add",
-    "- Entfernen": "- Remove",
-    "  Zusammenführen und speichern...": "  Merge and save...",
-    "Verwendet die aktuell im Viewer geöffnete PDF.":
-        "Uses the currently open PDF in the viewer.",
-    "Jede Seite als eigene Datei": "Each page as separate file",
-    "Nach Seitenbereichen  (z.B. 1-3, 5, 7-9)": "By page ranges  (e.g. 1-3, 5, 7-9)",
-    "Alle N Seiten": "Every N pages",
-    "z.B. 1-3, 5, 7-9": "e.g. 1-3, 5, 7-9",
-    "Seitenbereiche:": "Page ranges:",
-    "Seiten pro Teil:": "Pages per part:",
-    "  Trennen und in Ordner speichern...": "  Split and save to folder...",
     "Qualitätsstufe:": "Quality level:",
     "Ghostscript verwenden (empfohlen)": "Use Ghostscript (recommended)",
-    "Bilder hinzufügen. Reihenfolge per Drag & Drop.":
-        "Add images. Drag & drop to reorder.",
-    "+ Bilder": "+ Images",
-    "  In PDF umwandeln...": "  Convert to PDF...",
-    "Ausgabeformat:": "Output format:",
-    "Auflösung:": "Resolution:",
-    "  Seiten als Bilder exportieren...": "  Export pages as images...",
-    "  Seiten analysieren": "  Analyze pages",
-    "Ergebnis  (Grau = wird konvertiert, Rot = bleibt unverändert):":
-        "Result  (grey = will be converted, red = stays unchanged):",
     "Erste N Seiten überspringen:": "Skip first N pages:",
     "Schriftgröße (pt):": "Font size (pt):",
     "Abstand vom Rand (pt):": "Distance from edge (pt):",
     "Alle gleich": "All equal",
-    "Auf Null setzen": "Reset to zero",
-    "Skalieren": "Scale",
     "Skalierung": "Scale",
-    "Zeigt, wie gross die Seite durch Format und Ränder wird. Eingabe skaliert die ganze Seite zentriert auf diesen Wert.":
-        "Shows how big the page becomes from Format and margins. "
-        "Typing a value scales the whole page, centred, to that amount.",
-    "Inhalt in das neue Format einpassen": "Fit content into the new size",
-    "Proportionen beibehalten": "Keep proportions",
     "Alle PDF-Seiten": "All PDF pages",
-    "Modus:": "Mode:",
-    "Letzte Seite mit Leerseiten auffüllen": "Fill last page with blank pages",
     "Nach dem Speichern reduzieren (für Druck)": "Flatten after saving (for printing)",
     "Erwartetes Format:": "Expected format:",
     "Seiten begradigen": "Deskew pages",
@@ -1877,12 +1325,8 @@ _EN: dict[str, str] = {
     "Einheitliche Ausrichtung": "Consistent orientation",
     "Farbige Seiten erkennen": "Detect color pages",
     "Nicht passwortgeschützt": "Not password protected",
-    "Bericht:": "Report:",
-    "Prüfung starten...": "Start check...",
 
     # ── NUp panel ─────────────────────────────────────────────────────────────
-    "Mehrere Seiten auf einem Blatt — mit Rand- und Abstandssteuerung.":
-        "Multiple pages per sheet — with margin and gap controls.",
     "Alle Seiten der Reihe nach": "All pages in sequence",
     "Schneiden und Stapeln (einseitig)": "Cut and stack (single-sided)",
     "Schneiden und Stapeln (beidseitig)": "Cut and stack (double-sided)",
@@ -1892,30 +1336,11 @@ _EN: dict[str, str] = {
     "Blatt {p0} / {p1} · {p2}": "Sheet {p0} / {p1} · {p2}",
     "Schneiden und Stapeln: Einseitig drucken, Blattreihenfolge beibehalten, schneiden und die Stapel zeilenweise von links nach rechts aufeinanderlegen (erster Stapel oben).": "Cut and stack: Print single-sided, keep sheets in order, cut, then stack the piles from left to right, row by row (first pile on top).",
     "Schneiden und Stapeln: Beidseitig drucken (lange Seite, Hochformat), Blattreihenfolge beibehalten, schneiden und die Stapel zeilenweise von links nach rechts aufeinanderlegen (erster Stapel oben). Aufeinanderfolgende Quellseiten bilden Vorder- und Rückseite desselben Stücks; die Rückseite ist zeilenweise horizontal gespiegelt.": "Cut and stack: Print double-sided (long edge, portrait), keep sheets in order, cut, then stack the piles from left to right, row by row (first pile on top). Consecutive source pages form the front and back of the same piece; back-side slots are mirrored horizontally within each row.",
-    "Nur aktuelle Seite (wiederholt)": "Current page only (repeated)",
-    "Seitenbereich:": "Page range:",
-    "Quelle:": "Source:",
-    "Bereich:": "Range:",
-    "Spalten:": "Columns:",
-    "Zeilen:": "Rows:",
-    "Quellseite um 90° drehen": "Rotate source page 90°",
     "Wie Quellseite × Raster  (automatisch)": "Match source × grid  (auto)",
-    "Rand oben:": "Top margin:",
-    "Rand unten:": "Bottom margin:",
-    "Rand links:": "Left margin:",
-    "Rand rechts:": "Right margin:",
-    "Abstand H:": "H gap:",
-    "Abstand V:": "V gap:",
-    "Alle Ränder gleich": "All margins equal",
     "Beide Abstände gleich": "Both gaps equal",
-    "Vorschau (erstes Blatt)": "Preview (first sheet)",
-    "N-Up erstellen": "Create N-Up",
-    "z.B.  1-3, 5": "e.g.  1-3, 5",
 
     # ── Imposition panel (ImposePanel) ────────────────────────────────────────
     "Broschüre / Ausschießen": "Booklet / Imposition",
-    "Seiten in Falzreihenfolge auf größere Bögen ausschießen.":
-        "Impose pages onto larger sheets in folding order.",
     "Wie Quellseite × 2  (automatisch)": "Same as source page × 2  (automatic)",
     "Der Bogen, auf den gedruckt wird. Zwei Seiten liegen nebeneinander "
     "darauf, A3 quer nimmt also zwei A4-Seiten auf.":
@@ -1925,7 +1350,6 @@ _EN: dict[str, str] = {
     "Proportionen bleiben erhalten, der Rand wird aufgefüllt.":
         "Every page is fitted to its half of the sheet. "
         "Proportions are kept, the remainder is padded.",
-    "Seiten in Falzreihenfolge auf größere Bögen ausschießen": "Impose pages onto larger sheets in folding order",
     "Vor dem Ausschießen normalisieren": "Normalize before imposing",
     "Die PDF hat keine Seiten.": "The PDF has no pages.",
     "Ausschießen …": "Imposing …",
@@ -1933,34 +1357,15 @@ _EN: dict[str, str] = {
     "Kein Ausgabepfad.": "No output path.",
 
     # ── Grayscale panel (enhanced) ────────────────────────────────────────────
-    "Visuell graue Seiten in echtes DeviceGray umwandeln.":
-        "Convert visually gray pages to true DeviceGray.",
-    "Grün = konvertiert": "Green = converted",
-    "Blau = erzwungen": "Blue = forced",
-    "Orange = übersprungen": "Orange = skipped",
-    "Rot = Farbe": "Red = color",
-    "← PDF öffnen um Vorschau zu laden": "← Open PDF to load preview",
-    "Farb-Erkennung": "Color detection",
     "1 farbiger Pixel = Farbseite": "1 colored pixel = color page",
     "Nach Anteil farbiger Pixel": "By ratio of colored pixels",
     "Wann gilt eine Seite als Farbseite?": "When does a page count as color?",
-    "Farb-Schwellwert": "Color threshold",
-    "Abstand vom Grau pro Pixel:": "Color distance per pixel:",
-    "Mindest-Anteil farbiger Pixel": "Minimum ratio of colored pixels",
-    "Ab wieviel % gilt die Seite als Farbseite?":
-        "From what % is the page considered color?",
     "Seite {p0}: bereits Graustufen": "Page {p0}: already grayscale",
     "SW": "B&W",
     "Farbe": "Color",
-    "Gesamt": "Total",
-    "Seite(n) werden konvertiert": "page(s) will be converted",
-    "bleiben unverändert": "remain unchanged",
     "Bitte zuerst eine PDF öffnen.": "Please open a PDF first.",
     "Keine Seiten zum Konvertieren ausgewählt.": "No pages selected for conversion.",
-    "Seite(n) konvertiert": "page(s) converted",
     "unverändert": "unchanged",
-    "erzwungen": "forced",
-    "übersprungen": "skipped",
 
     # ── About dialog ──────────────────────────────────────────────────────────
     "Professionelles PDF-Werkzeug für Druckereien und Druckvorstufe.":
@@ -1968,22 +1373,6 @@ _EN: dict[str, str] = {
     "Entwickelt mit Python · PyQt6 · pypdfium2 · pikepdf · pypdf":
         "Built with Python · PyQt6 · pypdfium2 · pikepdf · pypdf",
     "open source": "open source",
-
-    # ── Settings dialog (SettingsDialog) ─────────────────────────────────────
-    "Farbschema:": "Color scheme:",
-    "Seiten im Hintergrund vorab rendern": "Pre-render pages in background",
-    "Gerendert wird in einem Thread: pdfium ist nicht threadsicher, und\n"
-    "alle Aufrufe teilen sich eine Sperre. Mehr Threads wären hier ohne\n"
-    "Wirkung.":
-        "Rendering runs on one thread: pdfium is not thread-safe and every\n"
-        "call shares one lock. More threads would make no difference here.",
-    "Seitenspeicher:": "Page memory:",
-    "≈ {p0:.1f} GB — etwa {p1} Seiten üblicher Größe":
-        "≈ {p0:.1f} GB — about {p1} pages of a typical size",
-    "Vorab-Rendering:": "Pre-rendering:",
-    "Thumbnail-Cache:": "Thumbnail cache:",
-    "Letzte Datei beim Programmstart automatisch öffnen":
-        "Automatically open last file on startup",
 
     # ── Crop/Scale panel ─────────────────────────────────────────────────────
     "Vorschau": "Preview",
@@ -1993,7 +1382,6 @@ _EN: dict[str, str] = {
     "Schriftart": "Font family",
     "Übernehmen (Strg+Eingabe)": "Apply (Ctrl+Enter)",
     "Abbrechen (Esc)": "Cancel (Esc)",
-    "Änderungen an „{name}“ vor dem Schließen speichern?": "Save changes to “{name}” before closing?",
     "Schriftart suchen": "Search fonts",
     "Schriftart:": "Font family:",
     "Diese Schriftart hat den gewählten Schriftschnitt nicht.": "This font does not have the selected style.",
@@ -2079,33 +1467,12 @@ _EN: dict[str, str] = {
     "Der Ersatztext passt nicht in den verfügbaren Platz.": "The replacement text does not fit.",
     "Für die Textbearbeitung fehlt PyMuPDF.": "Text editing requires PyMuPDF.",
     "Textbearbeitung fehlgeschlagen.": "Text editing failed.",
-    "Format": "Format",
-    "— Kein —": "— None —",
-    "Ränder  [+ schneiden / - erweitern]": "Margins  [+ crop / - expand]",
     "Oben": "Top",
     "Unten": "Bottom",
 
     # ── Grayscale panel ───────────────────────────────────────────────────────
-    "Erkennungs-Modus": "Detection mode",
-    "Einzelner Pixel reicht — schon 1 farbiger Pixel = Farbseite":
-        "Single pixel suffices — even 1 colored pixel = color page",
-    "Nach Anteil — erst ab X% farbiger Pixel = Farbseite":
-        "By ratio — only if X% of pixels are colored = color page",
-    "Farb-Schwellwert  (Farbabstand pro Pixel)": "Color threshold  (color distance per pixel)",
-    "Wie stark muss ein Pixel von Grau abweichen um als 'farbig' zu gelten?":
-        "How much must a pixel deviate from gray to be considered 'colored'?",
     "Streng": "Strict",
     "Tolerant": "Tolerant",
-    "Mindest-Anteil farbiger Pixel  (für Modus 'Nach Anteil')":
-        "Minimum ratio of colored pixels  (for 'By ratio' mode)",
-    "Wieviel % der Pixel muss farbig sein damit die Seite als Farbseite gilt?":
-        "What % of pixels must be colored for the page to count as a color page?",
-
-    # ── Imposition panel ─────────────────────────────────────────────────────
-    "2-up (zwei Seiten nebeneinander)": "2-up (two pages side by side)",
-    "Broschüre (Sattelheftung)": "Booklet (saddle stitch)",
-
-    # ── Layers panel ─────────────────────────────────────────────────────────
 
     # ── Color profile panel ───────────────────────────────────────────────────
     "  Farbprofil prüfen": "  Check color profile",
@@ -2116,12 +1483,10 @@ _EN: dict[str, str] = {
     "✗  Ghostscript fehlt  →  {p0}":
         "✗  Ghostscript missing  →  {p0}",
     "Auswahl": "Selection",
-    "Ansicht": "View",
     "Zu druckende Seiten": "Pages to print",
     "Seitengröße & Handhabung": "Page size & handling",
     "Papierformate": "Paper sizes",
     "Öffnen": "Open",
-    "Datei-Info": "File info",
     "Wie Plugins funktionieren": "How plugins work",
     "Druckfähigkeit": "Press readiness",
     "Prüfungen": "Checks",

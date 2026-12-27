@@ -62,8 +62,8 @@ Imports only point downwards.
    `_verify.py`, `_colour.py`, `_cropmarks.py`, `_icc.py`, `_prepress.py`,
    `_imposition.py`.
 
-**`tools/shell/`** — `style`, `settings`, `titlebar`, `window`, `instance`,
-`inputs`, `crash_report`.
+**`tools/shell/`** — `style`, `settings`, `settings_window`, `titlebar`, `tool_list`,
+`window`, `instance`, `inputs`, `crash_report`.
 
 | Module | What it is |
 | --- | --- |
@@ -318,9 +318,14 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   neither. Greys stay neutral, so that they do not tint how a page is judged.
 - The tick and the arrows in the stylesheet are files in `tools/shell/images/`.
   After changing their colours run `python3 packaging/draw_images.py`.
-- The redesign is being built in stages: `docs/redesign-implementation.md`.
-- Language selection saves the next launch's preference and shows an information
-  dialog. Keep the current session and its translation language intact; never
+- How the redesign was built and why: `docs/redesign-implementation.md`.
+- All settings are in one window (`tools/shell/settings_window.py`), one page per
+  section. Nothing is written before Speichern, own paper sizes included; only an
+  ICC profile is installed at once. A new setting goes into `_values()` and
+  `_save()`, or the button stays grey when it changes. Enter in the row of a new
+  paper size adds it instead of saving.
+- Language selection saves the next launch's preference; the status bar
+  says so. Keep the current session and its translation language intact; never
   restart or close the app when a language is selected.
 - Enter and keypad Enter run the visible tool's primary action, including
   when its shared page preview has focus. `BasePanel` owns these window

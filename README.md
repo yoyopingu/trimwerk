@@ -6,7 +6,7 @@ files, impose a booklet, check a document is printable, and send it to a
 printer.
 
 Written in Python with PyQt6. The interface ships in German and English
-(Einstellungen ▸ Sprache).
+(☰ ▸ Einstellungen ▸ Sprache).
 
 ![The Layout view with a flyer, its bleed and cut marks](docs/screenshot.png)
 
@@ -284,7 +284,9 @@ Four layers, and imports only ever point downwards.
 
 **`tools/viewer/` — showing it.** One module per part: `model`, `canvas`,
 `single_page`, `page_editing`, `page_colour`, `page_grid`, `manage`, `merge`,
-`tab`, `panel`.
+`tab`, `panel`, `options_column` (shared by the page manager and the sort view),
+`navigation` (the column at the right edge) and `waiting` (the tab of a document
+that cannot be shown yet, or not at all).
 
 **`tools/printing/` — putting it on paper.** `dialog` decides what to print, on
 what, and how; `panes` holds its controls; `printers` asks the system which
@@ -302,8 +304,10 @@ OCR, preflight, PDF/X (a format of export), colour profile — over shared helpe
 `_imposition.py`.
 
 **`tools/shell/` — everything around the documents.** `style` (palette,
-stylesheets, window icon), `settings` (persisted preferences and their
-dialogs), `titlebar`, `window` (`MainWindow` and the sidebar), `instance`
+stylesheets, window icon), `settings` (persisted preferences),
+`settings_window` (the one window that edits them), `titlebar` (the window's own
+border: main menu, document tabs, window buttons), `window` (`MainWindow`),
+`tool_list` (the tools at the left), `instance`
 (a second launch hands its files to the running window), and `inputs` (click a
 number field and its value is selected, ready to be typed over — one event
 filter on the application rather than a subclass per field). `tools/app.py` is
@@ -321,7 +325,7 @@ And the rest of `tools/`:
 | `theme.py` | The live palette every widget paints with, and the switch between light and dark. Shared by the viewer, the panels, the print dialog and the window, so it belongs to none of them. |
 | `colorspace.py` | Which colour spaces a page uses, read from the file's structure — declared spaces, image spaces, and the colour operators in the content streams, recursing into Form XObjects. Shared by the viewer's label, the Farbprofil tool and the greyscale scan, which each used to have their own copy and disagree. Read through one open of the file for the whole document, not one per page: opening a 500-page PDF costs 83 ms and reading every page out of it 181 ms, so asking page by page made a long document slow to browse precisely because it was long. |
 | `i18n.py` | `tr()` and the German→English string table. German source strings are the keys. |
-| `paper.py` | The paper sizes the application offers, in one place — built-ins plus whatever the shop adds in Einstellungen ▸ Druckvorstufe. Every size dropdown in the app is built from it: the tools, the print dialog and its fallback list. There were three separate tables before, and they had drifted: the tools reached A0 and had never heard of SRA3. Hiding a size takes it off the dropdowns without stopping it resolving, so a job saved with one keeps working. |
+| `paper.py` | The paper sizes the application offers, in one place — built-ins plus whatever the shop adds in Einstellungen ▸ Papierformate. Every size dropdown in the app is built from it: the tools, the print dialog and its fallback list. There were three separate tables before, and they had drifted: the tools reached A0 and had never heard of SRA3. Hiding a size takes it off the dropdowns without stopping it resolving, so a job saved with one keeps working. |
 | `logging_setup.py` | The log files and everything that feeds them: rotation, the exception hooks for the main thread and every worker thread, Qt's own message handler, and `faulthandler` for native crashes. Installed from `app.py` before the panels are imported, so a failure while importing them is still recorded. Deliberately Qt-free — it hands failures to a registered reporter rather than drawing anything itself. |
 | `shell/crash_report.py` | The other half: the dialog that shows a failure to the user, the plain-language guesses at its cause, and the report of a native crash the previous run died of. Marshals onto the GUI thread, since the thread that failed is rarely the one that may build a widget. |
 | `plugin_manager.py` | Discovers `BasePanel` subclasses in `plugins/`, and the panel for installing them. |

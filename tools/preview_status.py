@@ -50,9 +50,6 @@ class PreviewStatusBar(QWidget):
         self.row.insertWidget(self.row.indexOf(self.file_label), label)
         return label
 
-    def add_widget(self, widget):
-        self.row.insertWidget(self.row.indexOf(self.file_label), widget)
-
     def _apply_theme(self):
         t = _TV
         self.setStyleSheet(

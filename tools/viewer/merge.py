@@ -501,11 +501,6 @@ class FileGrid(CardGrid):
         self._selected.clear(); self._last_selected = -1; self._last_click_pos = None
         self._update_selection(); self.selection_changed.emit(-1)
 
-    def current_path(self):
-        if 0 <= self._last_selected < len(self._paths):
-            return self._paths[self._last_selected]
-        return None
-
     # ── drag & drop ───────────────────────────────────────────────────────────
     def handle_drop(self, from_pos, to_pos, multi=False):
         self._drop_indicator = -1; self.update()
