@@ -38,7 +38,9 @@ from tools.theme import PAPER, _TV
 # ══════════════════════════════════════════════════════════════════════════════
 class ImposePanel(BasePanel):
     TITLE         = "Broschüre / Ausschießen"
-    SUBTITLE      = "Seiten in Falzreihenfolge auf größere Bögen ausschießen."
+    ICON, INK     = "book", "c"
+    NEEDS_DOCUMENT = True
+    SUBTITLE      = "Seiten für Hefte anordnen"
 
     def __init__(self, parent=None):
         self._sheet_index = 0

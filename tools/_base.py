@@ -15,12 +15,15 @@ from PyQt6 import sip
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QFileDialog, QListWidget, QListWidgetItem, QFrame, QGroupBox,
-    QAbstractItemView, QAbstractSpinBox, QLineEdit, QPlainTextEdit,
+    QAbstractItemView, QAbstractSpinBox, QLineEdit,
     QScrollArea, QApplication, QSizePolicy, QComboBox, QSplitter
 )
 from PyQt6.QtCore import Qt, QEvent, pyqtSignal
 from tools.app_state import AppState, theme_color
+from tools.controls  import IconButton
 from tools.i18n      import tr
+from tools.message_line import MessageLine
+from tools.tool_tile import ToolTile
 from tools.pagebox   import write_view_pages
 from tools.pdf_access import is_locked
 from tools.theme      import _TV, _register_themed
@@ -28,7 +31,6 @@ from tools.source_lifetime import (
     _VIEW_SNAPSHOTS, _SNAPSHOT_PATHS, _SNAPSHOT_LOCK, _RETIRED_SNAPSHOTS,
     _remember_snapshot, _forget_snapshot, _remove_snapshot,
     _lease_source_paths, _release_source_paths, _retry_snapshot_removals)
-
 
 
 def snapshot_dir():
@@ -299,27 +301,18 @@ class FileDropList(QListWidget):
             item = self.takeItem(r); self.insertItem(r+1, item); self.setCurrentRow(r+1)
 
 
-class LogBox(QPlainTextEdit):
-    def __init__(self, placeholder="Log...", parent=None):
-        super().__init__(parent)
-        self.setReadOnly(True)
-        self.setMaximumHeight(110)
-        self.setMinimumHeight(50)
-        self.setPlaceholderText(placeholder)
-
-    def log(self, msg: str, error=False):
-        self.appendPlainText(("ERR  " if error else "OK   ") + msg)
-        self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
-
-    def clear_log(self): self.clear()
-
-
 class BasePanel(QWidget):
-    OPTIONS_WIDTH = 400
+    OPTIONS_WIDTH = 384
     TITLE    = "Tool"
     SUBTITLE = ""
+    # The row in the tool list: an icon of tools/icons.py, and the ink of its
+    # tile (see tools/shell/tool_list.py). SUBTITLE is the line below the name.
+    ICON = "plug"
+    INK  = "k"
+    # Grey in the list while no document is open. Plugins decide for themselves.
+    NEEDS_DOCUMENT = False
     # Beschriftung des Ausführen-Buttons (pro Tool überschreibbar)
-    RUN_LABEL = "  Ausführen"
+    RUN_LABEL = "Ausführen"
 
     back_requested = pyqtSignal()
 
@@ -341,7 +334,7 @@ class BasePanel(QWidget):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
-        scroll = self.build_tool_sidebar(subtitle=True, beside_viewer=True)
+        scroll = self.build_tool_sidebar(beside_viewer=True)
         outer.addWidget(scroll)
         # The scroll's own limits do not travel up to this widget, and a
         # parent that only sees the form's size hint hands the column the
@@ -415,19 +408,19 @@ class BasePanel(QWidget):
         lay = QVBoxLayout(panel)
         lay.setContentsMargins(12, 10, 12, 10); lay.setSpacing(6)
 
-        self.back_btn = QPushButton("←")
-        self.back_btn.setObjectName("backBtn")
-        self.back_btn.setFixedSize(30, 28)
-        self.back_btn.setAccessibleName(tr("Zurück zu den Werkzeugen"))
-        self.back_btn.setToolTip(tr("Zurück zu den Werkzeugen"))
+        self.back_btn = IconButton("back", tr("Zurück zu den Werkzeugen"), size=32)
         self.back_btn.clicked.connect(self.back_requested)
         self.back_btn.hide()
         title = QLabel(tr(self.TITLE))
         title.setWordWrap(True)
-        tf = title.font(); tf.setPointSize(13); tf.setBold(True); title.setFont(tf)
+        title.setObjectName("toolTitle")
         heading = QHBoxLayout()
-        heading.setSpacing(6)
+        heading.setSpacing(9)
         heading.addWidget(self.back_btn)
+        # The tile it was opened with in the list. Shown together with the arrow.
+        self._title_tile = ToolTile(self.ICON, self.INK)
+        self._title_tile.hide()
+        heading.addWidget(self._title_tile)
         heading.addWidget(title, 1)
         if beside_viewer:
             # Outside the scroll area: the way back must not scroll off.
@@ -435,11 +428,10 @@ class BasePanel(QWidget):
             header.setObjectName("toolColumnHeader")
             self._tool_header = header
             head_lay = QVBoxLayout(header)
-            head_lay.setContentsMargins(12, 10, 12, 0)
+            head_lay.setContentsMargins(18, 11, 18, 11)
             head_lay.setSpacing(6)
             head_lay.addLayout(heading)
-            head_lay.addWidget(make_separator())
-            lay.setContentsMargins(12, 6, 12, 10)
+            lay.setContentsMargins(18, 2, 18, 10)
         else:
             lay.addLayout(heading)
         if subtitle and self.SUBTITLE:
@@ -480,8 +472,7 @@ class BasePanel(QWidget):
                 combo.setSizePolicy(QSizePolicy.Policy.Expanding,
                                     combo.sizePolicy().verticalPolicy())
 
-        self.log = LogBox(tr("Log..."))
-        self.log.setMaximumHeight(80)   # compact in the sidebar
+        self.log = MessageLine()
         btn_row = QHBoxLayout(); btn_row.setSpacing(8)
         self.build_action_row(btn_row)
 
@@ -519,10 +510,14 @@ class BasePanel(QWidget):
         footer.setObjectName("toolColumnFooter")
         self._tool_footer = footer
         fl = QVBoxLayout(footer)
-        fl.setContentsMargins(12, 4, 12, 10); fl.setSpacing(6)
-        fl.addWidget(make_separator())
+        fl.setContentsMargins(0, 0, 0, 14); fl.setSpacing(0)
         fl.addWidget(self.log)
-        fl.addLayout(btn_row)
+        fl.addWidget(make_separator())
+        # What a tool adds above its buttons goes in here.
+        self._footer_rows = rows = QVBoxLayout()
+        rows.setContentsMargins(18, 12, 18, 0); rows.setSpacing(8)
+        rows.addLayout(btn_row)
+        fl.addLayout(rows)
         hl.addWidget(footer)
         host.setMinimumWidth(scroll.minimumWidth())
         host.setMaximumWidth(scroll.maximumWidth())
@@ -533,6 +528,8 @@ class BasePanel(QWidget):
         button = getattr(self, "back_btn", None)    # a plugin may build its own
         if button is not None:
             button.show()
+            self._title_tile.show()
+            self._tool_header.layout().setContentsMargins(9, 11, 18, 11)
 
     def build_tool_right_panel(self) -> QWidget:
         """The right half of a split-view tool (Crop/Scale, Booklet, Grayscale): a
@@ -572,7 +569,8 @@ class BasePanel(QWidget):
         pass
 
     def add_stop_button(self, row: QHBoxLayout):
-        """Put the Stop button in `row`. Hidden until something is running.
+        """Make the Stop button. It sits in the message line, beside what is
+        running, and is there as long as something is.
 
         Separate from build_action_row because two panels build their own
         action row — one to rename the button, one because its actions live
@@ -581,11 +579,13 @@ class BasePanel(QWidget):
         without calling this is caught by a test.
         """
         self.stop_btn = QPushButton(tr("Stopp"))
-        self.stop_btn.setObjectName("secondaryBtn")
-        self.stop_btn.setMinimumWidth(90)
+        self.stop_btn.setObjectName("quietBtn")
         self.stop_btn.setVisible(False)
         self.stop_btn.clicked.connect(self.stop_running)
-        row.addWidget(self.stop_btn)
+        if isinstance(self.log, MessageLine):
+            self.log.add_button(self.stop_btn)
+        else:                       # a plugin with a log of its own
+            row.addWidget(self.stop_btn)
         return self.stop_btn
 
     def build_action_row(self, row: QHBoxLayout):
@@ -710,6 +710,7 @@ class BasePanel(QWidget):
         if hasattr(self, "run_btn"):
             self.run_btn.setEnabled(False)
         QApplication.processEvents()
+        self.log.good = "ok"        # what is said now is the result of the run
         try:
             msg = self._run_action()
             if msg is not None:
@@ -731,6 +732,7 @@ class BasePanel(QWidget):
             self.log.log(str(e), error=True)
             self.log.log(traceback.format_exc(), error=True)
         finally:
+            self.log.good = "info"
             # Skip re-enabling if the action manages the button itself (e.g. async OCR)
             if hasattr(self, "run_btn") and not getattr(self, "_async_running", False):
                 self.run_btn.setEnabled(self._can_run())
@@ -745,8 +747,8 @@ class BasePanel(QWidget):
         It must touch only plain data, never Qt widgets. When it returns,
         ``on_done(result)`` runs back on the GUI thread; failures go to
         ``on_error(exc)`` (default: log the error). The run button is disabled
-        for the duration (optionally relabelled to ``busy_label``), a Stop
-        button appears beside it, and both are restored afterwards. Call this
+        for the duration, and the message line says ``busy_label`` with a Stop
+        button beside it. Both are restored afterwards. Call this
         from _run_action and ``return None``. List input PDF paths in
         ``source_paths`` so cached view snapshots remain available to the job.
         """
@@ -756,15 +758,12 @@ class BasePanel(QWidget):
         token = object()
         self._async_token = token
         self._async_running = True
-        prev_label = None
         if hasattr(self, "run_btn"):
             self.run_btn.setEnabled(False)
-            if busy_label:
-                prev_label = self.run_btn.text()
-                self.run_btn.setText(tr(busy_label))
         if hasattr(self, "stop_btn"):
             self.stop_btn.setEnabled(True)
             self.stop_btn.setVisible(True)
+        self._say_running(tr(busy_label) if busy_label else tr("Wird ausgeführt …"))
         self._busy_changed(True)
 
         restored = False
@@ -781,10 +780,9 @@ class BasePanel(QWidget):
             self._busy_changed(False)
             if hasattr(self, "run_btn"):
                 self.run_btn.setEnabled(self._can_run())
-                if prev_label is not None:
-                    self.run_btn.setText(prev_label)
             if hasattr(self, "stop_btn"):
                 self.stop_btn.setVisible(False)
+            self._say_running(None)
             # Confirmation belongs here, not on the error path: a cancelled job
             # deliberately emits no error — stopping is not a failure — so the
             # only place that reliably runs after a stop is `finished`. Without
@@ -802,7 +800,14 @@ class BasePanel(QWidget):
             if sip.isdeleted(self) or self._async_token is not token or restored:
                 return
             _restore()
-            on_done(result)
+            # What it said on the way is done with; the result is what counts.
+            self.log.clear_log()
+            self.log.good = "ok"
+            try:
+                on_done(result)
+            finally:
+                if not sip.isdeleted(self):
+                    self.log.good = "info"
 
         def _error(exc):
             if sip.isdeleted(self) or self._async_token is not token or restored:
@@ -833,6 +838,11 @@ class BasePanel(QWidget):
             _restore()
             raise
         self._async_job = job
+
+    def _say_running(self, text):
+        # A plugin that builds its own column may have a log of another kind.
+        if isinstance(self.log, MessageLine):
+            self.log.set_running(text)
 
     def _busy_changed(self, busy):
         """A job started or ended, for controls that must not change meanwhile."""

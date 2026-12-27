@@ -2,7 +2,7 @@
 The frameless window's border: the main menu, the document tabs, free space to
 move the window by, and the window buttons.
 """
-from PyQt6.QtWidgets import QWidget, QHBoxLayout, QMenu, QPushButton
+from PyQt6.QtWidgets import QWidget, QHBoxLayout, QMenu
 from PyQt6.QtCore import Qt, QPoint
 from PyQt6.QtGui import QKeySequence, QAction, QActionGroup
 from tools.controls import IconButton
@@ -22,13 +22,6 @@ class _WindowButton(IconButton):
 
     def sign_colour(self):
         return "#ffffff" if self._closes and self.underMouse() else super().sign_colour()
-
-
-class NavBtn(QPushButton):
-    def __init__(self, text, viewer=False, parent=None):
-        super().__init__(text, parent)
-        self.setObjectName("viewerBtn" if viewer else "navBtn")
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
 
 
 class TitleBar(QWidget):

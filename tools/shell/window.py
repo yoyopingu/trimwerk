@@ -24,7 +24,8 @@ from tools.panels.page_numbers import PageNumbersPanel
 from tools.panels.preflight import PreflightPanel
 from tools.shell.settings import AppearanceDialog, GeneralDialog, PerformanceDialog, PrepressDialog
 from tools.shell.style import apply_theme_globally, app_icon
-from tools.shell.titlebar import NavBtn, TitleBar
+from tools.shell.titlebar import TitleBar
+from tools.shell.tool_list import ToolButton
 from tools.version import VERSION
 
 
@@ -177,9 +178,7 @@ class MainWindow(QMainWindow):
         # ── Seitenleiste ─────────────────────────────────────────────────────
         sidebar = QWidget()
         sidebar.setObjectName("sidebar")
-        # The page manager's width and margins, so the column edge stays put
-        # when switching between the two views.
-        sidebar.setFixedWidth(246)
+        sidebar.setFixedWidth(296)
         sb = QVBoxLayout(sidebar)
         # One pixel on the right, or the children paint over the dividing line.
         sb.setContentsMargins(0, 0, 1, 0)
@@ -194,8 +193,8 @@ class MainWindow(QMainWindow):
         nav_list = QWidget()
         nav_list.setObjectName("navList")
         nav = QVBoxLayout(nav_list)
-        nav.setContentsMargins(0, 0, 0, 0)
-        nav.setSpacing(0)
+        nav.setContentsMargins(8, 8, 8, 8)
+        nav.setSpacing(2)
         nav_scroll.setWidget(nav_list)
         sb.addWidget(nav_scroll, 1)
 
@@ -244,10 +243,19 @@ class MainWindow(QMainWindow):
         self._layout_index = len(self._by_nav)
         self._place_tool(CropResizePanel)
         entries = [(tr(label), cls) for label, cls in TOOLS if cls is not CropResizePanel]
-        entries += [(label.strip(), cls) for label, cls in discover_plugins()]
+        entries += [(label.strip() if hasattr(cls, "PLUGIN_ICON") else cls.PLUGIN_NAME, cls)
+                    for label, cls in discover_plugins()]
+        ink = entries[0][1].INK
         for label, PanelClass in entries:
             idx = len(self._by_nav)
-            btn = NavBtn(label)
+            # A line where the next kind of work begins.
+            if PanelClass.INK != ink:
+                ink = PanelClass.INK
+                line = QFrame()
+                line.setObjectName("toolGroupLine")
+                line.setFixedHeight(1)
+                nav.addSpacing(5); nav.addWidget(line); nav.addSpacing(5)
+            btn = ToolButton(label, PanelClass.ICON, PanelClass.INK, tr(PanelClass.SUBTITLE))
             btn.clicked.connect(lambda c, x=idx: self._switch(x))
             nav.addWidget(btn); self._btns.append((idx, btn))
             panel = self._place_tool(PanelClass)
@@ -298,7 +306,21 @@ class MainWindow(QMainWindow):
         self.viewer.show_sidebar = lambda: self._sidebar.setVisible(
             self._nav_index == 0)
 
+        self.viewer.files_dropped.connect(self._open_forwarded)
+        self.viewer.tabs.currentChanged.connect(self._sync_tools)
+        self._sync_tools()
         self._switch(0)
+
+    def _sync_tools(self, *_):
+        """Without a document the tools stay in the list, greyed out."""
+        document = self.viewer.has_document()
+        for idx, button in self._btns:
+            button.setEnabled(document or not self._by_nav[idx].NEEDS_DOCUMENT)
+        # The last document was closed below an open tool or Layout.
+        if not self.viewer.tabs.count() and self._nav_index and (
+                self._nav_index == self._layout_index
+                or self._by_nav[self._nav_index].NEEDS_DOCUMENT):
+            self._switch(0)
 
     def _show_layout(self):
         self.viewer._leave_manage()

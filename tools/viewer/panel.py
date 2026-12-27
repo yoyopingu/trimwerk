@@ -18,6 +18,7 @@ from tools.icons import icon
 from tools.export import export_formats, resolve_export, output_paths, export_document
 from tools.jobs import Cancelled, Progress, submit
 from tools.pdf_access import lease_unlocked_copies, release_unlocked_copies
+from tools.multi_open import classify
 from tools.render.caches import (_FullPageCache, _ThumbnailCache, _set_active,
                                  cached_screen_page)
 from tools.render.document_cache import release
@@ -26,6 +27,7 @@ from tools.viewer.document_tabs import DocumentTabs
 from tools.viewer.manage import ManagePanel
 from tools.viewer.merge import FileCard, FileGrid, MergeOrderWidget
 from tools.viewer.page_grid import PageCard, PageGrid
+from tools.viewer.start_page import StartPage
 from tools.viewer.tab import PdfTab
 
 
@@ -168,6 +170,7 @@ class PageViewerPanel(QWidget):
     tabs_changed = pyqtSignal()  # Tab hinzugefügt/entfernt
     layout_requested = pyqtSignal()
     open_requested = pyqtSignal()
+    files_dropped = pyqtSignal(list)    # paths, dropped from the file manager
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -378,6 +381,10 @@ class PageViewerPanel(QWidget):
         self.tabs.installEventFilter(self)
 
         layout.addWidget(self.tabs, 1)
+        # The lowest page of the stack: it shows whenever no tab is left.
+        self._start_page = StartPage()
+        self._start_page.open_requested.connect(self.open_requested)
+        self.tabs.pages.addWidget(self._start_page)
 
         self._manage_tab = None
         self._closed_tabs = []       # removed from the strip, not yet deleted
@@ -438,6 +445,9 @@ class PageViewerPanel(QWidget):
         if self._viewer_info.text() == self._status_shown:
             self._viewer_info.clear()
 
+    def has_document(self):
+        return self._current() is not None
+
     def _current(self):
         w = self.tabs.currentWidget()
         return w if isinstance(w, PdfTab) else None
@@ -455,6 +465,8 @@ class PageViewerPanel(QWidget):
             return super().eventFilter(obj, event)
 
         source = event.source()
+        if source is None and self._take_files(event, kind):
+            return True
         if not isinstance(source, (FileCard, PageCard)):
             return super().eventFilter(obj, event)
         position = event.position()
@@ -489,6 +501,22 @@ class PageViewerPanel(QWidget):
             event.acceptProposedAction()
         else:
             event.ignore()
+        return True
+
+    def _take_files(self, event, kind):
+        """Files dragged in from the file manager, onto any part of the window
+        below the title or onto the tabs."""
+        paths = [url.toLocalFile() for url in event.mimeData().urls() if url.isLocalFile()]
+        paths = [path for path in paths if os.path.isfile(path) and classify(path)]
+        if not paths:
+            return False
+        # A copy: the file manager must not take its file for moved away.
+        event.setDropAction(Qt.DropAction.CopyAction)
+        event.accept()
+        if kind == QEvent.Type.Drop:
+            # After the drop has ended. Opening an Office file takes seconds,
+            # and the file manager waits for the answer all that time.
+            QTimer.singleShot(0, lambda: self.files_dropped.emit(paths))
         return True
 
     def _tab_drop_label(self, card, *, copy=False):

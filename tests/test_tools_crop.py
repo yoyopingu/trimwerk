@@ -45,9 +45,9 @@ def test_finished_size_with_bleed_and_trim_marks_on_custom_stock():
         panel.save_pdf = lambda *_: out
         panel.open_result = lambda path, *_: opened.append(path)
         panel._run_action()
-        assert panel.stop_btn.isVisible() and not panel._reset.isVisible()
+        assert panel.stop_btn.isVisible() and not panel._reset.isEnabled()
         assert _wait_for(lambda: opened == [out])
-        assert panel._reset.isVisible() and not panel.stop_btn.isVisible()
+        assert panel._reset.isEnabled() and not panel.stop_btn.isVisible()
         page = PdfReader(out).pages[0]
         for box, expected in ((page.mediabox, (0, 0, 230, 320)),
                               (page.cropbox, (0, 0, 230, 320)),

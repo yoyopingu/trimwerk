@@ -13,6 +13,9 @@ PDFX = "pdfx"
 
 class ExportFilePanel(BasePanel):
     TITLE = "Datei exportieren"
+    ICON, INK     = "out", "k"
+    NEEDS_DOCUMENT = True
+    SUBTITLE      = "PDF/X, TIFF, Word und mehr"
     RUN_LABEL = "Exportieren…"
 
     def __init__(self, export_copy=None):

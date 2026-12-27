@@ -167,13 +167,14 @@ def test_every_tool_that_runs_in_the_background_can_be_stopped():
                        for b in c.bases) for c in classes):
             continue
         # The Stop button lives on BasePanel.build_action_row, so a panel that
-        # overrides it without one has quietly opted out.
+        # overrides it without one, and without calling it, has opted out.
         overrides = [n for c in classes for n in c.body
                      if isinstance(n, ast.FunctionDef)
                      and n.name == "build_action_row"]
         for fn in overrides:
             body = ast.unparse(fn)
-            if "stop_btn" not in body and "add_stop_button" not in body:
+            if all(word not in body for word in
+                   ("stop_btn", "add_stop_button", "super().build_action_row")):
                 offenders.append(f"{name}:{fn.name}")
     assert not offenders, "panels with no way to stop: " + ", ".join(offenders)
     return "no panel overrides the action row without a Stop button"
@@ -285,7 +286,7 @@ def test_finished_signal_from_previous_job_does_not_restore_new_job():
         _spin(50)
         assert panel._async_running and not panel.run_btn.isEnabled()
         assert panel.stop_btn.isVisibleTo(panel)
-        assert panel.run_btn.text() == "second"
+        assert panel.log._label.text() == "second"
         assert panel.stop_running(), "the new job lost its Stop control"
         release.set()
         for _ in range(500):

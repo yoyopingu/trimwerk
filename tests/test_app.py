@@ -2,6 +2,7 @@
 App.
 """
 import os, sys, time
+from tools._base import BasePanel
 from tools.panels.compress import CompressPanel
 from tools.panels.crop_resize import CropResizePanel
 from tools.panels.grayscale import GrayscalePanel
@@ -851,8 +852,8 @@ def test_a_form_tool_keeps_the_page_on_screen():
         assert win._sidebar.isVisible() and not win._tool_column.isVisible()
         win._switch(pages)
         _app.processEvents()
-        # Match the split-view tools at 400 px. This column used to open at 460.
-        assert column.width() == 400, column.width()
+        # Match the split-view tools at 384 px. This column used to open at 460.
+        assert column.width() == BasePanel.OPTIONS_WIDTH == 384, column.width()
         assert win.viewer.width() > column.width(), (
             win.viewer.width(), column.width())
         assert not getattr(column, "_tool_splitter", None)
@@ -1044,6 +1045,83 @@ def test_document_tab_plus_opens_files_and_follows_the_last_tab():
         win.close()
         win.deleteLater()
         _app.processEvents()
+
+
+def test_without_a_document_the_tools_are_grey_and_a_dropped_file_opens():
+    """The list keeps its place without a document. A file from the file
+    manager can be dropped on the page area; nothing else can."""
+    from PyQt6.QtCore import QMimeData, QPoint, QPointF, Qt, QUrl
+    from PyQt6.QtGui import QDragEnterEvent, QDragMoveEvent, QDropEvent
+
+    win = MAIN.MainWindow()
+    try:
+        win.show()
+        _app.processEvents()
+        tabs = win.viewer.tabs
+        states = {type(win._by_nav[i]).__name__: b.isEnabled() for i, b in win._btns}
+        assert states.pop("PluginManagerPanel"), "managing plugins needs no document"
+        assert states and not any(states.values()), states
+        assert win.viewer._start_page.isVisible()
+
+        def drop(*paths):
+            data = QMimeData()
+            data.setUrls([QUrl.fromLocalFile(path) for path in paths])
+            rest = (Qt.DropAction.CopyAction, data,
+                    Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+            # Qt only delivers a drop where the drag was let in before.
+            for event in (QDragEnterEvent(QPoint(400, 300), *rest),
+                          QDragMoveEvent(QPoint(400, 300), *rest),
+                          QDropEvent(QPointF(400, 300), *rest)):
+                event.ignore()
+                _app.sendEvent(tabs, event)
+                if not event.isAccepted():
+                    return False
+            return True
+
+        other = os.path.join(_TMP, "not_a_document.xyz")
+        with open(other, "w") as handle:
+            handle.write("x")
+        assert not drop(other)
+        assert drop(FX["normal"])
+        assert _wait_for(lambda: tabs.count() == 1), "the dropped file did not open"
+        assert all(b.isEnabled() for _, b in win._btns)
+        assert not win.viewer._start_page.isVisible()
+
+        # Closing the last document below an open tool leads back to the list.
+        win._switch(next(i for i, p in enumerate(win._by_nav) if isinstance(p, CompressPanel)))
+        win.viewer._close_tab(0)
+        _app.processEvents()
+        assert win._nav_index == 0 and win._sidebar.isVisible()
+        assert win.viewer._start_page.isVisible()
+    finally:
+        win.close(); win.deleteLater(); _app.processEvents()
+
+
+def test_the_message_line_shows_the_last_message_and_keeps_the_rest_for_details():
+    from tools.message_line import MessageLine
+
+    line = MessageLine()
+    try:
+        assert line.isHidden(), "an empty line takes no room"
+        line.set_running("Wird geprüft")
+        line.log("Seite 1 von 2")
+        assert line._sign._kind == "busy" and line._close.isHidden()
+        line.set_running(None)
+        line.clear_log()
+        assert line.isHidden()
+        line.good = "ok"
+        line.log("Fertig.")
+        assert line._sign._kind == "ok" and line._details.isHidden()
+        line.clear_log()
+        # The reason stays in sight; the traceback is for whoever asks.
+        line.log("Kaputt", error=True)
+        line.log("Traceback (most recent call last):\n  File x", error=True)
+        assert line._label.text() == "Kaputt" and line._sign._kind == "bad"
+        assert not line._details.isHidden() and "File x" in line.toPlainText()
+        line._close.click()
+        assert line.isHidden() and not line.toPlainText()
+    finally:
+        line.deleteLater()
 
 
 def test_title_row_moves_the_window_and_shares_its_width_among_the_tabs():

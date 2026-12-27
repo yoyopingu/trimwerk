@@ -19,8 +19,10 @@ from tools.system import how_to_install
 # ══════════════════════════════════════════════════════════════════════════════
 class CompressPanel(BasePanel):
     TITLE         = "Komprimieren"
-    SUBTITLE      = "PDF-Dateigröße reduzieren. Ergebnis wird als neuer Tab geöffnet."
-    RUN_LABEL     = "  Komprimieren"
+    ICON, INK     = "zip", "k"
+    NEEDS_DOCUMENT = True
+    SUBTITLE      = "Dateigröße verringern"
+    RUN_LABEL     = "Komprimieren"
 
     def build_ui(self, layout):
         gb = QGroupBox(tr("Einstellungen")); gl = QVBoxLayout(gb)

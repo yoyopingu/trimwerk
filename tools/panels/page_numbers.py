@@ -25,7 +25,9 @@ from tools.publish import replace_file
 # ══════════════════════════════════════════════════════════════════════════════
 class PageNumbersPanel(BasePanel):
     TITLE         = "Seitenzahlen"
-    SUBTITLE      = "Seitenzahlen auf jede Seite stempeln."
+    ICON, INK     = "hash", "m"
+    NEEDS_DOCUMENT = True
+    SUBTITLE      = "Auf jede Seite stempeln"
 
     def __init__(self, parent=None):
         self._overlay_token = object()

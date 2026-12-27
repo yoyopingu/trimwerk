@@ -49,6 +49,8 @@ TOKENS = {
         "soft": "#deeef7", "soft_ink": "#074a71",
         # What went well, what to know, what to look at, what failed.
         "ok": "#2c7a43", "info": "#2176ae", "warn": "#9a5b00", "bad": "#b8322a",
+        # The boxes on a sheet.
+        "bleed": "#cc2f45", "trim": "#0a7d5a",
         # Tool tiles in the four inks: tile and icon.
         "tile_c": "#d3ecf6", "ink_c": "#08628a", "tile_m": "#f8dbe8", "ink_m": "#a01d5b",
         "tile_y": "#f9ebb4", "ink_y": "#735700", "tile_k": "#dcdcd9", "ink_k": "#2b2b2a",
@@ -67,6 +69,7 @@ TOKENS = {
         "acc": "#5cbcec", "acc_hover": "#7accf3", "on_acc": "#0b2331",
         "soft": "#21404f", "soft_ink": "#bfe5f8",
         "ok": "#6cc487", "info": "#6db4e4", "warn": "#e6ad55", "bad": "#f08a80",
+        "bleed": "#f0647a", "trim": "#45c79b",
         "tile_c": "#373735", "ink_c": "#62c6ee", "tile_m": "#373735", "ink_m": "#f285b3",
         "tile_y": "#373735", "ink_y": "#ecc94e", "tile_k": "#373735", "ink_k": "#d5d5d1",
         "pick": "#2f5a70", "pick_ink": "#ffffff",

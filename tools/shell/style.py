@@ -102,22 +102,26 @@ QLabel#appVersion {{
     color: {c["low"]}; font-size: 12px; background: transparent; border: none;
 }}
 
-/* ── Nav buttons ────────────────────────────────────────── */
+/* ── List of tools ────────────────────────────────────────── */
 QScrollArea#navScroll, QWidget#navList {{ background: {c["panel"]}; }}
-QPushButton#navBtn {{
-    background: transparent; color: {c["ink"]};
-    border: none; border-bottom: 1px solid {c["line"]};
-    border-radius: 0; padding: 0 16px; text-align: left;
-    font-size: 14px; min-height: 46px;
+QFrame#toolGroupLine {{ background: {c["line"]}; border: none; max-height: 1px; }}
+QLabel#toolTitle {{ font-size: 15px; font-weight: 600; }}
+QWidget#messageLine {{
+    background: {c["panel"]};
+    border-top: 1px solid {c["line"]}; border-right: 1px solid {c["line"]};
 }}
-QPushButton#navBtn:hover, QPushButton#navBtn:focus {{ background: {c["hover"]}; }}
-QPushButton#backBtn {{
-    background: transparent; color: {c["ink"]};
-    border: 1px solid transparent; border-radius: 6px;
-    padding: 0; min-height: 0; font-size: 18px;
+QLabel#messageText {{ font-size: 12px; }}
+QPushButton#quietBtn {{
+    background: transparent; color: {c["mid"]}; border: 1px solid transparent;
+    border-radius: 6px; padding: 0 8px; min-height: 22px;
 }}
-QPushButton#backBtn:hover {{ background: {c["hover"]}; }}
-QPushButton#backBtn:focus {{ border-color: {c["acc"]}; }}
+QPushButton#quietBtn:hover {{ background: {c["hover"]}; color: {c["ink"]}; }}
+QPushButton#quietBtn:focus {{ border-color: {c["acc"]}; }}
+QPushButton#quietBtn:disabled {{ color: {c["off"]}; }}
+
+/* ── Start page ─────────────────────────────────────────── */
+QWidget#startText {{ background: transparent; }}
+QLabel#startTitle {{ font-size: 23px; font-weight: 600; }}
 
 /* ── Buttons ────────────────────────────────────────────── */
 /* One main action per view is filled. 34 px high in all, like the others. */

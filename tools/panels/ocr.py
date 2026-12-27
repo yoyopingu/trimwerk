@@ -254,8 +254,10 @@ def _ocr_with_tesseract(src, out, lang, deskew, skip, report):
 
 
 class OcrPanel(BasePanel):
-    TITLE         = "OCR -- Texterkennung"
-    SUBTITLE      = "Gescannte PDFs durchsuchbar machen."
+    TITLE         = "OCR — Texterkennung"
+    ICON, INK     = "scan", "m"
+    NEEDS_DOCUMENT = True
+    SUBTITLE      = "Scans durchsuchbar machen"
 
     # Pretty names for the codes tesseract reports; anything else is shown raw.
     #

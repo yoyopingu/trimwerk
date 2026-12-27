@@ -19,7 +19,9 @@ from tools.render.document_cache import open_document as _open_pdf
 # ══════════════════════════════════════════════════════════════════════════════
 class PreflightPanel(BasePanel):
     TITLE    = "Druckvorstufenprüfung"
-    SUBTITLE = "PDF auf Drucktauglichkeit prüfen."
+    ICON, INK     = "check", "y"
+    NEEDS_DOCUMENT = True
+    SUBTITLE      = "Auf Drucktauglichkeit prüfen"
 
     def build_ui(self, layout):
         cb=QGroupBox(tr("Prüfungen")); cl=QVBoxLayout(cb)

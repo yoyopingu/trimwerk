@@ -94,7 +94,9 @@ def _flatten_form(filled, out, has_values):
 
 class FormsPanel(BasePanel):
     TITLE         = "Formulare / Reduzieren"
-    SUBTITLE      = "Formularfelder ausfüllen und einbetten."
+    ICON, INK     = "form", "m"
+    NEEDS_DOCUMENT = True
+    SUBTITLE      = "Felder ausfüllen und einbetten"
 
     def build_ui(self, layout):
         self._fields = {}

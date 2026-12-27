@@ -1420,6 +1420,23 @@ _EN: dict[str, str] = {
     "Minimieren": "Minimize",
     "Maximieren": "Maximize",
     "Schließen": "Close",
+    "Details": "Details",
+    "Meldung schließen": "Dismiss message",
+    "Wird ausgeführt …": "Working …",
+    # The line below a tool's name in the list.
+    "Seiten für Hefte anordnen": "Arrange pages for booklets",
+    "Auf jede Seite stempeln": "Stamp on every page",
+    "Scans durchsuchbar machen": "Make scans searchable",
+    "Felder ausfüllen und einbetten": "Fill in and embed fields",
+    "Auf Drucktauglichkeit prüfen": "Check whether it can be printed",
+    "Profil prüfen und umwandeln": "Check and convert the profile",
+    "Farbseiten umwandeln": "Convert colour pages",
+    "PDF/X, TIFF, Word und mehr": "PDF/X, TIFF, Word and more",
+    "Dateigröße verringern": "Reduce the file size",
+    "Eigene Werkzeuge verwalten": "Manage your own tools",
+    # Start page
+    "Datei hier ablegen": "Drop a file here",
+    "PDF, Bilder, Office- und PostScript-Dateien": "PDF, images, Office and PostScript files",
     "Eigene Werkzeuge installieren und verwalten.": "Install and manage custom tools.",
 
     # ── Dynamic status / progress messages (f-string templates) ─────────────────

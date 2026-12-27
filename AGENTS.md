@@ -225,8 +225,10 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   manager's undo history. Inserted blank pages use a one-page source so
   adding a blank does not rebuild the document or invalidate existing rasters.
   Orientation selection reads displayed page geometry in an owned job.
-- The tool list (`TOOLS` in `tools/shell/window.py`) is flat rows parted by
-  grey lines, without group headings. Tool columns do not repeat the file name;
+- The tool list (`TOOLS` in `tools/shell/window.py`) has no group headings; a
+  line parts one kind of work from the next. A tool names its icon, the ink of
+  its tile (`ICON`, `INK`) and one line of explanation (`SUBTITLE`). With
+  `NEEDS_DOCUMENT` it stays in the list, grey, while no document is open. Tool columns do not repeat the file name;
   the status bar shows it. An open tool hides the list and takes its place; the back
   arrow in its fixed header returns. Layout comes from the toolbar and has no
   arrow. PDF/X is a format of the export tool, not a tool of its own
@@ -252,6 +254,13 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
 - Speichern in the toolbar is Ctrl+S. It and the dot in the tab both ask
   `PdfTab.has_unsaved_changes()`. A view has one filled button: with a tool
   open, Drucken is only tinted (`quiet`).
+- A tool speaks through `self.log`, the line above its button
+  (`tools/message_line.py`): the last message only, the rest behind "Details".
+  It is hidden while there is nothing to say. Stop sits in it. The run button
+  keeps its name while running.
+- Files dropped from the file manager arrive at `PageViewerPanel._take_files`.
+  A view that accepts drags of its own must ignore foreign ones, or they never
+  get there.
 - Switches and flat icon buttons come from `tools/controls.py`.
 - There is one icon, `app_icon()`: window, sidebar, `install.sh` and the Windows
   setup all draw it with that. `setDesktopFileName` has to name the shortcut

@@ -8,7 +8,7 @@ from tools.render.queue import _ThumbSignals, _ThumbTask, _render_queue, _thumb_
 from tools.theme import INK, PAPER, _TV
 from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QHBoxLayout, QLabel,
                              QPushButton, QSpinBox, QWidget)
-from PyQt6.QtCore import Qt, QEvent, QRect, QRectF, QPointF, QSignalBlocker
+from PyQt6.QtCore import Qt, QRect, QRectF, QPointF, QSignalBlocker
 from PyQt6.QtGui import QBrush, QColor, QPainter, QPen, QPixmap, QRegion
 from PyQt6 import sip
 from tools.app_state import AppState
@@ -82,16 +82,14 @@ class CropResizePanel(BasePanel):
         self._preview_index = 0
         self._page_positions = []
         right_w = self.setup_split_view()
-        self._tool_footer.layout().insertLayout(1, self._scope)
+        self._footer_rows.insertLayout(0, self._scope)
         # Beside the button it switches off, and outside the scrolling options.
         self._problem_label = QLabel()
         self._problem_label.setObjectName("layoutProblem")
         self._problem_label.setTextFormat(Qt.TextFormat.PlainText)
         self._problem_label.setWordWrap(True)
         self._problem_label.hide()
-        self._tool_footer.layout().insertWidget(1, self._problem_label)
-        self.log.hide()
-        self.log.textChanged.connect(self._show_log)
+        self._footer_rows.insertWidget(1, self._problem_label)
 
         right_l = right_w.layout()
 
@@ -538,8 +536,9 @@ class CropResizePanel(BasePanel):
     def build_action_row(self, row):
         row.addWidget(self._reset)
         super().build_action_row(row)
-        # Stop takes Reset's space while running, even on narrow sidebars.
-        self.stop_btn.installEventFilter(self)
+
+    def _busy_changed(self, busy):
+        self._reset.setEnabled(not busy)
 
     def _set_bleed_fields_mm(self, width_mm, height_mm):
         for field, value in zip(self._bleed_size, (width_mm, height_mm)):
@@ -719,15 +718,6 @@ class CropResizePanel(BasePanel):
         painter.setClipRegion(outlines)
         painter.fillRect(bounds, QColor(*_PROBLEM_RED))
         painter.restore()
-
-    def _show_log(self):
-        self.log.setVisible(not self.log.document().isEmpty())
-
-    def eventFilter(self, obj, event):
-        if obj is getattr(self, "stop_btn", None) and event.type() in (
-                QEvent.Type.ShowToParent, QEvent.Type.HideToParent):
-            self._reset.setVisible(self.stop_btn.isHidden())
-        return super().eventFilter(obj, event)
 
     def _apply_theme(self):
         t = _TV

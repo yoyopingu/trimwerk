@@ -412,8 +412,10 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report):
 
 
 class GrayscalePanel(BasePanel):
-    TITLE         = "Graustufen-Konvertierung"
-    SUBTITLE      = "Visuell graue Seiten in echtes DeviceGray umwandeln."
+    TITLE         = "Graustufen"
+    ICON, INK     = "gauge", "y"
+    NEEDS_DOCUMENT = True
+    SUBTITLE      = "Farbseiten umwandeln"
 
     def _setup(self):
         right_w = self.setup_split_view()

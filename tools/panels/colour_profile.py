@@ -21,7 +21,9 @@ from tools.system import how_to_install
 # ══════════════════════════════════════════════════════════════════════════════
 class ColourProfilePanel(BasePanel):
     TITLE         = "Farbprofil / CMYK"
-    SUBTITLE      = "ICC-Profile prüfen und in CMYK umwandeln."
+    ICON, INK     = "drop", "y"
+    NEEDS_DOCUMENT = True
+    SUBTITLE      = "Profil prüfen und umwandeln"
 
     def build_ui(self, layout):
         ib=QPushButton(tr("  Farbprofil prüfen")); ib.setObjectName("secondaryBtn")

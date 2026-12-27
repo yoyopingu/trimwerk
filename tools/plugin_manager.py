@@ -58,7 +58,7 @@ def discover_plugins(plugin_dir=PLUGIN_DIR):
 
 class PluginManagerPanel(BasePanel):
     TITLE    = "Plugin-Manager"
-    SUBTITLE = "Eigene Werkzeuge installieren und verwalten."
+    SUBTITLE = "Eigene Werkzeuge verwalten"
 
     def build_ui(self, layout):
         ib = QGroupBox(tr("Wie Plugins funktionieren"))

@@ -31,7 +31,7 @@ is built, and by which rules. Tick a stage when it is finished and committed.
 2. [x] **Window border and toolbar.** Three-line button instead of the menu bar,
        document tabs in the title row, one toolbar with the switch Vorschau |
        Seiten verwalten | Layout, undo and redo, Speichern beside Drucken.
-3. [ ] **Tool list and tool column.** Rows with a coloured tile and one line of
+3. [x] **Tool list and tool column.** Rows with a coloured tile and one line of
        explanation. Column with header, sections and button. The message line
        replaces the Protokoll box. Greyed-out list when no document is open.
 4. [ ] **Right column.** Own scrollbar and own tools for each view.
