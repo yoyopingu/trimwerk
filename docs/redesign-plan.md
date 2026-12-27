@@ -26,9 +26,12 @@ is changed only once the template is agreed on. Tick a step when it is agreed.
        there is something to say. Drawn as a line above the button, for progress,
        result and errors.
 4. [x] Design "Text und Objekte bearbeiten": fonts, sizes, images, objects.
-5. [ ] Design the view for sorting and merging several opened files, close to
-       the page manager. Drawn in the template, not agreed yet.
+5. [x] Design the view for sorting and merging several opened files, close to
+       the page manager.
 6. [ ] Design waiting and errors: converting, printing, cancelling, failures.
+       Drawn in the template, not agreed yet. Three forms: a line above the
+       button for the tool in use, a small window only for decisions, and the
+       page area for a document that cannot be shown.
 7. [ ] Design the settings windows: Darstellung, Leistung, Druckvorstufe,
        Allgemein.
 
@@ -37,6 +40,14 @@ is changed only once the template is agreed on. Tick a step when it is agreed.
 - Dragging page and file cards onto the tab strip to open them in a new tab,
   with Ctrl to copy pages.
 - Files that a second start of Folio sends are added to the list in front.
+
+## New behaviour, to build along with the design
+
+- When a file cannot be converted, Folio asks before it merges the others. Today
+  it merges them and says afterwards what is missing.
+- Closing Folio with several changed documents asks once for all of them.
+- A document that is loading, locked, damaged or missing gets a tab of its own.
+- Switching tabs must not stop a running conversion. The template does stop it.
 
 ## Afterwards
 
