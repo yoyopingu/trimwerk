@@ -18,8 +18,9 @@ from tools.render.caches import _ThumbnailCache
 from tools.render.queue import _ThumbSignals, _ThumbTask, _render_queue, _thumb_render_width
 from tools.viewer.model import _parse_positions, _positions_to_str
 from tools.viewer.shortcuts import ThumbGridShortcutFilter
-from tools.viewer.page_grid import (CARD_H, CARD_W, GAP, MARGIN,
+from tools.viewer.page_grid import (CARD_H, CARD_W, GAP, MARGIN, CardGrid,
                                     card_size, paint_card)
+from tools.viewer.navigation import GridNavigation
 from tools.viewer.scrollbar import use_slim_scrollbars
 from tools.theme import _DROP_THICKNESS, _TV, _paint_drop_marker, _register_themed
 from tools.thumbnail_size import default_card_width, card_height
@@ -184,7 +185,7 @@ class FileCard(QFrame):
             self.dragging = False
 
 
-class FileGrid(QWidget):
+class FileGrid(CardGrid):
     """Grid of FileCards — the file-level twin of PageGrid: same zoom, same
     Ctrl/Shift selection, same drag & drop, and PDF thumbnails come off the same
     shared render queue instead of a thread per card."""
@@ -214,33 +215,6 @@ class FileGrid(QWidget):
 
     def _apply_theme(self):
         self._rebuild()
-
-    # ── zoom (same steps and limits as PageGrid) ──────────────────────────────
-    def zoom_in(self):
-        step = 20 if self._card_w < 300 else 40 if self._card_w < 600 else 80
-        self._card_w = min(1400, self._card_w + step)
-        self._card_h = card_height(self._card_w)
-        self._rebuild()
-
-    def zoom_out(self):
-        step = 20 if self._card_w <= 300 else 40 if self._card_w <= 600 else 80
-        self._card_w = max(60, self._card_w - step)
-        self._card_h = card_height(self._card_w)
-        self._rebuild()
-
-    def zoom_reset(self):
-        self._card_w = default_card_width(self); self._card_h = card_height(self._card_w)
-        self._rebuild()
-
-    def wheelEvent(self, e):
-        if e.modifiers() & Qt.KeyboardModifier.ControlModifier:
-            if e.angleDelta().y() > 0:
-                self.zoom_in()
-            elif e.angleDelta().y() < 0:
-                self.zoom_out()
-            e.accept()
-        else:
-            e.ignore()
 
     def _render_w(self):
         return _thumb_render_width(max(self._card_w * 2, 200))
@@ -280,19 +254,6 @@ class FileGrid(QWidget):
             self._rebuilding = False
 
     # ── lazy PDF thumbnails on the shared queue ───────────────────────────────
-    def _get_scroll_area(self):
-        p = self.parent()
-        if p is None: return None
-        p = p.parent()
-        return p if isinstance(p, QScrollArea) else None
-
-    def _connect_scroll(self):
-        if self._scroll_connected: return
-        sa = self._get_scroll_area()
-        if sa is None: return
-        sa.verticalScrollBar().valueChanged.connect(self._schedule_visible)
-        self._scroll_connected = True
-
     def _schedule_visible(self, _=None):
         if not self._cards: return
         sa = self._get_scroll_area()
@@ -303,7 +264,7 @@ class FileGrid(QWidget):
         else:
             y_min, y_max = 0, 9_999_999
         per_row = self._per_row()
-        cell_h  = self._card_h + 28 + GAP
+        cell_h  = self._cell_size()[1]
         row_min = max(0, int((y_min - MARGIN) // cell_h))
         row_max = int((y_max - MARGIN) // cell_h) + 1
         gen = self._thumb_gen
@@ -340,15 +301,19 @@ class FileGrid(QWidget):
         return max(1, (w - 2*MARGIN + GAP) // (self._card_w+16+GAP))
 
     def _relayout(self):
-        if not self._cards: self.setMinimumHeight(200); return
-        pr     = self._per_row()
-        cell_w = self._card_w+16+GAP; cell_h = self._card_h+28+GAP
+        if not self._cards:
+            self.setMinimumHeight(200)
+            self.view_changed.emit()
+            return
+        pr = self._per_row()
+        cell_w, cell_h = self._cell_size()
         rows   = (len(self._cards)+pr-1)//pr
         for i, card in enumerate(self._cards):
             card.move(MARGIN+i%pr*cell_w, MARGIN+i//pr*cell_h)
             card.show()
         self.setMinimumHeight(MARGIN+rows*cell_h+MARGIN)
         self.update()
+        self.view_changed.emit()
 
     def resizeEvent(self, e):
         self._relayout(); self._schedule_visible()
@@ -357,7 +322,7 @@ class FileGrid(QWidget):
         super().paintEvent(e)
         if self._drop_indicator < 0 or not self._cards: return
         pr     = self._per_row()
-        cell_w = self._card_w+16+GAP; cell_h = self._card_h+28+GAP
+        cell_w, cell_h = self._cell_size()
         pos    = min(self._drop_indicator, len(self._cards))
         p = QPainter(self)
         if pr == 1:
@@ -379,7 +344,7 @@ class FileGrid(QWidget):
         if not self._cards: return 0
         n      = len(self._cards)
         pr     = self._per_row()
-        cell_w = self._card_w+16+GAP; cell_h = self._card_h+28+GAP
+        cell_w, cell_h = self._cell_size()
         rel_x  = pt.x()-MARGIN; rel_y = pt.y()-MARGIN
         if pr == 1:
             for i in range(n):
@@ -743,26 +708,6 @@ class MergeOrderWidget(QWidget):
         self._info.setObjectName("dimLabel")
         ll.addWidget(self._info); ll.addWidget(self._sep())
 
-        # Zoom only. The reset button used to be labelled "↺", which is the page
-        # manager's rotate-left icon — so it read as "turn this thumbnail", an
-        # action that means nothing for a whole file. Same fix as was already
-        # made one view over: call it what it is.
-        self._section(ll, tr("Ansicht"))
-        zoom_row = QHBoxLayout(); zoom_row.setSpacing(4)
-        self._zoom_btns = []
-        for text, tip, fn in [
-                ("−",   "Thumbnails verkleinern",  lambda: self._grid.zoom_out()),
-                ("+",   "Thumbnails vergrößern", lambda: self._grid.zoom_in()),
-                ("1:1", "Zoom zurücksetzen",      lambda: self._grid.zoom_reset())]:
-            b = QPushButton(text); b.setFixedSize(32, 26)
-            b.setToolTip(tr(tip))
-            b.clicked.connect(fn)
-            zoom_row.addWidget(b); self._zoom_btns.append(b)
-        self._zoom_hint_lbl = QLabel(tr("Thumbnails"))
-        zoom_row.addWidget(self._zoom_hint_lbl); zoom_row.addStretch()
-        ll.addLayout(zoom_row)
-        ll.addWidget(self._sep())
-
         self._section(ll, tr("Auswahl"))
         ll.addWidget(self._btn(tr("Alle auswählen  (Strg+A)"),  lambda: self._grid.select_all()))
         ll.addWidget(self._btn(tr("Auswahl aufheben  (Strg+D)"), lambda: self._grid.deselect_all()))
@@ -839,7 +784,13 @@ class MergeOrderWidget(QWidget):
         self._grid.order_changed.connect(self._update_preview_status)
         self._grid.selection_changed.connect(self._update_preview_status)
         self._scroll.setWidget(self._grid)
-        rl.addWidget(self._scroll, 1)
+        view = QHBoxLayout()
+        view.setContentsMargins(0, 0, 0, 0)
+        view.setSpacing(0)
+        view.addWidget(self._scroll, 1)
+        self._navigation = GridNavigation(self._scroll, self._grid, files=True)
+        view.addWidget(self._navigation)
+        rl.addLayout(view, 1)
         self._preview_status = PreviewStatusBar()
         self._preview_count = self._preview_status.add_label()
         rl.addWidget(self._preview_status)

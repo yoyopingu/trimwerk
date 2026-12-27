@@ -173,9 +173,11 @@ def test_merge_view_matches_manage_view():
     # the sidebar offers the same sections
     mw = MergeOrderWidget(paths)
     labels = {w.text() for w in mw.findChildren(QLabel) if w.objectName() == "sectionLabel"}
-    for section in ("Ansicht", "Auswahl", "Reihenfolge", "Bearbeiten"):
+    for section in ("Auswahl", "Reihenfolge", "Bearbeiten"):
         assert any(section in l for l in labels), f"{section} missing from the merge sidebar"
     assert hasattr(mw, "sel_edit") and hasattr(mw, "status")
+    # Zoom has moved from there to the column at the right edge.
+    assert mw._navigation.zoom_in.isEnabled()
 
 
 def test_merge_view_reorders_and_removes():
@@ -1116,13 +1118,15 @@ def test_merge_preview_has_no_rotate_button():
     """Rotating a whole file means nothing, and the zoom-reset button was
     wearing the page manager's rotate-left glyph, so it read as one. Same fix
     the page manager already had: label it 1:1."""
+    from PyQt6.QtWidgets import QPushButton
     from tools.viewer.merge import MergeOrderWidget
     from tools.viewer.page_grid import PageGrid
     w = MergeOrderWidget([FX["normal"], FX["single"]])
-    labels = [b.text() for b in w._zoom_btns]
+    labels = [b.text() for b in w.findChildren(QPushButton)]
     assert "↺" not in labels and "↻" not in labels, \
         f"the merge view still shows a rotate glyph: {labels}"
-    assert "1:1" in labels, f"zoom reset is missing: {labels}"
+    zoom = w._navigation
+    assert zoom.zoom_in.isEnabled() and zoom.zoom_out.isEnabled() and zoom.fit.isEnabled()
     assert not hasattr(w._grid, "rotate_selected"), \
         "the file grid should not offer rotation at all"
     # the page manager keeps its real rotate buttons

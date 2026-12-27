@@ -34,7 +34,7 @@ is built, and by which rules. Tick a stage when it is finished and committed.
 3. [x] **Tool list and tool column.** Rows with a coloured tile and one line of
        explanation. Column with header, sections and button. The message line
        replaces the Protokoll box. Greyed-out list when no document is open.
-4. [ ] **Right column.** Own scrollbar and own tools for each view.
+4. [x] **Right column.** Own scrollbar and own tools for each view.
 5. [ ] **Seiten verwalten** with the switch Seiten | Graustufen.
 6. [ ] **Layout** with the switch Zuschneiden / Skalieren | Broschüre.
 7. [ ] **Editing column and check report.**

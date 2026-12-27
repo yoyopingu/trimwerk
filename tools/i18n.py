@@ -1434,6 +1434,18 @@ _EN: dict[str, str] = {
     "PDF/X, TIFF, Word und mehr": "PDF/X, TIFF, Word and more",
     "Dateigröße verringern": "Reduce the file size",
     "Eigene Werkzeuge verwalten": "Manage your own tools",
+    # The column at the right edge
+    "Vorherige Seiten": "Previous pages",
+    "Nächste Seiten": "Next pages",
+    "Vorherige Dateien": "Previous files",
+    "Nächste Dateien": "Next files",
+    "Angezeigte Seiten": "Pages in view",
+    "Angezeigte Dateien": "Files in view",
+    "Alle Seiten zeigen": "Show all pages",
+    "Alle Dateien zeigen": "Show all files",
+    "Einzelne Seite zeigen": "Show a single page",
+    "Druckbogen zeigen": "Show the printed sheet",
+    "Druckbogen zeigen (N-Up ist aus)": "Show the printed sheet (N-Up is off)",
     # Start page
     "Datei hier ablegen": "Drop a file here",
     "PDF, Bilder, Office- und PostScript-Dateien": "PDF, images, Office and PostScript files",

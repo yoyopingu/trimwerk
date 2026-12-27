@@ -170,3 +170,65 @@ def test_ctrl_1_keeps_pdf_points_at_physical_size_across_monitors_and_windows():
         vp.close()
         vp.deleteLater()
         _app.processEvents()
+
+
+def test_grid_column_names_the_pages_in_sight_and_can_show_them_all():
+    """A grid shows many pages: no page number, no percentage. The column says
+    which pages are in sight, moves on by whole rows, and shows all at once."""
+    from tests.test_manage import _manage
+    from tools.viewer.navigation import GridNavigation
+
+    def pause():
+        QTest.qWait(250)        # the grid lets a new size settle for 120 ms
+
+    tab, panel = _manage(23, "grid_column.pdf")
+    try:
+        tab.resize(1000, 700)
+        tab.show()
+        tab._enter_manage()
+        pause()
+        nav = tab._manage_view.findChild(GridNavigation)
+        grid, bar = panel.grid, tab._manage_widget.verticalScrollBar()
+        grid.set_card_width(160)
+        pause()
+        columns, count, pitch, height = grid.row_geometry()
+        assert count == 23 and columns > 1 and bar.maximum() > 0
+
+        first, last = nav.seen()
+        assert first == 0 and nav.range.text() == f"1–{last + 1}"
+        assert nav.total.text().endswith("23") and not nav.previous.isEnabled()
+
+        # Down to the end without skipping a page, and back up again.
+        reached = last
+        while nav.next.isEnabled():
+            before = bar.value()
+            nav.next.click()
+            first, last = nav.seen()
+            assert bar.value() > before and first <= reached + 1, (first, reached)
+            reached = last
+        assert reached == 22
+        while nav.previous.isEnabled():
+            before, top = bar.value(), nav.seen()[0]
+            nav.previous.click()
+            assert bar.value() < before and nav.seen()[1] >= top - 1
+        assert nav.seen()[0] == 0
+
+        nav.fit.click()
+        pause()
+        assert bar.maximum() == 0 and nav.seen() == (0, 22) and nav.fit.isChecked()
+        nav.fit.click()
+        pause()
+        assert grid.card_width() == 160 and not nav.fit.isChecked()
+
+        # Zooming by hand ends "show all" instead of being undone by it.
+        nav.fit.click()
+        grid.zoom_in()
+        chosen = grid.card_width()
+        assert not nav.fit.isChecked()
+        tab.resize(900, 600)
+        pause()
+        assert grid.card_width() == chosen
+    finally:
+        tab.close()
+        tab.deleteLater()
+        _app.processEvents()

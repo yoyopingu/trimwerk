@@ -109,7 +109,16 @@ class CropResizePanel(BasePanel):
         self._page_status = QLabel()
         self._page_status.setObjectName('dimLabel')
         self._pane.add_navigation(self._page_bar, self._page_status)
-        right_l.addWidget(self._preview_modes)
+        # One page as it was prepared, or the N-Up sheet it is placed on.
+        views = QButtonGroup(self)
+        self._page_view = self._pane.navigation.add_tool(
+            "one", tr("Einzelne Seite zeigen"), line_before=True)
+        self._sheet_view = self._pane.navigation.add_tool("grid", tr("Druckbogen zeigen"))
+        for button in (self._page_view, self._sheet_view):
+            views.addButton(button)
+        self._page_view.setChecked(True)
+        self._sheet_view.toggled.connect(self._preview_mode_changed)
+        self._sync_sheet_view(False)
         self._clear_navigation()
         right_l.addWidget(self._pane)
 
@@ -405,39 +414,26 @@ class CropResizePanel(BasePanel):
         self.nup_sheet_marks.toggled.connect(self._update_preview)
         options.addWidget(self.nup_sheet_marks)
         self.nup.size_label.clear()
-        self._preview_modes = QWidget()
-        self._preview_modes.setObjectName("cropPreviewModes")
-        self._preview_modes.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
-        modes = QHBoxLayout(self._preview_modes)
-        modes.setContentsMargins(10, 5, 10, 5)
-        modes.addStretch()
-        group = QButtonGroup(self._preview_modes)
-        for name in ("Seite", "Blatt"):
-            button = QPushButton(tr(name))
-            button.setObjectName("secondaryBtn")
-            button.setCheckable(True)
-            group.addButton(button)
-            modes.addWidget(button)
-        modes.addStretch()
-        self._page_view, self._sheet_view = group.buttons()
-        self._page_view.setChecked(True)
-        self._sheet_view.toggled.connect(self._preview_mode_changed)
-        self._preview_modes.hide()
         self.src_combo.currentIndexChanged.connect(self._nup_source_changed)
         self.nup.button.toggled.connect(self._nup_toggled)
 
     def _nup_toggled(self, enabled):
         self.nup.tag.setText(tr("Aktiv") if enabled else tr("Aus"))
-        self._preview_modes.setVisible(enabled)
         self._press_marks.setVisible(not enabled)
         self.apply_all.setToolTip(
             tr("Ohne Auswahl werden alle Seiten angeordnet.") if enabled else "")
         self._nup_changed()
+        self._sync_sheet_view(enabled)
         if enabled:
             self._source_page_changed(AppState.get().current_page)
             self._sheet_view.setChecked(True)
         else:
             self._page_view.setChecked(True)
+
+    def _sync_sheet_view(self, enabled):
+        self._sheet_view.setEnabled(enabled)
+        self._sheet_view.setToolTip(tr("Druckbogen zeigen") if enabled
+                                    else tr("Druckbogen zeigen (N-Up ist aus)"))
 
     def _showing_nup_sheet(self):
         return self.nup.button.isChecked() and self._sheet_view.isChecked()
@@ -759,11 +755,6 @@ class CropResizePanel(BasePanel):
                                    padding:7px 9px;}}
         """)
         self._preview.setStyleSheet(f"background:{t['card_bg']};")
-        self._preview_modes.setStyleSheet(f"""
-            QWidget#cropPreviewModes {{background:{t['panel_bg']};
-                                       border-bottom:1px solid {t['border']};}}
-            QPushButton:checked {{background:{t['sel_bg']};border-color:{t['acc']};}}
-        """)
         # The preview is a pixmap painted over that label, and it paints its own
         # backdrop from the palette. Restyling the label alone left the previous
         # theme's canvas sitting on top of the new one until something else

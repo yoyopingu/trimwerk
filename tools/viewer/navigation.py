@@ -1,16 +1,19 @@
 """Document navigation beside the scroll track, within reach at any zoom.
 
 Keep page navigation separate from pixel scrolling: the track must remain
-draggable even when a fitted page needs no panning. Icons are painted with
-Qt so their strokes follow the palette and remain sharp at any display scale.
+draggable even when a fitted page needs no panning.
+
+Every view has such a column at its right edge: its own tools at the top, page
+and zoom below. A page view has a page number and 1:1. A grid shows many pages,
+so it says which ones are in sight and offers to show them all.
 """
 import math
-from PyQt6.QtCore import Qt, QPointF, QRectF, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QIntValidator, QPainter, QPainterPath, QPen, QPolygonF
-from PyQt6.QtWidgets import QApplication, QLabel, QLineEdit, QToolButton, QVBoxLayout, QWidget
+from PyQt6.QtCore import QEvent, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QIntValidator
+from PyQt6.QtWidgets import QApplication, QFrame, QLabel, QLineEdit, QToolButton, QVBoxLayout, QWidget
 
+from tools.controls import IconButton
 from tools.i18n import tr
-from tools.theme import _TV, _register_themed
 
 
 def physical_dpi(widget):
@@ -53,7 +56,7 @@ class PageNumberEdit(QLineEdit):
         self._page = page
         # Background renders must not overwrite a number being typed.
         if not self.hasFocus():
-            self.setText(str(page))
+            self.setText(str(page) if page else "")
 
     def focusInEvent(self, event):
         super().focusInEvent(event)
@@ -81,114 +84,92 @@ class PageNumberEdit(QLineEdit):
             super().keyPressEvent(event)
 
 
-class NavigationButton(QToolButton):
-    def __init__(self, glyph, label, parent=None):
-        super().__init__(parent)
-        self._glyph = glyph
-        self.setAccessibleName(label)
-        self.setToolTip(label)
-        self.setFixedSize(32, 30)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
+class _Column(QWidget):
+    """The frame both kinds of column share."""
 
-    def paintEvent(self, event):
-        super().paintEvent(event)
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.translate(self.width() / 2, self.height() / 2)
-        colour = _TV["mid"] if self.isEnabled() else _TV["off"]
-        if self.isChecked():
-            colour = _TV["soft_ink"]
-        p.setPen(QPen(QColor(colour), 1.5, Qt.PenStyle.SolidLine,
-                      Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-        glyph = self._glyph
-        if glyph in ("up", "down"):
-            direction = -1 if glyph == "up" else 1
-            p.drawPolyline(QPolygonF([QPointF(-5, -2 * direction),
-                                      QPointF(0, 3 * direction),
-                                      QPointF(5, -2 * direction)]))
-        elif glyph in ("plus", "minus"):
-            p.drawLine(QPointF(-6, 0), QPointF(6, 0))
-            if glyph == "plus":
-                p.drawLine(QPointF(0, -6), QPointF(0, 6))
-        elif glyph in ("undo", "redo"):
-            if glyph == "redo":
-                p.scale(-1, 1)
-            turn = QPainterPath(QPointF(-6, -2))
-            turn.lineTo(2, -2)
-            turn.cubicTo(8, -2, 8, 6, 2, 6)
-            turn.lineTo(-2, 6)
-            p.drawPath(turn)
-            p.drawPolyline(QPolygonF([QPointF(-2, -6), QPointF(-6, -2),
-                                      QPointF(-2, 2)]))
-        elif glyph == "ruler":
-            p.drawRoundedRect(QRectF(-8, -5, 16, 10), 1, 1)
-            for x in (-4, 0, 4):
-                p.drawLine(QPointF(x, -5), QPointF(x, 0 if x == 0 else -2))
-        elif glyph == "pen":
-            p.drawPolygon(QPolygonF([QPointF(-7, 7), QPointF(-6, 2),
-                                     QPointF(3, -7), QPointF(7, -3),
-                                     QPointF(-2, 6)]))
-            p.drawLine(QPointF(1, -5), QPointF(5, -1))
-        elif glyph == "crop":
-            # Two overlapping right-angle crop marks.
-            p.drawLine(QPointF(-6, 2), QPointF(-6, -6))
-            p.drawLine(QPointF(-6, -6), QPointF(2, -6))
-            p.drawLine(QPointF(6, -2), QPointF(6, 6))
-            p.drawLine(QPointF(6, 6), QPointF(-2, 6))
-            p.drawLine(QPointF(-2, -6), QPointF(-2, 6))
-            p.drawLine(QPointF(-6, 2), QPointF(6, 2))
-        elif glyph == "actual":
-            font = p.font()
-            font.setPixelSize(11)
-            p.setFont(font)
-            p.drawText(QRectF(-16, -12, 32, 24), Qt.AlignmentFlag.AlignCenter, "1:1")
-        p.end()
+    WIDTH = 50
 
-
-class DocumentNavigation(QWidget):
-    def __init__(self, parent=None, *, text_edit=False):
+    def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("documentNavigation")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(5, 10, 5, 10)
-        layout.setSpacing(3)
+        self.setFixedWidth(self.WIDTH)
+        self._column = QVBoxLayout(self)
+        self._column.setContentsMargins(1, 8, 0, 8)
+        self._column.setSpacing(2)
+        self._tools = 0         # how many places at the top are taken
 
-        self.pen = NavigationButton("pen", tr("Text und Objekte bearbeiten")) if text_edit else None
-        if self.pen is not None:
-            self.pen.setCheckable(True)
-            layout.addWidget(self.pen, 0, Qt.AlignmentFlag.AlignHCenter)
-        self.rulers = NavigationButton("ruler", tr("Lineale und Hilfslinien"))
-        self.rulers.setCheckable(True)
-        layout.addWidget(self.rulers, 0, Qt.AlignmentFlag.AlignHCenter)
-        self.crop = NavigationButton("crop", tr("Grob zuschneiden"))
-        self.crop.setCheckable(True)
+    def _add(self, *widgets):
+        for widget in widgets:
+            self._column.addWidget(widget, 0, Qt.AlignmentFlag.AlignHCenter)
+
+    @staticmethod
+    def _button(sign, label, checkable=False):
+        button = IconButton(sign, label)
+        button.setFixedSize(34, 30)
+        button.setCheckable(checkable)
+        return button
+
+    @staticmethod
+    def _line():
+        line = QFrame()
+        line.setObjectName("navigationLine")
+        line.setFixedSize(22, 1)
+        return line
+
+    @staticmethod
+    def _label(name):
+        label = QLabel()
+        label.setObjectName(name)
+        label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        return label
+
+    def add_tool(self, sign, label, *, checkable=True, line_before=False):
+        """A tool of the view, below the ones already there."""
+        centre = Qt.AlignmentFlag.AlignHCenter
+        if line_before:
+            self._column.insertSpacing(self._tools, 6)
+            self._column.insertWidget(self._tools + 1, self._line(), 0, centre)
+            self._column.insertSpacing(self._tools + 2, 6)
+            self._tools += 3
+        button = self._button(sign, label, checkable)
+        self._column.insertWidget(self._tools, button, 0, centre)
+        self._tools += 1
+        return button
+
+
+class DocumentNavigation(_Column):
+    def __init__(self, parent=None, *, text_edit=False):
+        super().__init__(parent)
+        self.pen = (self.add_tool("text", tr("Text und Objekte bearbeiten"))
+                    if text_edit else None)
+        self.rulers = self.add_tool("ruler", tr("Lineale und Hilfslinien"))
+        self.crop = self.add_tool("crop", tr("Grob zuschneiden"))
         self.crop.setToolTip(tr("Grob zuschneiden — Rechteck aufziehen, Esc bricht ab"))
-        layout.addWidget(self.crop, 0, Qt.AlignmentFlag.AlignHCenter)
-        layout.addStretch(1)
+        self._column.addStretch(1)
 
-        self.previous = NavigationButton("up", tr("Vorherige Seite"))
-        self.next = NavigationButton("down", tr("Nächste Seite"))
+        self.previous = self._button("up", tr("Vorherige Seite"))
+        self.next = self._button("down", tr("Nächste Seite"))
         self.page = PageNumberEdit()
-        self.total = QLabel()
-        self.total.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.total.setObjectName("navigationTotal")
-        for widget in (self.previous, self.page, self.total, self.next):
-            layout.addWidget(widget, 0, Qt.AlignmentFlag.AlignHCenter)
+        self.total = self._label("navigationTotal")
+        self._add(self.previous, self.page, self.total, self.next)
+        self._column.addSpacing(6)
+        self._add(self._line())
+        self._column.addSpacing(6)
 
-        layout.addSpacing(12)
-
-        self.zoom_in = NavigationButton("plus", tr("Ansicht vergrößern"))
-        self.zoom_out = NavigationButton("minus", tr("Ansicht verkleinern"))
-        self.actual = NavigationButton("actual", tr("Originalgröße (100 %)"))
-        self.zoom = QLabel("100%")
-        self.zoom.setObjectName("navigationZoom")
-        self.zoom.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        for widget in (self.zoom_in, self.zoom, self.zoom_out, self.actual):
-            layout.addWidget(widget, 0, Qt.AlignmentFlag.AlignHCenter)
+        self.zoom_in = self._button("plus", tr("Ansicht vergrößern"))
+        self.zoom_out = self._button("minus", tr("Ansicht verkleinern"))
+        self.actual = QToolButton()
+        self.actual.setObjectName("flatIcon")
+        self.actual.setText("1:1")
+        self.actual.setAccessibleName(tr("Originalgröße (100 %)"))
+        self.actual.setToolTip(tr("Originalgröße (100 %)"))
+        self.actual.setFixedSize(34, 30)
+        self.actual.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.zoom = self._label("navigationZoom")
+        self.zoom.setText("100%")
+        self._add(self.zoom_in, self.zoom, self.zoom_out, self.actual)
         self.set_document(0, 0)
-        _register_themed(self)
-        self._apply_theme()
 
     def set_document(self, page, total):
         self.page.set_page(page)
@@ -196,30 +177,141 @@ class DocumentNavigation(QWidget):
         self.previous.setEnabled(page > 1)
         self.next.setEnabled(0 < page < total)
         self.page.setEnabled(total > 0)
-        for widget in (self.zoom_in, self.zoom_out, self.actual, self.rulers, self.crop):
-            widget.setEnabled(total > 0)
-        if self.pen is not None:
-            self.pen.setEnabled(total > 0)
+        for widget in (self.pen, self.zoom_in, self.zoom_out, self.actual,
+                       self.rulers, self.crop):
+            if widget is not None:
+                widget.setEnabled(total > 0)
         # Large manuals still need a readable page count; a fixed two-digit
         # field clips both the current page and the total once they reach 1000.
         width = max(34, self.page.fontMetrics().horizontalAdvance(str(total)) + 14)
         self.page.setFixedWidth(width)
-        self.setFixedWidth(max(46, width + 10, self.total.sizeHint().width() + 10))
+        self.setFixedWidth(max(self.WIDTH, width + 10, self.total.sizeHint().width() + 10))
 
-    def _apply_theme(self):
-        t = _TV
-        self.setStyleSheet(
-            f"QWidget#documentNavigation{{background:{t['panel_bg']};"
-            f"border-left:1px solid {t['border']};}}"
-            f"QToolButton{{background:transparent;border:1px solid transparent;"
-            f"border-radius:6px;padding:0;}}"
-            f"QToolButton:hover{{background:{t['hover']};}}"
-            f"QToolButton:pressed,QToolButton:checked{{background:{t['sel_bg']};}}"
-            f"QToolButton:focus{{border-color:{t['acc']};}}"
-            f"QLineEdit{{background:{t['input_bg']};color:{t['text']};"
-            f"border:1px solid {t['input_brd']};border-radius:6px;"
-            f"padding:0;font-size:12px;min-height:26px;}}"
-            f"QLineEdit:focus{{border:1px solid {t['acc']};padding:0;}}"
-            f"QLabel{{background:transparent;color:{t['dim']};font-size:11px;}}"
-            f"QLabel#navigationZoom{{color:{t['text']};}}")
-        self.update()
+
+class GridNavigation(_Column):
+    """The column beside a grid of cards, pages or files.
+
+    `grid` is a `CardGrid` lying in `scroll`.
+    """
+
+    def __init__(self, scroll, grid, *, files=False):
+        super().__init__()
+        self._scroll, self._grid, self._files = scroll, grid, files
+        self._before_fit = None         # the size of the cards "show all" replaced
+        self._fitted = None
+        self._column.addStretch(1)
+        self.previous = self._button(
+            "up", tr("Vorherige Dateien") if files else tr("Vorherige Seiten"))
+        self.next = self._button(
+            "down", tr("Nächste Dateien") if files else tr("Nächste Seiten"))
+        self.range = self._label("navigationRange")
+        self.range.setWordWrap(True)
+        self.range.setAccessibleName(
+            tr("Angezeigte Dateien") if files else tr("Angezeigte Seiten"))
+        self.total = self._label("navigationTotal")
+        self._add(self.previous, self.range, self.total, self.next)
+        self._column.addSpacing(6)
+        self._add(self._line())
+        # Where the page view shows its percentage, so that the buttons do not
+        # jump when the views are switched.
+        self._column.addSpacing(26)
+        self.zoom_in = self._button("plus", tr("Thumbnails vergrößern"))
+        self.zoom_out = self._button("minus", tr("Thumbnails verkleinern"))
+        self.fit = self._button(
+            "fitall", tr("Alle Dateien zeigen") if files else tr("Alle Seiten zeigen"), True)
+        self._add(self.zoom_in, self.zoom_out, self.fit)
+
+        self.previous.clicked.connect(lambda: self._step(-1))
+        self.next.clicked.connect(lambda: self._step(1))
+        self.zoom_in.clicked.connect(grid.zoom_in)
+        self.zoom_out.clicked.connect(grid.zoom_out)
+        self.fit.clicked.connect(self._toggle_fit)
+        self._refit_timer = QTimer(self)
+        self._refit_timer.setSingleShot(True)
+        self._refit_timer.timeout.connect(self._refit)
+        grid.view_changed.connect(self.refresh)
+        bar = scroll.verticalScrollBar()
+        bar.valueChanged.connect(self.refresh)
+        bar.rangeChanged.connect(self.refresh)
+        scroll.installEventFilter(self)
+        self.refresh()
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Type.Resize and self._fitted is not None:
+            self._refit_timer.start(130)
+        return super().eventFilter(obj, event)
+
+    def _rows(self):
+        """Columns, number of cards, top of a row by its number, height of a card."""
+        columns, count, pitch, height = self._grid.row_geometry()
+        return columns, count, pitch, height, (count + columns - 1) // columns
+
+    def seen(self):
+        """First and last card in sight, by position. At least half of a card
+        has to show, or as much as shows of the best one."""
+        columns, count, pitch, height, rows = self._rows()
+        if not count:
+            return None
+        top = self._scroll.verticalScrollBar().value() - self._grid.FIRST_ROW
+        bottom = top + self._scroll.viewport().height()
+        near = range(max(0, int(top // pitch)), min(rows, int(bottom // pitch) + 1))
+        shown = {row: (min(bottom, row * pitch + height) - max(top, row * pitch)) / height
+                 for row in near}
+        if not shown:
+            return None
+        enough = min(.5, max(shown.values())) - .001
+        lines = [row for row, part in shown.items() if part >= enough]
+        return lines[0] * columns, min(count, (lines[-1] + 1) * columns) - 1
+
+    def refresh(self, *_):
+        if self._fitted is not None and self._grid.card_width() != self._fitted:
+            # Zoomed by hand meanwhile. The size chosen there is the one to keep.
+            self._fitted = self._before_fit = None
+        self.fit.setChecked(self._fitted is not None)
+        count = self._rows()[1]
+        seen = self.seen()
+        if seen is None:
+            self.range.setText("–")
+        else:
+            first, last = seen[0] + 1, seen[1] + 1
+            # Two lines from four digits on: "1001–1008" is wider than the column.
+            joint = "–\n" if last > 999 else "–"
+            self.range.setText(str(first) if first == last else f"{first}{joint}{last}")
+        self.total.setText(tr("von {p0}").format(p0=count))
+        bar = self._scroll.verticalScrollBar()
+        self.previous.setEnabled(count > 0 and bar.value() > bar.minimum())
+        self.next.setEnabled(count > 0 and bar.value() < bar.maximum())
+        for button in (self.zoom_in, self.zoom_out, self.fit):
+            button.setEnabled(count > 0)
+
+    def _step(self, direction):
+        """One screenful on, beginning with a whole row."""
+        _columns, _count, pitch, height, rows = self._rows()
+        bar = self._scroll.verticalScrollBar()
+        room = self._scroll.viewport().height()
+        first = self._grid.FIRST_ROW
+        value = bar.value()
+        if direction > 0:
+            # The first row that is cut off below, but always at least one on.
+            row = int((value + room - first - height) // pitch) + 1
+            row = max(row, int(value // pitch) + 1)
+        else:
+            above = max(0, -int(-(value - first) // pitch) - 1)     # last one cut off above
+            row = -int(-(above * pitch + height + 2 * first - room) // pitch)
+            row = min(max(0, row), above)
+        bar.setValue(min(rows, row) * pitch)
+
+    def _toggle_fit(self):
+        if self._fitted is None:
+            self._before_fit = self._grid.card_width()
+            self._refit(force=True)
+        else:
+            width, self._fitted, self._before_fit = self._before_fit, None, None
+            self._grid.set_card_width(width)
+        self.refresh()
+
+    def _refit(self, force=False):
+        if self._fitted is None and not force:
+            return
+        self._fitted = self._grid.width_to_show_all(self._scroll.maximumViewportSize())
+        self._grid.set_card_width(self._fitted)

@@ -66,10 +66,11 @@ QToolButton#flatIcon, QToolButton#mainMenu, QToolButton#documentTabOpen,
 QToolButton#documentTabClose {{
     background: transparent; border: 1px solid transparent; border-radius: 6px;
 }}
+QToolButton#flatIcon {{ color: {c["mid"]}; font-size: 12px; }}
 QToolButton#flatIcon:hover {{ background: {c["hover"]}; }}
 QToolButton#flatIcon:pressed {{ background: {c["press"]}; }}
 QToolButton#flatIcon:checked {{ background: {c["soft"]}; }}
-QToolButton#flatIcon:disabled {{ background: transparent; }}
+QToolButton#flatIcon:disabled {{ background: transparent; color: {c["off"]}; }}
 QToolButton#mainMenu:hover, QToolButton#mainMenu:pressed,
 QToolButton#documentTabOpen:hover {{ background: {c["frame_hover"]}; }}
 QToolButton#documentTabClose:hover {{ background: rgba(136, 136, 136, 51); }}
@@ -118,6 +119,17 @@ QPushButton#quietBtn {{
 QPushButton#quietBtn:hover {{ background: {c["hover"]}; color: {c["ink"]}; }}
 QPushButton#quietBtn:focus {{ border-color: {c["acc"]}; }}
 QPushButton#quietBtn:disabled {{ color: {c["off"]}; }}
+
+/* ── Column at the right edge of a view ─────────────────── */
+QWidget#documentNavigation {{
+    background: {c["panel"]}; border-left: 1px solid {c["edge"]};
+}}
+QFrame#navigationLine {{ background: {c["line"]}; border: none; }}
+QWidget#documentNavigation QLineEdit {{ padding: 0; min-height: 26px; }}
+QWidget#documentNavigation QLineEdit:focus {{ border-width: 1px; }}
+QLabel#navigationTotal {{ color: {c["low"]}; font-size: 12px; }}
+QLabel#navigationZoom {{ color: {c["mid"]}; font-size: 12px; }}
+QLabel#navigationRange {{ font-weight: 600; min-height: 28px; }}
 
 /* ── Start page ─────────────────────────────────────────── */
 QWidget#startText {{ background: transparent; }}

@@ -183,16 +183,6 @@ class ManagePanel(QWidget):
         menu.addAction(tr("Alle N Seiten..."), self._split_n)
         options.addWidget(output)
 
-        self._section(options, tr("Ansicht"))
-        zoom = QHBoxLayout()
-        for symbol, label, slot in (
-            ("−", tr("Thumbnails verkleinern"), self.grid.zoom_out),
-            ("+", tr("Thumbnails vergrößern"), self.grid.zoom_in),
-            ("1:1", tr("Zoom zurücksetzen"), self.grid.zoom_reset),
-        ):
-            zoom.addWidget(self._button(symbol, slot, label))
-        zoom.addStretch()
-        options.addLayout(zoom)
         options.addStretch()
 
         back = self._button(tr("← Einzelansicht"), self.closed.emit)

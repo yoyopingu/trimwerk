@@ -1,16 +1,17 @@
 """What the document area shows before a file is open: a sheet to drop one on."""
 from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QPen
-from PyQt6.QtWidgets import QLabel, QPushButton, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from tools.i18n import tr
 from tools.icons import icon
 from tools.theme import _TV, _register_themed
+from tools.viewer.navigation import DocumentNavigation
 
 SHEET_W, SHEET_H = 360, 440
 
 
-class StartPage(QWidget):
+class _Sheet(QWidget):
     open_requested = pyqtSignal()
 
     def __init__(self):
@@ -90,3 +91,18 @@ class StartPage(QWidget):
             painter.setBrush(QColor(_TV[("tile_" if light else "ink_") + ink]))
             painter.drawEllipse(QRectF(sheet.center().x() - 80 + place * 38, top, 46, 46))
         painter.end()
+
+
+class StartPage(QWidget):
+    def __init__(self):
+        super().__init__()
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(0)
+        self.sheet = _Sheet()
+        self.open_requested = self.sheet.open_requested
+        row.addWidget(self.sheet, 1)
+        # Grey, but in its place, like everything else without a document.
+        self.navigation = DocumentNavigation(text_edit=True)
+        self.navigation.zoom.setText("–")
+        row.addWidget(self.navigation)

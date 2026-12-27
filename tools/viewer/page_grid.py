@@ -259,7 +259,94 @@ class PageCard(QFrame):
                 grid._schedule_visible()
 
 
-class PageGrid(QWidget):
+class CardGrid(QWidget):
+    """What the pages of a document and the files to be merged have in common:
+    the size of the cards, how they lie in rows, and the scroll area around them.
+    `GridNavigation` works with nothing but this."""
+
+    view_changed = pyqtSignal()     # other cards, or cards of another size
+    FIRST_ROW = MARGIN              # where the first row begins
+
+    def zoom_in(self):
+        step = 20 if self._card_w < 300 else 40 if self._card_w < 600 else 80
+        self._card_w = min(1400, self._card_w + step)
+        self._card_h = card_height(self._card_w)
+        self._rebuild()
+
+    def zoom_out(self):
+        step = 20 if self._card_w <= 300 else 40 if self._card_w <= 600 else 80
+        self._card_w = max(60, self._card_w - step)
+        self._card_h = card_height(self._card_w)
+        self._rebuild()
+
+    def zoom_reset(self):
+        self._card_w = default_card_width(self)
+        self._card_h = card_height(self._card_w)
+        self._rebuild()
+
+    def wheelEvent(self, e):
+        if e.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            if e.angleDelta().y() > 0:
+                self.zoom_in()
+            elif e.angleDelta().y() < 0:
+                self.zoom_out()
+            e.accept()
+        else:
+            e.ignore()  # Scroll an ScrollArea weitergeben
+
+    def card_width(self):
+        return self._card_w
+
+    def set_card_width(self, width):
+        self._card_w = width
+        self._card_h = card_height(width)
+        self._rebuild()
+
+    def _action_gutter(self):
+        return 0
+
+    def _cell_size(self):
+        w, h = card_size(self._card_w, self._card_h)
+        return w + self._action_gutter() + GAP, h + GAP
+
+    def row_geometry(self):
+        """Columns, number of cards, distance between two rows, height of a card."""
+        pitch = self._cell_size()[1]
+        return self._per_row(), len(self._cards), pitch, pitch - GAP
+
+    def width_to_show_all(self, room):
+        """The widest cards with which nothing has to be scrolled."""
+        across = room.width() - 2 * MARGIN
+        for width in range(1400, 60, -10):
+            card_w, card_h = card_size(width, card_height(width))
+            card_w += self._action_gutter()
+            if card_w > across:
+                continue
+            columns = (across + GAP) // (card_w + GAP)
+            rows = -(-len(self._cards) // columns)
+            if 2 * MARGIN + rows * (card_h + GAP) <= room.height():
+                return width
+        return 60
+
+    def _get_scroll_area(self):
+        """Return the QScrollArea this grid lives in, or None."""
+        p = self.parent()           # viewport
+        if p is None: return None
+        p = p.parent()              # QScrollArea
+        return p if isinstance(p, QScrollArea) else None
+
+    def _connect_scroll(self):
+        """Connect the parent scroll-bar to _schedule_visible (once only)."""
+        if self._scroll_connected:
+            return
+        sa = self._get_scroll_area()
+        if sa is None:
+            return
+        sa.verticalScrollBar().valueChanged.connect(self._schedule_visible)
+        self._scroll_connected = True
+
+
+class PageGrid(CardGrid):
     order_about_to_change = pyqtSignal()
     order_changed     = pyqtSignal()
     selection_changed = pyqtSignal()
@@ -296,33 +383,6 @@ class PageGrid(QWidget):
 
     def _apply_theme(self):
         self._rebuild()
-
-    def zoom_in(self):
-        step = 20 if self._card_w < 300 else 40 if self._card_w < 600 else 80
-        self._card_w = min(1400, self._card_w + step)
-        self._card_h = card_height(self._card_w)
-        self._rebuild()
-
-    def zoom_out(self):
-        step = 20 if self._card_w <= 300 else 40 if self._card_w <= 600 else 80
-        self._card_w = max(60, self._card_w - step)
-        self._card_h = card_height(self._card_w)
-        self._rebuild()
-
-    def zoom_reset(self):
-        self._card_w = default_card_width(self)
-        self._card_h = card_height(self._card_w)
-        self._rebuild()
-
-    def wheelEvent(self, e):
-        if e.modifiers() & Qt.KeyboardModifier.ControlModifier:
-            if e.angleDelta().y() > 0:
-                self.zoom_in()
-            elif e.angleDelta().y() < 0:
-                self.zoom_out()
-            e.accept()
-        else:
-            e.ignore()  # Scroll an ScrollArea weitergeben
 
     def _per_row(self):
         # Before layout, width() returns 0; using a default prevents zero-column layouts
@@ -463,23 +523,6 @@ class PageGrid(QWidget):
 
     # ── Lazy thumbnail loading ────────────────────────────────────────────────
 
-    def _get_scroll_area(self):
-        """Return the QScrollArea this grid lives in, or None."""
-        p = self.parent()           # viewport
-        if p is None: return None
-        p = p.parent()              # QScrollArea
-        return p if isinstance(p, QScrollArea) else None
-
-    def _connect_scroll(self):
-        """Connect the parent scroll-bar to _schedule_visible (once only)."""
-        if self._scroll_connected:
-            return
-        sa = self._get_scroll_area()
-        if sa is None:
-            return
-        sa.verticalScrollBar().valueChanged.connect(self._schedule_visible)
-        self._scroll_connected = True
-
     def _schedule_visible(self, _=None):
         """Submit thumb tasks only for cards visible in the scroll viewport.
         Keep a buffer of cards for scrolling, but spend render time only on
@@ -567,6 +610,7 @@ class PageGrid(QWidget):
         if not self._cards:
             self.setMinimumHeight(200)
             self._place_page_actions()
+            self.view_changed.emit()
             return
         pr = self._per_row()
         cell_w, cell_h = self._cell_size()
@@ -579,6 +623,7 @@ class PageGrid(QWidget):
         self.setMinimumHeight(MARGIN + rows * cell_h + MARGIN)
         self._schedule_visible()
         self.update()
+        self.view_changed.emit()
 
     def _row_left(self, columns, cell_w):
         return max(MARGIN, (self.width() - columns * cell_w + GAP) // 2)

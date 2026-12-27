@@ -17,6 +17,7 @@ from tools.render.caches import _set_active
 from tools.viewer.model import PageModel
 from tools.printing.dialog import PrintDialog
 from tools.viewer.manage import ManagePanel
+from tools.viewer.navigation import GridNavigation
 from tools.viewer.page_grid import PageGrid
 from tools.viewer.scrollbar import use_slim_scrollbars
 from tools.viewer.single_page import SinglePageView
@@ -134,6 +135,7 @@ class PdfTab(PdfTabBase):
         panel = ManagePanel(self.model, self.pdf_path, grid, self, self._manage_message)
         layout.addWidget(panel)
         layout.addWidget(grid_scroll, 1)
+        layout.addWidget(GridNavigation(grid_scroll, grid))
         panel.closed.connect(self._exit_manage)
         grid.order_about_to_change.connect(panel._save_history)
         grid.order_changed.connect(self.changed.emit)

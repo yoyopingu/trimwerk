@@ -261,6 +261,10 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
 - Files dropped from the file manager arrive at `PageViewerPanel._take_files`.
   A view that accepts drags of its own must ignore foreign ones, or they never
   get there.
+- Every view has a column at its right edge (`tools/viewer/navigation.py`): its
+  own tools on top (`add_tool`), page and zoom below. `GridNavigation` serves
+  the grids and needs only what `CardGrid` offers. A grid has no percentage and
+  no 1:1; it says which pages are in sight and can show all of them.
 - Switches and flat icon buttons come from `tools/controls.py`.
 - There is one icon, `app_icon()`: window, sidebar, `install.sh` and the Windows
   setup all draw it with that. `setDesktopFileName` has to name the shortcut
