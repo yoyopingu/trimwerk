@@ -172,6 +172,51 @@ def test_ctrl_1_keeps_pdf_points_at_physical_size_across_monitors_and_windows():
         _app.processEvents()
 
 
+def test_cards_of_another_size_show_the_same_pages():
+    """Back from "show all" the grid stood near the first page, wherever one had
+    been, and zooming drifted away whenever a row got more or fewer cards."""
+    from tests.test_manage import _manage
+    from tools.viewer.navigation import GridNavigation
+
+    tab, panel = _manage(60, "grid_place.pdf")
+    try:
+        tab.resize(1000, 700)
+        tab.show()
+        tab._enter_manage()
+        QTest.qWait(250)
+        nav = tab._manage_view.findChild(GridNavigation)
+        grid, bar = panel.grid, tab._manage_widget.verticalScrollBar()
+        for width in (160, 300, 700):               # the last one: a single column
+            grid.set_card_width(width)
+            QTest.qWait(200)
+            for share in (0, .4, .77, 1):
+                bar.setValue(round(bar.maximum() * share))
+                value, seen = bar.value(), nav.seen()
+                for _ in range(2):
+                    nav.fit.click()
+                    QTest.qWait(150)
+                    assert grid.card_width() < width
+                    nav.fit.click()
+                    QTest.qWait(150)
+                    assert (bar.value(), nav.seen()) == (value, seen), (width, share)
+
+        grid.set_card_width(300)
+        QTest.qWait(200)
+        bar.setValue(round(bar.maximum() * .6))
+        value, first = bar.value(), nav.seen()[0]
+        for _ in range(4):
+            grid.zoom_in()
+            seen = nav.seen()
+            assert seen[0] - 1 <= first <= seen[1] + 1, (first, seen)
+        for _ in range(4):
+            grid.zoom_out()
+        assert grid.card_width() in (300, 320, 280) and nav.seen()[0] <= first <= nav.seen()[1]
+    finally:
+        tab.close()
+        tab.deleteLater()
+        _app.processEvents()
+
+
 def test_grid_column_names_the_pages_in_sight_and_can_show_them_all():
     """A grid shows many pages: no page number, no percentage. The column says
     which pages are in sight, moves on by whole rows, and shows all at once."""

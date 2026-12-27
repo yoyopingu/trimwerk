@@ -196,7 +196,8 @@ class GridNavigation(_Column):
     def __init__(self, scroll, grid, *, files=False):
         super().__init__()
         self._scroll, self._grid, self._files = scroll, grid, files
-        self._before_fit = None         # the size of the cards "show all" replaced
+        self._before_fit = None         # the size of the cards "show all" replaced,
+        self._place_before = None       # and where one was
         self._fitted = None
         self._column.addStretch(1)
         self.previous = self._button(
@@ -303,10 +304,11 @@ class GridNavigation(_Column):
     def _toggle_fit(self):
         if self._fitted is None:
             self._before_fit = self._grid.card_width()
+            self._place_before = self._grid.place()
             self._refit(force=True)
         else:
             width, self._fitted, self._before_fit = self._before_fit, None, None
-            self._grid.set_card_width(width)
+            self._grid.set_card_width(width, self._place_before)
         self.refresh()
 
     def _refit(self, force=False):

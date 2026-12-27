@@ -8,7 +8,7 @@ near the viewport — a 500-page document needs only a few to show its first row
 from PyQt6 import sip
 from PyQt6.QtWidgets import (QWidget, QFrame, QApplication, QScrollArea,
                              QSizePolicy)
-from PyQt6.QtCore import Qt, QPoint, QRect, pyqtSignal, QMimeData, QTimer
+from PyQt6.QtCore import Qt, QEvent, QPoint, QRect, pyqtSignal, QMimeData, QTimer
 from PyQt6.QtGui import (QPixmap, QImage, QColor, QDrag, QPainter, QPen,
                          QTransform, QFont)
 from tools.i18n import tr
@@ -276,23 +276,18 @@ class CardGrid(QWidget):
 
     view_changed = pyqtSignal()     # other cards, or cards of another size
     FIRST_ROW = MARGIN              # where the first row begins
+    _kept_place = None              # (value of the scroll bar, the place() it stands for)
 
     def zoom_in(self):
         step = 20 if self._card_w < 300 else 40 if self._card_w < 600 else 80
-        self._card_w = min(1400, self._card_w + step)
-        self._card_h = card_height(self._card_w)
-        self._rebuild()
+        self.set_card_width(min(1400, self._card_w + step))
 
     def zoom_out(self):
         step = 20 if self._card_w <= 300 else 40 if self._card_w <= 600 else 80
-        self._card_w = max(60, self._card_w - step)
-        self._card_h = card_height(self._card_w)
-        self._rebuild()
+        self.set_card_width(max(60, self._card_w - step))
 
     def zoom_reset(self):
-        self._card_w = default_card_width(self)
-        self._card_h = card_height(self._card_w)
-        self._rebuild()
+        self.set_card_width(default_card_width(self))
 
     def wheelEvent(self, e):
         if e.modifiers() & Qt.KeyboardModifier.ControlModifier:
@@ -307,10 +302,40 @@ class CardGrid(QWidget):
     def card_width(self):
         return self._card_w
 
-    def set_card_width(self, width):
+    def set_card_width(self, width, place=None):
+        """Change the size, and stay where one is, or go to an earlier `place()`.
+
+        The scroll bar counts pixels. With other cards the same number is
+        another page, and where all of them fit there is no number at all.
+        """
+        place = place or self.place()
         self._card_w = width
         self._card_h = card_height(width)
         self._rebuild()
+        area = self._get_scroll_area()
+        if area is None or place is None:
+            return
+        # The scroll area would learn the new height only after this.
+        QApplication.sendEvent(area, QEvent(QEvent.Type.LayoutRequest))
+        card, part = place
+        columns, _count, pitch, _height = self.row_geometry()
+        bar = area.verticalScrollBar()
+        bar.setValue(round((card // columns + part) * pitch))
+        self._kept_place = bar.value(), place
+
+    def place(self):
+        """What is at the top: (first card of the row, how much of it is past)."""
+        area = self._get_scroll_area()
+        columns, count, pitch, _height = self.row_geometry()
+        if area is None or not count:
+            return None
+        value = area.verticalScrollBar().value()
+        # Not scrolled since the last change of size: the same card as then, or
+        # every step of the zoom would go a little further up.
+        if self._kept_place is not None and self._kept_place[0] == value:
+            return self._kept_place[1]
+        row = value // pitch
+        return row * columns, value / pitch - row
 
     def _per_row(self):
         # Before layout, width() returns 0; using a default prevents zero-column layouts

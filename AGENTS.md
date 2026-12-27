@@ -322,6 +322,8 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   own tools on top (`add_tool`), page and zoom below. `GridNavigation` serves
   the grids and needs only what `CardGrid` offers. A grid has no percentage and
   no 1:1; it says which pages are in sight and can show all of them.
+  Its cards change size only through `CardGrid.set_card_width()`, which keeps the
+  pages in sight: the scroll bar counts pixels, not pages.
 - Switches and flat icon buttons come from `tools/controls.py`.
 - There is one icon, `app_icon()`: window, sidebar, `install.sh` and the Windows
   setup all draw it with that. `setDesktopFileName` has to name the shortcut
