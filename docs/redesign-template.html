@@ -184,6 +184,7 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .head h2{font-size:16px;font-weight:600;letter-spacing:-.01em}
 .scroll{flex:1;overflow:auto;padding:6px 18px 20px}
 .lead{color:var(--mid);margin-bottom:16px}
+.lk{cursor:pointer}.bm>button{display:flex;gap:8px;width:100%;min-height:28px;align-items:center;border:0;border-radius:5px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.bm>button span{margin-left:auto;padding-right:8px;font-variant-numeric:tabular-nums}.bm>button:hover:not(:disabled){background:var(--hover)}.bm>button.on{background:var(--soft)}.bm>button:disabled{opacity:.45;cursor:default}.bm .hint{margin-top:18px}
 .foot{flex:none;padding:12px 18px 14px;display:flex;gap:8px;align-items:center;justify-content:flex-end}
 .foot .btn.pri{min-width:124px}
 .foot.top{border-top:1px solid var(--line);padding:8px 18px 0;justify-content:space-between;color:var(--mid)}.foot.top .c{color:var(--ink)}
@@ -447,6 +448,7 @@ svg.p{display:block;background:#fff}
 {
 const $=q=>document.querySelector(q);
 const I={
+ mark:'M6.500 3h11v18L12 16.500 6.500 21z',
  eye:'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12ZM12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6Z',
  grid:'M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z',
  crop:'M7 2.5V17h14.5M2.5 7H17v14.5', book:'M12 6C9.5 4.3 6.5 4 3 4.3v14C6.5 18 9.5 18.300 12 20c2.500-1.700 5.500-2 9-1.700v-14C17.500 4 14.500 4.300 12 6Zm0 0v14',
@@ -469,13 +471,14 @@ const I={
 const ic=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${I[n]}"/></svg>`;
 
 /* sample document: a 12-page programme booklet */
+const WEB='www.stadtgarten.example';
 const C={g:'#1f4a3a',c:'#ef6a4a',y:'#f7cf76',b:'#bcdde2',l:'#7fae86'};
 const T=(x,y,s,t,f='#222',w=700)=>`<text x="${x}" y="${y}" font-size="${s}" fill="${f}" font-weight="${w}" font-family="Inter,Noto Sans,sans-serif" letter-spacing="${s>14?-.5:0}">${t}</text>`;
 const lines=(x,y,w,n,f='#a9a9a5')=>Array.from({length:n},(_,k)=>`<rect x="${x}" y="${y+k*5.4}" width="${k==n-1?w*.6:w-(k*7%5)}" height="1.500" fill="${f}"/>`).join('');
 const land=(y,h,s,sun)=>`<svg x="0" y="${y}" width="210" height="${h}" viewBox="0 0 210 160" preserveAspectRatio="xMidYMax slice"><path fill="${s}" d="M0-200h210v360H0z"/><circle cx="${sun}" cy="${s==C.c?88:62}" r="29" fill="${s==C.y?C.c:C.y}"/><path fill="${C.l}" d="M0 104c40-26 78-24 112-4s66 14 98-6v66H0z"/><path fill="${C.g}" d="M0 132c50-26 96-10 128 0s58 8 82-6v34H0z"/><path fill="#163629" d="M34 132c-9-6-10-24 0-38 10 14 9 32 0 38zM50 130c-6-4-7-17 0-27 7 10 6 23 0 27z"/></svg>`;
 const D=[
  ()=>land(0,297,C.c,146)+T(17,48,27,'Sommer im',"#fff")+T(17,77,27,'Stadtgarten','#fff')+T(17,96,9,'Programm Juni bis August','#fff',500),
- ()=>T(17,42,20,'Inhalt',C.g)+['Willkommen|3','Konzerte|4','Werkstatt|6','Kinder|8','Anfahrt|10'].map((s,k)=>T(17,80+k*24,9.500,s.split('|')[0],'#222',500)+T(180,80+k*24,9.500,s.split('|')[1],C.c)+`<path d="M17 ${87+k*24}h176" stroke="#ddd" stroke-width=".7"/>`).join(''),
+ ()=>T(17,42,20,'Inhalt',C.g)+['Willkommen|3','Konzerte|4','Werkstatt|6','Kinder|8','Anfahrt|10'].map((s,k)=>T(17,80+k*24,9.500,s.split('|')[0],'#222',500)+T(180,80+k*24,9.500,s.split('|')[1],C.c)+`<path d="M17 ${87+k*24}h176" stroke="#ddd" stroke-width=".7"/>`).join('')+T(17,260,9,WEB,C.g,500),
  ()=>T(17,42,20,'Willkommen',C.g)+lines(17,62,82,18)+lines(110,62,82,11)+`<rect x="110" y="130" width="82" height="60" fill="${C.b}"/>`+lines(17,205,176,9),
  ()=>land(0,170,C.b,52)+T(17,200,20,'Konzerte',C.g)+lines(17,216,176,9),
  ()=>`<path fill="${C.g}" d="M0 0h210v297H0z"/>`+T(17,42,20,'Auf der Wiese','#fff')+['Fr 19 Uhr','Sa 20 Uhr','So 11 Uhr','Mi 18 Uhr'].map((s,k)=>T(17,90+k*46,11,s,C.y)+lines(84,83+k*46,104,4,'#8fb09f')).join(''),
@@ -485,7 +488,7 @@ const D=[
  ()=>T(17,42,20,'Mitmachen',C.g)+lines(17,62,176,14)+`<rect x="17" y="152" width="82" height="100" fill="${C.l}"/><rect x="110" y="152" width="82" height="100" fill="${C.c}"/>`+lines(17,264,82,3)+lines(110,264,82,3),
  ()=>T(17,42,20,'Anfahrt',C.g)+`<path fill="#ececea" d="M17 60h176v130H17z"/><path d="M17 150 90 100l103 22M70 60l34 130" stroke="#fff" stroke-width="9" fill="none"/><circle cx="85" cy="104" r="8" fill="${C.c}"/>`+lines(17,208,110,9),
  ()=>T(17,42,20,'Notizen','#444')+Array.from({length:14},(_,k)=>`<path d="M17 ${70+k*14}h176" stroke="#ccc" stroke-width=".7"/>`).join(''),
- ()=>`<path fill="${C.c}" d="M0 0h210v297H0z"/>`+T(17,250,13,'Stadtgarten','#fff')+T(17,266,7.500,'Eintritt frei','#fff',500),
+ ()=>`<path fill="${C.c}" d="M0 0h210v297H0z"/>`+T(17,250,13,'Stadtgarten','#fff')+T(17,266,7.500,'Eintritt frei','#fff',500)+T(17,281,7.500,WEB,'#fff',500),
  ()=>land(78,140,C.b,130)];
 /* For greyscale: pages 2, 3 and 7 look grey but are saved in colour, 7 with a
    slight tint like a scan, and 11 is really grey. SHARE: coloured pixels in %. */
@@ -500,7 +503,7 @@ const blank={src:-1,rot:0};
 
 /* state */
 let uid=0;const mk=(src,rot=0)=>({src,rot,id:++uid});
-const S={os:'linux',drv:false,silent:false,mode:'view',es:[],ed:null,ep:0,adding:null,crop:false,eclip:[],clip:[],nth:0,split:1,tool:null,page:0,zoom:1,fit:false,grey:false,book:false,from:null,cuts:{},csame:false,cundo:[],credo:[],gpin:[],gpage:{},glay:[],rulers:false,lrul:true,lv:'sheet',mem:{},w:220,theme:'light',acc:'blue',over:true,gm:'Datei',box:'media',print:false,sheet:0,rep:false,report:null,msg:null,on:'',
+const S={os:'linux',drv:false,silent:false,mode:'view',es:[],ed:null,ep:0,adding:null,crop:false,eclip:[],clip:[],nth:0,split:1,tool:null,page:0,zoom:1,fit:false,grey:false,book:false,from:null,cuts:{},csame:false,cundo:[],credo:[],gpin:[],gpage:{},glay:[],lback:[],lfwd:[],bm:null,rulers:false,lrul:true,lv:'sheet',mem:{},w:220,theme:'light',acc:'blue',over:true,gm:'Datei',box:'media',print:false,sheet:0,rep:false,report:null,msg:null,on:'',
  pages:D.slice(0,12).map((_,i)=>mk(i)),sel:new Set(),undo:[],redo:[],tab:0,dirty:false,anchor:0,pp:0};
 const F={paper:'Wie Vorlage',scale:100,ml:0,mr:0,mt:0,mb:0,bfmt:'Unverändert',bw:210,bh:297,mir:0,tfmt:'Abstände zur BleedBox',tw:204,th:291,eq:false,marks:false,nup:false,cols:2,rows:2,gap:0,
  booknorm:true,bpaper:'Wie Quellseite × 2',bq:true,bsw:420,bsh:297,pos:'Unten Mitte',start:1,skip:0,size:10,dist:20,tolOne:20,tolShare:20,share:1.500,how:'share',
@@ -513,6 +516,23 @@ const G={frames:false,pre:true,ram:25,std:'x4',cond:1,dpi:600,off:['A0','A1','A2
 const PAPER={'Wie Vorlage':[210,297]},papers=()=>{for(const k in PAPER)if(k!='Wie Vorlage')delete PAPER[k];STOCK.forEach(g=>g[1].forEach(([n,w,h])=>PAPER[n]=[w,h]));G.own.forEach(p=>PAPER[p.n]=[p.w,p.h])};papers();
 /* what the dropdowns offer; a hidden size that is in use stays in its own list */
 const sizes=k=>Object.keys(PAPER).filter(n=>n!='Wie Vorlage'&&(!G.off.includes(n)||F[k]==n));
+
+/* Links and bookmarks. They name a page of the file (src), so they follow it when
+   pages are moved. Each link is [x, y, width, height, target] on the upright page. */
+const LINKS={1:[[15,70,180,15,2],[15,94,180,15,3],[15,118,180,15,5],[15,142,180,15,7],[15,166,180,15,9],[15,251,110,13,WEB]],11:[[15,273,100,12,WEB]]};
+const MARKS=[[0,'Willkommen',2],[0,'Programm',3],[1,'Konzerte',3],[1,'Auf der Wiese',4],[1,'Werkstatt',5],[0,'Für Kinder',7],[0,'Anfahrt',9]];
+const hasMarks=()=>S.name=='Stadtgarten_Programm.pdf',placeOf=src=>S.pages.findIndex(p=>p.src==src);
+const linkName=t=>t===WEB?'https://'+WEB+'/':placeOf(t)<0?'Die Zielseite ist nicht mehr im Dokument.':'Seite '+(placeOf(t)+1);
+const linkLayer=p=>LINKS[p.src]?`<svg viewBox="${win(p).join(' ')}" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%"><g transform="${RT[p.rot]}">${LINKS[p.src].map(([x,y,w,h],i)=>`<rect class="lk" data-a="lk:${i}" x="${x}" y="${y}" width="${w}" height="${h}" fill="transparent"><title>${linkName(LINKS[p.src][i][4])}</title></rect>`).join('')}</g></svg>`:'';
+function follow(src){const n=placeOf(src);if(n<0)return toast(linkName(src));S.lback.push(S.pages[S.page].id);S.lfwd=[];goPage(n)}
+const goPage=n=>{S.page=n;$('#view').scrollTop=0;side();stage();status()};
+function linkBack(fwd){const from=fwd?S.lfwd:S.lback,to=fwd?S.lback:S.lfwd;while(from.length){const id=from.pop(),n=S.pages.findIndex(p=>p.id==id);if(n>=0){to.push(S.pages[S.page].id);return goPage(n)}}}
+function bookmarks(){
+ /* the last entry that begins on the page in front or before it */
+ let here=-1,best=-1;MARKS.forEach(([,,src],i)=>{const n=placeOf(src);if(n>=0&&n<=S.page&&n>=best){best=n;here=i}});
+ if(S.bm!=null&&placeOf(MARKS[S.bm][2])==best)here=S.bm;
+ return`<div class="head">${btn('back','back','Zur Werkzeugliste')}${tile(['mark','','m'])}<h2>Lesezeichen</h2></div><div class="scroll bm">${MARKS.map(([d,t,src],i)=>{const n=placeOf(src);return`<button data-a="bm:${i}" class="${i==here?'on':''}" style="padding-left:${10+d*18}px" ${n<0?'disabled':''}>${t}<span>${n<0?'':n+1}</span></button>`}).join('')}
+ <p class="hint">Zum Ausprobieren: auf Seite 2 eine Zeile im Inhalt oder die Webadresse anklicken. Alt+← führt zurück, Alt+→ wieder vor, F4 schließt und öffnet diese Spalte. Unter „Seiten verwalten“ eine Seite verschieben oder löschen: die Seitenzahlen hier folgen.</p></div>`}
 
 /* controls */
 const sel=(k,o,v)=>`<select class="f" id="f-${k}" data-f="${k}">${o.map(x=>`<option${x==(F[k]??v)?' selected':''}>${x}</option>`).join('')}</select>`;
@@ -622,7 +642,7 @@ const DS={light:'Hell',dark:'Dunkel'};
 const EMBED=location.search.includes('embed');
 function strip(){
  const cur=S.print?'print':S.mode,b=(a,t,on,c='')=>`<button data-a="${a}" class="${c}${on?' on':''}">${t}</button>`;
- $('#strip').innerHTML='<b>Folio Vorlage</b>'+b('over','Beide',S.over)+b('theme:light','Hell',!S.over&&S.theme=='light')+b('theme:dark','Dunkel',!S.over&&S.theme=='dark')+(S.print?'<span class="gap"></span>'+b('os:linux','Linux',!S.over&&S.os=='linux')+b('os:win','Windows',!S.over&&S.os=='win'):'')+'<span class="gap"></span>'+[['start','Ohne Datei'],['files','Mehrere Dateien'],['view','Vorschau'],['manage','Seiten verwalten'],['layout','Layout'],['print','Drucken']].map(([k,t])=>b('jump:'+k,t,cur==k)).join('')+`<select id="try" aria-label="Warten und Fehler ausprobieren"><option value="">Warten & Fehler …</option>${Object.entries(SIT).map(([k,[t]])=>`<option value="${k}">${t}</option>`).join('')}</select>`+'<span class="gap"></span>Akzent '+[['blue','#2a8fc7','Blau'],['folio','#1f6feb','Bisheriges Folio-Blau'],['orange','#e0713a','Orange'],['green','#3a9a70','Grün'],['mono','#b5b5b0','Neutral']].map(([k,c,t])=>`<button class="dot${S.acc==k?' on':''}" style="background:${c}" data-a="acc:${k}" aria-label="${t}" title="${t}"></button>`).join('');
+ $('#strip').innerHTML='<b>Folio Vorlage</b>'+b('over','Beide',S.over)+b('theme:light','Hell',!S.over&&S.theme=='light')+b('theme:dark','Dunkel',!S.over&&S.theme=='dark')+(S.print?'<span class="gap"></span>'+b('os:linux','Linux',!S.over&&S.os=='linux')+b('os:win','Windows',!S.over&&S.os=='win'):'')+'<span class="gap"></span>'+[['start','Ohne Datei'],['files','Mehrere Dateien'],['view','Vorschau'],['manage','Seiten verwalten'],['layout','Layout'],['print','Drucken']].map(([k,t])=>b('jump:'+k,t,cur==k)).join('')+b('links','Verweise & Lesezeichen',!S.over&&S.tool=='marks')+`<select id="try" aria-label="Warten und Fehler ausprobieren"><option value="">Warten & Fehler …</option>${Object.entries(SIT).map(([k,[t]])=>`<option value="${k}">${t}</option>`).join('')}</select>`+'<span class="gap"></span>Akzent '+[['blue','#2a8fc7','Blau'],['folio','#1f6feb','Bisheriges Folio-Blau'],['orange','#e0713a','Orange'],['green','#3a9a70','Grün'],['mono','#b5b5b0','Neutral']].map(([k,c,t])=>`<button class="dot${S.acc==k?' on':''}" style="background:${c}" data-a="acc:${k}" aria-label="${t}" title="${t}"></button>`).join('');
 }
 /* The same screen light and dark. A click opens it full size. */
 function over(){
@@ -636,7 +656,7 @@ function chrome(){
  const e=empty(),fm=isFiles(),typing=document.activeElement?.id=='fq'&&[$('#fq').selectionStart,$('#fq').selectionEnd];Q.live=false;Q.moving=true;
  $('#title').innerHTML=`<button class="mainmenu" data-a="main" title="Datei, Einstellungen, Hilfe" aria-label="Datei, Einstellungen, Hilfe" aria-haspopup="menu">${ic('lines')}</button><div id="docs"></div><span class="drag"></span><div class="win">${[['minus','Minimieren'],['max','Maximieren'],['x','Schließen']].map(([i,t])=>`<button data-a="${i=='x'?'quit':'demo'}" aria-label="${t}" title="${t}">${ic(i)}</button>`).join('')}</div>`;
  const seg3=[['view','eye','Vorschau'],['manage','grid','Seiten verwalten'],['layout','crop','Layout']].map(([k,i,t])=>`<button data-a="mode:${k}" class="${S.mode==k||e&&k=='view'?'on':''}" aria-pressed="${S.mode==k}" ${e&&k!='view'||fm?'disabled':''}>${ic(i)}${t}</button>`).join('');
- $('#bar').innerHTML=`<div class="seg">${seg3}</div><span class="grow"></span>${btn('undo','undo','Rückgängig (Strg+Z)',0,!S.undo.length&&!S.ed?.hist.length&&!(cutting()&&S.cundo.length))+btn('redo','redo','Wiederholen (Strg+Y)',0,!S.redo.length&&!S.ed?.fut.length&&!(cutting()&&S.credo.length))}<i id="findat"></i><button class="btn" data-a="save" title="Speichern (Strg+S)" ${e||fm||!S.dirty&&!S.ed?.hist.length?'disabled':''}>${ic('save')}Speichern</button><button class="btn ${S.tool||fm||S.mode=='layout'?'quiet':'pri'}" data-a="print" title="Drucken (Strg+P)" ${e||fm?'disabled':''}>${ic('print')}Drucken</button>`;
+ $('#bar').innerHTML=`<div class="seg">${seg3}</div><span class="grow"></span>${btn('undo','undo','Rückgängig (Strg+Z)',0,!S.undo.length&&!S.ed?.hist.length&&!(cutting()&&S.cundo.length))+btn('redo','redo','Wiederholen (Strg+Y)',0,!S.redo.length&&!S.ed?.fut.length&&!(cutting()&&S.credo.length))}<i id="findat"></i><button class="btn" data-a="save" title="Speichern (Strg+S)" ${e||fm||!S.dirty&&!S.ed?.hist.length?'disabled':''}>${ic('save')}Speichern</button><button class="btn ${S.tool&&S.tool!='marks'||fm||S.mode=='layout'?'quiet':'pri'}" data-a="print" title="Drucken (Strg+P)" ${e||fm?'disabled':''}>${ic('print')}Drucken</button>`;
  $('#findat').replaceWith(findBox);findSync();if(typing&&finding()){$('#fq').focus();$('#fq').setSelectionRange(...typing)}Q.moving=false;
  $('#docs').classList.toggle('tight',DOCS.length>6);$('#docs').innerHTML=(S.mode=='start'?'':DOCS.map((d,i)=>{const o=i==S.tab?S:d,n=o.name;return`<div class="tab${S.tab==i?' on':''}" data-a="tab:${i}" title="${n}">${shot(i)}${o.dirty?'<em title="Nicht gespeichert"></em>':''}<span>${n}</span><button class="x" data-a="close:${i}" aria-label="Tab schließen">${ic('x')}</button></div>`}).join(''))+`<button class="plus" data-a="demo" title="Datei öffnen (Strg+O)" aria-label="Datei öffnen">${ic('plus')}</button>`;
 }
@@ -947,8 +967,8 @@ let shots=0;
 /* Every tab is a document with its own pages, history and place. The one in
    front lives in S, the others wait in DOCS. A tab with S.files is not a
    document but a list of files to sort, then merge or open one by one. */
-const OWN=['name','mode','tool','pages','sel','undo','redo','page','sheet','dirty','report','rep','mem','grey','from','cuts','csame','cundo','credo','gpin','gpage','glay','book','zoom','fit','w','files','fsel','flast','st'];
-const fresh=o=>({name:'',mode:'view',tool:null,pages:[],sel:new Set(),undo:[],redo:[],page:0,sheet:0,dirty:false,report:null,rep:false,mem:{},grey:false,from:null,cuts:{},csame:false,cundo:[],credo:[],gpin:[],gpage:{},glay:[],book:false,zoom:1,fit:false,w:220,files:null,fsel:new Set(),flast:null,st:null,...o});
+const OWN=['name','mode','tool','pages','sel','undo','redo','page','sheet','dirty','report','rep','mem','grey','from','cuts','csame','cundo','credo','gpin','gpage','glay','lback','lfwd','bm','book','zoom','fit','w','files','fsel','flast','st'];
+const fresh=o=>({name:'',mode:'view',tool:null,pages:[],sel:new Set(),undo:[],redo:[],page:0,sheet:0,dirty:false,report:null,rep:false,mem:{},grey:false,from:null,cuts:{},csame:false,cundo:[],credo:[],gpin:[],gpage:{},glay:[],lback:[],lfwd:[],bm:null,book:false,zoom:1,fit:false,w:220,files:null,fsel:new Set(),flast:null,st:null,...o});
 S.name='Stadtgarten_Programm.pdf';S.files=null;S.st=null;S.ask=null;S.job=null;S.fsel=new Set();S.flast=null;
 const DOCS=[{},fresh({name:'Visitenkarten_Bogen.pdf',pages:[7,8].map(i=>mk(i))})];
 const park=()=>{commit();if(S.halt){S.halt();toast('Umwandeln abgebrochen')}quiet();if(S.mode=='start')return;S.mem[key()]={zoom:S.zoom,w:S.w,fit:S.fit,top:$('#view').scrollTop,left:$('#view').scrollLeft};if(DOCS[S.tab])DOCS[S.tab]=Object.fromEntries(OWN.map(k=>[k,S[k]]))};
@@ -1155,6 +1175,7 @@ function side(){
   inset('trim','var(--trim)','Endformat','TrimBox',mm(F.tw,F.th),row('Format',sel('tfmt',['Abstände zur BleedBox',...sizes('tfmt'),'Benutzerdefiniert']))+`<div class="wh"><span>B</span>${num('tw','mm')}<span>H</span>${num('th','mm')}</div>`+chk('marks','Schnittmarken hinzufügen')+row('Muster',sel('mk',['Eckmarken mit Schnitthilfen (1 mm)','Eckmarken'])))+
   `<div class="box nup${F.nup?' open':''}"><button data-a="nup" role="switch" aria-checked="${F.nup}"><b>N-Up Layout<small>${F.nup?'Aktiv':'Aus'}</small></b><u>${F.nup?mm(...sheet()):''}</u><i class="sw"></i></button>${F.nup?`<div class="in" style="padding-left:0">${chk('prep','Zuschneiden / Skalieren anwenden',1)}${row('Ausgabeformat',sel('nfmt',['Wie Quellseite × Raster',...sizes('nfmt')]))}${row('Reihenfolge',sel('nord',['Alle Seiten der Reihe nach','Seite wiederholen','Schneiden und stapeln']))}<div class="two"><div><label>Spalten</label>${num('cols')}</div><div><label>Zeilen</label>${num('rows')}</div><div><label>Abstand</label>${num('gap','mm')}</div></div></div>`:''}</div>`+
   `</div><div class="foot top">${chk('allp','Alle PDF-Seiten')}<span>${F.allp?S.pages.length+' Seiten':'Seite '+(S.page+1)}</span></div><div class="foot"><button class="btn" data-a="reset">Zurücksetzen</button><span class="grow"></span><button class="btn pri" data-a="run">Ausführen</button></div>`;el.querySelector('.scroll').scrollTop=old;return}
+ if(S.tool=='marks'){el.className='edit';el.innerHTML=bookmarks();el.querySelector('.scroll').scrollTop=old;return}
  if(S.tool=='cut'){el.className='edit';el.innerHTML=cutter();el.querySelector('.scroll').scrollTop=old;return}
  if(S.tool=='edit'){el.className='edit';el.innerHTML=editor();el.querySelector('.scroll').scrollTop=old;return}
  if(S.on!=S.tool+S.mode){S.on=S.tool+S.mode;quiet()}
@@ -1238,7 +1259,7 @@ function stage(){
  }else{
   const[w,h]=pageSize(p),k=Math.min(fitW()/w,fitH()/h)*S.zoom;
   let ov='';if(S.tool=='hash'&&S.page>=F.skip){const P=F.pos,d=F.dist*.353,x=P.includes('links')?d:P.includes('rechts')?w-d:w/2,y=P.includes('Oben')?d+4:h-d;ov=`<svg viewBox="0 0 ${w} ${h}" style="position:absolute;inset:0"><text x="${x}" y="${y}" text-anchor="${P.includes('links')?'start':P.includes('rechts')?'end':'middle'}" font-size="${F.size*.353}" fill="#111" id="pn"></text></svg>`}
-  v.innerHTML=`<div class="mid${S.rulers?' rul':''}"><div class="sheet" id="sh" style="position:relative;width:${Math.round(w*k)}px;height:${Math.round(h*k)}px">${pg(p)}${ov}${G.frames?`<svg id="frames" viewBox="0 0 ${w} ${h}" fill="none" stroke-width="1.500" style="position:absolute;inset:0;pointer-events:none"><rect width="${w}" height="${h}" stroke="#cc2f45" vector-effect="non-scaling-stroke"/>${p.src<0||FACT.noTrim.includes(p.src)?'':`<rect x="3" y="3" width="${w-6}" height="${h-6}" stroke="#0a8f66" vector-effect="non-scaling-stroke"/>`}</svg>`:''}${here?overlay(p):cutting()?`<svg id="cv" viewBox="0 0 ${w} ${h}"></svg>`:''}</div></div>`;if(here)ready(k);if(cutting())cutDraw(k);
+  v.innerHTML=`<div class="mid${S.rulers?' rul':''}"><div class="sheet" id="sh" style="position:relative;width:${Math.round(w*k)}px;height:${Math.round(h*k)}px">${pg(p)}${ov}${here||cutting()?'':linkLayer(p)}${G.frames?`<svg id="frames" viewBox="0 0 ${w} ${h}" fill="none" stroke-width="1.500" style="position:absolute;inset:0;pointer-events:none"><rect width="${w}" height="${h}" stroke="#cc2f45" vector-effect="non-scaling-stroke"/>${p.src<0||FACT.noTrim.includes(p.src)?'':`<rect x="3" y="3" width="${w-6}" height="${h-6}" stroke="#0a8f66" vector-effect="non-scaling-stroke"/>`}</svg>`:''}${here?overlay(p):cutting()?`<svg id="cv" viewBox="0 0 ${w} ${h}"></svg>`:''}</div></div>`;if(here)ready(k);if(cutting())cutDraw(k);
   if($('#pn'))$('#pn').textContent=`${F.pre?F.pre+' ':''}${S.page-F.skip+ +F.start}${F.suf?' '+F.suf.replace('{gesamt}',S.pages.length):''}`;
   if(S.rulers)geo={k};
  }
@@ -1305,7 +1326,7 @@ function status(){
     nothing but sheets. Below, page and zoom are the same everywhere. */
  document.querySelectorAll('.pgs button').forEach(b=>b.classList.toggle('on',b.dataset.id==at(S.page).id));
  const own=g?'':S.mode=='layout'?btn('rulers','ruler','Lineale (Strg+R)',S.lrul)+'<hr>'+btn('lv:page','one',bk?'Einzelne Seite zeigen (hier nicht verfügbar)':'Einzelne Seite zeigen',!bk&&!onSheet(),bk)+btn('lv:sheet','grid',F.nup||bk?'Druckbogen zeigen':'Druckbogen zeigen (N-Up ist aus)',bk||onSheet(),!bk&&!F.nup)
-  :btn(editing()?'back':'tool:edit','text','Text und Objekte bearbeiten',editing(),e)+btn('rulers','ruler','Lineale (Strg+R)',S.rulers&&!e,e)+btn(cutting()?'back':'tool:cut','crop','Rand abschneiden',cutting(),e);
+  :btn(editing()?'back':'tool:edit','text','Text und Objekte bearbeiten',editing(),e)+btn(S.tool=='marks'?'back':'tool:marks','mark','Lesezeichen (F4)',S.tool=='marks',e||!hasMarks())+btn('rulers','ruler','Lineale (Strg+R)',S.rulers&&!e,e)+btn(cutting()?'back':'tool:cut','crop','Rand abschneiden',cutting(),e);
  ra.innerHTML=own+`<span class="grow"></span>${btn('go:-1','up',fm?'Vorherige Dateien':g?'Vorherige Seiten':'Vorherige Seite')}${g?'<output class="rng" id="pgno" aria-label="Angezeigte Seiten"></output>':`<input type="text" id="pgno" aria-label="Seite" ${e?'disabled':''}>`}<small>von ${e?0:n}</small>${btn('go:1','down',fm?'Nächste Dateien':g?'Nächste Seiten':'Nächste Seite')}<hr>`+(g?`<span>&nbsp;</span>${btn('thumb:30','plus','Vorschaubilder vergrößern')}${btn('thumb:-30','minus','Vorschaubilder verkleinern')}${btn('fit','fitall',S.fit?'Vorherige Größe':fm?'Alle Dateien zeigen':'Alle Seiten zeigen',S.fit)}`
   :`${btn('zoom:+','plus','Vergrößern',0,e)}<span id="pct"></span>${btn('zoom:-','minus','Verkleinern',0,e)}<button class="t" data-a="zoom:real" title="Originalgröße (Strg+1)" ${e?'disabled':''}>1:1</button>`);pct();pos();
 }
@@ -1401,6 +1422,9 @@ const A={
  ans:i=>answer(S.ask.b[i][1]),more:k=>details(k),st:k=>ST[k](),quit:()=>bye(),logs:()=>toast('Hier öffnet Folio den Ordner mit dem Protokoll'),
  crash:()=>ask({k:'bad',title:'In Folio ist ein Fehler aufgetreten',text:'Die Dokumente sind noch offen. Zur Sicherheit jetzt speichern und Folio neu starten.',b:[['Details',()=>details('crash',A.crash),'left'],['Schließen',null,'pri']]}),
  demo:()=>toast('Im Konzept ohne Funktion'),
+ lk:i=>{const t=LINKS[at(S.page).src][i][4];if(t===WEB)return toast('Folio öffnet hier '+linkName(t)+' im Browser');S.bm=null;follow(t)},
+ bm:i=>{S.bm=+i;follow(MARKS[i][2])},
+ links:()=>{S.over=false;A.jump('view');if(!hasMarks()){park();front(Math.max(0,DOCS.findIndex(d=>d.name=='Stadtgarten_Programm.pdf')))}S.tool='marks';S.page=Math.max(0,placeOf(1));all()},
  jump:k=>{if(k=='files'){S.print=false;if(S.over){S.mode='files';return all()}return openFiles()}if(k=='start'){if(S.mode!='start'&&DOCS[S.tab])park();S.print=false;S.mode='start';return all()}
   /* a view of the first document, if a list of files or nothing is in front */
   if(S.tab<0||!DOCS.length){DOCS.splice(0,9,fresh({name:'Stadtgarten_Programm.pdf',pages:D.slice(0,12).map((_,i)=>mk(i))}));S.tab=0;Object.assign(S,DOCS[0])}else if(S.files||S.st){let i=DOCS.findIndex((d,i)=>i!=S.tab&&!d.files&&!d.st);if(i<0){addDocs([{name:'Stadtgarten_Programm.pdf',pages:D.slice(0,12).map((_,i)=>mk(i))}],0);i=0}else{park();front(i)}}else if(S.mode=='start')Object.assign(S,DOCS[S.tab]);
@@ -1495,6 +1519,9 @@ addEventListener('keydown',e=>{if(S.over)return;if(S.ask){const b=[...document.q
  if(S.job?.k=='busy'){if(e.key=='Escape'&&!S.job.late)A.jobstop();if(e.key!='Enter'&&e.key!=' '){e.preventDefault();e.stopImmediatePropagation()}return}
  if(S.drv&&!S.over){const b=[...document.querySelectorAll('#drv button,#drv select,#drv input')],i=b.indexOf(document.activeElement);e.stopImmediatePropagation();if(e.key=='Escape'){e.preventDefault();drvShut()}else if(e.key=='Enter'&&e.target.tagName!='BUTTON'){e.preventDefault();drvOk()}else if(e.key=='Tab'){e.preventDefault();b[(i+(e.shiftKey?-1:1)+b.length)%b.length].focus()}else if(e.ctrlKey||e.metaKey)e.preventDefault();return}
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()=='q'){e.preventDefault();e.stopImmediatePropagation();return bye()}
+ if(!S.print&&!empty()&&S.mode=='view'){const eat=()=>{e.preventDefault();e.stopImmediatePropagation()};
+  if(e.altKey&&(e.key=='ArrowLeft'||e.key=='ArrowRight')){eat();return linkBack(e.key=='ArrowRight')}
+  if(e.key=='F4'&&!e.ctrlKey&&!e.altKey){eat();return S.tool=='marks'?A.back():hasMarks()?A.tool('marks'):0}}
  const fk=e.key.toLowerCase(),fc=e.ctrlKey||e.metaKey,own=e.target.id=='fq',eat=()=>{e.preventDefault();e.stopImmediatePropagation()};
  if(fc&&fk=='f'&&!e.shiftKey){eat();return findOpen()}
  if(fk=='f3'){eat();return S.print?0:finding()&&Q.hits.length?A.hit(e.shiftKey?-1:1):findOpen()}
@@ -1528,7 +1555,7 @@ addEventListener('dragend',()=>{drag=null;document.querySelectorAll('.drop').for
 $('#view').addEventListener('scroll',()=>{rule();pos()});
 addEventListener('resize',()=>{if(S.over)return fitOver();stage();status()});
 /* #dark,layout or #light,tool=check opens a given state directly */
-for(const h of location.hash.slice(1).split(',')){if(h=='guides'){S.rulers=S.lrul=true;S.gpin=[{a:'v',m:45},{a:'v',m:150},{a:'h',m:70},{a:'h',m:210}];S.glay=S.gpin.map(g=>({...g}))}if(['start','view','manage','layout'].includes(h))S.mode=h;if(h=='files')setTimeout(()=>A.jump('files'));if(h=='print')S.print=true;if(h=='linux'||h=='win')S.os=h;if(h=='pdf')F.printer='In PDF drucken';if(h=='driver'){S.os='win';S.print=S.drv=true}if(h.startsWith('set='))setTimeout(()=>{S.over=false;all();cfgOpen(h.slice(4))});if(h.startsWith('sit='))setTimeout(()=>{plain();SIT[h.slice(4)][1]()});if(['light','dark'].includes(h)){S.theme=h;S.over=false}if(['folio','orange','green','mono'].includes(h))S.acc=h;if(h.startsWith('tool='))S.tool=h.slice(5);if(h=='grey')S.grey=true;if(h=='book')S.book=true;if(h=='edit')S.tool='edit';if(h=='cut')S.tool='cut';if(h.startsWith('cut=')){const[l,t,r,b]=h.slice(4).split('-').map(v=>v/100);S.tool='cut';putCut({l,t,r,b})}if(h=='report'){S.tool='check';S.rep=true;S.report=inspect()}if(/^p\d+$/.test(h))S.page=h.slice(1)-1;if(h=='none')S.sel=new Set();if(h=='sel')S.sel=new Set([2,3]);if(h=='nup')F.nup=true;if(h=='one')S.over=false;if(h.startsWith('find='))setTimeout(()=>{findOpen();findType(decodeURIComponent(h.slice(5)))});if(h=='main')setTimeout(()=>A.main());if(['bleed','trim'].includes(h))S.box=h}
+for(const h of location.hash.slice(1).split(',')){if(h=='links')setTimeout(()=>A.links());if(h=='guides'){S.rulers=S.lrul=true;S.gpin=[{a:'v',m:45},{a:'v',m:150},{a:'h',m:70},{a:'h',m:210}];S.glay=S.gpin.map(g=>({...g}))}if(['start','view','manage','layout'].includes(h))S.mode=h;if(h=='files')setTimeout(()=>A.jump('files'));if(h=='print')S.print=true;if(h=='linux'||h=='win')S.os=h;if(h=='pdf')F.printer='In PDF drucken';if(h=='driver'){S.os='win';S.print=S.drv=true}if(h.startsWith('set='))setTimeout(()=>{S.over=false;all();cfgOpen(h.slice(4))});if(h.startsWith('sit='))setTimeout(()=>{plain();SIT[h.slice(4)][1]()});if(['light','dark'].includes(h)){S.theme=h;S.over=false}if(['folio','orange','green','mono'].includes(h))S.acc=h;if(h.startsWith('tool='))S.tool=h.slice(5);if(h=='grey')S.grey=true;if(h=='book')S.book=true;if(h=='edit')S.tool='edit';if(h=='cut')S.tool='cut';if(h.startsWith('cut=')){const[l,t,r,b]=h.slice(4).split('-').map(v=>v/100);S.tool='cut';putCut({l,t,r,b})}if(h=='report'){S.tool='check';S.rep=true;S.report=inspect()}if(/^p\d+$/.test(h))S.page=h.slice(1)-1;if(h=='none')S.sel=new Set();if(h=='sel')S.sel=new Set([2,3]);if(h=='nup')F.nup=true;if(h=='one')S.over=false;if(h.startsWith('find='))setTimeout(()=>{findOpen();findType(decodeURIComponent(h.slice(5)))});if(h=='main')setTimeout(()=>A.main());if(['bleed','trim'].includes(h))S.box=h}
 all();
 }
 </script>
