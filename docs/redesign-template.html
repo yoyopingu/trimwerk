@@ -300,7 +300,7 @@ svg.p{display:block;background:#fff}
 .gl button{height:36px}.gl button.on{background:var(--panel);font-weight:600}.gl svg.i{width:14px;height:14px;color:var(--low)}
 .menu hr{border:0;border-top:1px solid var(--line);margin:5px 8px}
 #veil{position:absolute;inset:0;z-index:10;background:#0006;display:grid;place-items:center;padding:16px}
-#dlg{width:800px;max-width:100%;height:min(640px,100%);display:grid;grid-template:44px minmax(0,1fr) auto auto/220px minmax(0,1fr);border-radius:var(--R);overflow:hidden;background:var(--panel);box-shadow:var(--pop)}
+#dlg{width:800px;max-width:100%;height:min(700px,100%);display:grid;grid-template:44px minmax(0,1fr) auto auto/220px minmax(0,1fr);border-radius:var(--R);overflow:hidden;background:var(--panel);box-shadow:var(--pop)}
 .dt{grid-column:1/3;display:flex;align-items:center;justify-content:space-between;padding:0 8px 0 20px;background:var(--chrome);border-bottom:1px solid var(--line);font-weight:600}
 .pv{background:var(--canvas);display:flex;flex-direction:column}
 .pv .m{flex:1;min-height:0;display:grid;place-items:center;padding:20px}
@@ -336,7 +336,7 @@ svg.p{display:block;background:#fff}
 [data-acc]:not([data-acc=blue]){--pick:color-mix(in srgb,var(--acc) 28%,var(--panel));--pick-ink:var(--ink)}
 ::placeholder{color:var(--low);opacity:1}
 [data-theme=dark] .inks .tile{background:var(--ti)}[data-theme=dark] .pv p,[data-theme=dark] .pv .n{color:var(--ink)}
-#over{align-items:start}#over .w{flex:none;aspect-ratio:1360/860}
+#over{align-items:start;grid-template-rows:none;grid-auto-rows:max-content}#over .w{flex:none;aspect-ratio:1360/860}
 
 /* editing a page */
 :root{--mark:#0b7fd0}#side.edit{width:296px}.edit .group{margin-top:10px;padding-top:12px}.edit .group h3{margin-bottom:8px}
@@ -363,6 +363,12 @@ svg.p{display:block;background:#fff}
 
 /* waiting and errors */
 #ask{position:absolute;inset:0;z-index:20;background:#0006;display:grid;place-items:center;padding:16px}#ask[hidden]{display:none}
+/* deliberately not Folio's look: it is not Folio's window */
+#drv{position:absolute;inset:0;z-index:5;background:#0004;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}#drv>p{padding:6px 12px;border-radius:6px;background:#1d1d1c;color:#fff;font-size:12px}
+.dw{width:430px;background:#f0f0f0;color:#111;border:1px solid #8a8a8a;box-shadow:0 14px 40px #0007;font:12px "Segoe UI",sans-serif}.dw header{display:flex;justify-content:space-between;align-items:center;background:#fff;padding:0 0 0 12px;height:30px}.dw header button{width:44px;height:30px;color:#111}.dw header button:hover{background:#c42b1c;color:#fff}
+.dw .tabs{padding:10px 10px 0}.dw .tabs span{display:inline-block;padding:4px 10px;background:#fff;border:1px solid #d0d0d0;border-bottom:0;position:relative;top:1px}.dw .page{margin:0 10px;padding:16px;background:#fff;border:1px solid #d0d0d0;display:grid;grid-template-columns:140px 1fr;gap:10px;align-items:center}
+.dw :is(select,input){height:24px;border:1px solid #8a8a8a;border-radius:0;background:#fff;color:#111;font:inherit;padding:0 4px;color-scheme:light}.dw footer{display:flex;justify-content:flex-end;gap:8px;padding:12px 10px}.dw footer button{min-width:84px;height:25px;background:#e1e1e1;border:1px solid #adadad;border-radius:0;color:#111}.dw footer .def{border:2px solid #0078d7}.dw :focus-visible{outline:1px dotted #111;outline-offset:-3px}
+.pf select:disabled{opacity:.45}.pf .num:has(input:disabled){opacity:.45}.pf .num button:disabled{opacity:1}
 .askw{width:480px;max-width:100%;max-height:100%;overflow:auto;border-radius:var(--R);background:var(--panel);color:var(--ink);box-shadow:var(--pop)}.askw.wide{width:600px}
 .askb{display:grid;grid-template-columns:24px minmax(0,1fr);gap:14px;padding:22px 24px 20px}.askb svg.i{width:24px;height:24px;display:block}.askb .plain{color:var(--mid)}
 .askb h2{font-size:16px;line-height:24px;font-weight:600;letter-spacing:0;overflow-wrap:anywhere}.askb p{margin-top:6px;color:var(--mid);line-height:1.5}.askb ul{list-style:none;margin:10px 0 0;padding:0}.askb li{padding:6px 0;border-top:1px solid var(--line)}.askb li b{font-weight:600}.askb li small{display:block;color:var(--mid);font-size:12px}.askb ul+p{margin-top:8px}
@@ -493,11 +499,11 @@ const blank={src:-1,rot:0};
 
 /* state */
 let uid=0;const mk=(src,rot=0)=>({src,rot,id:++uid});
-const S={mode:'view',es:[],ed:null,ep:0,adding:null,crop:false,eclip:[],clip:[],nth:0,split:1,tool:null,page:0,zoom:1,fit:false,grey:false,book:false,from:null,cuts:{},csame:false,cundo:[],credo:[],gpin:[],gpage:{},glay:[],rulers:false,lrul:true,lv:'sheet',mem:{},w:220,theme:'light',acc:'blue',over:true,gm:'Datei',box:'media',print:false,sheet:0,rep:false,report:null,msg:null,on:'',
+const S={os:'linux',drv:false,silent:false,mode:'view',es:[],ed:null,ep:0,adding:null,crop:false,eclip:[],clip:[],nth:0,split:1,tool:null,page:0,zoom:1,fit:false,grey:false,book:false,from:null,cuts:{},csame:false,cundo:[],credo:[],gpin:[],gpage:{},glay:[],rulers:false,lrul:true,lv:'sheet',mem:{},w:220,theme:'light',acc:'blue',over:true,gm:'Datei',box:'media',print:false,sheet:0,rep:false,report:null,msg:null,on:'',
  pages:D.slice(0,12).map((_,i)=>mk(i)),sel:new Set(),undo:[],redo:[],tab:0,dirty:false,anchor:0,pp:0};
 const F={paper:'Wie Vorlage',scale:100,ml:0,mr:0,mt:0,mb:0,bfmt:'Unverändert',bw:210,bh:297,mir:0,tfmt:'Abstände zur BleedBox',tw:204,th:291,eq:false,marks:false,nup:false,cols:2,rows:2,gap:0,
  booknorm:true,bpaper:'Wie Quellseite × 2',bq:true,bsw:420,bsh:297,pos:'Unten Mitte',start:1,skip:0,size:10,dist:20,tolOne:20,tolShare:20,share:1.500,how:'share',
- printer:'In PDF drucken',copies:1,sort:'a',range:'all',rng:'1-4',rev:false,hand:'size',fit:'fit',pct:100,psize:'Wie im Drucker eingestellt',duplex:false,ori:'auto'};
+ printer:'Farbdrucker Theke',color:'Drucker-Standard',tray:'Fach: Standard',edge:'Lange Seite (Buch)',cont:'Dokument',dpi:'300 dpi',dpap:'A4',staple:'Aus',copies:1,sort:'a',range:'all',rng:'1-4',rev:false,hand:'size',fit:'fit',pct:100,psize:'Wie im Drucker eingestellt',duplex:false,ori:'auto'};
 const TOOLS=[['hash','Seitenzahlen','m','Auf jede Seite stempeln'],['scan','OCR – Texterkennung','m','Scans durchsuchbar machen'],['form','Formulare / Reduzieren','m','Felder ausfüllen und einbetten'],0,['check','Druckvorstufenprüfung','y','Auf Drucktauglichkeit prüfen'],['drop','Farbprofil / CMYK','y','Profil prüfen und umwandeln'],0,['out','Datei exportieren','k','PDF/X, TIFF, Word und mehr'],['zip','Komprimieren','k','Dateigröße verringern'],['plug','Plugin-Manager','k','Eigene Werkzeuge verwalten']];
 const tile=t=>`<span class="tile t${t[2]}">${ic(t[0])}</span>`;
 /* the sizes tools/paper.py ships with, as whole millimetres */
@@ -615,13 +621,14 @@ const DS={light:'Hell',dark:'Dunkel'};
 const EMBED=location.search.includes('embed');
 function strip(){
  const cur=S.print?'print':S.mode,b=(a,t,on,c='')=>`<button data-a="${a}" class="${c}${on?' on':''}">${t}</button>`;
- $('#strip').innerHTML='<b>Folio Vorlage</b>'+b('over','Beide',S.over)+b('theme:light','Hell',!S.over&&S.theme=='light')+b('theme:dark','Dunkel',!S.over&&S.theme=='dark')+'<span class="gap"></span>'+[['start','Ohne Datei'],['files','Mehrere Dateien'],['view','Vorschau'],['manage','Seiten verwalten'],['layout','Layout'],['print','Drucken']].map(([k,t])=>b('jump:'+k,t,cur==k)).join('')+`<select id="try" aria-label="Warten und Fehler ausprobieren"><option value="">Warten & Fehler …</option>${Object.entries(SIT).map(([k,[t]])=>`<option value="${k}">${t}</option>`).join('')}</select>`+'<span class="gap"></span>Akzent '+[['blue','#2a8fc7','Blau'],['folio','#1f6feb','Bisheriges Folio-Blau'],['orange','#e0713a','Orange'],['green','#3a9a70','Grün'],['mono','#b5b5b0','Neutral']].map(([k,c,t])=>`<button class="dot${S.acc==k?' on':''}" style="background:${c}" data-a="acc:${k}" aria-label="${t}" title="${t}"></button>`).join('');
+ $('#strip').innerHTML='<b>Folio Vorlage</b>'+b('over','Beide',S.over)+b('theme:light','Hell',!S.over&&S.theme=='light')+b('theme:dark','Dunkel',!S.over&&S.theme=='dark')+(S.print?'<span class="gap"></span>'+b('os:linux','Linux',!S.over&&S.os=='linux')+b('os:win','Windows',!S.over&&S.os=='win'):'')+'<span class="gap"></span>'+[['start','Ohne Datei'],['files','Mehrere Dateien'],['view','Vorschau'],['manage','Seiten verwalten'],['layout','Layout'],['print','Drucken']].map(([k,t])=>b('jump:'+k,t,cur==k)).join('')+`<select id="try" aria-label="Warten und Fehler ausprobieren"><option value="">Warten & Fehler …</option>${Object.entries(SIT).map(([k,[t]])=>`<option value="${k}">${t}</option>`).join('')}</select>`+'<span class="gap"></span>Akzent '+[['blue','#2a8fc7','Blau'],['folio','#1f6feb','Bisheriges Folio-Blau'],['orange','#e0713a','Orange'],['green','#3a9a70','Grün'],['mono','#b5b5b0','Neutral']].map(([k,c,t])=>`<button class="dot${S.acc==k?' on':''}" style="background:${c}" data-a="acc:${k}" aria-label="${t}" title="${t}"></button>`).join('');
 }
 /* The same screen light and dark. A click opens it full size. */
 function over(){
  const o=$('#over');o.hidden=!S.over;$('#app').hidden=S.over;if(!S.over){o.innerHTML='';return}
  const h=[S.print?'print':S.mode,S.acc,...(S.mode=='manage'?[S.grey?'grey':'sel']:S.mode=='layout'&&S.book?['book']:S.tool=='cut'?['cut','p'+(S.page+1)]:editing()?['edit','p'+(S.page+1)]:S.tool=='check'&&S.rep&&S.report?['report','p'+(S.page+1)]:[])].join();
- o.innerHTML=Object.entries(DS).map(([k,d])=>`<figure><figcaption><b>${d}</b></figcaption><div class="w"><iframe tabindex="-1" title="${d}" src="?embed=${k}#one,${h},${k}"></iframe><button data-a="theme:${k}" aria-label="${d} groß ansehen"></button></div></figure>`).join('');fitOver();
+ /* printing looks a little different on Windows, so both are shown there */
+ o.innerHTML=(S.print?[['linux','Linux · '],['win','Windows · ']]:[['','']]).flatMap(([y,yn])=>Object.entries(DS).map(([k,n])=>{const d=yn+n;return`<figure><figcaption><b>${d}</b></figcaption><div class="w"><iframe tabindex="-1" title="${d}" src="?embed=${k+y}#one,${h},${k}${y&&','+y}"></iframe><button data-a="theme:${k}:${y}" aria-label="${d} groß ansehen"></button></div></figure>`})).join('');fitOver();
 }
 const fitOver=()=>document.querySelectorAll('#over .w').forEach(w=>{const f=w.firstChild,k=w.clientWidth/1360;f.style.transform=`scale(${k})`;f.style.height=Math.ceil(w.clientHeight/k)+'px'});
 function chrome(){
@@ -1002,7 +1009,7 @@ const DETAIL={
  save:'PermissionError: [Errno 13] Permission denied: \'/media/kunden/Stadtgarten_Programm.pdf\'',
  file:'PdfError: Flyer_Sommerfest.pdf: unable to find trailer dictionary while recovering damaged file',
  conv:'soffice: Error: source file could not be loaded: Flyer_alt.docx',
- print:'lp: Connection timed out (Farbdrucker Theke)',
+ get print(){return S.os=='win'?'StartDoc: Der RPC-Server ist nicht verfügbar (Farbdrucker Theke)':'lp: Connection timed out (Farbdrucker Theke)'},
  crash:'IndexError: list index out of range\n  tools/viewer/page_grid.py, in _place_cards'};
 let back=null;
 /* m: title, text, html, wide, b: [label, action, 'pri' or 'left'], esc: action */
@@ -1051,6 +1058,7 @@ const SIT={
  gone:['Datei nicht mehr da',()=>addState('Speisekarte.pdf',{k:'gone'})],
  conv:['Umwandeln schlägt bei einer Datei fehl',()=>{openFiles();const f={name:'Flyer_alt.docx',kind:'Word',kb:12,src:[1],day:0,id:++fid,broken:1};S.files=[...S.files.filter(f=>!f.broken).slice(0,2),f,...S.files.filter(f=>!f.broken).slice(2)];S.fsel=new Set();all();FA.merge()}],
  print:['Drucken',()=>{A.print();F.printer='Farbdrucker Theke';print();sendJob()}],
+ nodrv:['Druckertreiber antwortet nicht (Windows)',()=>{S.os='win';F.printer='Großformat Keller';S.silent=true;A.print()}],
  noprint:['Drucker antwortet nicht',()=>{A.print();F.printer='Farbdrucker Theke';print();S.fail='print';sendJob()}],
  gs:['Programm für ein Werkzeug fehlt',()=>{A.tool('zip');S.fail='gs';A.run()}],
  disk:['Kein Platz beim Exportieren',()=>{A.tool('out');S.fail='disk';A.run()}],
@@ -1330,8 +1338,10 @@ const list=()=>{let a=S.pages.map((_,i)=>i);if(F.range=='cur')a=[Math.min(S.page
 const parse=(s,n=S.pages.length)=>{const o=[];for(const t of String(s).split(',')){const m=t.trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/);if(m)for(let i=+m[1];i<=Math.min(+(m[2]||m[1]),n);i++)if(i>0)o.push(i-1)}return o};
 function print(){
  const el=$('#veil');Q.live=false;el.hidden=!S.print;if(!S.print){el.innerHTML='';return}
- const old=el.querySelector('.scroll')?.scrollTop||0,a=list(),h=F.hand,need=h!='size'&&F.psize.startsWith('Wie'),bn=Math.ceil(a.length/4)*4;
- const sides=h=='nup'?Math.ceil(a.length/2):h=='book'?bn/2:h=='poster'?a.length*4:a.length,sheets=(S.sides=sides,F.duplex||h=='book'?Math.ceil(sides/2):sides)*F.copies,n=h=='poster'?a.length:sides;
+ const old=el.querySelector('.scroll')?.scrollTop||0,a=list(),h=F.hand,win=S.os=='win',pdf=F.printer=='In PDF drucken',mute=win&&S.silent&&!pdf,nodup=pdf||win&&F.printer=='Großformat Keller',drv=win&&!pdf&&!mute,own=drv?F.dpap+' (im Drucker eingestellt)':'Wie im Drucker eingestellt';
+ if(nodup)F.duplex=false;if(!PAPER[F.psize])F.psize=own;/* a Windows driver says which sheet is set, CUPS does not */
+ const need=h!='size'&&F.psize.startsWith('Wie'),off=(c,t)=>c?t.replace(/<(select|input|button)/g,'<$1 disabled'):t,bmp=chk('bmp','Als Bitmap')+off(!F.bmp,`<div style="width:94px">${sel('dpi',['150 dpi','300 dpi','600 dpi','1200 dpi'])}</div>`),bn=Math.ceil(a.length/4)*4;
+ const sides=h=='nup'?Math.ceil(a.length/2):h=='book'?bn/2:h=='poster'?a.length*4:a.length,sheets=(S.sides=sides,F.duplex||h=='book'?Math.ceil(sides/2):sides)*(F.printer=='In PDF drucken'?1:F.copies),n=h=='poster'?a.length:sides;
  S.pp=Math.max(0,Math.min(S.pp,n-1));const i=S.pp;let pv='';
  if(!a.length)pv='';else if(h=='size')pv=pg(at(a[i]));else if(h=='nup')pv=two(a[i*2]??-1,a[i*2+1]??-1);else if(h=='book'){const[l,r]=i%2?[i,bn-1-i]:[bn-1-i,i];pv=two(a[l]??-1,a[r]??-1)}
  else{const q={...at(a[i]),rot:0},[x,y,w,h]=win(q);pv=pg(q).replace(/<\/svg>$/,'')+`<path d="M${x+w/2} ${y}v${h}M${x} ${y+h/2}h${w}" stroke="#cc2f45" stroke-width="1.200" stroke-dasharray="5 4"/></svg>`}
@@ -1339,14 +1349,28 @@ function print(){
  el.innerHTML=`<div id="dlg" role="dialog" aria-modal="true" aria-label="Drucken"><div class="dt">Drucken${btn('closeprint','x','Schließen')}</div>
  <div class="pv"><div class="m">${pv}</div><p>${{fit:'Anpassen',fix:F.pct+' %',shrink:'Verkleinern'}[F.fit]}, ${F.psize.startsWith('Wie')?'Papier wie im Drucker eingestellt':F.psize}</p><div class="n">${btn('pp:-1','left','Zurück',0,i<1)}<span>${n?i+1:0} von ${n}</span>${btn('pp:1','right','Weiter',0,i>=n-1)}</div></div>
  <div class="pf scroll">
- ${row('Drucker',`<div class="line" style="gap:12px"><div style="flex:1">${sel('printer',['In PDF drucken','Farbdrucker Theke','Großformat Keller'])}</div>${chk('bmp','Als Bitmap')}<div style="width:94px">${sel('dpi',['300 dpi','600 dpi'])}</div></div>`)}
- ${row('Kopien',`<div class="line"><div style="width:104px">${num('copies')}</div>${rad('sort','a','1,2,3,1,2,3')}${rad('sort','b','1,1,2,2,3,3')}</div>`)}
- ${row('Farbe',sel('color',['Drucker-Standard','Farbe','Graustufen']))}
+ ${row('Drucker',`<div class="line" style="gap:12px"><div style="flex:1">${sel('printer',['In PDF drucken','Farbdrucker Theke','Großformat Keller'])}</div>${win?`<button class="btn" data-a="driver" ${drv?'':'disabled'}>Eigenschaften…</button>`:''}</div>`)}
+ ${row('Kopien',`<div class="line" style="gap:12px">${off(pdf,`<div style="width:104px;flex:none">${num('copies')}</div>${rad('sort','a','1,2,3,1,2,3')}${rad('sort','b','1,1,2,2,3,3')}`)}</div>`)}
+ ${row('Farbe',`<div class="line" style="gap:12px"><div style="flex:1">${sel('color',['Drucker-Standard','Farbe','Graustufen'])}</div>${bmp}</div>`)}
  ${grp('Zu druckende Seiten',`<div class="line">${rad('range','all',`Alle (1 – ${S.pages.length})`)}${rad('range','cur','Aktuelle')}${rad('range','rng','Bereich')}<div style="flex:1">${txt('rng','z. B. 1-3, 8')}</div>${chk('rev','Umgekehrt')}</div>`)}
- ${grp('Seitengröße & Handhabung',seg('hand',[['size','Größe'],['poster','Poster'],['nup','Mehrere'],['book','Broschüre']])+`<div style="min-height:92px;padding-bottom:10px">${hand}</div><div class="g3">${seg('ori',[['auto','Automatisch','auto'],['port','Hochformat','port'],['land','Querformat','land']])}${sel('psize',['Wie im Drucker eingestellt',...sizes('psize')])}${sel('tray',['Fach: Standard','Fach 1','Fach 2','Einzelblatt'])}${chk('duplex','Beidseitig')}${sel('edge',['Lange Seite (Buch)','Kurze Seite (Block)'])}${sel('cont',['Dokument','Dokument und Kommentare','Nur Formularfelder'])}</div>`)}
+ ${grp('Seitengröße & Handhabung',seg('hand',[['size','Größe'],['poster','Poster'],['nup','Mehrere'],['book','Broschüre']])+`<div style="min-height:92px;padding-bottom:10px">${hand}</div><div class="g3">${off(h=='book'||F.psize.startsWith('Wie'),seg('ori',[['auto','Automatisch','auto'],['port','Hochformat','port'],['land','Querformat','land']]))}${sel('psize',[own,...sizes('psize')])}${off(pdf||mute,sel('tray',TRAYS))}${off(nodup,chk('duplex','Beidseitig'))}${off(!F.duplex,sel('edge',EDGES))}${sel('cont',['Dokument','Dokument und Markierungen','Dokument und Stempel','Nur Formularfelder'])}</div>`)}
  </div>${line(null,'pmsg')}<div class="df"><p class="${need?'warn':''}">${need?'Bitte zuerst ein Papierformat wählen.':`${a.length} ${a.length==1?'Seite':'Seiten'} auf ${sheets} ${sheets==1?'Blatt':'Blättern'}`}</p><button class="btn" data-a="closeprint">Abbrechen</button><button class="btn pri" data-a="doprint" ${need||!a.length?'disabled':''}>Drucken</button></div></div>`;
- el.querySelector('.scroll').scrollTop=old;S.noprint=need||!a.length;if(S.job)job(S.job);
+ el.querySelector('.scroll').scrollTop=old;S.noprint=need||!a.length;if(mute&&!S.job)S.job={k:'info',t:'Der Druckertreiber antwortet nicht. Ist der Drucker erreichbar?'};if(S.job)job(S.job);
+ if(S.drv&&drv)driverWin();else S.drv=false;
 }
+/* The window of the printer driver. It belongs to Windows and the maker of the
+   printer: Folio only opens it, and cannot change how it looks. It opens on what
+   the print window shows, and what is changed in it is shown there afterwards. */
+const TRAYS=['Fach: Standard','Fach 1','Fach 2','Einzelblatt'],EDGES=['Lange Seite (Buch)','Kurze Seite (Notizblock)'],SIDES=['Aus','Lange Seite','Kurze Seite'];
+function driverWin(){const o=(id,t,l,v)=>`<label for="d-${id}">${t}</label><select id="d-${id}">${l.map(x=>`<option${x==v?' selected':''}>${x}</option>`).join('')}</select>`;
+ $('#veil').insertAdjacentHTML('beforeend',`<div id="drv"><div class="dw" role="dialog" aria-modal="true" aria-label="Eigenschaften von ${F.printer}"><header>Eigenschaften von ${F.printer}<button data-a="drvno" aria-label="Schließen">✕</button></header><div class="tabs"><span>Layout und Papier</span></div><div class="page">
+ ${o('pap','Papierformat',['A4','A3','A5','SRA3'],PAPER[F.psize]?F.psize:F.dpap)}${o('ori','Ausrichtung',['Hochformat','Querformat'],F.ori=='land'?'Querformat':'Hochformat')}${o('dup','Beidseitig drucken',SIDES,F.duplex?SIDES[1+EDGES.indexOf(F.edge)]:'Aus')}${o('tray','Papierquelle',['Automatisch',...TRAYS.slice(1)],F.tray==TRAYS[0]?'Automatisch':F.tray)}${o('col','Farbe',['Farbe','Graustufen'],F.color=='Graustufen'?'Graustufen':'Farbe')}<label for="d-cop">Kopien</label><input id="d-cop" type="number" min="1" max="999" value="${F.copies}">${o('sta','Heften',['Aus','1 Klammer oben links','2 Klammern links'],F.staple)}</div><footer><button class="def" data-a="drvok">OK</button><button data-a="drvno">Abbrechen</button></footer></div><p>Beispiel: Dieses Fenster kommt vom Hersteller des Druckers und sieht bei jedem anders aus.</p></div>`);$('#d-pap').focus()}
+const drvShut=()=>{S.drv=false;print();$('[data-a="driver"]').focus()};
+function drvOk(){const v=k=>$('#d-'+k).value,was={ori:F.ori=='land'?'Querformat':'Hochformat',pap:PAPER[F.psize]?F.psize:F.dpap};
+ if(v('pap')!=was.pap){F.dpap=v('pap');F.psize=''}if(v('ori')!=was.ori)F.ori=v('ori')=='Querformat'?'land':'port';
+ F.duplex=v('dup')!='Aus';if(F.duplex)F.edge=EDGES[SIDES.indexOf(v('dup'))-1];F.tray=v('tray')=='Automatisch'?TRAYS[0]:v('tray');
+ if(v('col')=='Graustufen')F.color='Graustufen';else if(F.color=='Graustufen')F.color='Farbe';F.copies=Math.max(1,Math.min(999,parseInt(v('cop'))||1));F.staple=v('sta');
+ S.job={k:'info',t:'Die Druckereigenschaften gelten für diesen Auftrag.'};drvShut()}
 function all(){const d=document.documentElement;d.dataset.theme=S.theme=='light'||S.over?'light':'dark';d.dataset.acc=S.acc;d.classList.toggle('embed',EMBED);strip();over();asks();if(S.over){cfg();return}chrome();side();stage();status();print()}
 
 let tt;const toast=t=>{const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,2200)};
@@ -1381,7 +1405,7 @@ const A={
   if(S.tab<0||!DOCS.length){DOCS.splice(0,9,fresh({name:'Stadtgarten_Programm.pdf',pages:D.slice(0,12).map((_,i)=>mk(i))}));S.tab=0;Object.assign(S,DOCS[0])}else if(S.files||S.st){let i=DOCS.findIndex((d,i)=>i!=S.tab&&!d.files&&!d.st);if(i<0){addDocs([{name:'Stadtgarten_Programm.pdf',pages:D.slice(0,12).map((_,i)=>mk(i))}],0);i=0}else{park();front(i)}}else if(S.mode=='start')Object.assign(S,DOCS[S.tab]);
   S.print=k=='print';if(k!='print')swapView(()=>{S.mode=k;S.tool=null});else{if(S.mode=='start')S.mode='view';all()}},
  mode:k=>swapView(()=>{S.mode=k;S.tool=null}),tool:k=>{if(empty())return;if(k=='cut')S.msg=null;swapView(()=>{S.tool=k})},...CUTA,back:()=>{const n=cutting()&&cutPages().length;swapView(()=>{S.tool=null});if(n)toast(n==1?'Der Rahmen bleibt gemerkt, abgeschnitten ist noch nichts.':'Die Rahmen bleiben gemerkt, abgeschnitten ist noch nichts.')},
- theme:k=>{S.theme=k;S.over=false;if(isFiles()&&!S.files){S.mode='view';return openFiles()}all()},over:()=>{S.over=true;all()},
+ theme:(k,y)=>{S.theme=k;if(y)S.os=y;S.over=false;if(isFiles()&&!S.files){S.mode='view';return openFiles()}all()},over:()=>{S.over=true;all()},
  main:()=>{const p=$('#pop'),open=!p.hidden&&p.dataset.m=='main';shut();if(open)return;p.dataset.m='main';p.className='menu big';p.style.left='8px';p.style.top=$('#title').offsetHeight+2+'px';p.hidden=false;$('.mainmenu').classList.add('on');A.gm(S.gm)},
  gm:m=>{S.gm=m;$('#pop').innerHTML=`<div class="gl">${['Datei','Einstellungen','Hilfe'].map(x=>`<button data-a="gm:${x}" class="${x==m?'on':''}">${x}${ic('right')}</button>`).join('')}</div><div class="gr">${items(m)}</div>`},acc:k=>{S.acc=k;all()},tab:i=>{if(+i==S.tab)return;park();front(+i)},close:i=>{i=+i;if(i==S.tab)commit();docAt(i).dirty?leave(i,()=>closeTab(S.tab)):closeTab(i)},f:k=>FA[k](),fcard:(id,_,e)=>{id=+id;if(S.msg?.k=='busy')return;const l=S.files,i=l.findIndex(f=>f.id==id),a=l.findIndex(f=>f.id==S.flast);if(e.shiftKey&&a>=0)l.slice(Math.min(a,i),Math.max(a,i)+1).forEach(f=>S.fsel.add(f.id));else{if(e.ctrlKey||e.metaKey)S.fsel.has(id)?S.fsel.delete(id):S.fsel.add(id);else S.fsel=new Set([id]);S.flast=id}side();stage();status()},rulers:()=>{if(S.mode=='layout')S.lrul=!S.lrul;else S.rulers=!S.rulers;all()},
  box:k=>{S.box=S.box==k?'':k;side()},set:(k,v)=>{F[k]=v;if(k=='hand'||k=='range')S.pp=0;print()},
@@ -1422,7 +1446,7 @@ const A={
   p.style.left=q.left-a.left+8+'px';p.style.top=Math.min(q.bottom-a.top+4,a.height-p.offsetHeight-8)+'px';parts();$('#f-split').select()},
  blank:()=>insert([mk(-1)]),
  undo:()=>{if(cutting()&&S.cundo.length)return cutBack(S.cundo,S.credo);S.credo=[];if(isFiles())return fswap(S.undo,S.redo);if(S.ed?.hist.length)return back1('hist','fut');commit();swap(S.undo,S.redo)},redo:()=>{if(cutting()&&S.credo.length)return cutBack(S.credo,S.cundo);if(isFiles())return fswap(S.redo,S.undo);if(S.ed?.fut.length)return back1('fut','hist');if(commit())return redraw();swap(S.redo,S.undo)},save:()=>{if(isFiles()||empty())return;commit();if(S.fail=='save'){S.fail=null;return saveBad()}S.dirty=false;all();toast('Gespeichert')},
- print:()=>{if(isFiles())return;commit();S.print=true;S.pp=0;all()},closeprint:()=>{if(S.job?.k=='busy')return;S.job=null;S.print=false;all()},doprint:()=>sendJob(),jobstop:()=>{clearInterval(press);job({k:'info',t:'Abgebrochen. Es wurde nichts gedruckt.'})},jobhush:()=>job(null),pp:d=>{S.pp+= +d;print()},
+ print:()=>{if(isFiles())return;commit();S.print=true;S.pp=0;all()},os:k=>{S.os=k;S.over=S.drv=S.silent=false;S.job=null;all()},driver:()=>{S.drv=true;print()},drvno:()=>drvShut(),drvok:()=>drvOk(),closeprint:()=>{if(S.job?.k=='busy')return;S.job=null;S.print=S.drv=S.silent=false;all()},doprint:()=>sendJob(),jobstop:()=>{clearInterval(press);job({k:'info',t:'Abgebrochen. Es wurde nichts gedruckt.'})},jobhush:()=>job(null),pp:d=>{S.pp+= +d;print()},
  menu:(m,_,e)=>{const p=$('#pop'),b=e.target.closest('button'),r=b.getBoundingClientRect(),a=$('#app').getBoundingClientRect();if(!p.hidden&&p.dataset.m==m){p.hidden=true;return}p.dataset.m=m;p.className='menu';p.innerHTML=items(m);p.style.left=r.left-a.left+'px';p.style.top=r.bottom-a.top+4+'px';p.hidden=false}};
 addEventListener('click',e=>{const b=e.target.closest('[data-a]'),m=/^(menu:|main|gm:)/.test(b?.dataset.a||'');
  if(!b&&e.target.closest('.ask'))return;if(!m)shut();
@@ -1436,7 +1460,7 @@ addEventListener('change',e=>{if(e.target.id=='try'){const k=e.target.value;if(k
  if(k=='nth'||k=='split')return;
  if(k=='fpick'){const n=parse(t.value,S.files.length);S.fsel=new Set(n.map(i=>S.files[i].id));side();stage();status();if(n.length){const[a,b]=seen(),k=Math.min(...n);if(k<a||k>b)moveTo(cards()[k])}return}
  if(k=='pick'){const n=parse(t.value);if(n.length)S.sel=new Set(n.map(i=>S.pages[i].id));side();stage();status();if(n.length){const[a,b]=seen(),k=Math.min(...n);if(k<a||k>b)moveTo(cards()[k])}return}
- if(t.dataset.n){const v=parseFloat(t.value.replace(',','.'));if(isNaN(v)){t.value=F[k];return}put(k,v)}else{F[k]=t.type=='checkbox'?t.checked:t.value;fmt(k)}if(k=='range')S.pp=0;if(k=='rng')F.range='rng';
+ if(t.dataset.n){const v=parseFloat(t.value.replace(',','.'));if(isNaN(v)){t.value=F[k];return}put(k,v)}else{F[k]=t.type=='checkbox'?t.checked:t.value;fmt(k)}if(k=='range')S.pp=0;if(k=='rng')F.range='rng';if(k=='printer'){S.job=null;S.silent=false;if(!PAPER[F.psize])F.psize=''}
  if(S.print)print();else{side();stage();status()}document.getElementById(t.id)?.focus()});
 addEventListener('input',e=>{const u=e.target;if(u.closest('#set')){if(u.id=='g-nn'){S.cfg.nn=u.value;$('#adde').textContent='';$('[data-a="cfgadd"]').disabled=!u.value.trim()}else if(u.dataset.n&&u.dataset.g in S.cfg.d)cfgFoot(u.value.trim()!=S.cfg.d[u.dataset.g]);return}if(u.dataset?.u!=null)u.closest('.sl').previousElementSibling.lastChild.textContent=u.value.replace('.',',')+u.dataset.u;
  if(e.target.id=='f-split')parts()});
@@ -1468,6 +1492,7 @@ addEventListener('keydown',e=>{if(S.over)return;if(S.ask){const b=[...document.q
   else if((e.ctrlKey||e.metaKey)&&'psoqwn,'.includes(e.key.toLowerCase()))e.preventDefault();return}
  if((e.ctrlKey||e.metaKey)&&e.key==','&&!S.print){e.preventDefault();e.stopImmediatePropagation();return cfgOpen('look')}
  if(S.job?.k=='busy'){if(e.key=='Escape'&&!S.job.late)A.jobstop();if(e.key!='Enter'&&e.key!=' '){e.preventDefault();e.stopImmediatePropagation()}return}
+ if(S.drv&&!S.over){const b=[...document.querySelectorAll('#drv button,#drv select,#drv input')],i=b.indexOf(document.activeElement);e.stopImmediatePropagation();if(e.key=='Escape'){e.preventDefault();drvShut()}else if(e.key=='Enter'&&e.target.tagName!='BUTTON'){e.preventDefault();drvOk()}else if(e.key=='Tab'){e.preventDefault();b[(i+(e.shiftKey?-1:1)+b.length)%b.length].focus()}else if(e.ctrlKey||e.metaKey)e.preventDefault();return}
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()=='q'){e.preventDefault();e.stopImmediatePropagation();return bye()}
  const fk=e.key.toLowerCase(),fc=e.ctrlKey||e.metaKey,own=e.target.id=='fq',eat=()=>{e.preventDefault();e.stopImmediatePropagation()};
  if(fc&&fk=='f'&&!e.shiftKey){eat();return findOpen()}
@@ -1502,7 +1527,7 @@ addEventListener('dragend',()=>{drag=null;document.querySelectorAll('.drop').for
 $('#view').addEventListener('scroll',()=>{rule();pos()});
 addEventListener('resize',()=>{if(S.over)return fitOver();stage();status()});
 /* #dark,layout or #light,tool=check opens a given state directly */
-for(const h of location.hash.slice(1).split(',')){if(h=='guides'){S.rulers=S.lrul=true;S.gpin=[{a:'v',m:45},{a:'v',m:150},{a:'h',m:70},{a:'h',m:210}];S.glay=S.gpin.map(g=>({...g}))}if(['start','view','manage','layout'].includes(h))S.mode=h;if(h=='files')setTimeout(()=>A.jump('files'));if(h=='print')S.print=true;if(h.startsWith('set='))setTimeout(()=>{S.over=false;all();cfgOpen(h.slice(4))});if(h.startsWith('sit='))setTimeout(()=>{plain();SIT[h.slice(4)][1]()});if(['light','dark'].includes(h)){S.theme=h;S.over=false}if(['folio','orange','green','mono'].includes(h))S.acc=h;if(h.startsWith('tool='))S.tool=h.slice(5);if(h=='grey')S.grey=true;if(h=='book')S.book=true;if(h=='edit')S.tool='edit';if(h=='cut')S.tool='cut';if(h.startsWith('cut=')){const[l,t,r,b]=h.slice(4).split('-').map(v=>v/100);S.tool='cut';putCut({l,t,r,b})}if(h=='report'){S.tool='check';S.rep=true;S.report=inspect()}if(/^p\d+$/.test(h))S.page=h.slice(1)-1;if(h=='none')S.sel=new Set();if(h=='sel')S.sel=new Set([2,3]);if(h=='nup')F.nup=true;if(h=='one')S.over=false;if(h.startsWith('find='))setTimeout(()=>{findOpen();findType(decodeURIComponent(h.slice(5)))});if(h=='main')setTimeout(()=>A.main());if(['bleed','trim'].includes(h))S.box=h}
+for(const h of location.hash.slice(1).split(',')){if(h=='guides'){S.rulers=S.lrul=true;S.gpin=[{a:'v',m:45},{a:'v',m:150},{a:'h',m:70},{a:'h',m:210}];S.glay=S.gpin.map(g=>({...g}))}if(['start','view','manage','layout'].includes(h))S.mode=h;if(h=='files')setTimeout(()=>A.jump('files'));if(h=='print')S.print=true;if(h=='linux'||h=='win')S.os=h;if(h=='pdf')F.printer='In PDF drucken';if(h=='driver'){S.os='win';S.print=S.drv=true}if(h.startsWith('set='))setTimeout(()=>{S.over=false;all();cfgOpen(h.slice(4))});if(h.startsWith('sit='))setTimeout(()=>{plain();SIT[h.slice(4)][1]()});if(['light','dark'].includes(h)){S.theme=h;S.over=false}if(['folio','orange','green','mono'].includes(h))S.acc=h;if(h.startsWith('tool='))S.tool=h.slice(5);if(h=='grey')S.grey=true;if(h=='book')S.book=true;if(h=='edit')S.tool='edit';if(h=='cut')S.tool='cut';if(h.startsWith('cut=')){const[l,t,r,b]=h.slice(4).split('-').map(v=>v/100);S.tool='cut';putCut({l,t,r,b})}if(h=='report'){S.tool='check';S.rep=true;S.report=inspect()}if(/^p\d+$/.test(h))S.page=h.slice(1)-1;if(h=='none')S.sel=new Set();if(h=='sel')S.sel=new Set([2,3]);if(h=='nup')F.nup=true;if(h=='one')S.over=false;if(h.startsWith('find='))setTimeout(()=>{findOpen();findType(decodeURIComponent(h.slice(5)))});if(h=='main')setTimeout(()=>A.main());if(['bleed','trim'].includes(h))S.box=h}
 all();
 }
 </script>
