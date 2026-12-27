@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (QAbstractItemView, QAbstractSlider, QAbstractSpinBo
                              QVBoxLayout, QWidget)
 from PyQt6.QtCore import Qt, pyqtSignal, QObject, QEvent, QTimer
 from PyQt6.QtGui import QKeySequence, QShortcut
+from tools import system
 from tools.shell.settings import AppSettings
 from tools.app_state import AppState
 from tools.ask import ask, plain_reason
@@ -42,6 +43,22 @@ from tools.viewer.start_page import StartPage
 from tools.viewer.tab import PdfTab
 from tools.viewer.text_frame import TextFrame
 from tools.viewer.viewport import plain_control
+
+
+def _alt_arrow(event):
+    """Whether an arrow key was pressed with Alt, either of the two.
+
+    The right one is AltGr on a German keyboard and reaches Qt as no modifier at
+    all: the arrow turned a page instead of going back. Linux still tells it in
+    the keyboard's own bits (Mod5); Windows reports AltGr as Ctrl+Alt."""
+    held = event.modifiers() & ~(Qt.KeyboardModifier.KeypadModifier
+                                 | Qt.KeyboardModifier.GroupSwitchModifier)
+    if held == Qt.KeyboardModifier.AltModifier:
+        return True
+    if system.WINDOWS:
+        return held == (Qt.KeyboardModifier.ControlModifier
+                        | Qt.KeyboardModifier.AltModifier)
+    return held == Qt.KeyboardModifier.NoModifier and bool(event.nativeModifiers() & 0x80)
 
 
 class _ViewerKeyFilter(QObject):
@@ -110,7 +127,7 @@ class _ViewerKeyFilter(QObject):
             if not event.isAutoRepeat():
                 tab.single._navigation.bookmarks.click()
             return True
-        if k in (Qt.Key.Key_Left, Qt.Key.Key_Right) and mods == Qt.KeyboardModifier.AltModifier:
+        if k in (Qt.Key.Key_Left, Qt.Key.Key_Right) and _alt_arrow(event):
             view = self._vp.page_view_in_front()
             tab = self._vp._current()
             if tab is None or view is not tab.single:

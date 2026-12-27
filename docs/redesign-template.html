@@ -1520,7 +1520,8 @@ addEventListener('keydown',e=>{if(S.over)return;if(S.ask){const b=[...document.q
  if(S.drv&&!S.over){const b=[...document.querySelectorAll('#drv button,#drv select,#drv input')],i=b.indexOf(document.activeElement);e.stopImmediatePropagation();if(e.key=='Escape'){e.preventDefault();drvShut()}else if(e.key=='Enter'&&e.target.tagName!='BUTTON'){e.preventDefault();drvOk()}else if(e.key=='Tab'){e.preventDefault();b[(i+(e.shiftKey?-1:1)+b.length)%b.length].focus()}else if(e.ctrlKey||e.metaKey)e.preventDefault();return}
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()=='q'){e.preventDefault();e.stopImmediatePropagation();return bye()}
  if(!S.print&&!empty()&&S.mode=='view'){const eat=()=>{e.preventDefault();e.stopImmediatePropagation()};
-  if(e.altKey&&(e.key=='ArrowLeft'||e.key=='ArrowRight')){eat();return linkBack(e.key=='ArrowRight')}
+  /* AltGr, the right Alt on a German keyboard, does not set altKey */
+  if((e.altKey||e.getModifierState('AltGraph'))&&(e.key=='ArrowLeft'||e.key=='ArrowRight')){eat();return linkBack(e.key=='ArrowRight')}
   if(e.key=='F4'&&!e.ctrlKey&&!e.altKey){eat();return S.tool=='marks'?A.back():hasMarks()?A.tool('marks'):0}}
  const fk=e.key.toLowerCase(),fc=e.ctrlKey||e.metaKey,own=e.target.id=='fq',eat=()=>{e.preventDefault();e.stopImmediatePropagation()};
  if(fc&&fk=='f'&&!e.shiftKey){eat();return findOpen()}

@@ -4,7 +4,8 @@ from unittest.mock import patch
 
 from tests.support import _TMP, _app, _spin, _wait_for
 
-from PyQt6.QtCore import QPoint, Qt
+from PyQt6.QtCore import QEvent, QPoint, Qt
+from PyQt6.QtGui import QKeyEvent
 from PyQt6.QtTest import QTest
 import pikepdf
 from pikepdf import Array, Dictionary, Name, String
@@ -87,6 +88,25 @@ def test_a_click_on_a_link_goes_there_and_alt_left_comes_back():
                              and not single._showing_provisional)
         QTest.keyClick(canvas_, Qt.Key.Key_Right, Qt.KeyboardModifier.AltModifier)
         assert single._current == 1
+    finally:
+        _shut(window)
+
+
+def test_alt_gr_and_the_number_pad_go_back_like_alt():
+    window, single = _open(_file("altgr.pdf"))
+    try:
+        keypad = Qt.KeyboardModifier.KeypadModifier
+        # AltGr on Linux: no modifier Qt knows, only the keyboard's Mod5 bit.
+        for modifiers, native in ((keypad | Qt.KeyboardModifier.AltModifier, 0),
+                                  (Qt.KeyboardModifier.NoModifier, 0x80)):
+            QTest.mouseClick(single._view, Qt.MouseButton.LeftButton,
+                             pos=_spot(single, 100, 420))
+            assert single._current == 2
+            _app.sendEvent(single._view, QKeyEvent(
+                QEvent.Type.KeyPress, Qt.Key.Key_Left, modifiers, 0, 0, native))
+            assert single._current == 0, (modifiers, native)
+            assert _wait_for(lambda: len(single.links._found) == 3
+                             and not single._showing_provisional)
     finally:
         _shut(window)
 
