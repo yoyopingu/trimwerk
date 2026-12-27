@@ -74,6 +74,22 @@ QToolButton#framedIcon {{
 QToolButton#framedIcon:hover {{ background: {c["hover"]}; }}
 QToolButton#framedIcon:focus {{ border-color: {c["acc"]}; }}
 QToolButton#framedIcon:disabled {{ background: transparent; }}
+QLabel#reportVerdict {{ font-size: 16px; font-weight: 600; }}
+QPushButton#findingTitle {{
+    background: transparent; border: none; padding: 0; min-height: 18px;
+    text-align: left; color: {c["ink"]}; font-weight: 600;
+}}
+QPushButton#findingTitle:hover, QPushButton#findingTitle:focus {{ color: {c["acc"]}; }}
+QPushButton#pageChip {{
+    background: {c["raise"]}; color: {c["ink"]}; border: 1px solid {c["edge"]};
+    border-radius: 6px; padding: 0; min-height: 0; font-size: 12px;
+}}
+QPushButton#pageChip:hover {{ background: {c["hover"]}; }}
+QPushButton#pageChip:focus {{ border-color: {c["acc"]}; }}
+QPushButton#pageChip:checked {{
+    background: {c["soft"]}; color: {c["soft_ink"]}; border-color: {c["acc"]};
+}}
+QPushButton#pageChip:disabled {{ background: transparent; color: {c["off"]}; }}
 QLabel#layoutProblem {{
     background: rgba(217,32,32,36); color: {c["ink"]};
     border: 1px solid rgb(217,32,32); border-radius: 6px; padding: 7px 9px;

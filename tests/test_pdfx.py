@@ -527,22 +527,23 @@ def test_preflight_reports_what_a_press_needs_to_know():
                   bleed=True, fonts=True, dpi=True, layers=True)
 
     def report_for(path):
-        lines, _verdict = _preflight(path, checks, None, 300, null_progress())
-        return "\n".join(lines)
+        return _preflight(path, checks, None, 300, null_progress())
+    def text(report):
+        return "\n".join(report.lines())
 
     # A file with 3 mm of bleed says so, in millimetres.
     with_bleed = report_for(_bleed_fixture())
-    assert "3 mm" in with_bleed, with_bleed
+    assert "3 mm" in text(with_bleed) and not [
+        f for f in with_bleed.of("bad") if "Anschnitt" in f.title], text(with_bleed)
 
     # A file with none says that too, and it is not an error: a flyer that
     # ends at the paper edge needs no bleed and cannot be given one.
     without = report_for(FX["color"])
-    assert "Kein Anschnitt definiert" in without, without
-    assert "PROBLEME" not in without.split("Kein Anschnitt")[0].split("BESTANDEN")[-1]
+    assert "Kein Anschnitt definiert" in [f.title for f in without.of("note")], text(without)
 
     # Base-14 Helvetica is the commonest unembedded font there is: it looks
     # right in every viewer and gets substituted at the RIP.
-    assert "Helvetica" in without, without
+    assert any("Helvetica" in f.detail for f in without.of("bad")), text(without)
 
     # Bleed on only some pages is a real problem, unlike having none at all.
     partial = os.path.join(_TMP, "pdfx_src_partial_bleed.pdf")
@@ -550,7 +551,7 @@ def test_preflight_reports_what_a_press_needs_to_know():
         del pdf.pages[1].obj["/TrimBox"]
         pdf.save(partial)
     mixed = report_for(partial)
-    assert "PROBLEME" in mixed and "nur auf einem Teil" in mixed, mixed
+    assert [f.pages for f in mixed.of("bad") if "auf einem Teil" in f.title] == [(2,)], text(mixed)
     return "bleed in mm, absent bleed, partial bleed, and the substituted font"
 
 
@@ -754,14 +755,16 @@ def test_preflight_reports_failed_image_scan_and_partial_page_coverage():
     c.save()
     checks = {"dpi": True}
     with patch.object(_prepress, "_page_image_dpi", side_effect=ValueError("bad stream")):
-        issues, oks = _press_readiness(source, checks, 300, null_progress(), 201)
+        found = _press_readiness(source, checks, 300, null_progress(), 201)
+        issues = [f.title for f in found if f.kind == "bad"]
+        oks = [f.title for f in found if f.kind == "ok"]
     assert tr("Bildauflösung auf Seite {p0} konnte nicht geprüft werden.").format(p0=1) in issues
     assert tr("Druckvorstufenprüfungen nur auf den ersten {p0} von {p1} Seiten durchgeführt.").format(
         p0=200, p1=201) in issues
     assert not any("300" in text for text in oks), oks
 
     # No bounded checks selected: document length alone is not a failure.
-    issues, _ = _press_readiness(source, {}, 300, null_progress(), 201)
+    issues = _press_readiness(source, {}, 300, null_progress(), 201)
     assert not issues
 
 
@@ -804,7 +807,9 @@ def test_preflight_reports_unreadable_font_resources():
     page.Resources = Dictionary(Font=Dictionary(F1=42))
     pdf.save(path)
     pdf.close()
-    issues, oks = _press_readiness(path, {"fonts": True}, 300, null_progress(), 1)
+    found = _press_readiness(path, {"fonts": True}, 300, null_progress(), 1)
+    issues = [f.title for f in found if f.kind == "bad"]
+    oks = [f.title for f in found if f.kind == "ok"]
     assert tr("Schriften auf Seite {p0} konnten nicht geprüft werden.").format(p0=1) in issues
     assert tr("Alle Schriften eingebettet") not in oks
 
@@ -895,9 +900,11 @@ def test_preflight_finds_nested_transparency_and_reports_unreadable_states():
     pdf.close()
 
     assert transparent_pages(path) == [1]
-    issues, oks = _press_readiness(broken, {"trans": True}, 300, null_progress(), 1)
+    found = _press_readiness(broken, {"trans": True}, 300, null_progress(), 1)
+    issues = [f.title for f in found if f.kind == "bad"]
+    oks = [f.title for f in found if f.kind == "ok"]
     assert tr("Transparenz auf Seite {p0} konnte nicht geprüft werden.").format(p0=1) in issues
-    assert tr("Keine Transparenz — Vektoren bleiben Vektoren") not in oks
+    assert tr("Keine Transparenz") not in oks
 
 
 def _vector_fixture():
@@ -1000,17 +1007,16 @@ def test_transparency_is_flattened_and_said_so_beforehand():
     try:
         for standard in ("x3", "x4"):
             settings.set_pdfx_standard(standard)
-            lines, _v = _preflight(src, checks, None, 300, null_progress())
-            reports[standard] = "\n".join(lines)
+            reports[standard] = _preflight(src, checks, None, 300, null_progress())
     finally:
         settings.set_pdfx_standard(previous)
 
-    assert "Transparenz auf 1" in reports["x3"], reports["x3"]
-    assert "Vektoren gehen dort verloren" in reports["x3"], reports["x3"]
-    assert "PROBLEME" in reports["x3"], "X-3 flattening was not raised as an issue"
-
-    assert "PDF/X-4 behält sie" in reports["x4"], reports["x4"]
-    assert "PROBLEME" not in reports["x4"], \
+    found, = reports["x3"].findings
+    assert found.kind == "bad", "X-3 flattening was not raised as an issue"
+    assert found.pages == (1,) and "Vektoren gehen dort verloren" in found.detail, found
+    found, = reports["x4"].findings
+    assert found.pages == (1,) and "PDF/X-4 behält sie" in found.detail, found
+    assert found.kind == "note", \
         "X-4 was warned about a cost it does not have"
 
     # And under X-3 it really is rasterised, which is what that warning is about.

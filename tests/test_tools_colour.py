@@ -13,6 +13,7 @@ from tools.panels.colour_profile import ColourProfilePanel
 from tools.panels.grayscale import GrayscalePanel, _grey_vector
 from tools.panels.preflight import PreflightPanel
 from tools.panels._colour import _hist_stats
+from PyQt6.QtWidgets import QApplication, QCheckBox
 from tests.support import FX, _TMP, _app, _brightest, _dispose, _open, _spin, _sync_async
 
 
@@ -194,8 +195,48 @@ def test_preflight_sees_a_tiny_colour_mark():
     p = PreflightPanel(); _sync_async(p); p.log.log = lambda *a, **k: None
     p.chk_colour.setChecked(True)
     p._run_action()
-    report = p.report.toPlainText()
-    assert "Farbseiten:" in report, f"the colour mark was missed:\n{report}"
+    found = [f for f in p.report.report.findings if f.title == "Farbseiten"]
+    assert found and found[0].pages == (1,), f"the colour mark was missed: {p.report.report}"
+
+
+def test_the_report_leads_to_the_pages_and_knows_when_it_is_old():
+    from tools.panels._report import Finding, Report
+    state = _open(FX["normal"])
+    p = PreflightPanel(); _sync_async(p)
+    try:
+        assert p._checks_side.isChecked() and not p._report_side.isEnabled()
+        assert not p.chk_size.isEnabled(), "any size: there is nothing to compare with"
+        for box in p._options.findChildren(QCheckBox):
+            box.setChecked(False)
+        assert not p.run_btn.isEnabled(), "a check without a question"
+        p.chk_enc.setChecked(True)
+        assert p.run_btn.isEnabled()
+        p._run_action()
+        assert p._report_side.isChecked() and p.run_btn.text() == "Erneut prüfen"
+        assert p.report.isVisibleTo(p) and not p._options.isVisibleTo(p)
+
+        before = p.report.document_state()
+        p.report.show_report(Report("a.pdf", 1, 5, (Finding("bad", "x", "", (2, 5)),), True), before)
+        chips = [chip for chip, _uid in p.report._chips]
+        assert [chip.text() for chip in chips] == ["2", "5"]
+        chips[1].click()
+        assert state.current_page == 4 and chips[1].isChecked() and not chips[0].isChecked()
+        assert not p.report._stale.isVisibleTo(p.report)
+
+        # The page manager moves page 5 to the front and drops page 2.
+        order = state.page_model.order
+        order.insert(0, order.pop(4)); del order[2]
+        state.history_changed.emit()
+        assert chips[1].text() == "1" and not chips[0].isEnabled()
+        assert p.report._stale.isVisibleTo(p.report), "an old report was shown as new"
+
+        p.report.copy_button.click()
+        assert "a.pdf" in QApplication.clipboard().text()
+        _open(FX["color"])
+        assert not p._report_side.isEnabled() and p._checks_side.isChecked()
+        assert p.run_btn.text() == "Prüfung starten"
+    finally:
+        _dispose(p)
 
 
 def _blackout_gs(inject_into_retry):

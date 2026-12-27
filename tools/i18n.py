@@ -1477,6 +1477,47 @@ _EN: dict[str, str] = {
     "{p0} Seiten werden umgewandelt.": "{p0} pages will be converted.",
     "Bereich ab Seite {p0}: jetzt die letzte Seite anklicken":
         "Range from page {p0}: now click the last page",
+    # The report of the press check
+    "Bericht": "Report", 
+    "Prüfung starten": "Start check", "Erneut prüfen": "Check again",
+    "Probleme": "Problems", "Hinweise": "Notes", "Bestanden": "Passed",
+    "1 Problem gefunden": "1 problem found",
+    "{p0} Probleme gefunden": "{p0} problems found",
+    "Keine Probleme gefunden": "No problems found",
+    "1 Seite geprüft": "1 page checked", "{p0} Seiten geprüft": "{p0} pages checked",
+    "1 Hinweis": "1 note", "{p0} Hinweise": "{p0} notes",
+    "Seiten {p0}": "Pages {p0}", "Seite {p0} zeigen": "Show page {p0}",
+    "und {p0} weitere": "and {p0} more",
+    "Nächste betroffene Seite zeigen": "Show the next page concerned",
+    "Seitdem wurde etwas geändert. Der Bericht kann veraltet sein.":
+        "Something was changed since. The report may be out of date.",
+    "Falsches Seitenformat": "Wrong page size",
+    "Seitenformat stimmt": "Page size is right",
+    "{p0} mm statt {p1} mm": "{p0} mm instead of {p1} mm",
+    "{p0}-mal Hochformat, {p1}-mal Querformat. Abweichend:":
+        "{p0} portrait, {p1} landscape. Different:",
+    "Ausrichtung einheitlich": "Uniform orientation",
+    "{p0} von {p1} Seiten": "{p0} of {p1} pages",
+    "Kein Anschnitt definiert": "No bleed defined",
+    "Endformat = Seitenformat": "Trim size = page size",
+    "Anschnitt fehlt auf einem Teil der Seiten": "Bleed is missing on some pages",
+    "Ohne TrimBox:": "Without a TrimBox:",
+    "Knapp, üblich sind 3 mm.": "Tight, 3 mm is usual.",
+    "Schriften nicht eingebettet": "Fonts not embedded",
+    "Bilder unter {p0} dpi": "Images below {p0} dpi",
+    "Niedrigste Auflösung: {p0} dpi": "Lowest resolution: {p0} dpi",
+    "Keine Transparenz": "No transparency",
+    "Vektoren bleiben Vektoren.": "Vectors stay vectors.",
+    "Transparenz": "Transparency",
+    "PDF/X-3 kann sie nicht darstellen. Diese Seiten werden beim Export in "
+    "Pixel umgewandelt, Vektoren gehen dort verloren, und es dauert länger.":
+        "PDF/X-3 cannot represent it. These pages become pixels on export, "
+        "their vectors are lost, and it takes longer.",
+    "PDF/X-4 behält sie, nichts wird gerastert.": "PDF/X-4 keeps it, nothing is rasterised.",
+    "Beim PDF/X-Export werden sie aufgelöst.": "The PDF/X export resolves them.",
+    "Ausgeschaltet, entfällt: {p0}": "Switched off, dropped: {p0}",
+    "Ebenen: {p0} sichtbar, {p1} ausgeschaltet": "Layers: {p0} visible, {p1} switched off",
+    "Keine Ebenen": "No layers",
     # Layout and its booklet side
     "Broschüre erstellen …": "Create booklet …",
     "{p0} Seiten auf 1 Bogen, beidseitig.": "{p0} pages on 1 sheet, double-sided.",

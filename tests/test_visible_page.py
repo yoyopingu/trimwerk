@@ -409,15 +409,14 @@ def test_preflight_measures_the_visible_page():
     checks = {k: False for k in (
         "size", "orient", "colour", "enc", "bleed", "fonts", "dpi", "trans", "layers")}
     checks["size"] = True
-    lines, _verdict = _preflight(src, checks, a4, 300, null_progress())
-    text = "\n".join(lines)
-    assert "595" not in text.split("PROBLEME")[-1] or "240" in text or "310" in text
-    assert any("pt !=" in line for line in lines), (
-        f"a cropped page was accepted as the full sheet:\n{text}")
+    report = _preflight(src, checks, a4, 300, null_progress())
+    wrong = report.of("bad")
+    assert [f.title for f in wrong] == ["Falsches Seitenformat"] and wrong[0].pages, (
+        f"a cropped page was accepted as the full sheet:\n{report}")
+    assert "210 × 297 mm statt" not in wrong[0].detail, "it measured the old sheet"
     # and an ordinary A4 still passes the same check
-    lines, verdict = _preflight(FX["normal"], checks, a4, 300, null_progress())
-    assert not any("pt !=" in line for line in lines), (
-        f"a plain A4 was rejected:\n" + "\n".join(lines) + "\n" + verdict)
+    report = _preflight(FX["normal"], checks, a4, 300, null_progress())
+    assert not report.of("bad"), f"a plain A4 was rejected:\n{report}"
 
 
 def test_preflight_size_accounts_for_user_unit():
@@ -435,26 +434,24 @@ def test_preflight_size_accounts_for_user_unit():
     checks["size"] = True
     # Measuring paper size should not require opening the raster renderer.
     with patch("tools.panels.preflight._open_pdf", side_effect=AssertionError("unexpected render")):
-        lines, verdict = _preflight(src, checks, A4, 300, null_progress())
-    assert any("pt !=" in line for line in lines), (lines, verdict)
-    lines, verdict = _preflight(src, checks, tuple(2 * v for v in A4), 300, null_progress())
-    assert not any("pt !=" in line for line in lines), (lines, verdict)
+        report = _preflight(src, checks, A4, 300, null_progress())
+    assert report.of("bad"), report
+    report = _preflight(src, checks, tuple(2 * v for v in A4), 300, null_progress())
+    assert not report.of("bad"), report
 
 
 def test_preflight_does_not_claim_unchecked_file_is_print_ready():
     checks = {k: False for k in (
         "size", "orient", "colour", "enc", "bleed", "fonts", "dpi", "trans", "layers")}
-    lines, verdict = _preflight(FX["normal"], checks, None, 300, null_progress())
-    assert "Keine wirksamen Prüfungen ausgewählt." in lines
-    assert verdict == "Keine wirksamen Prüfungen ausgewählt."
+    nothing = "Keine wirksamen Prüfungen ausgewählt."
+    run = lambda: _preflight(FX["normal"], checks, None, 300, null_progress())
+    assert run().verdict()[1] == nothing and nothing in "\n".join(run().lines())
     checks["size"] = True  # "Any size" has no target to compare against.
-    lines, verdict = _preflight(FX["normal"], checks, None, 300, null_progress())
-    assert verdict == "Keine wirksamen Prüfungen ausgewählt."
+    assert run().verdict()[1] == nothing
     checks["size"] = False
     checks["enc"] = True
-    lines, verdict = _preflight(FX["normal"], checks, None, 300, null_progress())
-    assert "Die ausgewählten Prüfungen haben keine Probleme gefunden." in lines
-    assert verdict == "BESTANDEN"
+    kind, title, _checked = run().verdict()
+    assert kind == "ok" and title == "Keine Probleme gefunden"
 
 
 def test_exporting_pages_as_images_uses_the_crop():

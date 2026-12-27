@@ -4,13 +4,16 @@ press, and report it rather than changing anything.
 """
 import os, gc, math
 from tools.render.document_cache import PDFIUM_LOCK as _pdfium_lock
-from PyQt6.QtWidgets import QVBoxLayout, QComboBox, QGroupBox, QCheckBox, QTextEdit
-from tools._base import BasePanel, make_label
+from PyQt6.QtWidgets import QButtonGroup, QCheckBox, QComboBox, QGroupBox, QVBoxLayout, QWidget
+from tools._base import BasePanel
+from tools.app_state import AppState
+from tools.controls import SegmentButton, Segments
 from tools.i18n import tr
-from tools.pagebox import _visible_size
+from tools.pagebox import MM_TO_PT, _visible_size
 from tools.panels._shared import _paper_sizes_pt, compact_number, row
 from tools.panels._colour import _colour_histogram, _hist_stats
 from tools.panels._prepress import MIN_PRESS_DPI
+from tools.panels._report import Finding, Report, ReportView
 from tools.render.document_cache import open_document as _open_pdf
 
 
@@ -22,8 +25,59 @@ class PreflightPanel(BasePanel):
     ICON, INK     = "check", "y"
     NEEDS_DOCUMENT = True
     SUBTITLE      = "Auf Drucktauglichkeit prüfen"
+    RUN_LABEL     = "Prüfung starten"
 
-    def build_ui(self, layout):
+    def _setup(self):
+        super()._setup()
+        self._checks_side = SegmentButton(tr("Prüfungen"))
+        self._report_side = SegmentButton(tr("Bericht"))
+        sides = QButtonGroup(self)
+        for button in (self._checks_side, self._report_side):
+            sides.addButton(button)
+        self._checks_side.setChecked(True)
+        self._report_side.toggled.connect(self._side_changed)
+        self._tool_header.layout().addSpacing(4)
+        self._tool_header.layout().addWidget(
+            Segments(self._checks_side, self._report_side, stretch=True))
+        state = AppState.get()
+        for signal in (state.pdf_changed, state.current_page_changed, state.history_changed):
+            signal.connect(self._sync_report)
+        self._sync_report()
+
+    def _side_changed(self, report):
+        self._options.setVisible(not report)
+        self.report.setVisible(report)
+        self.run_btn.setText(tr("Erneut prüfen") if report else tr(self.RUN_LABEL))
+        self._tool_scroll.verticalScrollBar().setValue(0)
+
+    def _sync_report(self, *_):
+        """A report is about one document, and only there can it be read."""
+        here = self.report.belongs_here()
+        self._report_side.setEnabled(here)
+        if not here:
+            self._checks_side.setChecked(True)
+        self.report.sync()
+
+    def _checks(self):
+        boxes = dict(size=self.chk_size, orient=self.chk_orient, colour=self.chk_colour,
+                     enc=self.chk_enc, bleed=self.chk_bleed, fonts=self.chk_fonts,
+                     dpi=self.chk_dpi, trans=self.chk_trans, layers=self.chk_layers)
+        return {name: box.isChecked() and box.isEnabled() for name, box in boxes.items()}
+
+    def _can_run(self):
+        return any(self._checks().values())
+
+    def _checks_changed(self, *_):
+        self.chk_size.setEnabled(self.size_combo.currentData() is not None)
+        if hasattr(self, "run_btn") and not getattr(self, "_async_running", False):
+            self.run_btn.setEnabled(self._can_run())
+
+    def build_ui(self, column):
+        self._options = QWidget()
+        self._options.setObjectName("subOption")
+        layout = QVBoxLayout(self._options)
+        layout.setContentsMargins(0, 0, 0, 0)
+        column.addWidget(self._options)
         cb=QGroupBox(tr("Prüfungen")); cl=QVBoxLayout(cb)
         self.size_combo=QComboBox(); self.size_combo.addItem(tr("Beliebige Größe"))
         for name, size in _paper_sizes_pt().items():
@@ -50,9 +104,13 @@ class PreflightPanel(BasePanel):
         self.chk_layers = QCheckBox(tr("Ebenen (OCG) auflisten"))
         self.chk_layers.setChecked(True); xl.addWidget(self.chk_layers)
         layout.addWidget(xb)
-        layout.addWidget(make_label(tr("Bericht:"), dim=True))
-        self.report=QTextEdit(); self.report.setReadOnly(True); self.report.setMinimumHeight(180)
-        self.report.setPlaceholderText(tr("Prüfung starten...")); layout.addWidget(self.report)
+        self.report = ReportView()
+        self.report.hide()
+        column.addWidget(self.report)
+        self.size_combo.currentIndexChanged.connect(self._checks_changed)
+        for box in self._options.findChildren(QCheckBox):
+            box.toggled.connect(self._checks_changed)
+        self._checks_changed()
 
     def _run_action(self):
         # The checks are read here; the page walk goes to a worker. It renders
@@ -61,37 +119,32 @@ class PreflightPanel(BasePanel):
         # window could not repaint. run_async also replaces the _preflighting
         # flag: it refuses a second run of its own accord.
         src = self.require_pdf()
-        checks = {
-            "size":   self.chk_size.isChecked(),
-            "orient": self.chk_orient.isChecked(),
-            "colour": self.chk_colour.isChecked(),
-            "enc":    self.chk_enc.isChecked(),
-            "bleed":  self.chk_bleed.isChecked(),
-            "fonts":  self.chk_fonts.isChecked(),
-            "dpi":    self.chk_dpi.isChecked(),
-            "trans":  self.chk_trans.isChecked(),
-            "layers": self.chk_layers.isChecked(),
-        }
+        checks, state = self._checks(), self.report.document_state()
+        name = os.path.basename(state[0] or src)
         target = self.size_combo.currentData()
 
         self.run_async(
-            lambda report: _preflight(src, checks, target, MIN_PRESS_DPI, report),
-            on_done=self._preflight_done,
+            lambda report: _preflight(src, checks, target, MIN_PRESS_DPI, report, name),
+            on_done=lambda result: self._preflight_done(result, state),
             busy_label="Prüfung läuft …",
             source_paths=(src,),
         )
         return None
 
-    def _preflight_done(self, result):
-        lines, verdict = result
-        self.report.setPlainText("\n".join(lines))
-        self.log.log(verdict)
+    def _preflight_done(self, result, state):
+        self.report.show_report(result, state)
+        self._sync_report()
+        if self.report.belongs_here():
+            self.log.clear_log()
+            self._report_side.setChecked(True)
+        else:   # another document was opened meanwhile
+            self.log.log(f"{result.name}: {result.verdict()[1]}")
 
 
 def _press_readiness(src, checks, min_dpi, report, page_count):
     """The half of the report that is about going on a press.
 
-    Returns (issues, oks). Separated from _preflight so the page-by-page walk
+    Returns the findings. Separated from _preflight so the page-by-page walk
     below is not interleaved with four independent document-wide questions —
     and so each of these can be read next to what it means for the job.
     """
@@ -102,13 +155,14 @@ def _press_readiness(src, checks, min_dpi, report, page_count):
     # will write, so the report reflects the setting in force rather than
     # warning about something X-4 handles.
     flattens = standard_of(AppSettings.get().pdfx_standard())[0] != "x4"
-    issues, oks = [], []
+    found = []
+    add = lambda *finding: found.append(Finding(*finding))
 
     # These four checks deliberately bound their page-tree walk; the verdict
     # must say when that leaves part of the document unexamined.
     if page_count > _prepress.MAX_PAGES and any(
             checks.get(name) for name in ("bleed", "fonts", "dpi", "trans")):
-        issues.append(tr(
+        add("bad", tr(
             "Druckvorstufenprüfungen nur auf den ersten {p0} von {p1} "
             "Seiten durchgeführt.").format(p0=_prepress.MAX_PAGES, p1=page_count))
 
@@ -121,11 +175,10 @@ def _press_readiness(src, checks, min_dpi, report, page_count):
             # Not an error: a flyer that ends at the paper edge has no bleed
             # and needs none. It is a fact the operator has to know, because
             # the export cannot invent one and neither can the shop.
-            oks.append(tr("Kein Anschnitt definiert — Endformat = Seitenformat"))
+            add("note", tr("Kein Anschnitt definiert"), tr("Endformat = Seitenformat"))
         elif untrimmed:
-            issues.append(tr('Anschnitt nur auf einem Teil der Seiten '
-                             '(ohne TrimBox: {p0})').format(
-                                 p0=", ".join(str(p) for p in untrimmed[:10])))
+            add("bad", tr("Anschnitt fehlt auf einem Teil der Seiten"), tr("Ohne TrimBox:"),
+                tuple(untrimmed))
         else:
             low, high = min(bleeds), max(bleeds)
             low_text = compact_number(low, 1)
@@ -134,81 +187,80 @@ def _press_readiness(src, checks, min_dpi, report, page_count):
                          p0=low_text, p1=compact_number(high, 1)))
             # 3 mm is the usual minimum a shop asks for; less than 2 mm leaves
             # nothing for the cutter's tolerance.
-            (oks if low >= 2.0 else issues).append(
-                where if low >= 2.0 else
-                tr('{p0} — knapp, üblich sind 3 mm').format(p0=where))
+            add(*(("ok", where) if low >= 2.0
+                  else ("bad", where, tr("Knapp, üblich sind 3 mm."))))
 
     if checks.get("fonts"):
         report(tr("Schriften …"))
         try:
             missing = _prepress.unembedded_fonts(src)
         except RuntimeError as exc:
-            issues.append(str(exc))
+            add("bad", str(exc))
         else:
             if missing:
-                issues.append(tr('Schriften nicht eingebettet: {p0}').format(
-                    p0=", ".join(missing[:6])))
+                add("bad", tr("Schriften nicht eingebettet"),
+                    ", ".join(missing[:12]) + (" …" if len(missing) > 12 else ""))
             else:
-                oks.append(tr("Alle Schriften eingebettet"))
+                add("ok", tr("Alle Schriften eingebettet"))
 
     if checks.get("dpi"):
         report(tr("Bildauflösung …"))
         try:
             low_res = _prepress.low_resolution_images(src, min_dpi)
         except RuntimeError as exc:
-            issues.append(str(exc))
+            add("bad", str(exc))
         else:
             if low_res:
-                issues.append(tr('Bilder unter {p0} dpi: {p1}').format(
-                    p0=min_dpi,
-                    p1=", ".join(tr('Seite {p0} ({p1} dpi)').format(p0=page, p1=dpi)
-                                 for page, dpi in low_res[:6])))
+                add("bad", tr('Bilder unter {p0} dpi').format(p0=min_dpi),
+                    tr('Niedrigste Auflösung: {p0} dpi').format(
+                        p0=min(dpi for _page, dpi in low_res)),
+                    tuple(dict.fromkeys(page for page, _dpi in low_res)))
             else:
-                oks.append(tr('Bildauflösung mindestens {p0} dpi').format(p0=min_dpi))
+                add("ok", tr('Bildauflösung mindestens {p0} dpi').format(p0=min_dpi))
 
     if checks.get("trans"):
         report(tr("Transparenz …"))
         try:
             pages = _prepress.transparent_pages(src)
         except RuntimeError as exc:
-            issues.append(str(exc))
+            add("bad", str(exc))
             pages = None
         if pages is None:
             pass
         elif not pages:
-            oks.append(tr("Keine Transparenz — Vektoren bleiben Vektoren"))
+            add("ok", tr("Keine Transparenz"), tr("Vektoren bleiben Vektoren."))
         elif flattens:
             # Only a problem under X-3, which is PDF 1.3 and has no
             # transparency: those pages get rendered to pixels, which is both
             # the quality cost and where the minutes go. Said before the
             # export rather than discovered after it.
-            issues.append(tr(
-                'Transparenz auf {p0} Seite(n) — PDF/X-3 kann sie nicht '
-                'darstellen, diese Seiten werden in Pixel umgewandelt '
-                '(Vektoren gehen dort verloren) und der Export dauert '
-                'entsprechend länger: {p1}').format(
-                    p0=len(pages), p1=", ".join(str(p) for p in pages[:10])))
+            add("bad", tr("Transparenz"), tr(
+                "PDF/X-3 kann sie nicht darstellen. Diese Seiten werden beim Export in "
+                "Pixel umgewandelt, Vektoren gehen dort verloren, und es dauert länger."),
+                tuple(pages))
         else:
-            oks.append(tr(
-                'Transparenz auf {p0} Seite(n) — PDF/X-4 behält sie, '
-                'nichts wird gerastert').format(p0=len(pages)))
+            add("note", tr("Transparenz"), tr("PDF/X-4 behält sie, nichts wird gerastert."),
+                tuple(pages))
 
     if checks.get("layers"):
         on, off = _prepress.layer_summary(src)
         if on or off:
-            oks.append(tr('Ebenen: {p0} sichtbar, {p1} ausgeschaltet — beim '
-                          'PDF/X-Export wird beides aufgelöst').format(
-                              p0=len(on), p1=len(off)))
-            for name in off[:6]:
-                oks.append(tr('   ✗ {p0} — ausgeschaltet, entfällt').format(p0=name))
-    return issues, oks
+            detail = tr("Beim PDF/X-Export werden sie aufgelöst.")
+            if off:
+                detail += " " + tr("Ausgeschaltet, entfällt: {p0}").format(
+                    p0=", ".join(off[:12]) + (" …" if len(off) > 12 else ""))
+            add("note", tr("Ebenen: {p0} sichtbar, {p1} ausgeschaltet").format(
+                p0=len(on), p1=len(off)), detail)
+        else:
+            add("ok", tr("Keine Ebenen"))
+    return found
 
 
-def _preflight(src, checks, target, min_dpi, report):
+def _preflight(src, checks, target, min_dpi, report, name=None):
     """Walk the document and describe what would go wrong at the press.
 
-    Returns (report lines, one-line verdict). Plain data only — the panel puts
-    it on screen back on the GUI thread.
+    Returns a Report. Plain data only — the panel puts it on screen back on the
+    GUI thread. `name` is what the document is called where `src` is a copy.
     """
     from pypdf import PdfReader
     active_checks = any(enabled for name, enabled in checks.items()
@@ -231,11 +283,12 @@ def _preflight(src, checks, target, min_dpi, report):
             except Exception as e:
                 raise RuntimeError(tr("PDFium-Fehler beim Öffnen: {p0}").format(p0=e))
         try:
-            n = len(reader.pages); issues = []; oks = []
+            n = len(reader.pages); found = []
+            add = lambda *finding: found.append(Finding(*finding))
             if checks["enc"]:
-                if reader.is_encrypted: issues.append(tr("PDF ist passwortgeschützt"))
-                else: oks.append(tr("Nicht verschlüsselt"))
-            orients = []; colour_pages = []
+                if reader.is_encrypted: add("bad", tr("PDF ist passwortgeschützt"))
+                else: add("ok", tr("Nicht passwortgeschützt"))
+            orients = []; colour_pages = []; wrong_size = {}
             for i in range(n):
                 report(tr('Seite {i} / {total}…').format(i=i + 1, total=n))
                 page = reader.pages[i]
@@ -255,8 +308,8 @@ def _preflight(src, checks, target, min_dpi, report):
                     tw, th = target
                     if not ((abs(pw-tw) < 5 and abs(ph-th) < 5)
                             or (abs(pw-th) < 5 and abs(ph-tw) < 5)):
-                        issues.append(tr('Seite {p0}: {p1:.0f}x{p2:.0f}pt != {p3:.0f}x{p4:.0f}pt').format(
-                            p0=i + 1, p1=pw, p2=ph, p3=tw, p4=th))
+                        measured = f"{pw / MM_TO_PT:.0f} × {ph / MM_TO_PT:.0f}"
+                        wrong_size.setdefault(measured, []).append(i + 1)
                 if checks["colour"]:
                     with _pdfium_lock:
                         pil = doc[i].render(scale=0.4).to_pil().convert("RGB")
@@ -270,26 +323,31 @@ def _preflight(src, checks, target, min_dpi, report):
                     # ~6x faster than scale=1 on heavy vector pages.
                     if _hist_stats(_colour_histogram(pil), 20)[0] > 20:
                         colour_pages.append(i + 1)
+            if checks["size"] and target and wrong_size:
+                sizes = ", ".join(list(wrong_size)[:4]) + (" …" if len(wrong_size) > 4 else "")
+                add("bad", tr("Falsches Seitenformat"), tr("{p0} mm statt {p1} mm").format(
+                    p0=sizes, p1=f"{target[0] / MM_TO_PT:.0f} × {target[1] / MM_TO_PT:.0f}"),
+                    tuple(sorted(page for pages in wrong_size.values() for page in pages)))
+            elif checks["size"] and target:
+                add("ok", tr("Seitenformat stimmt"))
             if checks["orient"] and orients:
-                if len(set(orients)) > 1: issues.append(tr("Gemischte Ausrichtungen"))
-                else: oks.append(tr("Einheitlich: {p0}").format(
-                    p0=tr('Hochformat') if orients[0] == 'H' else tr('Querformat')))
+                kinds = {kind: tuple(i + 1 for i, seen in enumerate(orients) if seen == kind)
+                         for kind in "HQ"}
+                if kinds["H"] and kinds["Q"]:
+                    add("bad", tr("Gemischte Ausrichtungen"), tr(
+                        "{p0}-mal Hochformat, {p1}-mal Querformat. Abweichend:").format(
+                            p0=len(kinds["H"]), p1=len(kinds["Q"])),
+                        min(kinds["Q"], kinds["H"], key=len))
+                else:
+                    add("ok", tr("Ausrichtung einheitlich"),
+                        tr("Hochformat") if kinds["H"] else tr("Querformat"))
             if checks["colour"]:
-                if colour_pages: issues.append(
-                    tr('Farbseiten: {p0}').format(p0=colour_pages[:10]))
-                else: oks.append(tr("Keine Farbseiten erkannt"))
-            press_issues, press_oks = _press_readiness(src, checks, min_dpi, report, n)
-            issues += press_issues
-            oks += press_oks
-            lines = [tr('BERICHT -- {p0}').format(p0=os.path.basename(src)),
-                     tr('Seiten: {p0}  |  {p1} KB').format(
-                         p0=n, p1=os.path.getsize(src) // 1024), ""]
-            if issues: lines += [tr('PROBLEME ({p0}):').format(p0=len(issues))] + [f"  x  {x}" for x in issues] + [""]
-            elif active_checks:
-                lines.append(tr("Die ausgewählten Prüfungen haben keine Probleme gefunden."))
-            else:
-                lines.append(tr("Keine wirksamen Prüfungen ausgewählt."))
-            if oks: lines += [tr("BESTANDEN:")] + [f"  v  {x}" for x in oks]
+                if colour_pages:
+                    add("note", tr("Farbseiten"), tr("{p0} von {p1} Seiten").format(
+                        p0=len(colour_pages), p1=n), tuple(colour_pages))
+                else:
+                    add("ok", tr("Keine Farbseiten erkannt"))
+            found += _press_readiness(src, checks, min_dpi, report, n)
         finally:
             if doc is not None:
                 with _pdfium_lock:
@@ -299,7 +357,5 @@ def _preflight(src, checks, target, min_dpi, report):
             reader.close()
         finally:
             gc.collect(); gc.enable()
-    verdict = (tr('FEHLER ({p0} Problem(e))').format(p0=len(issues)) if issues
-               else tr("BESTANDEN") if active_checks
-               else tr("Keine wirksamen Prüfungen ausgewählt."))
-    return lines, verdict
+    return Report(name or os.path.basename(src), os.path.getsize(src) // 1024, n,
+                  tuple(found), active_checks)
