@@ -19,7 +19,8 @@ from tools.theme import _TV
 # A message longer than this would push the options out of the column.
 MAX_CHARS, MAX_LINES = 260, 5
 
-_SIGNS = {"ok": ("tick", "ok"), "bad": ("warn", "bad"), "info": ("note", "info")}
+_SIGNS = {"ok": ("tick", "ok"), "bad": ("warn", "bad"), "info": ("note", "info"),
+          "ask": ("note", "acc")}
 
 
 def show_details(parent, text, title=None):
@@ -51,7 +52,7 @@ def show_details(parent, text, title=None):
         dialog.deleteLater()
 
 
-class _Sign(QWidget):
+class Sign(QWidget):
     """The sign in front of the text; it turns while something is running."""
 
     def __init__(self):
@@ -115,7 +116,7 @@ class MessageLine(QWidget):
         row = QHBoxLayout(self)
         row.setContentsMargins(12, 8, 6, 8)
         row.setSpacing(8)
-        self._sign = _Sign()
+        self._sign = Sign()
         row.addWidget(self._sign, 0, Qt.AlignmentFlag.AlignTop)
         self._label = QLabel()
         self._label.setObjectName("messageText")

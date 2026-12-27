@@ -700,7 +700,7 @@ def test_failed_pdf_save_as_does_not_delete_existing_destination():
         try:
             with patch('tools.viewer.panel.QFileDialog.getSaveFileName', return_value=(destination, '')), \
                  patch.object(tab, 'save_to', side_effect=OSError('disk full')):
-                with patch.object(QMessageBox, 'warning') as warning:
+                with patch('tools.viewer.panel.ask', return_value='') as warning:
                     viewer._save_as_current()
                 warning.assert_called_once()
             assert Path(destination).read_bytes() == b'existing document'

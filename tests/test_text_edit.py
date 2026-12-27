@@ -9,7 +9,6 @@ import pymupdf
 from PIL import Image
 from PyQt6.QtCore import QPoint, Qt
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QMessageBox
 from pypdf import PdfReader, PdfWriter
 from reportlab.pdfgen.canvas import Canvas
 
@@ -387,7 +386,7 @@ def test_draft_on_the_page_survives_closing_and_applies_color_and_size():
         assert tab.model.foreign_src
         assert single._quick_crop_undo.count() == 1
         assert single.has_unsaved_text()
-        with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Cancel):
+        with patch("tools.viewer.panel.ask", return_value=""):
             assert not viewer.can_close(0)
         single._quick_crop_undo.undo()
         assert not single.has_unsaved_text()
@@ -400,7 +399,7 @@ def test_draft_on_the_page_survives_closing_and_applies_color_and_size():
         assert region["text"] == "Check these words"
         assert region["details"] == [[18, 0x009966], [14, 0]], region
         assert all(run[1] == "Times" for run in region["runs"]), region
-        with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Save):
+        with patch("tools.viewer.panel.ask", return_value="save"):
             assert viewer.can_close(0)
         assert not single.has_unsaved_text()
         saved = run_text_edit(Job(lambda _job: None), (source, 0, 0))

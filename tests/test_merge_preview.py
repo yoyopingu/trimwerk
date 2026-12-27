@@ -298,12 +298,8 @@ def test_merge_refuses_ambiguous_form_field_names():
         try:
             viewer.show_merge_tab(paths)
             widget = viewer.tabs.currentWidget()
-            # The reason is also shown in a message box, which would wait for a
-            # click nobody makes here.
-            with patch('tools.viewer.panel.QMessageBox.warning') as box:
-                widget._confirm()
-                assert _wait_for(lambda: box.called, timeout=10.0)
-            assert 'customer' in box.call_args.args[2], box.call_args
+            widget._confirm()
+            assert _wait_for(lambda: not widget._busy, timeout=10.0)
             assert 'customer' in widget.log.toPlainText()
             assert isinstance(viewer.tabs.currentWidget(), MergeOrderWidget)
             assert not widget._busy
@@ -1219,7 +1215,7 @@ def test_preview_reports_files_it_could_not_convert():
     """A file that fails to convert is dropped from the merge. The user has to
     be told which one, or they get a document quietly missing pages — the
     removed chooser dialog was the only thing that ever showed those errors."""
-    from PyQt6.QtWidgets import QMessageBox
+    from unittest.mock import patch
     from tools.viewer.panel import PageViewerPanel
     from tools.viewer.merge import MergeOrderWidget
     broken = os.path.join(_TMP, "broken.png")
@@ -1230,20 +1226,22 @@ def test_preview_reports_files_it_could_not_convert():
     vp = PageViewerPanel(); vp.resize(900, 600); vp.show()
     vp.show_merge_tab(paths)
     _app.processEvents()
-    warned = []
-    orig = QMessageBox.warning
-    QMessageBox.warning = staticmethod(lambda *a, **k: warned.append(a))
-    try:
-        vp.tabs.currentWidget()._confirm()
+    widget = vp.tabs.currentWidget()
+    with patch("tools.viewer.panel.ask", return_value="") as asked:
+        widget._confirm()
+        assert _settle(vp, lambda: asked.called and not widget._busy)
+    assert "broken.png" in asked.call_args.args[2], asked.call_args
+    assert vp.tabs.currentWidget() is widget, "declined, so the list stays"
+    assert widget._grid._selected == {1}, "the file in question is selected"
+    assert "broken.png" in widget.log.toPlainText()
+
+    with patch("tools.viewer.panel.ask", return_value="go on"):
+        widget._confirm()
         assert _settle(vp, lambda: not any(isinstance(vp.tabs.widget(i), MergeOrderWidget)
                                            for i in range(vp.tabs.count()))), \
             "the merge never completed"
-    finally:
-        QMessageBox.warning = orig
     out = vp.tabs.currentWidget().pdf_path
     assert len(PdfReader(out, strict=False).pages) == 6, "the good files must still merge"
-    assert warned, "the unconvertible file was dropped without a word"
-    assert "broken.png" in " ".join(str(x) for x in warned[0]), warned[0]
     _dispose(vp)
 
 

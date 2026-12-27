@@ -81,6 +81,7 @@ from tools.panels.crop_resize import CropResizePanel
 # threads are running — segfaults inside the import machinery. Importing it now
 # is the ordering that works.
 import tools.app as MAIN                                            # noqa: F401
+from tools.ask import Question
 
 
 MM = 2.8346456693
@@ -259,12 +260,18 @@ def _sync_async(panel):
     panel.run_async = run
 
 
+def _nobody_answers(question):
+    # Nobody sits in front of a test: a window that waits would hang it.
+    raise AssertionError(f"asked without an answer: {question.windowTitle()} {question.buttons}")
+
+
+Question.exec = _nobody_answers
+
+
 def _close_unsaved(viewer, index=0):
     """Close a tab whose pages a test has edited, giving the edits up."""
     from unittest.mock import patch
-    from PyQt6.QtWidgets import QMessageBox
-    with patch.object(QMessageBox, "question",
-                      return_value=QMessageBox.StandardButton.Discard):
+    with patch("tools.viewer.panel.ask", return_value="discard"):
         viewer._close_tab(index)
 
 

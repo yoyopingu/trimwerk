@@ -156,6 +156,39 @@ def test_the_popup_cancel_button_stops_the_job():
         _app.processEvents()
 
 
+def test_the_print_window_steps_aside_and_returns_with_its_settings():
+    from PyQt6.QtCore import QTimer
+    from tools.printing import dialog
+    tab, dlg = _print_dialog()
+    seen = []
+    try:
+        assert _wait_for(dlg._preview.ready_for_print)
+        dlg.printer_combo.setCurrentIndex(dlg.printer_combo.findData(dialog.PDF_PRINTER))
+        dlg._ask_print_pdf_path = lambda: os.path.join(_TMP, "aside.pdf")
+        dlg.reverse_check.setChecked(True)
+
+        def send():
+            dlg._do_print()
+            seen.append((dlg.isVisible(), dlg._progress.isVisible()))
+            deliver = submit.call_args.kwargs["on_data"]
+            deliver(("status", (tr("Sende an Drucker…"),)))
+            seen.append(dlg._job_progress.value())
+            deliver(("failed", ("no answer",)))
+            seen.append((dlg.isVisible(), dlg._progress, dlg.reverse_check.isChecked(),
+                         dlg.status_lbl.text()))
+            QTimer.singleShot(0, dlg.reject)
+
+        with mock.patch.object(dialog, "submit") as submit:
+            QTimer.singleShot(0, send)
+            dlg.exec()      # goes on while the window is hidden, ends when it is closed
+        assert seen == [(False, True), 95, (True, None, True, "no answer")], seen
+    finally:
+        dlg.close()
+        dlg.deleteLater()
+        tab.deleteLater()
+        _app.processEvents()
+
+
 def test_the_popup_escape_cancels_like_the_button():
     """Esc on the popup used to hide it — and the Abbrechen button lives
     inside the popup, so the gesture removed the only way out. Esc now

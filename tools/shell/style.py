@@ -151,6 +151,7 @@ QLabel#appVersion {{
 /* ── List of tools ────────────────────────────────────────── */
 QScrollArea#navScroll, QWidget#navList {{ background: {c["panel"]}; }}
 QFrame#toolGroupLine {{ background: {c["line"]}; border: none; max-height: 1px; }}
+QLabel#questionHeading {{ font-size: 15px; font-weight: 600; }}
 QLabel#toolTitle {{ font-size: 15px; font-weight: 600; }}
 QWidget#messageLine {{
     background: {c["panel"]};

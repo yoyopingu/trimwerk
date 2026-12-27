@@ -67,10 +67,9 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(100, lambda: self._open_multi(open_files))
 
     def closeEvent(self, event):
-        for index in range(self.viewer.tabs.count()):
-            if not self.viewer.can_close(index):
-                event.ignore()
-                return
+        if not self.viewer.can_close_all():
+            event.ignore()
+            return
         super().closeEvent(event)
 
     def open_paths(self, paths, activation_token=""):

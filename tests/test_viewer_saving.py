@@ -55,9 +55,16 @@ def test_a_failed_save_is_reported_and_keeps_the_changes():
         for save in (viewer._save_current, viewer._save_as_current):
             with patch.object(tab, "save_to", side_effect=OSError("disk full")), \
                  _picking(os.path.join(_TMP, "save_fails_as.pdf")), \
-                 patch.object(QMessageBox, "warning") as warning:
+                 patch("tools.viewer.panel.ask", return_value="") as asked:
                 save()
-            assert "disk full" in warning.call_args.args[2]
+            assert "disk full" in asked.call_args.args[2]
+            # The other way out: under a name of its own.
+            with patch.object(tab, "save_to", side_effect=[OSError(28, "full"), OSError(13, "no")]), \
+                 _picking(os.path.join(_TMP, "save_fails_as.pdf")), \
+                 patch("tools.viewer.panel.ask", side_effect=["elsewhere", ""]) as asked:
+                save()
+            assert asked.call_count == 2
+            assert "OSError" in asked.call_args_list[0].kwargs["details"]
             assert tab.model.is_modified()
 
 
@@ -88,19 +95,62 @@ def test_closing_asks_about_page_changes_and_only_about_those():
     with _viewer("close_asks.pdf") as (viewer, [tab]):
         original = _page_labels(tab.pdf_path)
         tab.model.order.reverse()
-        with patch.object(QMessageBox, "question", return_value=ANSWER.Cancel):
+        with patch("tools.viewer.panel.ask", return_value=""):
             viewer._close_tab(0)
         assert viewer.tabs.count() == 1
-        with patch.object(QMessageBox, "question", return_value=ANSWER.Save):
+        with patch("tools.viewer.panel.ask", return_value="save"):
             assert viewer.can_close(0)
         assert _page_labels(tab.pdf_path) == original[::-1]
-        with patch.object(QMessageBox, "question") as question:
+        with patch("tools.viewer.panel.ask") as question:
             tab._build_manage_once()
             tab._manage_panel.grid.rotate_selected(90)
             tab._manage_panel._undo()
             viewer._close_tab(0)
         question.assert_not_called()
         assert viewer.tabs.count() == 0
+
+
+def test_closing_the_window_asks_once_for_all_documents():
+    with _viewer("all_a.pdf", "all_b.pdf", "all_c.pdf") as (viewer, tabs):
+        asks = lambda answer: patch("tools.viewer.panel.ask", return_value=answer)
+        with asks("") as asked:
+            assert viewer.can_close_all()
+        asked.assert_not_called()
+        originals = [_page_labels(tab.pdf_path) for tab in tabs]
+        for tab in tabs[:2]:
+            tab.model.order.reverse()
+        with asks("") as asked:
+            assert not viewer.can_close_all()
+        asked.assert_called_once()
+        assert "all_a.pdf" in asked.call_args.args[2] and "all_b.pdf" in asked.call_args.args[2]
+        assert "all_c.pdf" not in asked.call_args.args[2]
+        with asks("discard"):
+            assert viewer.can_close_all()
+        assert _page_labels(tabs[0].pdf_path) == originals[0]
+        # One that cannot be saved keeps the window open, whatever was answered.
+        with patch.object(tabs[1], "save_to", side_effect=OSError("disk full")), \
+             patch("tools.viewer.panel.ask", side_effect=["save", ""]):
+            assert not viewer.can_close_all()
+        assert _page_labels(tabs[0].pdf_path) == originals[0][::-1]
+        with asks("save") as asked:
+            assert viewer.can_close_all()
+        assert "all_b.pdf" in asked.call_args.args[1], "only one is left to ask about"
+        assert _page_labels(tabs[1].pdf_path) == originals[1][::-1]
+
+
+def test_the_question_window_answers_with_the_key_of_its_button():
+    from PyQt6.QtTest import QTest
+    from PyQt6.QtCore import Qt
+    from tools.ask import Question
+    answers = [("discard", "Nicht speichern"), ("", "Abbrechen"), ("save", "Speichern")]
+    for press, expected in ((lambda q: q.buttons["discard"].click(), "discard"),
+                            (lambda q: QTest.keyClick(q, Qt.Key.Key_Return), "save"),
+                            (lambda q: QTest.keyClick(q, Qt.Key.Key_Escape), "")):
+        question = Question(None, "Speichern?", "Sonst ist es weg.", answers, details="mehr")
+        question.show()
+        press(question)
+        assert not question.isVisible() and question.answer == expected
+        question.deleteLater()
 
 
 def test_saving_leaves_the_pages_other_tabs_took_from_the_file():
@@ -181,12 +231,10 @@ def test_status_messages_reach_the_screen():
 def test_a_merge_that_cannot_be_assembled_can_be_tried_again():
     with _viewer() as (viewer, _tabs):
         widget = viewer.show_merge_tab([FX["normal"], FX["single"]])
-        with patch("tools.multi_open.merge_documents", side_effect=OSError("disk full")), \
-             patch.object(QMessageBox, "warning") as warning:
+        with patch("tools.multi_open.merge_documents", side_effect=OSError("disk full")):
             widget._confirm()
             assert _wait_for(lambda: not widget._busy)
         assert "disk full" in widget.log.toPlainText()
-        assert "disk full" in warning.call_args.args[2]
         widget._confirm()
         assert _wait_for(lambda: viewer._current() is not None, timeout=10)
         assert viewer.tabs.count() == 1

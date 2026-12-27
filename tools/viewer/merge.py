@@ -925,6 +925,10 @@ class MergeOrderWidget(QWidget):
         self._pick({place for place, path in enumerate(self._grid.get_paths())
                     if wanted(place, path)})
 
+    def select_paths(self, paths):
+        wanted = set(paths)
+        self._select_where(lambda _place, path: path in wanted)
+
     def _pick(self, places):
         grid = self._grid
         grid._selected = set(places)

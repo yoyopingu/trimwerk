@@ -11,7 +11,8 @@ import weakref
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
                              QLabel, QFrame, QApplication, QDialog,
                              QProgressBar, QMessageBox)
-from PyQt6.QtCore import Qt, pyqtSignal, QTimer
+from PyQt6.QtCore import QEventLoop, Qt, QTimer, pyqtSignal
+from tools.app_state import AppState
 from tools.i18n import tr
 from tools.jobs import cancel_owner, submit
 from tools.pdf_access import submit_with_unlocked_sources
@@ -85,6 +86,20 @@ class PrintDialog(QDialog):
     Verwendet Qt QPrinter wenn verfügbar, sonst Ghostscript/lp als Fallback.
     """
 
+    _stepped_aside = False          # hidden while its job is on the way
+
+    def exec(self):
+        """Like QDialog.exec(), but hiding the window does not end it.
+
+        The window steps aside while its job is sent and comes back if that
+        fails. Qt's own exec() returns as soon as the dialog is hidden, and the
+        caller deletes the dialog then, with the job still running."""
+        loop = QEventLoop()
+        self.finished.connect(loop.quit)
+        self.show()
+        loop.exec()
+        return self.result()
+
     def done(self, result_code):
         """Close down the background work this dialog started.
 
@@ -153,6 +168,8 @@ class PrintDialog(QDialog):
 
     def showEvent(self, event):
         super().showEvent(event)
+        if self._stepped_aside:
+            return                  # back again, as large as it was left
         # Two passes. The first runs as soon as we are on screen. The second
         # waits until the window manager has reported the real title-bar
         # height — on the first pass that height is often still zero, and
@@ -1554,28 +1571,30 @@ class PrintDialog(QDialog):
             self._on_print_failed(tr("Druckfehler:") + "\n" + str(exc))
 
     def _show_print_progress(self):
-        # Keep job progress visible while the second bar follows the current page.
-        self._progress = _ProgressPopup(self, self._cancel_print_job)
+        """A small window takes the place of this one while the job is sent."""
+        self._progress = _ProgressPopup(self.parentWidget() and self.parentWidget().window(),
+                                        self._cancel_print_job)
         self._progress.setWindowTitle(tr("Drucken"))
-        self._progress.setWindowModality(Qt.WindowModality.WindowModal)
+        self._progress.setWindowModality(Qt.WindowModality.ApplicationModal)
         self._progress.setWindowFlag(Qt.WindowType.WindowCloseButtonHint, False)
         progress_layout = QVBoxLayout(self._progress)
+        progress_layout.setContentsMargins(20, 18, 20, 16)
+        progress_layout.setSpacing(12)
         self._progress_label = QLabel(tr("Druckauftrag wird vorbereitet…"))
         self._progress_label.setWordWrap(True)
         self._progress_label.setTextFormat(Qt.TextFormat.PlainText)
+        # Room for two lines, so that a long stage does not move the bar.
+        self._progress_label.setMinimumHeight(2 * self._progress_label.fontMetrics().lineSpacing())
+        self._progress_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom)
         progress_layout.addWidget(self._progress_label)
         self._job_progress = QProgressBar()
         self._job_progress.setAccessibleName(tr("Fortschritt des Druckauftrags"))
-        self._job_progress.setFormat(tr("Druckauftrag: %p%"))
-        self._job_progress.setValue(0)
+        self._job_progress.setTextVisible(False)
+        self._job_progress.setFixedHeight(8)
+        self._job_progress.setRange(0, 0)       # busy until the first page is counted
         progress_layout.addWidget(self._job_progress)
-        self._page_progress = QProgressBar()
-        self._page_progress.setRange(0, 0)
-        self._page_progress.setAccessibleName(tr("Fortschritt der aktuellen Seite"))
-        self._page_progress.setFormat(tr("Aktuelle Seite: %v/%m Schritte"))
-        progress_layout.addWidget(self._page_progress)
         # A job used to be uncancellable once it had started: the popup is
-        # window-modal without a close button, and the disabled dialog stayed
+        # modal without a close button, and the disabled dialog stayed
         # until the job ended on its own — minutes on a large Ghostscript job.
         # Abbrechen stops the job and clears the busy state, and the popup's
         # Esc does the same (see _ProgressPopup); a cancelled job delivers no
@@ -1583,11 +1602,24 @@ class PrintDialog(QDialog):
         progress_buttons = QHBoxLayout()
         progress_buttons.addStretch()
         self._progress_cancel = QPushButton(tr("Abbrechen"))
+        self._progress_cancel.setObjectName("secondaryBtn")
         self._progress_cancel.clicked.connect(self._cancel_print_job)
         progress_buttons.addWidget(self._progress_cancel)
         progress_layout.addLayout(progress_buttons)
         self._progress.setMinimumWidth(420)
         self._progress.show()
+        if self.isVisible():
+            self._place = self.pos()
+            self._stepped_aside = True
+            self.hide()
+
+    def _step_back(self):
+        """The job was stopped or failed: here are the settings again."""
+        if self._stepped_aside:
+            self.move(self._place)
+            self.show()
+            self._stepped_aside = False
+            self.activateWindow()
 
     def _on_print_status(self, update):
         if self._print_cancelled:
@@ -1605,24 +1637,22 @@ class PrintDialog(QDialog):
             return
 
         self._progress_label.setText(msg)
-        if isinstance(update, PageProgress) and update.steps:
-            self._page_progress.setRange(0, update.steps)
-            self._page_progress.setValue(update.completed)
-        else:
-            self._page_progress.setRange(0, 0)
         if isinstance(update, PageProgress):
             start, end = {"collect": (0, 20), "layout": (25, 45),
                           "normalize": (45, 80), "render": (45, 80),
                           "output": (80, 95)}[update.phase]
             finished = update.position - 1 + update.completed / max(1, update.steps)
             pct = start + int((end - start) * finished / update.total)
-            self._job_progress.setValue(max(self._job_progress.value(), pct))
+            self._set_job_progress(max(self._job_progress.value(), pct))
         elif update == tr("Sende an Drucker…"):
-            self._job_progress.setValue(95)
+            self._set_job_progress(95)
         # Repaint also during synchronous Qt drawing on the GUI thread.
         # Avoid pumping events in the middle of a native printer call.
         self._progress.repaint()
-        self._page_progress.repaint()
+
+    def _set_job_progress(self, percent):
+        self._job_progress.setRange(0, 100)
+        self._job_progress.setValue(percent)
 
     def _close_progress(self):
         if self._progress is not None:
@@ -1635,9 +1665,12 @@ class PrintDialog(QDialog):
         reporter = getattr(self, "_print_reporter", None)
         if reporter is not None:
             if not reporter.cancel():
-                self.status_lbl.setText(tr(
-                    "Der Druckauftrag wird bereits übergeben und kann nicht "
-                    "mehr abgebrochen werden."))
+                message = tr("Der Druckauftrag wird bereits übergeben und kann nicht "
+                             "mehr abgebrochen werden.")
+                self.status_lbl.setText(message)
+                if self._progress is not None:
+                    self._progress_label.setText(message)
+                    self._progress_cancel.setEnabled(False)
                 return
         elif self._print_job is not None:
             self._print_job.cancel()
@@ -1646,6 +1679,7 @@ class PrintDialog(QDialog):
         self._close_progress()
         self._set_printing(False)
         self.status_lbl.setText(tr("Druckauftrag abgebrochen."))
+        self._step_back()
 
     def _on_print_failed(self, msg):
         if self._print_cancelled:
@@ -1654,6 +1688,10 @@ class PrintDialog(QDialog):
         self._close_progress()
         self.status_lbl.setText(msg)
         self._set_printing(False)   # keep the dialog open so the user can retry
+        self._step_back()
+        # Enter must not send the job a second time: a printer that did not
+        # answer may have taken it all the same.
+        self.cancel_btn.setFocus()
 
     def _finish(self, pages, copies, skipped, dropped=None):
         # A cancelled job delivers no result; this guard is for the race
@@ -1721,8 +1759,10 @@ class PrintDialog(QDialog):
             self._progress_label.setText(
                 tr("Fertig — PDF gespeichert.") if self._is_pdf_printer()
                 else tr("Fertig — an Drucker gesendet."))
-            self._job_progress.setValue(100)
-            self._page_progress.hide()
+            self._set_job_progress(100)
+            self._progress_cancel.setEnabled(False)
+        # What was sent is still to be read when both windows are gone.
+        AppState.get().status_message.emit(msg)
         # Briefly show 100 %, then close the popup AND the print dialog.
         QTimer.singleShot(600, self._after_print_close)
 
