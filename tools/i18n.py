@@ -1934,22 +1934,27 @@ _EN: dict[str, str] = {
         "This font style is unavailable or cannot be embedded. Choose another font.",
     "Übernehmen": "Apply",
     "Textbereiche werden gesucht …": "Finding text areas …",
-    "In einen Text klicken, um ihn zu bearbeiten. Textfelder am Rand anfassen, um sie zu verschieben, Bilder und Grafiken direkt. Daneben ein Rechteck aufziehen, um mehrere auszuwählen.":
-        "Click into a text to edit it. Take text fields by their edge to move them, images and drawings anywhere. Drag a rectangle beside them to select several.",
+    "Text anklicken und schreiben. Bilder und Formen anklicken und ziehen. Ein Rechteck daneben wählt mehrere aus.":
+        "Click text and write. Click images and shapes and drag them. A rectangle beside them selects several.",
+    "Wörter markieren, um nur sie zu ändern. Ein Klick daneben übernimmt, Esc verwirft.":
+        "Select words to change only those. A click elsewhere applies, Esc discards.",
+    "Textfeld ausgewählt. Ziehen verschiebt es, der runde Griff dreht. Ein Klick hinein öffnet es zum Schreiben.":
+        "Text field selected. Drag to move it, the round handle turns it. Click into it to write.",
+    "Ziehen verschiebt, Umschalt hält gerade. Die Griffe ändern die Größe, der runde Griff dreht.":
+        "Drag to move, Shift keeps it straight. The handles change the size, the round one turns.",
+    "{n} Elemente ausgewählt. Ziehen verschiebt sie zusammen, die Ecken ändern die Größe, der runde Griff dreht.":
+        "{n} elements selected. Drag to move them together, the corners change the size, the round handle turns.",
+    "Seite geändert. Mit Strg+S speichern.": "Page changed. Save with Ctrl+S.",
+    "Bild und Form": "Image and shape", "Text": "Text", "Bild": "Image",
+    "Anordnen": "Arrange",
+    "Ausrichten: {p0}": "Align: {p0}",
     "Nichts Bearbeitbares auf dieser Seite.": "Nothing on this page can be edited.",
     "Seite bearbeiten": "Edit page",
     "Text und Objekte bearbeiten": "Edit text and objects",
-    "Seite geändert. Mit Strg+S speichern.": "Page changed. Save with Ctrl+S.",
     "Wird eingefügt …": "Pasting …",
     "Diese Auswahl kann nicht kopiert werden.": "This selection cannot be copied.",
     "Diese Auswahl kann nicht sicher geändert werden.": "This selection cannot be changed safely.",
-    "Ziehen oder Pfeiltasten verschieben das Objekt, die Ecken ändern die Größe, die Griffe an den Seiten nur Breite oder Höhe. Der runde Griff dreht es.":
-        "Drag or use the arrow keys to move the object, the corners to change its size, and the handles at the sides to change only its width or height. The round handle turns it.",
-    "{n} Elemente ausgewählt. Ziehen oder Pfeiltasten verschieben sie zusammen, die Ecken ändern die Größe, der runde Griff dreht sie.":
-        "{n} elements selected. Drag them or use the arrow keys to move them together, the corners to change their size, and the round handle to turn them.",
     "So gedreht passt der Text nicht auf die Seite.": "Turned like this, the text does not fit on the page.",
-    "+ Text": "+ Text",
-    "+ Bild": "+ Image",
     "Text hinzufügen": "Add text",
     "Bild hinzufügen": "Add image",
     "Auf die Seite klicken oder einen Rahmen in der gewünschten Breite aufziehen.":
@@ -1988,8 +1993,6 @@ _EN: dict[str, str] = {
     "Objekt ausschneiden": "Cut object",
     "Objekt kopieren": "Copy object",
     "Objekt löschen": "Delete object",
-    "Ziehen oder Pfeiltasten verschieben das Textfeld, die Griffe ändern den Rahmen, der runde Griff dreht ihn. Die Schriftgröße bleibt gleich. Klick in den Text zum Bearbeiten.":
-        "Drag or use the arrow keys to move the text field, the handles to resize its frame, and the round handle to turn it. The size of the letters stays the same. Click into the text to edit it.",
     "Ausschneiden": "Cut",
     "Einfügen": "Paste",
     "Textfeld kopieren": "Copy text field",

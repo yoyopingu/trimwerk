@@ -328,6 +328,9 @@ class MainWindow(QMainWindow):
         document = self.viewer.has_document()
         for idx, button in self._btns:
             button.setEnabled(document or not self._by_nav[idx].NEEDS_DOCUMENT)
+        # A tab left while its page was being edited: one column at a time.
+        if not self._tool_column.isHidden() and self.viewer._editing_page():
+            self._switch(0)
         # The last document was closed below an open tool or Layout.
         if not self.viewer.tabs.count() and self._nav_index and (
                 self._nav_index == self._layout_index

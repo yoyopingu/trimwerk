@@ -72,6 +72,7 @@ QToolButton#framedIcon {{
     background: {c["raise"]}; border: 1px solid {c["edge"]}; border-radius: 6px;
 }}
 QToolButton#framedIcon:hover {{ background: {c["hover"]}; }}
+QToolButton#framedIcon:checked {{ background: {c["soft"]}; border-color: {c["acc"]}; }}
 QToolButton#framedIcon:focus {{ border-color: {c["acc"]}; }}
 QToolButton#framedIcon:disabled {{ background: transparent; }}
 QLabel#reportVerdict {{ font-size: 16px; font-weight: 600; }}

@@ -228,7 +228,7 @@ class PageViewerPanel(QWidget):
             if tab:
                 if self.hide_sidebar:
                     self.hide_sidebar()
-                show_sb = self.show_sidebar
+                show_sb = self.show_sidebar and self._sync_sidebar
                 def _on_exit():
                     self._manage_tab = None
                     self._sync_workspace_buttons()
@@ -257,8 +257,7 @@ class PageViewerPanel(QWidget):
         tab = self._current()
         if tab and tab.in_manage_mode():
             tab._exit_manage()
-            if self.show_sidebar:
-                self.show_sidebar()
+            self._sync_sidebar()
         self._pre_manage_idx = None   # Esc bricht den Rücksprung-Pfad ab
         self._sync_workspace_buttons()
 
@@ -271,14 +270,30 @@ class PageViewerPanel(QWidget):
     def set_layout_active(self, active, tool_open=False, greyscale=False):
         self._greyscale = greyscale     # the other side of "Seiten verwalten"
         self._layout_btn.setChecked(active)
-        # A view has one filled button. Where a tool brings its own, Drucken
-        # steps back to a tint.
-        if self._print_btn.property("quiet") != tool_open:
-            self._print_btn.setProperty("quiet", tool_open)
-            self._print_btn.setIcon(icon("print", "soft_ink" if tool_open else "on_acc"))
+        self._tool_open = tool_open
+        self._sync_print_button()
+        self._sync_workspace_buttons()
+
+    def _sync_print_button(self):
+        """A view has one filled button. Where a tool or the editing column
+        brings its own, Drucken steps back to a tint."""
+        quiet = self._tool_open or self._editing_page()
+        if self._print_btn.property("quiet") != quiet:
+            self._print_btn.setProperty("quiet", quiet)
+            self._print_btn.setIcon(icon("print", "soft_ink" if quiet else "on_acc"))
             self._print_btn.style().unpolish(self._print_btn)
             self._print_btn.style().polish(self._print_btn)
-        self._sync_workspace_buttons()
+
+    def _editing_page(self):
+        """Whether the column of the pen stands where the tools are."""
+        tab = self._current()
+        return tab is not None and not tab.in_manage_mode() and tab.single.editing.active()
+
+    def _pen_toggled(self):
+        # The column takes the place of an open tool, as one tool does of another.
+        if self._editing_page() and self._tool_open and self.switch_to_viewer:
+            self.switch_to_viewer()
+        self._sync_sidebar()
 
     def _cycle_tab(self, forward=True):
         """Ctrl+Tab / Ctrl+Shift+Tab: zum nächsten / vorherigen Tab wechseln."""
@@ -390,6 +405,7 @@ class PageViewerPanel(QWidget):
 
         self._manage_tab = None
         self._greyscale = False
+        self._tool_open = False
         self._closed_tabs = []       # removed from the strip, not yet deleted
         self._dropped_card = None
         self._toggle_in_progress     = False # reentrancy guard for _toggle_manage
@@ -698,6 +714,7 @@ class PageViewerPanel(QWidget):
         tab.single.page_drawn.connect(self._history_timer.start)
         tab.changed.connect(self._history_timer.start)
         tab.greyscale_requested.connect(self.greyscale_requested)
+        tab.single.editing.mode_changed.connect(self._pen_toggled)
         self.tabs.setCurrentIndex(index)
         self.tab_opened.emit()
         self.tabs_changed.emit()
@@ -1359,5 +1376,8 @@ class PageViewerPanel(QWidget):
         w = self.tabs.currentWidget()
         if isinstance(w, MergeOrderWidget):
             if self.hide_sidebar: self.hide_sidebar()
+        elif self._editing_page():
+            if self.hide_sidebar: self.hide_sidebar()
         elif self._manage_tab is None:   # manage mode owns it there
             if self.show_sidebar: self.show_sidebar()
+        self._sync_print_button()

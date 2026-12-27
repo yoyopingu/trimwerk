@@ -12,14 +12,17 @@ from PyQt6.QtGui import (
 )
 from PyQt6.QtWidgets import (
     QApplication, QColorDialog, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout,
-    QLabel, QMenu, QPushButton, QScrollArea, QVBoxLayout, QWidget,
+    QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
+from tools._base import make_separator
 from tools.app_state import AppState
+from tools.controls import IconButton
 from tools.font_picker import FontPicker, qt_font
 from tools.i18n import tr
+from tools.icons import icon
 from tools.theme import _TV, _register_themed
-from tools.viewer.edit_buttons import GlyphButton
+from tools.tool_tile import ToolTile
 from tools.viewer.text_frame import SOFT_BREAK, TextFrame
 
 
@@ -42,6 +45,7 @@ _ALIGNMENTS = {"left": Qt.AlignmentFlag.AlignLeft, "center": Qt.AlignmentFlag.Al
                "right": Qt.AlignmentFlag.AlignRight, "justify": Qt.AlignmentFlag.AlignJustify}
 _LIST_SIGN = re.compile(r"(?:•|\d+\.) {2}")
 NEW = -2                # the number of a field that is not on the page yet
+_NO_INK = -1            # no text to have a colour
 _FIELD_MIME = "application/x-folio-text-field"
 
 
@@ -76,11 +80,29 @@ def copied_field():
     return _copied if bytes(data.data(_FIELD_MIME)) == _copied.path.encode() else None
 
 
+class _Number(QDoubleSpinBox):
+    """A number that shows a dash while there is no text it could be about."""
+
+    def __init__(self):
+        super().__init__()
+        self.empty = True
+
+    def textFromValue(self, value):
+        return "—" if self.empty else super().textFromValue(value)
+
+    def set_empty(self, empty):
+        if empty != self.empty:
+            self.empty = empty
+            with QSignalBlocker(self):
+                self.setValue(self.value())     # writes the text anew
+
+
 class PageTextEditor(QWidget):
     applied = pyqtSignal()
     command = pyqtSignal(str)
     cancelled = pyqtSignal()
     adding = pyqtSignal(str)            # "text" or "image", or "" to stop
+    closed = pyqtSignal()
 
     def __init__(self, canvas, parent=None):
         super().__init__(parent)
@@ -104,180 +126,52 @@ class PageTextEditor(QWidget):
         content = QWidget()
         content.setObjectName("textEditorContent")
         scroll.setWidget(content)
-        outer.addWidget(scroll)
-        layout = QVBoxLayout(content)
-        self.setFixedWidth(232)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(10)
+        self.setFixedWidth(296)         # as wide as the list it takes the place of
+        head = QHBoxLayout()
+        head.setContentsMargins(9, 11, 18, 11)
+        head.setSpacing(9)
+        back = IconButton("back", tr("Zurück zu den Werkzeugen"), size=32)
+        back.clicked.connect(self.closed)
         title = QLabel(tr("Seite bearbeiten"))
-        title.setObjectName("textEditorTitle")
-        layout.addWidget(title)
+        title.setObjectName("toolTitle")
+        head.addWidget(back)
+        head.addWidget(ToolTile("text", "m"))
+        head.addWidget(title, 1)
+        outer.addLayout(head)
+        outer.addWidget(scroll, 1)
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(18, 2, 18, 12)
+        layout.setSpacing(8)
         self.status = QLabel()
+        self.status.setObjectName("dimLabel")
         self.status.setTextFormat(Qt.TextFormat.PlainText)
+        self.status.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.status.setWordWrap(True)
+        # Room for three lines, or the controls below would jump with the text.
+        self.status.setMinimumHeight(3 * self.status.fontMetrics().lineSpacing() + 2)
         layout.addWidget(self.status)
         add = QHBoxLayout()
-        add.setSpacing(6)
+        add.setSpacing(8)
         layout.addLayout(add)
-        self.add_text = QPushButton(tr("+ Text"))
-        self.add_image = QPushButton(tr("+ Bild"))
+        self.add_text = QPushButton(tr("Text"))
+        self.add_image = QPushButton(tr("Bild"))
         for button, kind, label in ((self.add_text, "text", tr("Text hinzufügen")),
                                     (self.add_image, "image", tr("Bild hinzufügen"))):
             button.setObjectName("secondaryBtn")
+            button.setIcon(icon("plus", "ink"))
             button.setCheckable(True)
             button.setAccessibleName(label)
             button.setToolTip(label)
             button.clicked.connect(lambda checked, kind=kind: self.adding.emit(kind if checked else ""))
             add.addWidget(button)
+
         self.tools = QWidget()
         self.tools.setObjectName("textTools")
-        tools = QVBoxLayout(self.tools)
-        tools.setContentsMargins(0, 0, 0, 0)
-        tools.setSpacing(6)
         layout.addWidget(self.tools)
-        self.family = FontPicker()
-        self.family.setAccessibleName(tr("Schriftart"))
-        self.family.currentIndexChanged.connect(self._change_family)
-        font_label = QLabel(tr("Schriftart"))
-        font_label.setBuddy(self.family)
-        tools.addWidget(font_label)
-        tools.addWidget(self.family)
-        bar = QHBoxLayout()
-        bar.setSpacing(5)
-        self.size = QDoubleSpinBox()
-        self.size.setAccessibleName(tr("Schriftgröße"))
-        self.size.setToolTip(tr("Schriftgröße"))
-        self.size.setSuffix(" pt")
-        self.size.setRange(0, 2000)
-        self.size.setSpecialValueText("—")
-        self.size.setSingleStep(.5)
-        self.size.setKeyboardTracking(False)
-        self.size.valueChanged.connect(self._change_size)
-        size_label = QLabel(tr("Schriftgröße"))
-        size_label.setBuddy(self.size)
-        tools.addWidget(size_label)
-        sized = QHBoxLayout()
-        sized.setSpacing(5)
-        sized.addWidget(self.size, 1)
-        tools.addLayout(sized)
-        tools.addLayout(bar)
-        bar.addStretch()
-        self.bold = QPushButton(tr("F"))
-        self.italic = QPushButton(tr("K"))
-        self.underline = QPushButton(tr("U"))
-        self.superscript = QPushButton("x²")
-        self.subscript = QPushButton("x₂")
-        self.color = QPushButton()
-        for button, label in ((self.bold, tr("Fett")), (self.italic, tr("Kursiv")),
-                              (self.underline, tr("Unterstrichen")),
-                              (self.superscript, tr("Hochgestellt")),
-                              (self.subscript, tr("Tiefgestellt")),
-                              (self.color, tr("Textfarbe"))):
-            button.setObjectName("textStyle")
-            button.setAccessibleName(label)
-            button.setToolTip(label)
-            if button is self.color:
-                button.setFixedWidth(36)
-                sized.addWidget(button)
-            else:
-                button.setFixedWidth(32)
-                bar.insertWidget(bar.count() - 1, button)
-        self._styles = {self.bold: "bold", self.italic: "italic", self.underline: "underlined",
-                        self.superscript: "raised", self.subscript: "raised"}
-        for button in self._styles:
-            button.setCheckable(True)
-            button.clicked.connect(self._change_style)
-        self.bold.setStyleSheet("font-weight:bold;")
-        self.italic.setStyleSheet("font-style:italic;")
-        self.underline.setStyleSheet("text-decoration:underline;")
-        row = QHBoxLayout()
-        row.setSpacing(5)
-        tools.addLayout(row)
-        self.aligns = {}
-        self.lists = {}
-        for glyph, label in (("left", tr("Linksbündig")), ("center", tr("Zentriert")),
-                             ("right", tr("Rechtsbündig")), ("justify", tr("Blocksatz")),
-                             ("bullet", tr("Aufzählung")), ("number", tr("Nummerierte Liste"))):
-            button = GlyphButton(glyph, label)
-            button.setCheckable(True)
-            row.addWidget(button)
-            if glyph in _ALIGNMENTS:
-                self.aligns[glyph] = button
-                button.clicked.connect(lambda _checked, name=glyph: self._change_paragraphs(align=name))
-            else:
-                self.lists[glyph] = button
-                button.clicked.connect(lambda checked, name=glyph: self._change_list(checked and name))
-        row.addStretch()
-        spacing = QGridLayout()
-        spacing.setHorizontalSpacing(6)
-        spacing.setVerticalSpacing(4)
-        tools.addLayout(spacing)
-        self.line_spacing, self.paragraph_gap = QDoubleSpinBox(), QDoubleSpinBox()
-        for column, (box, label, top, step, suffix) in enumerate((
-                (self.line_spacing, tr("Zeilenabstand"), 10, .05, ""),
-                (self.paragraph_gap, tr("Absatzabstand"), 500, 1, " pt"))):
-            caption = QLabel(label)
-            caption.setBuddy(box)
-            box.setAccessibleName(label)
-            box.setRange(.5 if box is self.line_spacing else 0, top)
-            box.setSingleStep(step)
-            box.setDecimals(2 if box is self.line_spacing else 1)
-            box.setSuffix(suffix)
-            box.setKeyboardTracking(False)
-            spacing.addWidget(caption, 0, column)
-            spacing.addWidget(box, 1, column)
-        self.line_spacing.valueChanged.connect(lambda value: self._change_paragraphs(leading=value))
-        self.paragraph_gap.valueChanged.connect(lambda value: self._change_paragraphs(gap=value))
-        self.letter_spacing, self.letter_width = QDoubleSpinBox(), QDoubleSpinBox()
-        for column, (box, label, low, high, step, suffix) in enumerate((
-                (self.letter_spacing, tr("Zeichenabstand"), -50, 200, .1, " pt"),
-                (self.letter_width, tr("Zeichenbreite"), 10, 500, 1, " %"))):
-            caption = QLabel(label)
-            caption.setBuddy(box)
-            box.setAccessibleName(label)
-            box.setRange(low - 1, high)
-            box.setSpecialValueText("—")        # the lowest value: they differ
-            box.setSingleStep(step)
-            box.setDecimals(2 if box is self.letter_spacing else 0)
-            box.setSuffix(suffix)
-            box.setKeyboardTracking(False)
-            spacing.addWidget(caption, 2, column)
-            spacing.addWidget(box, 3, column)
-        self.letter_spacing.valueChanged.connect(lambda value: self._change_letters(spacing=value))
-        self.letter_width.valueChanged.connect(lambda value: self._change_letters(stretch=round(value)))
-        self.color.clicked.connect(self._choose_color)
-        self.actions = QWidget()
-        self.actions.setObjectName("textActions")
-        actions = QVBoxLayout(self.actions)
-        actions.setContentsMargins(0, 0, 0, 0)
-        actions.setSpacing(6)
-        layout.addWidget(self.actions)
-        self._build_arrangement(layout)
-        self.fields = QWidget()
-        self.fields.setObjectName("textActions")
-        fields = QVBoxLayout(self.fields)
-        fields.setContentsMargins(0, 0, 0, 0)
-        fields.setSpacing(6)
-        layout.addWidget(self.fields)
+        self._build_text(self.tools)
+        self._build_objects(layout)
         layout.addStretch()
-        self.copy_field = QPushButton(tr("Textfeld kopieren"))
-        self.paste_field = QPushButton(tr("Einfügen"))
-        self.delete_field = QPushButton(tr("Textfeld löschen"))
-        for button, name in ((self.copy_field, "copy"), (self.paste_field, "paste"),
-                             (self.delete_field, "delete")):
-            button.setObjectName("secondaryBtn")
-            button.clicked.connect(lambda _checked, name=name: self.command.emit(name))
-            fields.addWidget(button)
-        QApplication.clipboard().dataChanged.connect(self._sync_controls)
-        self.apply = QPushButton(tr("Übernehmen"))
-        self.apply.setToolTip(tr("Übernehmen (Strg+Eingabe)"))
-        self.cancel = QPushButton(tr("Abbrechen"))
-        self.cancel.setToolTip(tr("Abbrechen (Esc)"))
-        for button in (self.apply, self.cancel):
-            button.setObjectName("actionBtn" if button is self.apply else "secondaryBtn")
-            actions.addWidget(button)
-        self.apply.clicked.connect(self.applied.emit)
-        self.cancel.clicked.connect(self.cancelled.emit)
+        self._build_foot(outer)
         self.input = TextFrame(canvas)
         self.input.setAccessibleName(tr("Text im ausgewählten Bereich"))
         self.input.textChanged.connect(self._draft_changed)
@@ -293,41 +187,198 @@ class PageTextEditor(QWidget):
         self.close_field()
         self.hide()
 
-    def _build_arrangement(self, layout):
+    @staticmethod
+    def _group(layout, text):
+        layout.addSpacing(4)
+        layout.addWidget(make_separator())
+        layout.addSpacing(4)
+        label = QLabel(text)
+        label.setObjectName("sectionLabel")
+        layout.addWidget(label)
+
+    @staticmethod
+    def _tool(sign, label, checkable=False):
+        button = IconButton(sign, label, size=32, sign_size=20)
+        button.setObjectName("framedIcon")
+        button.setCheckable(checkable)
+        return button
+
+    @staticmethod
+    def _bar(layout, *parts):
+        """Buttons in a row. None is a small gap."""
+        bar = QHBoxLayout()
+        bar.setSpacing(5)
+        for part in parts:
+            if part is None:
+                bar.addSpacing(9)
+            else:
+                bar.addWidget(part)
+        bar.addStretch()
+        layout.addLayout(bar)
+
+    def _build_text(self, host):
+        tools = QVBoxLayout(host)
+        tools.setContentsMargins(0, 0, 0, 0)
+        tools.setSpacing(6)
+        self._group(tools, tr("Text"))
+        self.family = FontPicker()
+        self.family.setAccessibleName(tr("Schriftart"))
+        self.family.setToolTip(tr("Schriftart"))
+        self.family.currentIndexChanged.connect(self._change_family)
+        self.color = QPushButton()
+        self.color.setFixedWidth(36)
+        face = QHBoxLayout()
+        face.setSpacing(6)
+        face.addWidget(self.family, 1)
+        face.addWidget(self.color)
+        tools.addLayout(face)
+
+        self.bold = QPushButton(tr("F"))
+        self.italic = QPushButton(tr("K"))
+        self.underline = QPushButton(tr("U"))
+        self.superscript = QPushButton("x²")
+        self.subscript = QPushButton("x₂")
+        for button, label in ((self.bold, tr("Fett")), (self.italic, tr("Kursiv")),
+                              (self.underline, tr("Unterstrichen")),
+                              (self.superscript, tr("Hochgestellt")),
+                              (self.subscript, tr("Tiefgestellt")),
+                              (self.color, tr("Textfarbe"))):
+            button.setObjectName("textStyle")
+            button.setAccessibleName(label)
+            button.setToolTip(label)
+            if button is not self.color:
+                button.setFixedWidth(32)
+        self._styles = {self.bold: "bold", self.italic: "italic", self.underline: "underlined",
+                        self.superscript: "raised", self.subscript: "raised"}
+        for button in self._styles:
+            button.setCheckable(True)
+            button.clicked.connect(self._change_style)
+        self.bold.setStyleSheet("font-weight:bold;")
+        self.italic.setStyleSheet("font-style:italic;")
+        self.underline.setStyleSheet("text-decoration:underline;")
+        self.color.clicked.connect(self._choose_color)
+        self._bar(tools, self.bold, self.italic, self.underline, None,
+                  self.superscript, self.subscript)
+
+        self.aligns, self.lists = {}, {}
+        for name, sign, label in (("left", "tleft", tr("Linksbündig")),
+                                  ("center", "tcenter", tr("Zentriert")),
+                                  ("right", "tright", tr("Rechtsbündig")),
+                                  ("justify", "tjustify", tr("Blocksatz"))):
+            button = self.aligns[name] = self._tool(sign, label, checkable=True)
+            button.clicked.connect(lambda _checked, name=name: self._change_paragraphs(align=name))
+        for name, label in (("bullet", tr("Aufzählung")), ("number", tr("Nummerierte Liste"))):
+            button = self.lists[name] = self._tool(name, label, checkable=True)
+            button.clicked.connect(lambda checked, name=name: self._change_list(checked and name))
+        self._bar(tools, *self.aligns.values(), None, *self.lists.values())
+
+        # The lowest value of size, letter spacing and width stands for text
+        # that has several of them.
+        self.size, self.line_spacing, self.paragraph_gap, self.letter_spacing, self.letter_width = (
+            _Number() for _ in range(5))
+        self._numbers = (self.size, self.line_spacing, self.paragraph_gap,
+                         self.letter_spacing, self.letter_width)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(8)
+        grid.setVerticalSpacing(3)
+        tools.addLayout(grid)
+        for place, (box, label, low, high, step, decimals, suffix) in enumerate((
+                (self.size, tr("Schriftgröße"), 0, 2000, .5, 2, " pt"),
+                (self.line_spacing, tr("Zeilenabstand"), .5, 10, .05, 2, ""),
+                (self.paragraph_gap, tr("Absatzabstand"), 0, 500, 1, 1, " pt"),
+                (self.letter_spacing, tr("Zeichenabstand"), -51, 200, .1, 2, " pt"),
+                (self.letter_width, tr("Zeichenbreite"), 9, 500, 1, 0, " %"))):
+            caption = QLabel(label)
+            caption.setObjectName("dimLabel")
+            caption.setBuddy(box)
+            box.setAccessibleName(label)
+            box.setToolTip(label)
+            box.setDecimals(decimals)
+            box.setRange(low, high)
+            box.setSingleStep(step)
+            box.setSuffix(suffix)
+            box.setKeyboardTracking(False)
+            if box not in (self.line_spacing, self.paragraph_gap):
+                box.setSpecialValueText("—")
+            grid.addWidget(caption, place // 2 * 2, place % 2)
+            grid.addWidget(box, place // 2 * 2 + 1, place % 2)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+        self.size.valueChanged.connect(self._change_size)
+        self.line_spacing.valueChanged.connect(lambda value: self._change_paragraphs(leading=value))
+        self.paragraph_gap.valueChanged.connect(lambda value: self._change_paragraphs(gap=value))
+        self.letter_spacing.valueChanged.connect(lambda value: self._change_letters(spacing=value))
+        self.letter_width.valueChanged.connect(lambda value: self._change_letters(stretch=round(value)))
+
+    def _build_objects(self, layout):
         """What can be done to images and drawings, and to several elements."""
-        self.arrangement = QWidget()
-        self.arrangement.setObjectName("textActions")
-        column = QVBoxLayout(self.arrangement)
-        column.setContentsMargins(0, 0, 0, 0)
-        column.setSpacing(6)
-        layout.addWidget(self.arrangement)
-        row = QHBoxLayout()
-        row.setSpacing(5)
-        column.addLayout(row)
-        self.object_buttons = {}
-        for glyph, name, label in (
-                ("down", "flip_down", tr("Vertikal spiegeln")),
-                ("across", "flip_across", tr("Horizontal spiegeln")),
-                ("turn_left", "turn_left", tr("Nach links drehen")),
-                ("turn_right", "turn_right", tr("Nach rechts drehen")),
-                ("crop", "crop", tr("Bild zuschneiden")),
-                ("replace", "replace", tr("Bild ersetzen"))):
-            button = self.object_buttons[name] = GlyphButton(glyph, label)
-            button.clicked.connect(lambda _checked, name=name: self.command.emit(name))
-            row.addWidget(button)
+        def commands(*entries):
+            buttons = {}
+            for sign, name, label in entries:
+                button = buttons[name] = self._tool(sign, label)
+                button.clicked.connect(lambda _checked, name=name: self.command.emit(name))
+            return buttons
+
+        self._group(layout, tr("Bild und Form"))
+        self.object_buttons = commands(
+            ("rl", "turn_left", tr("Nach links drehen")),
+            ("rr", "turn_right", tr("Nach rechts drehen")),
+            ("fliph", "flip_across", tr("Horizontal spiegeln")),
+            ("flipv", "flip_down", tr("Vertikal spiegeln")),
+            ("crop", "crop", tr("Bild zuschneiden")),
+            ("swap", "replace", tr("Bild ersetzen")))
         self.crop = self.object_buttons["crop"]
         self.crop.setCheckable(True)
+        shown = list(self.object_buttons.values())
+        self._bar(layout, *shown[:4], None, *shown[4:])
+
+        self._group(layout, tr("Anordnen"))
+        signs = {"align_left": "aleft", "align_center": "acenter", "align_right": "aright",
+                 "align_top": "atop", "align_middle": "amiddle", "align_bottom": "abottom",
+                 "arrange_forward": "lfwd", "arrange_backward": "lbwd",
+                 "arrange_front": "lfront", "arrange_back": "lback"}
+        self.align_buttons = commands(*(
+            (signs[name], name, tr("Ausrichten: {p0}").format(p0=label))
+            for name, label in self.choices("align")))
+        self.arrange_buttons = commands(*(
+            (signs[name], name, label) for name, label in self.choices("arrange")))
+        shown = list(self.align_buttons.values())
+        self._bar(layout, *shown[:3], None, *shown[3:])
+        self._bar(layout, *self.arrange_buttons.values())
+
+    def _build_foot(self, outer):
+        """Outside the scrolling part: what is needed after every change."""
+        foot = QVBoxLayout()
+        foot.setContentsMargins(18, 10, 18, 14)
+        foot.setSpacing(10)
+        outer.addWidget(make_separator())
+        outer.addLayout(foot)
+        self.cut_field = self._tool("cutt", "")
+        self.copy_field = self._tool("copy", "")
+        self.paste_field = self._tool("paste", tr("Einfügen  (Strg+V)"))
+        self.delete_field = self._tool("bin", "")
+        row = QHBoxLayout()
+        row.setSpacing(5)
+        row.addWidget(QLabel(tr("Auswahl")), 1)
+        for button, name in ((self.cut_field, "cut"), (self.copy_field, "copy"),
+                             (self.paste_field, "paste"), (self.delete_field, "delete")):
+            button.clicked.connect(lambda _checked, name=name: self.command.emit(name))
+            row.addWidget(button)
+        foot.addLayout(row)
+        QApplication.clipboard().dataChanged.connect(self._sync_controls)
+        self.apply = QPushButton(tr("Übernehmen"))
+        self.apply.setToolTip(tr("Übernehmen (Strg+Eingabe)"))
+        self.apply.setObjectName("actionBtn")
+        self.apply.clicked.connect(self.applied.emit)
+        self.cancel = QPushButton(tr("Abbrechen"))
+        self.cancel.setToolTip(tr("Abbrechen (Esc)"))
+        self.cancel.setObjectName("secondaryBtn")
+        self.cancel.clicked.connect(self.cancelled.emit)
+        row = QHBoxLayout()
+        row.addWidget(self.cancel)
         row.addStretch()
-        self.menus = {}
-        for name, label in (("align", tr("Objekte ausrichten")), ("arrange", tr("Objekte anordnen"))):
-            button = self.menus[name] = QPushButton(label)
-            button.setObjectName("secondaryBtn")
-            menu = QMenu(button)
-            for what, title in self.choices(name):
-                menu.addAction(title).triggered.connect(
-                    lambda _checked, what=what: self.command.emit(what))
-            button.setMenu(menu)
-            column.addWidget(button)
+        row.addWidget(self.apply)
+        foot.addLayout(row)
 
     @staticmethod
     def choices(name):
@@ -344,18 +395,16 @@ class PageTextEditor(QWidget):
         self.setStyleSheet(
             f"QWidget#pageTextEditor{{background:{palette['panel_bg']};"
             f"border-right:1px solid {palette['border']};}}"
-            "QLabel#textEditorTitle{font-weight:600;}"
             "QScrollArea#textEditorScroll,QWidget#textEditorContent,"
-            "QWidget#textTools,QWidget#textActions,QWidget#pageTextEditor QLabel{background:transparent;}"
-            "QWidget#pageTextEditor QPushButton#actionBtn,"
-            "QWidget#pageTextEditor QPushButton#secondaryBtn{min-height:32px;padding:0 10px;}"
+            "QWidget#textTools,QWidget#pageTextEditor QLabel{background:transparent;}"
             "QWidget#pageTextEditor QComboBox{min-height:32px;}"
             "QWidget#pageTextEditor QDoubleSpinBox{min-height:32px;max-height:32px;}"
             "QPushButton#textStyle{padding:0;min-height:32px;border-radius:5px;"
             f"background:{palette['btn_bg']};color:{palette['text']};border:1px solid {palette['border']};}}"
             f"QPushButton#textStyle:hover{{border-color:{palette['acc']};}}"
             f"QPushButton#textStyle:checked{{background:{palette['sel_bg']};"
-            f"border-color:{palette['acc']};}}")
+            f"border-color:{palette['acc']};}}"
+            f"QPushButton#textStyle:disabled{{background:transparent;color:{palette['off']};}}")
         self.family.popup.setStyleSheet(
             f"QWidget#textFontPopup{{background:{palette['panel_bg']};"
             f"border:1px solid {palette['input_brd']};}}"
@@ -365,8 +414,23 @@ class PageTextEditor(QWidget):
             "QWidget#textFontPopup QLabel{background:transparent;}")
 
     def message(self, text):
-        self.status.setText(text)
-        self.status.setVisible(bool(text))
+        """What went wrong or is going on, or else what can be done next."""
+        self.status.setText(text or self._hint())
+
+    def _hint(self):
+        if self.region is not None:
+            if self.input.editing:
+                return tr("Wörter markieren, um nur sie zu ändern. Ein Klick daneben übernimmt, "
+                          "Esc verwirft.")
+            return tr("Textfeld ausgewählt. Ziehen verschiebt es, der runde Griff dreht. "
+                      "Ein Klick hinein öffnet es zum Schreiben.")
+        if self.group > 1:
+            return tr("{n} Elemente ausgewählt. Ziehen verschiebt sie zusammen, die Ecken "
+                      "ändern die Größe, der runde Griff dreht.").format(n=self.group)
+        if self.group:
+            return tr("Ziehen verschiebt, Umschalt hält gerade. Die Griffe ändern die "
+                      "Größe, der runde Griff dreht.")
+        return ""
 
     # ── opening and closing ──────────────────────────────────────────────────
 
@@ -422,11 +486,7 @@ class PageTextEditor(QWidget):
 
     def set_editing(self, enabled):
         self.input.set_editing(enabled)
-        if not enabled:
-            self.message(tr("Ziehen oder Pfeiltasten verschieben das Textfeld, die Griffe ändern "
-                            "den Rahmen, der runde Griff dreht ihn. Die Schriftgröße bleibt "
-                            "gleich. Klick in den Text zum Bearbeiten."))
-        elif not self.has_draft():
+        if not enabled or not self.has_draft():
             self.message("")
         self._sync_controls()
 
@@ -464,13 +524,8 @@ class PageTextEditor(QWidget):
         self.group = count
         self.objects = objects
         self.image = image
-        if count == 1:
-            self.message(tr("Ziehen oder Pfeiltasten verschieben das Objekt, die Ecken ändern "
-                            "die Größe, die Griffe an den Seiten nur Breite oder Höhe. Der runde "
-                            "Griff dreht es."))
-        elif count:
-            self.message(tr("{n} Elemente ausgewählt. Ziehen oder Pfeiltasten verschieben sie "
-                            "zusammen, die Ecken ändern die Größe, der runde Griff dreht sie.").format(n=count))
+        if count:
+            self.message("")
         self._sync_controls()
         AppState.get().history_changed.emit()
 
@@ -871,7 +926,25 @@ class PageTextEditor(QWidget):
 
     def _sync_format(self):
         if self.region is None:
+            # Nothing to describe. A number would look like one that counts.
+            with QSignalBlocker(self.family):
+                self.family.setPlaceholderText(tr("Schriftart"))
+                self.family.setCurrentIndex(-1)
+            for box in self._numbers:
+                box.set_empty(True)
+            for button in (*self._styles, *self.aligns.values(), *self.lists.values()):
+                button.setChecked(False)
+            for button, label in ((self.bold, tr("F")), (self.italic, tr("K")),
+                                  (self.underline, tr("U"))):
+                button.setText(label)
+            self.ink = _NO_INK
+            self.color.setText("")
+            self.color.setToolTip(tr("Textfarbe"))
+            self.color.setStyleSheet("")
             return
+        self.family.setPlaceholderText(tr("Gemischt"))
+        for box in self._numbers:
+            box.set_empty(False)
         runs = self._formats(selection=True)
         runs = [run for run in runs if not _LIST_SIGN.fullmatch(run[0])] or runs
         families = {run[2] for run in runs}
@@ -950,31 +1023,34 @@ class PageTextEditor(QWidget):
                 "delete": tr("Textfeld löschen")}
 
     def _sync_controls(self):
-        opened = self.region is not None
-        self.tools.setVisible(opened)
-        self.actions.setVisible(opened and self.input.editing)
-        self.copy_field.setVisible(opened and self.region != NEW or self.group > 0)
-        self.delete_field.setVisible(opened and self.region != NEW or self.group > 0)
+        """Every control keeps its place. Grey is what the selection has no use for."""
+        opened, ready = self.region is not None, not self.input.isReadOnly()
         only_objects = self.group > 0 and self.objects == self.group
-        self.arrangement.setVisible(only_objects or self.group > 1)
-        for name, button in self.object_buttons.items():
-            button.setVisible(only_objects)
-            button.setEnabled(name not in ("crop", "replace") or self.image)
+        chosen = opened and self.region != NEW or self.group > 0
+        self.tools.setEnabled(opened and ready)
         if (opened or self.group) and not self.image:
             self.crop.setChecked(False)     # with nothing held, a crop can be on its way
-        self.menus["align"].setVisible(self.group > 1)
-        self.menus["arrange"].setVisible(only_objects)
+        for name, button in self.object_buttons.items():
+            button.setEnabled(ready and only_objects
+                              and (name not in ("crop", "replace") or self.image))
+        for button in self.align_buttons.values():
+            button.setEnabled(ready and self.group > 1)
+        for button in self.arrange_buttons.values():
+            button.setEnabled(ready and only_objects)
         names = self.names()
-        self.copy_field.setText(names["copy"])
-        self.delete_field.setText(names["delete"])
+        for name, button, keys in (("cut", self.cut_field, tr("Strg+X")),
+                                   ("copy", self.copy_field, tr("Strg+C")),
+                                   ("delete", self.delete_field, tr("Entf"))):
+            button.setEnabled(chosen)
+            button.setAccessibleName(names[name])
+            button.setToolTip(f"{names[name]}  ({keys})")
         self.paste_field.setEnabled(copied_field() is not None)
         self._sync_format()
-        self.apply.setEnabled(not self.input.isReadOnly() and self.has_draft())
+        self.cancel.setEnabled(ready and opened and self.input.editing)
+        self.apply.setEnabled(ready and self.has_draft())
 
     def set_busy(self, busy):
         self.input.setReadOnly(busy)
-        self.tools.setEnabled(not busy)
-        self.cancel.setEnabled(not busy)
         self._sync_controls()
         AppState.get().history_changed.emit()
 

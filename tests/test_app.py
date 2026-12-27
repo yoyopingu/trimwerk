@@ -1163,6 +1163,52 @@ def test_layout_has_two_sides_and_opens_on_the_last_one():
         win.close(); win.deleteLater(); _app.processEvents()
 
 
+def test_the_pen_column_takes_the_place_of_the_tools():
+    win = MAIN.MainWindow()
+    try:
+        win.show()
+        win.viewer.open_file(FX["normal"])
+        win.viewer.open_file(FX["single"])
+        _app.processEvents()
+        viewer, tab = win.viewer, win.viewer.tabs.currentWidget()
+        editing = tab.single.editing
+        numbers = next(i for i, panel in enumerate(win._by_nav)
+                       if isinstance(panel, PageNumbersPanel))
+        win._switch(numbers)
+        tab.single._navigation.pen.click()
+        _app.processEvents()
+        panel = editing.panel
+        assert panel.isVisible() and win._nav_index == 0
+        assert not win._tool_column.isVisible() and not win._sidebar.isVisible()
+        assert viewer._print_btn.property("quiet")
+        # Nothing is selected: every control is there, and grey.
+        for button in (*panel.aligns.values(), *panel.object_buttons.values(),
+                       *panel.align_buttons.values(), *panel.arrange_buttons.values(),
+                       panel.cut_field, panel.copy_field, panel.delete_field, panel.size,
+                       panel.family, panel.apply, panel.cancel):
+            assert button.isVisibleTo(panel) and not button.isEnabled(), button.toolTip()
+        assert all("—" in box.text() for box in panel._numbers)
+        panel.set_group(2, objects=1)
+        assert all(button.isEnabled() for button in panel.align_buttons.values())
+        assert not any(button.isEnabled() for button in panel.object_buttons.values())
+        panel.set_group(0)
+
+        # The other tab is not being edited, and can have a tool open.
+        viewer.tabs.setCurrentIndex(0)
+        _app.processEvents()
+        assert win._sidebar.isVisible() and not viewer._print_btn.property("quiet")
+        win._switch(numbers)
+        viewer.tabs.setCurrentWidget(tab)
+        _app.processEvents()
+        assert panel.isVisible() and not win._tool_column.isVisible()
+        editing.panel.closed.emit()
+        _app.processEvents()
+        assert not panel.isVisible() and win._sidebar.isVisible()
+        assert not tab.single._navigation.pen.isChecked()
+    finally:
+        win.close(); win.deleteLater(); _app.processEvents()
+
+
 def test_the_message_line_shows_the_last_message_and_keeps_the_rest_for_details():
     from tools.message_line import MessageLine
 

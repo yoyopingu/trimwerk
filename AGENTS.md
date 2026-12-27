@@ -271,6 +271,16 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
 - `PaperFormatSelector` always shows its size fields. They are grey and say how
   large the sheet is (`show_size()`), until "Benutzerdefiniert" is chosen. That
   brings back the size typed in last, so write other values after it.
+- The column of the pen (`PageTextEditor`) takes the place of the tool list, or
+  of the open tool; `PageViewerPanel._editing_page()` says whether it is there.
+  All its controls are always in sight, and `_sync_controls()` greys out what the
+  selection has no use for. The hint on top has room for three lines, so that
+  nothing below it moves.
+- The press check returns a `Report` of `Finding`s (`tools/panels/_report.py`),
+  each a problem, a note or passed, with its page numbers. Coloured pages, live
+  transparency under X-4 and a missing bleed are notes: nothing is wrong. The
+  column shows pages by their place in the page manager, not by number, and says
+  so when the document was changed after the check.
 - `GreyGrid` (`tools/panels/_grey_grid.py`) paints its cards itself. The frame
   says what a page becomes: neutral is grey, petrol is colour, thin was found by
   Folio, thick was set by hand, dashed is grey in the file already. Shift takes

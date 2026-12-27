@@ -14,7 +14,7 @@ import math
 import os
 
 from PyQt6 import sip
-from PyQt6.QtCore import QEvent, QObject, QPointF, QRectF, Qt, QTimer
+from PyQt6.QtCore import QEvent, QObject, QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QKeySequence, QPixmap, QPolygonF, QTransform
 from PyQt6.QtWidgets import QFileDialog, QMenu
 
@@ -39,6 +39,8 @@ def _distance(point, box, page):
 
 class PageEditing(QObject):
     """The pen mode of one SinglePageView, which is `page` here."""
+
+    mode_changed = pyqtSignal()
 
     def __init__(self, page, view, pen):
         super().__init__(page)
@@ -68,6 +70,7 @@ class PageEditing(QObject):
         panel.command.connect(self.command)
         panel.cancelled.connect(self._discard_field)
         panel.adding.connect(self._start_adding)
+        panel.closed.connect(lambda: pen.setChecked(False))
         frame.placed.connect(self._field_dragged)
         frame.released.connect(lambda: self.command("hold"))
         frame.menu.connect(self._open_menu)
@@ -105,6 +108,10 @@ class PageEditing(QObject):
             self.sync()
         else:
             self.clear()
+        self.mode_changed.emit()
+
+    def active(self):
+        return not self.panel.isHidden()
 
     def clear(self):
         self._stop_adding()
@@ -198,12 +205,9 @@ class PageEditing(QObject):
         self._hint()
 
     def _hint(self):
-        hint = (tr("In einen Text klicken, um ihn zu bearbeiten. Textfelder am Rand anfassen, "
-                   "um sie zu verschieben, Bilder und Grafiken direkt. Daneben ein Rechteck "
-                   "aufziehen, um mehrere auszuwählen.") if self.regions
+        hint = (tr("Text anklicken und schreiben. Bilder und Formen anklicken und ziehen. "
+                   "Ein Rechteck daneben wählt mehrere aus.") if self.regions
                 else tr("Nichts Bearbeitbares auf dieser Seite."))
-        if self.page.has_unsaved_text():
-            hint = tr("Seite geändert. Mit Strg+S speichern.") + "  " + hint
         self.panel.message(hint)
 
     # ── picking a field ──────────────────────────────────────────────────────
@@ -464,14 +468,18 @@ class PageEditing(QObject):
             action.triggered.connect(lambda _checked, name=name: self.command(name))
         if self.group.active:
             menu.addSeparator()
-            for title, button in [(button.toolTip(), button) for button in editor.object_buttons.values()]:
-                if not button.isHidden():
-                    action = menu.addAction(title)
+            if editor.objects == editor.group:
+                for button in editor.object_buttons.values():
+                    action = menu.addAction(button.toolTip())
                     action.setEnabled(button.isEnabled())
                     action.triggered.connect(lambda _checked, button=button: button.click())
-            for button in editor.menus.values():
-                if not button.isHidden():
-                    menu.addAction(button.text()).setMenu(button.menu())
+            for title, name, buttons in (
+                    (tr("Objekte ausrichten"), "align", editor.align_buttons),
+                    (tr("Objekte anordnen"), "arrange", editor.arrange_buttons)):
+                part = menu.addMenu(title)
+                for what, label in editor.choices(name):
+                    part.addAction(label).triggered.connect(buttons[what].click)
+                part.setEnabled(any(button.isEnabled() for button in buttons.values()))
             menu.addSeparator()
         paste = menu.addAction(tr("Einfügen"))
         paste.setEnabled(copied_field() is not None)
