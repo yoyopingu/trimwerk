@@ -6,7 +6,7 @@ from PyQt6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PyQt6.QtWidgets import (QHBoxLayout, QSizePolicy, QStackedWidget,
                              QStyle, QTabBar, QToolButton, QVBoxLayout, QWidget)
 from tools.controls import IconButton
-from tools.i18n import tr
+from tools.i18n import key_text, tr
 from tools.icons import icon
 from tools.theme import _TV, _register_themed
 
@@ -230,7 +230,7 @@ class DocumentTabs(QWidget):
         # overflow arrows take up the bar's trailing edge.
         self._open_button = IconButton("plus", tr("Datei öffnen"), size=28, sign_size=14)
         self._open_button.setObjectName("documentTabOpen")
-        self._open_button.setToolTip(tr("Datei öffnen") + "  (Ctrl+O)")
+        self._open_button.setToolTip(tr("Datei öffnen") + f"  ({key_text('Ctrl+O')})")
         self._open_button.clicked.connect(self.openRequested)
         row.addWidget(self._open_button, 0, Qt.AlignmentFlag.AlignVCenter)
         row.addStretch()

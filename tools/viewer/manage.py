@@ -17,6 +17,7 @@ from tools.app_state import AppState
 from tools.controls import CommandRow, IconButton, PagesSwitch
 from tools.export import export_pdf_parts
 from tools.i18n import tr
+from tools.viewer.page_grid import focus_grid
 from tools.jobs import Cancelled, Progress, submit
 from tools.pagebox import displayed_size, write_view_pages
 from tools.pdf_access import retain_unlocked_copy, submit_with_unlocked_sources
@@ -184,6 +185,7 @@ class ManagePanel(OptionsColumn):
         super().showEvent(e)
         QApplication.instance().installEventFilter(self._filter)
         self.update_info()
+        focus_grid(self.grid)
 
     def hideEvent(self, e):
         super().hideEvent(e)
@@ -210,6 +212,7 @@ class ManagePanel(OptionsColumn):
             self._set_selection(self.model.order[i] for i in positions)
         else:
             self.update_info()
+        focus_grid(self.grid)       # Entf now means the pages, not the numbers
 
     def _set_selection(self, uids):
         self.model.selected = set(uids)

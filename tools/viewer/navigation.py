@@ -13,7 +13,7 @@ from PyQt6.QtGui import QIntValidator
 from PyQt6.QtWidgets import QApplication, QFrame, QLabel, QLineEdit, QToolButton, QVBoxLayout, QWidget
 
 from tools.controls import IconButton
-from tools.i18n import tr
+from tools.i18n import key_text, tr
 
 
 def physical_dpi(widget):
@@ -168,6 +168,9 @@ class DocumentNavigation(_Column):
         self.zoom = self._label("navigationZoom")
         self.zoom.setText("100%")
         self._add(self.zoom_in, self.zoom, self.zoom_out, self.actual)
+        for button, keys in ((self.zoom_in, "Ctrl++"), (self.zoom_out, "Ctrl+-"),
+                             (self.actual, "Ctrl+1"), (self.rulers, "Ctrl+R")):
+            button.setToolTip(f"{button.toolTip()}  ({key_text(keys)})")
         self.set_document(0, 0)
 
     def set_document(self, page, total):
@@ -235,6 +238,9 @@ class GridNavigation(_Column):
         bar.rangeChanged.connect(self.refresh)
         scroll.installEventFilter(self)
         self.refresh()
+
+    def zoom_reset(self):
+        self._grid.zoom_reset()
 
     def eventFilter(self, obj, event):
         if event.type() == QEvent.Type.Resize and self._fitted is not None:

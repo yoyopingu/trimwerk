@@ -6,7 +6,7 @@ showing where a dragged page will land. Both cards and thumbnails are loaded
 near the viewport — a 500-page document needs only a few to show its first row.
 """
 from PyQt6 import sip
-from PyQt6.QtWidgets import (QWidget, QFrame, QApplication, QScrollArea,
+from PyQt6.QtWidgets import (QWidget, QFrame, QApplication, QLineEdit, QScrollArea,
                              QSizePolicy)
 from PyQt6.QtCore import Qt, QEvent, QPoint, QRect, pyqtSignal, QMimeData, QTimer
 from PyQt6.QtGui import (QPixmap, QImage, QColor, QDrag, QPainter, QPen,
@@ -269,6 +269,20 @@ class PageCard(QFrame):
                 grid._schedule_visible()
 
 
+def focus_grid(grid):
+    """Give a grid the keyboard once it is on screen, or its keys go to whatever
+    had the focus before. A search that is being typed keeps it."""
+    def focus():
+        if sip.isdeleted(grid) or not grid.isVisible():
+            return
+        area, focused = grid._get_scroll_area(), QApplication.focusWidget()
+        # Only what lies in the same view gives the focus up.
+        if area is not None and (not isinstance(focused, QLineEdit)
+                                 or area.parentWidget().isAncestorOf(focused)):
+            area.setFocus()
+    QTimer.singleShot(0, focus)
+
+
 class CardGrid(QWidget):
     """What the pages of a document and the files to be merged have in common:
     the size of the cards, how they lie in rows, and the scroll area around them.
@@ -394,6 +408,25 @@ class CardGrid(QWidget):
         bar, room = area.verticalScrollBar(), area.viewport().height()
         top = self.FIRST_ROW + position // columns * pitch
         bar.setValue(round(scroll_to_show(bar.value(), room, top, top + height)))
+
+    def move_selection(self, key, extend=False):
+        """Select with the arrow keys, Home and End; `extend` from the card where
+        the selection began. Needs `_active_card()` and `_select_to()`."""
+        columns, count, *_ = self.row_geometry()
+        if not count:
+            return
+        pos = self._active_card()
+        if key in (Qt.Key.Key_Home, Qt.Key.Key_End):
+            pos = 0 if key == Qt.Key.Key_Home else count - 1
+        elif pos is None:
+            place = self.place()
+            pos = min(count - 1, place[0]) if place else 0
+        else:
+            wanted = pos + {Qt.Key.Key_Left: -1, Qt.Key.Key_Right: 1,
+                            Qt.Key.Key_Up: -columns, Qt.Key.Key_Down: columns}[key]
+            pos = wanted if 0 <= wanted < count else pos
+        self._select_to(pos, extend)
+        self.scroll_to(pos)
 
     def _connect_scroll(self):
         """Connect the parent scroll-bar to _schedule_visible (once only)."""
@@ -755,6 +788,22 @@ class PageGrid(CardGrid):
             self._anchor_uid = self.model.order[pos]
 
         self._active_uid = self.model.order[pos]
+        self._update_selection()
+        self.selection_changed.emit()
+
+    def _active_card(self):
+        order = self.model.order
+        if self._active_uid in self.model.selected and self._active_uid in order:
+            return order.index(self._active_uid)
+        return None
+
+    def _select_to(self, pos, extend):
+        order = self.model.order
+        if not extend or self._anchor_uid not in order:
+            self._anchor_uid = order[pos]
+        lo, hi = sorted((order.index(self._anchor_uid), pos))
+        self.model.selected = set(order[lo:hi + 1])
+        self._active_uid = order[pos]
         self._update_selection()
         self.selection_changed.emit()
 

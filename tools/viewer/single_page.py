@@ -48,6 +48,7 @@ from tools.viewer.search_marks import SearchMarks
 from tools.viewer.tab_base import owning_tab
 from tools.viewer.viewport import (ScreenWatcher, anchored_scroll,
                                    clamp_scroll, clamp_zoom, document_track_position,
+                                   key_step, plain_control,
                                    sheet_offset, sync_document_track, wheel_step, scroll_to_show)
 from tools.preview_status import PreviewStatusBar
 from tools.theme import _TV, _register_themed
@@ -423,6 +424,14 @@ class SinglePageView(GuideHost, QWidget):
         self._scroll_y = 0.0
         self._render()
 
+    def _zoom_width(self):
+        """As large as the width of the view allows, from the top of the page."""
+        width, _ = self._capped_display_size(self._zoom)
+        if width:
+            self._apply_zoom(self._zoom * (self._view.width() - 16) / width)
+            self._scroll_x = self._scroll_y = 0.0
+            self._render()
+
     def _zoom_actual_size(self):
         """Show one PDF point as 1/72 inch on the monitor, including after resize."""
         self._physical_size_mode = True
@@ -496,7 +505,12 @@ class SinglePageView(GuideHost, QWidget):
             e.accept()
             return
 
-        # No modifier: scroll vertically within page, page-flip only at boundary.
+        step = wheel_step(float(self._view.height()))
+        self._scroll_or_turn(step if dy < 0 else -step)
+        e.accept()
+
+    def _scroll_or_turn(self, step):
+        """Down the page by `step` pixels, or up. At its end the page turns."""
         disp_w, disp_h = self._capped_display_size(self._zoom)
         # Only use _last_pm as fallback when it belongs to the CURRENT page
         # (i.e. page dimensions are already known from a completed render).
@@ -507,7 +521,6 @@ class SinglePageView(GuideHost, QWidget):
             disp_h = self._last_pm.height() * ratio
         avail_h = float(self._view.height())
         max_sy  = max(0.0, (disp_h or 0.0) - avail_h)
-        step    = wheel_step(avail_h)
 
         # A page turn is never refused. It used to be skipped whenever a render
         # was in flight, which on a simple document is a few milliseconds and
@@ -515,19 +528,31 @@ class SinglePageView(GuideHost, QWidget):
         # further on stopped dead at the first slow page in the way. The render
         # is cancelled and re-aimed instead, and the page that has not arrived
         # yet stands in as blank paper.
-        if dy < 0:   # wheel down → scroll down, then next page
+        if step > 0:
             if max_sy > 0 and self._scroll_y < max_sy - 0.5:
                 self._scroll_y = min(self._scroll_y + step, max_sy)
                 self._render_preview(); self._schedule_settle()
             else:
                 self.next_page()          # lands at top of next page (scroll_y=0)
-        else:        # wheel up → scroll up, then prev page at its BOTTOM
+        else:
             if self._scroll_y > 0.5:
-                self._scroll_y = max(self._scroll_y - step, 0.0)
+                self._scroll_y = max(self._scroll_y + step, 0.0)
                 self._render_preview(); self._schedule_settle()
             else:
                 self.prev_page(start_at_bottom=True)
-        e.accept()
+
+    def _pan_or_turn(self, direction):
+        """Sideways on a page wider than the view, otherwise to the next one."""
+        avail_w = float(self._view.width())
+        width, _ = self._capped_display_size(self._zoom)
+        if width is not None and width - avail_w > 1:
+            self._scroll_x = clamp_scroll(
+                self._scroll_x + direction * wheel_step(avail_w), width, avail_w)
+            self._render_preview(); self._schedule_settle()
+        elif direction > 0:
+            self.next_page()
+        else:
+            self.prev_page()
 
     # ── Window rendering, for zooms past MAX_RENDER_PX ───────────────────────
 
@@ -1613,61 +1638,58 @@ class SinglePageView(GuideHost, QWidget):
     def _guide_stack(self):
         return self._quick_crop_undo
 
-    def keyPressEvent(self, e):
-        k    = e.key()
-        ctrl  = bool(e.modifiers() & Qt.KeyboardModifier.ControlModifier)
-        shift = bool(e.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+    def command_key(self, k, shift=False):
+        """Ctrl and a key, wherever the focus is. True if it means something here.
+        `PreviewPane` answers to the same keys."""
+        action = {
+            Qt.Key.Key_Plus: self._zoom_in, Qt.Key.Key_Equal: self._zoom_in,
+            Qt.Key.Key_Minus: self._zoom_out, Qt.Key.Key_0: self._zoom_fit,
+            Qt.Key.Key_1: self._zoom_actual_size, Qt.Key.Key_2: self._zoom_width,
+            Qt.Key.Key_Z: lambda: self.history(redo=shift),
+            Qt.Key.Key_Y: lambda: self.history(redo=True),
+            Qt.Key.Key_R: self.toggle_rulers,
+            Qt.Key.Key_Home: lambda: self.go_to(1),
+            Qt.Key.Key_End: lambda: self.go_to(self._page_count()),
+            Qt.Key.Key_G: self._go_to_dialog,
+            Qt.Key.Key_N: self._go_to_dialog if shift else None,     # as in Acrobat
+        }.get(k)
+        if action is None:
+            return False
+        action()
+        return True
 
-        if ctrl:
-            # ── Undo / redo (Ctrl+Z / Ctrl+Y) ───────────────────────────────
-            if k in (Qt.Key.Key_Z, Qt.Key.Key_Y):
-                self.history(redo=k == Qt.Key.Key_Y or shift)
-                return
-            if k == Qt.Key.Key_V and self._pen_btn.isChecked():
-                self.editing.command("paste"); return
-            # ── Zoom (Acrobat: Ctrl++/Ctrl+-, Ctrl+0=fit, Ctrl+1=100%) ──────
-            if k in (Qt.Key.Key_Plus, Qt.Key.Key_Equal):
-                self._zoom_in(); return
-            if k == Qt.Key.Key_Minus:
-                self._zoom_out(); return
-            if k == Qt.Key.Key_0:
-                self._zoom_fit(); return
-            if k == Qt.Key.Key_1:
-                self._zoom_actual_size(); return
-            # ── Rulers (Acrobat: Ctrl+R) ─────────────────────────────────────
-            if k == Qt.Key.Key_R:
-                self.toggle_rulers(); return
-            # ── Navigation ───────────────────────────────────────────────────
-            if k == Qt.Key.Key_Home:
-                self.go_to(1); return
-            if k == Qt.Key.Key_End:
-                if self.model: self.go_to(len(self.model.order)); return
-            # ── Go to page (Acrobat: Ctrl+Shift+N or Ctrl+G) ─────────────────
-            if k == Qt.Key.Key_G or (shift and k == Qt.Key.Key_N):
-                self._go_to_dialog(); return
-            # ── Print ─────────────────────────────────────────────────────────
-            if k == Qt.Key.Key_P:
-                parent = owning_tab(self.parent())
-                if parent:
-                    parent._print()
-                return
-            super().keyPressEvent(e)
-            return
-
-        # ── Page navigation (no modifier) ────────────────────────────────────
-        if k in (Qt.Key.Key_Right, Qt.Key.Key_Down,
-                 Qt.Key.Key_PageDown, Qt.Key.Key_Space, Qt.Key.Key_Return,
-                 Qt.Key.Key_Enter):
+    def page_key(self, e):
+        """A key that moves through the document. True if it was one."""
+        k = e.key()
+        step = key_step(e, float(self._view.height()))
+        if step is not None:
+            self._scroll_or_turn(step)
+        elif k in (Qt.Key.Key_Right, Qt.Key.Key_Left):
+            self._pan_or_turn(1 if k == Qt.Key.Key_Right else -1)
+        elif k in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             self.next_page()
-        elif k in (Qt.Key.Key_Left, Qt.Key.Key_Up, Qt.Key.Key_PageUp,
-                   Qt.Key.Key_Backspace):
+        elif k == Qt.Key.Key_Backspace:
             self.prev_page()
         elif k == Qt.Key.Key_Home:
             self.go_to(1)
         elif k == Qt.Key.Key_End:
-            if self.model: self.go_to(len(self.model.order))
+            self.go_to(self._page_count())
         else:
-            super().keyPressEvent(e)
+            return False
+        return True
+
+    def keyPressEvent(self, e):
+        mods = e.modifiers()
+        if plain_control(e):
+            if e.key() == Qt.Key.Key_V and self._pen_btn.isChecked():
+                self.editing.command("paste")
+                return
+            if self.command_key(e.key(), bool(mods & Qt.KeyboardModifier.ShiftModifier)):
+                return
+        elif not mods & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier
+                         | Qt.KeyboardModifier.MetaModifier) and self.page_key(e):
+            return
+        super().keyPressEvent(e)
 
     def _go_to_dialog(self):
         """Ctrl+G / Ctrl+Shift+N: Go-to-page input (like Acrobat)."""

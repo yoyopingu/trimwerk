@@ -6,7 +6,8 @@ from PyQt6.QtWidgets import QWidget, QHBoxLayout, QMenu
 from PyQt6.QtCore import Qt, QPoint
 from PyQt6.QtGui import QKeySequence, QAction
 from tools.controls import IconButton
-from tools.i18n import tr
+from tools.i18n import key_text, tr
+from tools.shell.shortcut_list import show_shortcuts
 
 TITLE_HEIGHT = 44
 
@@ -125,6 +126,10 @@ class TitleBar(QWidget):
 
         # Hilfe
         menu_help = mb.addMenu(tr("Hilfe"))
+        act_keys = QAction(tr("Tastenkürzel"), self)
+        act_keys.setShortcut(QKeySequence("F1"))
+        act_keys.triggered.connect(lambda: show_shortcuts(self._win))
+        menu_help.addAction(act_keys)
         act_log = QAction(tr("Fehlerprotokoll anzeigen"), self)
         act_log.triggered.connect(self._win._show_log_folder)
         menu_help.addAction(act_log)
@@ -139,6 +144,8 @@ class TitleBar(QWidget):
             for action in group.menu().actions():
                 if not action.shortcut().isEmpty():
                     self._win.addAction(action)
+                    # After a tab the menu shows this in place of Qt's "Ctrl".
+                    action.setText(f"{action.text()}\t{key_text(action.shortcut().toString())}")
         return mb
 
     def _toggle_max(self):

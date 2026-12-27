@@ -21,7 +21,7 @@ from tools.viewer.rulers import GuideHost, GuideSurface, RulerBar, RulerCorner
 from tools.viewer.search_marks import SearchMarks, paint_marks
 from tools.viewer.viewport import (ScreenWatcher, anchored_scroll, clamp_scroll,
                                    clamp_zoom, document_track_position, sheet_offset,
-                                   scroll_to_show, sync_document_track, wheel_step)
+                                   scroll_to_show, sync_document_track, key_step, wheel_step)
 
 
 # The visible-page geometry lives in tools.pagebox so the print path and the
@@ -340,6 +340,12 @@ class PreviewPane(GuideHost, QWidget):
         self.navigation.zoom.setText("100%")
         self._watch_screen()
         self.refresh()
+
+    def zoom_width(self):
+        if self._sheet_px is not None:
+            self._scroll_x = self._scroll_y = 0.0
+            self._set_zoom(self.zoom * (self.label.width() - 16) / self._sheet_px[0])
+            self._set_scroll(0.0, 0.0)
 
     def page_scale(self, fit_scale, zoom):
         """Pixels per PDF point, including a true-size sheet on this monitor.
@@ -745,9 +751,15 @@ class PreviewPane(GuideHost, QWidget):
         if not dy or (event.modifiers() & Qt.KeyboardModifier.ShiftModifier and width > view_w):
             self._set_scroll(self._scroll_x + direction * wheel_step(view_w), self._scroll_y)
             return True
+        return self._scroll_or_turn(direction * wheel_step(view_h))
+
+    def _scroll_or_turn(self, step):
+        """Down the sheet by `step` pixels, or up. At its end the page turns."""
+        height, view_h = (self._sheet_px or (0, 0))[1], self.label.height()
+        direction = -1 if step < 0 else 1
         room = self._scroll_y if direction < 0 else height - view_h - self._scroll_y
         if room > 0.5:
-            self._set_scroll(self._scroll_x, self._scroll_y + direction * wheel_step(view_h))
+            self._set_scroll(self._scroll_x, self._scroll_y + step)
             return True
         if self._page_step is None:
             return False
@@ -755,6 +767,54 @@ class PreviewPane(GuideHost, QWidget):
         self._page_step(direction)
         self._want_bottom = False
         return True
+
+    def command_key(self, k, shift=False):
+        """Ctrl and a key, the same ones as in `SinglePageView.command_key`."""
+        action = {
+            Qt.Key.Key_Plus: lambda: self._set_zoom(self.zoom * 1.25),
+            Qt.Key.Key_Equal: lambda: self._set_zoom(self.zoom * 1.25),
+            Qt.Key.Key_Minus: lambda: self._set_zoom(self.zoom / 1.25),
+            Qt.Key.Key_0: self.zoom_fit, Qt.Key.Key_1: self.zoom_actual_size,
+            Qt.Key.Key_2: self.zoom_width,
+            Qt.Key.Key_Z: lambda: self.history(redo=shift),
+            Qt.Key.Key_Y: lambda: self.history(redo=True),
+            Qt.Key.Key_R: (None if self.navigation.rulers.isHidden()
+                           else self.navigation.rulers.toggle),
+            Qt.Key.Key_Home: lambda: self._jump_page(1),
+            Qt.Key.Key_End: lambda: self._jump_page(self._pages()),
+            Qt.Key.Key_G: self.navigation.page.setFocus,
+            Qt.Key.Key_N: self.navigation.page.setFocus if shift else None,
+        }.get(k)
+        if action is None:
+            return False
+        action()
+        return True
+
+    def page_key(self, event):
+        """A key that moves through the sheets. True if it was one. Enter is not:
+        it runs the tool."""
+        k = event.key()
+        step = key_step(event, self.label.height())
+        if step is not None:
+            self._scroll_or_turn(step)
+        elif k in (Qt.Key.Key_Left, Qt.Key.Key_Right):
+            direction = 1 if k == Qt.Key.Key_Right else -1
+            if self._sheet_px is not None and self._sheet_px[0] - self.label.width() > 1:
+                self._set_scroll(self._scroll_x + direction * wheel_step(self.label.width()),
+                                 self._scroll_y)
+            else:
+                self._move_page(direction)
+        elif k in (Qt.Key.Key_Home, Qt.Key.Key_End):
+            self._jump_page(1 if k == Qt.Key.Key_Home else self._pages())
+        else:
+            return False
+        return True
+
+    def keyPressEvent(self, event):
+        if (event.modifiers() & ~(Qt.KeyboardModifier.ShiftModifier
+                                  | Qt.KeyboardModifier.KeypadModifier)
+                or not self.page_key(event)):
+            super().keyPressEvent(event)
 
 
 class PaperFormatSelector(QWidget):

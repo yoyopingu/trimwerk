@@ -4,6 +4,7 @@ Zoom, scroll and document-track rules shared by the page view and the output-she
 One copy, so Ctrl+wheel keeps the same point under the pointer and "100%" means
 the same size on screen in the Preview and in Layout.
 """
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication
 
 
@@ -45,6 +46,23 @@ def anchored_scroll(old_size, new_size, avail, scroll, point):
 
 def wheel_step(avail):
     return max(50.0, avail * 0.18)
+
+
+def key_step(event, avail):
+    """How many pixels a key scrolls down the sheet, or None for another key."""
+    shift = event.modifiers() & Qt.KeyboardModifier.ShiftModifier
+    line, screen = max(40.0, avail * 0.1), max(50.0, avail * 0.9)
+    return {Qt.Key.Key_Down: line, Qt.Key.Key_Up: -line,
+            Qt.Key.Key_PageDown: screen, Qt.Key.Key_PageUp: -screen,
+            Qt.Key.Key_Space: -screen if shift else screen}.get(event.key())
+
+
+def plain_control(event):
+    """Ctrl, but not AltGr: Windows reports that as Ctrl+Alt, and on a German
+    keyboard it types characters such as } ~ and @."""
+    mods = event.modifiers()
+    return bool(mods & Qt.KeyboardModifier.ControlModifier
+                and not mods & (Qt.KeyboardModifier.AltModifier | Qt.KeyboardModifier.MetaModifier))
 
 
 def sync_document_track(bar, page, pages, view_h, max_sy, scroll_y):

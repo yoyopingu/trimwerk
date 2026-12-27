@@ -1081,7 +1081,7 @@ class PageTextEditor(QWidget):
         return {**changes, "place": place}
 
     def _run_command(self, name):
-        if name in ("bold", "italic"):
+        if name in ("bold", "italic", "underline"):
             getattr(self, name).click()
         elif name == "apply":
             self.apply.click()

@@ -305,6 +305,10 @@ def test_pen_changes_selected_word_style_and_reopens_saved_fonts():
         editor.input.setTextCursor(cursor)
         QTest.mouseClick(editor.bold, Qt.MouseButton.LeftButton)
         assert not editor.bold.isChecked() and editor.apply.isEnabled()
+        for _twice in range(2):
+            underlined = editor.underline.isChecked()
+            QTest.keyClick(editor.input, Qt.Key.Key_U, Qt.KeyboardModifier.ControlModifier)
+            assert editor.underline.isChecked() != underlined
         QTest.keyClick(editor.input, Qt.Key.Key_I, Qt.KeyboardModifier.ControlModifier)
         assert not editor.italic.isChecked()
         QTest.mouseClick(editor.family, Qt.MouseButton.LeftButton)

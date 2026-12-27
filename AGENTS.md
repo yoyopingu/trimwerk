@@ -63,7 +63,7 @@ Imports only point downwards.
    `_verify.py`, `_colour.py`, `_cropmarks.py`, `_icc.py`, `_prepress.py`,
    `_imposition.py`.
 
-**`tools/shell/`** — `style`, `settings`, `settings_window`, `titlebar`, `tool_list`,
+**`tools/shell/`** — `style`, `settings`, `settings_window`, `titlebar`, `tool_list`, `shortcut_list`,
 `window`, `instance`, `inputs`, `crash_report`.
 
 | Module | What it is |
@@ -353,8 +353,15 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   ordinary viewer retains Enter page navigation when no tool is active.
   Enter commits an edited spin box value before running; otherwise a typed
   sheet size launched with the previous value still in the field.
-- Thumbnail-grid shortcuts live in `tools/viewer/shortcuts.py`; global zoom
-  routing is in `tools/viewer/panel.py`. `MainWindow._switch()` sets the active
+- Thumbnail-grid shortcuts live in `tools/viewer/shortcuts.py`. All other view
+  keys go through `_ViewerKeyFilter` in `tools/viewer/panel.py`, which only picks
+  the view on screen; what they do is `command_key()` and `page_key()` of
+  `SinglePageView` and `PreviewPane`. A new key goes into both, and into the list
+  behind F1 (`tools/shell/shortcut_list.py`).
+- Test Ctrl with `plain_control()`: on Windows AltGr arrives as Ctrl+Alt. An open
+  menu or dropdown keeps its keys (`activePopupWidget()`), as a dialog does. Write
+  the names of keys with `key_text()`, or the German interface says "Ctrl".
+- `MainWindow._switch()` sets the active
   tool preview, so Ctrl+0 / Ctrl+1 act on the visible Crop/Scale sheet
   instead of the hidden viewer. `PreviewPane` in `tools/panels/_shared.py`
   owns fit and physical-size zoom for those sheets. Do not add a conflict.

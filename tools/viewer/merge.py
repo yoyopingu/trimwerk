@@ -34,7 +34,7 @@ from tools.viewer.model import _parse_positions, _positions_to_str
 from tools.viewer.navigation import GridNavigation
 from tools.viewer.options_column import OptionsColumn
 from tools.viewer.page_grid import (CARD_CAPTION, CARD_H, CARD_SPACING, CARD_W, GAP, MARGIN,
-                                    CardGrid, card_size, paint_card)
+                                    CardGrid, card_size, focus_grid, paint_card)
 from tools.viewer.scrollbar import use_slim_scrollbars
 from tools.viewer.shortcuts import ThumbGridShortcutFilter
 
@@ -489,6 +489,18 @@ class FileGrid(CardGrid):
         self._update_selection()
         self.selection_changed.emit(pos)
 
+    def _active_card(self):
+        return self._last_selected if self._last_selected in self._selected else None
+
+    def _select_to(self, pos, extend):
+        if not extend or self._last_click_pos is None:
+            self._last_click_pos = pos
+        lo, hi = sorted((self._last_click_pos, pos))
+        self._selected = set(range(lo, hi + 1))
+        self._last_selected = pos
+        self._update_selection()
+        self.selection_changed.emit(pos)
+
     def _update_selection(self):
         for i, c in enumerate(self._cards):
             c.set_selected(i in self._selected)
@@ -668,6 +680,7 @@ class MergeOrderWidget(QWidget):
                 self._remove, self._copy, self._cut, self._paste,
                 self._undo, self._redo)
             QApplication.instance().installEventFilter(self._key_filter)
+        focus_grid(self._grid)
 
     def hideEvent(self, e):
         super().hideEvent(e)
@@ -801,8 +814,9 @@ class MergeOrderWidget(QWidget):
         # button to inherit it from — the same two QShortcuts BasePanel
         # registers are what carry it here.
         for key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-            QShortcut(QKeySequence(key), self).activated.connect(
-                self._enter_pressed)
+            shortcut = QShortcut(QKeySequence(key), self)
+            shortcut.setAutoRepeat(False)
+            shortcut.activated.connect(self._enter_pressed)
 
     def _build_options(self, column):
         options, section, rows = column.options, column._section, column._command_rows
@@ -1023,6 +1037,7 @@ class MergeOrderWidget(QWidget):
             self._pick(positions)
         else:
             self.update_info()
+        focus_grid(self._grid)      # Entf now means the files, not the numbers
 
     def update_info(self):
         """Keep the selection field showing the current selection in compact

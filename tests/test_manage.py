@@ -915,7 +915,8 @@ def test_manage_panel_has_no_duplicate_actions():
         names = []
         for m in win._title_bar.menu.actions():
             if m.menu():
-                names += [a.text() for a in m.menu().actions() if a.text()]
+                # What follows a tab is the key, written beside the name.
+                names += [a.text().split("\t")[0] for a in m.menu().actions() if a.text()]
         assert "Speichern" in names and "Speichern unter…" in names, names
         keys = [s.key().toString() for s in win.viewer.findChildren(QShortcut)]
         assert "Ctrl+S" not in keys, "Ctrl+S is registered twice — it will not fire"

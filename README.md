@@ -498,6 +498,20 @@ step, which **Ctrl+Z** undoes. **Esc** leaves the tool and remembers the frames,
 brings it back, even after saving. For a new sheet size, bleed or cut marks use
 **Crop / Scale**.
 
+### Keyboard shortcuts
+
+**F1** lists all keys. Those for a page work wherever the focus is, in the
+preview and in Layout alike:
+
+| Keys | |
+| --- | --- |
+| **Ctrl+Shift+O**, **Ctrl+Shift+L**, **Esc** | Manage Pages, Layout, back to the preview |
+| **↑ ↓**, **Page Up/Down**, **Space** | Scroll a zoomed page, then turn it |
+| **Ctrl+0**, **Ctrl+1**, **Ctrl+2** | Whole page, actual size, page width |
+| **Ctrl+G**, **Ctrl+Home/End** | Go to a page, first and last page |
+| **Ctrl+R** | Rulers; in the page manager it turns the selected pages, with **Shift** the other way |
+| Arrow keys in the page manager | Select, with **Shift** a range |
+
 ### Search
 
 Click the magnifying glass in the toolbar or press **Ctrl+F**. Every place is

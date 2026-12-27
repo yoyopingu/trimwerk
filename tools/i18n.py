@@ -43,6 +43,20 @@ def set_language(lang: str) -> None:
     s.sync()
 
 
+_GERMAN_KEYS = (("Ctrl", "Strg"), ("Shift", "Umschalt"), ("Del", "Entf"), ("Enter", "Eingabe"),
+                ("Space", "Leertaste"), ("PgUp", "Bild ↑"), ("PgDn", "Bild ↓"),
+                ("Home", "Pos1"), ("End", "Ende"))
+
+
+def key_text(keys: str) -> str:
+    """"Ctrl+S" as it is written on the keyboard of the interface language. Qt
+    would need its own translation files for that, which are not loaded."""
+    if _CURRENT_LANG == "de":
+        for english, german in _GERMAN_KEYS:
+            keys = keys.replace(english, german)
+    return keys
+
+
 def tr(text: str) -> str:
     """Return translated string; falls back to the original (German) text."""
     if _CURRENT_LANG == "de" or not text:
@@ -1555,4 +1569,33 @@ _EN: dict[str, str] = {
         "{p0} pages contain no readable text and may be scans. The search cannot find anything there.",
     "Seiten {p0} enthalten keinen lesbaren Text, vielleicht Scans. Dort kann die Suche nichts finden.":
         "Pages {p0} contain no readable text and may be scans. The search cannot find anything there.",
+    # The list of keys (tools/shell/shortcut_list.py)
+    "Tastenkürzel": "Keyboard shortcuts",
+    "Rückgängig": "Undo", "Wiederholen": "Redo",
+    "Überall": "Everywhere",
+    "Suchen, nächster / vorheriger Treffer": "Search, next / previous match",
+    "Dokument schließen": "Close document",
+    "Nächstes / vorheriges Dokument": "Next / previous document",
+    "Hauptmenü": "Main menu",
+    "Ansicht": "View",
+    "Zurück zur Vorschau, Abbrechen": "Back to the preview, cancel",
+    "Vergrößern / verkleinern": "Zoom in / out",
+    "Ganze Seite": "Whole page",
+    "Originalgröße": "Actual size",
+    "Seitenbreite": "Page width",
+    "Vorschau und Layout": "Preview and Layout",
+    "Weiterrollen, am Ende zur nächsten Seite": "Scroll, at the end on to the next page",
+    "Seite für Seite, auf breiten Seiten seitwärts": "Page by page, sideways on wide pages",
+    "Erste / letzte Seite": "First / last page",
+    "Gehe zu Seite …": "Go to page …",
+    "Offenes Werkzeug ausführen": "Run the open tool",
+    "Seiten verwalten und Dateien öffnen": "Manage Pages and Open Files",
+    "Auswahl bewegen": "Move the selection",
+    "Auswahl erweitern": "Extend the selection",
+    "Alles auswählen / Auswahl aufheben": "Select all / deselect",
+    "Seiten rechts / links herum drehen": "Rotate pages clockwise / counterclockwise",
+    "Text bearbeiten": "Edit text",
+    "Fett / kursiv / unterstrichen": "Bold / italic / underline",
+    "Änderung übernehmen": "Apply the change",
+    "Verschieben, mit Umschalt in großen Schritten": "Move, with Shift in large steps",
 }

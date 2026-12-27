@@ -18,6 +18,7 @@ from PyQt6.QtGui import (
 from PyQt6.QtWidgets import QApplication, QGraphicsScene, QGraphicsTextItem, QGraphicsView
 
 from tools.theme import _TV
+from tools.viewer.viewport import plain_control
 
 SOFT_BREAK = QTextFormat.Property.UserProperty.value + 20    # on the line after it
 EDGE = 8            # pixels around the text that take hold of the frame
@@ -708,8 +709,9 @@ class TextFrame(QGraphicsView):
 
     def _type(self, event, key, control):
         cursor, before = self.textCursor(), self.document().revision()
-        if control and key in (Qt.Key.Key_B, Qt.Key.Key_I):
-            self.command.emit("bold" if key == Qt.Key.Key_B else "italic")
+        style = {Qt.Key.Key_B: "bold", Qt.Key.Key_I: "italic", Qt.Key.Key_U: "underline"}.get(key)
+        if style and plain_control(event):
+            self.command.emit(style)
         elif event.matches(_KEYS.Copy) or event.matches(_KEYS.Cut):
             (self.copy_text if event.matches(_KEYS.Copy) else self.cut_text)()
         elif event.matches(_KEYS.Paste):

@@ -11,12 +11,15 @@ import os
 import shutil
 import tempfile
 from PyQt6 import sip
-from PyQt6.QtWidgets import QInputDialog, QProgressDialog, QMessageBox, QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QFileDialog, QApplication, QLineEdit, QSizePolicy, QAbstractSpinBox
+from PyQt6.QtWidgets import (QAbstractItemView, QAbstractSlider, QAbstractSpinBox, QApplication, QComboBox,
+                             QFileDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox,
+                             QPlainTextEdit, QProgressDialog, QPushButton, QSizePolicy, QTextEdit,
+                             QVBoxLayout, QWidget)
 from PyQt6.QtCore import Qt, pyqtSignal, QObject, QEvent, QTimer
 from PyQt6.QtGui import QKeySequence, QShortcut
 from tools.app_state import AppState
 from tools.ask import ask, plain_reason
-from tools.i18n import tr
+from tools.i18n import key_text, tr
 from tools.controls import IconButton, SegmentButton, Segments
 from tools.icons import icon
 from tools.export import export_formats, resolve_export, output_paths, export_document
@@ -36,131 +39,109 @@ from tools.viewer.page_grid import PageCard, PageGrid
 from tools.viewer.search import DocumentSearch, ScanHint, SearchField
 from tools.viewer.start_page import StartPage
 from tools.viewer.tab import PdfTab
+from tools.viewer.text_frame import TextFrame
+from tools.viewer.viewport import plain_control
 
 
 class _ViewerKeyFilter(QObject):
-    """
-    Globaler QApplication-Event-Filter.
-    Ctrl+Shift+O → Viewer einblenden + Einzelansicht ↔ Seiten verwalten
-    Escape       → Viewer einblenden + immer zur Einzelansicht
-    Tab wird NICHT abgefangen → Standard-Fokus-Traversal der Widgets.
+    """The keys that work wherever the focus is.
+
+    What a key does to a page is the matter of the view on screen: `command_key`
+    and `page_key` of `SinglePageView` and of `PreviewPane`. Here it is only
+    decided which view that is, and whether the focused widget needs the key.
+    Tab is left alone, so that it moves from field to field.
     """
     def __init__(self, viewer_panel):
         super().__init__(viewer_panel)
         self._vp = viewer_panel
 
-    _ZOOM_KEYS = {Qt.Key.Key_Plus: "in", Qt.Key.Key_Equal: "in", Qt.Key.Key_Minus: "out",
-                  Qt.Key.Key_0: "fit", Qt.Key.Key_1: "actual"}
+    # Keys a field needs for what is typed in it.
+    _TYPING_KEYS = (Qt.Key.Key_Z, Qt.Key.Key_Y, Qt.Key.Key_Home, Qt.Key.Key_End)
+    _TYPING = (QLineEdit, QAbstractSpinBox, QTextEdit, QPlainTextEdit, TextFrame)
+    # Held down, these would close one document after the other, or flicker.
+    _ONCE = (Qt.Key.Key_W, Qt.Key.Key_F4, Qt.Key.Key_O, Qt.Key.Key_L, Qt.Key.Key_R,
+             Qt.Key.Key_G, Qt.Key.Key_N)
 
     def eventFilter(self, obj, event):
-        # Stand down entirely while a modal dialog (print dialog, settings, file
-        # picker, message box) is open, so its own widgets get Tab/Escape/zoom
-        # keys for normal focus traversal instead of us hijacking them for the
-        # background viewer.
+        # A dialog, an open menu and the list of a dropdown own their keys.
+        # Escape used to leave the tool behind an open menu instead of closing it.
         kind = event.type()
         if (kind not in (QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress)
-                or QApplication.activeModalWidget() is not None):
+                or QApplication.activeModalWidget() is not None
+                or QApplication.activePopupWidget() is not None):
             return False
-        ctrl  = bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier)
-        shift = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+        ctrl = plain_control(event)
         if kind == QEvent.Type.ShortcutOverride:
-            # Qt fragt das Widget, ob es die Taste übernehmen will.
             # event.accept() tells Qt "send this as KeyPress, not as shortcut".
             # We MUST return False here so Qt still sees the accepted state and
             # dispatches the subsequent KeyPress — returning True would eat the
             # ShortcutOverride entirely and no KeyPress would follow.
-            if self._claims(event.key(), ctrl):
+            if event.key() == Qt.Key.Key_Escape and not isinstance(
+                    QApplication.focusWidget(), QLineEdit):
                 event.accept()
             return False
         try:
-            return self._handle(event.key(), ctrl, shift)
+            return self._handle(event, ctrl)
         except Exception:
             # An exception leaving an event filter aborts the process.
             logging.exception("viewer shortcut failed")
             return True
 
-    def _claims(self, key, ctrl):
-        # Escape is claimed (exits the manage view). Tab is intentionally
-        # NOT claimed anymore so it performs normal focus traversal between
-        # input fields — the manage view moved to Ctrl+Shift+O.
-        if key == Qt.Key.Key_Escape:
-            return not isinstance(QApplication.focusWidget(), QLineEdit)
-        # Qt reports Ctrl+Shift+Tab as Key_Backtab with Ctrl modifier
-        if not ctrl:
-            return False
-        return (key in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab, Qt.Key.Key_W)
-                or (key in self._ZOOM_KEYS
-                    and (self._vp.tabs.pages.isVisible()
-                         or self._vp.active_tool_preview is not None)))
-
-    def _handle(self, k, ctrl, shift):
+    def _handle(self, event, ctrl):
         """Act on a key press; True when it is dealt with."""
-        # Ctrl+Shift+O → toggle the pages overview (Manage view). Handled BEFORE
-        # the text-field guard so it works globally, even while a field is
-        # focused. This replaces the old plain-Tab binding, which hijacked Tab
-        # everywhere and made normal field-to-field focus traversal impossible.
-        if ctrl and shift and k == Qt.Key.Key_O:
-            self._vp._toggle_manage()
-            return True
-
-        # Nie abfangen wenn ein Textfeld fokussiert ist
+        k, mods = event.key(), event.modifiers()
+        shift = bool(mods & Qt.KeyboardModifier.ShiftModifier)
         focused = QApplication.focusWidget()
-        if isinstance(focused, QLineEdit):
-            return False
+        if ctrl:
+            if event.isAutoRepeat() and k in self._ONCE:
+                return True
+            return self._control(k, shift, isinstance(focused, self._TYPING))
         if k == Qt.Key.Key_Escape:
+            if isinstance(focused, QLineEdit):
+                return False
             self._escape()
             return True
-        if not ctrl:
-            return False
+        if (k in (Qt.Key.Key_PageUp, Qt.Key.Key_PageDown)
+                and not mods & ~Qt.KeyboardModifier.KeypadModifier
+                and not isinstance(focused, (*self._TYPING, QComboBox, QAbstractItemView,
+                                             QAbstractSlider))):
+            grid, view = self._vp.grid_in_front(), self._vp.page_view_in_front()
+            if grid is not None:
+                (grid.next if k == Qt.Key.Key_PageDown else grid.previous).click()
+                return True
+            return view is not None and view.page_key(event)
+        return False
 
-        pane = self._vp.active_tool_preview
-        # Layout has the guides to undo and no key handler of its own. A number
-        # field keeps Ctrl+Z for what is being typed in it.
-        if (k in (Qt.Key.Key_Z, Qt.Key.Key_Y) and pane is not None
-                and not isinstance(focused, QAbstractSpinBox)):
-            self._vp.history(redo=k == Qt.Key.Key_Y or shift)
+    def _control(self, k, shift, typing):
+        """Ctrl and a key."""
+        if shift and k == Qt.Key.Key_O:
+            self._vp._toggle_manage()
             return True
-        if (k == Qt.Key.Key_R and pane is not None
-                and not pane.navigation.rulers.isHidden()):
-            pane.navigation.rulers.toggle()
+        if shift and k == Qt.Key.Key_L:
+            self._vp._layout_btn.click()
             return True
         # Ctrl+W → close current tab (like browser / Acrobat)
-        if k == Qt.Key.Key_W:
+        if k in (Qt.Key.Key_W, Qt.Key.Key_F4) and not shift:
             index = self._vp.tabs.currentIndex()
             if index >= 0:
                 self._vp._close_tab(index)
             return True
-        # Ctrl+Tab → forward, Ctrl+Shift+Tab (reported as Ctrl+Backtab) → backward
-        if k in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab):
-            self._vp._cycle_tab(forward=k == Qt.Key.Key_Tab)
+        # Qt reports Ctrl+Shift+Tab as Key_Backtab
+        if k in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab, Qt.Key.Key_PageUp, Qt.Key.Key_PageDown):
+            self._vp._cycle_tab(forward=k in (Qt.Key.Key_Tab, Qt.Key.Key_PageDown))
             return True
-        if k in self._ZOOM_KEYS:
-            return self._zoom(self._ZOOM_KEYS[k])
-        return False
-
-    def _zoom(self, step):
-        """Zoom what is on screen, whichever widget has the focus."""
-        # The viewer remains alive behind N-Up and Crop/Scale. Sending its
-        # zoom keys there changed an invisible page while the output sheet
-        # stayed still. The stage tells us which preview is actually shown.
-        pane = self._vp.active_tool_preview
-        if pane is not None:
-            {"in": lambda: pane._set_zoom(pane.zoom * 1.25),
-             "out": lambda: pane._set_zoom(pane.zoom / 1.25),
-             "fit": pane.zoom_fit, "actual": pane.zoom_actual_size}[step]()
-            return True
-        if not self._vp.tabs.pages.isVisible():
+        if typing and k in self._TYPING_KEYS:
             return False
-        tab = self._vp._current()
-        if tab is not None and tab.in_manage_mode():
-            grid = tab._manage_panel.grid
-            {"in": grid.zoom_in, "out": grid.zoom_out, "fit": grid.zoom_reset,
-             "actual": lambda: None}[step]()      # thumbnails have no true size
-        elif tab is not None:
-            view = tab.single
-            {"in": view._zoom_in, "out": view._zoom_out, "fit": view._zoom_fit,
-             "actual": view._zoom_actual_size}[step]()
-        return True
+        grid, view = self._vp.grid_in_front(), self._vp.page_view_in_front()
+        if grid is not None:
+            # The size of thumbnails. Their other keys: ThumbGridShortcutFilter.
+            action = {Qt.Key.Key_Plus: grid.zoom_in.click, Qt.Key.Key_Equal: grid.zoom_in.click,
+                      Qt.Key.Key_Minus: grid.zoom_out.click,
+                      Qt.Key.Key_0: grid.zoom_reset}.get(k)
+            if action is not None:
+                action()
+            return action is not None
+        return view is not None and view.command_key(k, shift)
 
     def _escape(self):
         tab = self._vp._current()
@@ -347,10 +328,11 @@ class PageViewerPanel(QWidget):
         self._preview_btn = SegmentButton(tr("Vorschau"), "eye")
         self._preview_btn.clicked.connect(self._ensure_single_view)
         self._manage_btn = SegmentButton(tr("Seiten verwalten"), "grid")
-        self._manage_btn.setToolTip(tr("Seiten verwalten") + "  (Ctrl+Shift+O)")
+        self._manage_btn.setToolTip(tr("Seiten verwalten") + f"  ({key_text('Ctrl+Shift+O')})")
         self._manage_btn.setEnabled(False)
         self._manage_btn.clicked.connect(self._manage_current)
         self._layout_btn = SegmentButton(tr("Layout"), "crop")
+        self._layout_btn.setToolTip(tr("Layout") + f"  ({key_text('Ctrl+Shift+L')})")
         self._layout_btn.setVisible(False)  # The main window supplies this workspace.
         self._layout_btn.clicked.connect(self.layout_requested)
         tbl.addWidget(Segments(self._preview_btn, self._manage_btn, self._layout_btn))
@@ -386,7 +368,7 @@ class PageViewerPanel(QWidget):
         self._save_btn.setIcon(icon("save", "ink"))
         self._save_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._save_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self._save_btn.setToolTip(tr("Speichern") + "  (Ctrl+S)")
+        self._save_btn.setToolTip(tr("Speichern") + f"  ({key_text('Ctrl+S')})")
         self._save_btn.setEnabled(False)
         self._save_btn.clicked.connect(self._save_current)
         tbl.addWidget(self._save_btn)
@@ -395,7 +377,7 @@ class PageViewerPanel(QWidget):
         self._print_btn.setObjectName("workspacePrint")
         self._print_btn.setIcon(icon("print", "on_acc"))
         self._print_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._print_btn.setToolTip(tr("Drucken") + "  (Ctrl+P)")
+        self._print_btn.setToolTip(tr("Drucken") + f"  ({key_text('Ctrl+P')})")
         self._print_btn.setEnabled(False)
         self._print_btn.clicked.connect(self._print_current)
         tbl.addWidget(self._print_btn)
@@ -461,6 +443,26 @@ class PageViewerPanel(QWidget):
         if self.active_tool_preview is not None:
             return self.active_tool_preview
         return None if self.tabs.pages.isHidden() else tab.single
+
+    def grid_in_front(self):
+        """The navigation column of the grid of cards on screen, or None."""
+        tab = self.tabs.currentWidget()
+        if self.tool_in_front is not None:
+            grey = getattr(self.tool_in_front(), "_grid_navigation", None)
+            if grey is not None and grey.isVisible():
+                return grey
+        if isinstance(tab, MergeOrderWidget):
+            return tab._navigation if tab._navigation.isVisible() else None
+        if isinstance(tab, PdfTab) and tab.in_manage_mode():
+            return tab._manage_navigation
+        return None
+
+    def page_view_in_front(self):
+        """The page view or the output sheet on screen, or None."""
+        view = self._history_view()
+        if not hasattr(view, "command_key"):
+            return None
+        return view if view is self.active_tool_preview or self.tabs.pages.isVisible() else None
 
     def history(self, redo=False):
         """Undo or redo in whatever is on screen, as Ctrl+Z / Ctrl+Y would."""
