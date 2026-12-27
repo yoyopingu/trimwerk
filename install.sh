@@ -162,7 +162,7 @@ case "$DISTRO" in
         sudo apt-get update -qq
         install_missing_debian \
             python3 python3-venv python3-dev python3-pip \
-            ghostscript cups \
+            ghostscript cups cups-ipp-utils \
             tesseract-ocr tesseract-ocr-eng tesseract-ocr-deu \
             poppler-utils \
             libgl1 libglib2.0-0
@@ -170,14 +170,14 @@ case "$DISTRO" in
     fedora)
         install_missing_rpm dnf \
             python3 python3-pip python3-devel \
-            ghostscript cups \
+            ghostscript cups cups-ipptool \
             tesseract tesseract-langpack-eng tesseract-langpack-deu \
             poppler-utils mesa-libGL
         ;;
     suse)
         install_missing_rpm zypper \
             python3 python3-pip python3-devel \
-            ghostscript cups \
+            ghostscript cups cups-client \
             tesseract-ocr \
             tesseract-ocr-traineddata-english \
             tesseract-ocr-traineddata-german \

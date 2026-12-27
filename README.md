@@ -89,7 +89,7 @@ fail with a message telling you what is missing.
 | `tesseract` + language data | OCR | yes, for OCR |
 | `soffice` (LibreOffice) | opening Office/text/vector files; saving Office documents, presentations and drawings | only for those formats |
 | CUPS (`lp`, `lpstat`, `lpoptions`) | printing on Linux; Windows prints through the printer's driver | only for printing |
-| `ipptool` (Debian/Ubuntu: `cups-ipp-utils`) | on Linux, asking a printer about its trays and duplex default | no; without it these are not read |
+| `ipptool` (Debian/Ubuntu: `cups-ipp-utils`, Fedora: `cups-ipptool`) | on Linux, asking a printer about its trays and duplex default | no; without it these are not read |
 | `fc-list` (fontconfig) | on Linux, offering installed fonts in the text editor and page numbers | no |
 | `ocrmypdf` | optional OCR back end — adds true deskew and PDF/A | optional |
 
@@ -152,7 +152,7 @@ paru -S python-pypdfium2
 ```bash
 # system binaries
 sudo apt install ghostscript poppler-utils tesseract-ocr tesseract-ocr-deu \
-                 tesseract-ocr-eng cups libreoffice
+                 tesseract-ocr-eng cups cups-ipp-utils libreoffice
 
 # Python packages
 sudo apt install python3-pyqt6 python3-pypdf python3-pikepdf python3-pil \
@@ -219,7 +219,7 @@ files to that window instead of starting a second copy.
 `install.sh` / `uninstall.sh` install a copy of Folio for the current user, with
 a desktop entry and a `folio` command; they are optional and not needed to run
 from the repo. `install.sh` installs the system programs and Python packages it
-needs, except LibreOffice and `ipptool`.
+needs, except LibreOffice.
 
 ### When something goes wrong
 
