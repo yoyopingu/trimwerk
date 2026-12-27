@@ -285,9 +285,18 @@ def test_zooming_out_reuses_the_finer_render():
     """Shrinking a render made at a higher scale is supersampling — as sharp as
     rendering again. Re-rendering for it made zooming out on a complex page as
     slow as zooming in, for nothing visible."""
-    import tools.render.queue as pv
     src = _fine_detail_pdf()
-    vp, sv = _open_single_view(src, w=1100, h=780)
+    # At one of these heights the scrollbar that a zoomed page brings pushes the
+    # view over a step of the cache key.
+    for height in range(764, 814, 17):
+        _zoom_out_without_rendering(src, height)
+
+
+def _zoom_out_without_rendering(src, height):
+    import tools.render.queue as pv
+    from tools.render.caches import _FullPageCache
+    _FullPageCache.invalidate()
+    vp, sv = _open_single_view(src, w=1100, h=height)
     started = []
     orig = pv._PageRenderTask.run
     def counting(self):

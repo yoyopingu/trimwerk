@@ -1262,6 +1262,12 @@ class SinglePageView(GuideHost, QWidget):
         # Whether that resize is the finished article or only a stand-in is
         # _good_enough()'s call: shrinking is, enlarging is not.
         cached = _FullPageCache.get(src_path, orig, rot, avail_w, avail_h)
+        finest = _FullPageCache.widest(src_path, orig, rot)
+        if finest is not None and (cached is None or finest[3] > cached[3]):
+            _img, page_w_pt, page_h_pt, scale, _chars = finest
+            if _good_enough(scale, _target_scale(avail_w, avail_h, self._zoom,
+                                                 page_w_pt, page_h_pt, scale)):
+                cached = finest
         if cached is not None:
             img, page_w_pt, page_h_pt, cached_scale, raw_chars = cached
             # Compute how much we need to scale the cached image for this zoom

@@ -385,17 +385,24 @@ class _FullPageCache(_ByteBoundedCache):
         return best
 
     @classmethod
-    def get_any(cls, path, pidx, rot):
-        """Return the widest full-page image for a screen preview, if present."""
-        best = None
+    def widest(cls, path, pidx, rot):
+        """The whole entry of the finest render of this page, or None.
+
+        An entry describes the page, not the window it was made for. The key
+        does hold the window's size, and a scrollbar that comes and goes with
+        the zoom is enough to miss it."""
         rev = _revision(path)
         with cls._lock:
-            for (p, pi, r, _aw, _ah), (entry_rev, _nbytes, entry) in cls._store.items():
-                if p == path and pi == pidx and r == rot and entry_rev == rev:
-                    img = entry[0]
-                    if best is None or img.width() > best.width():
-                        best = img
-        return best
+            entries = [entry for (p, pi, r, _aw, _ah), (entry_rev, _nbytes, entry)
+                       in cls._store.items()
+                       if p == path and pi == pidx and r == rot and entry_rev == rev]
+        return max(entries, key=lambda entry: entry[0].width(), default=None)
+
+    @classmethod
+    def get_any(cls, path, pidx, rot):
+        """Return the widest full-page image for a screen preview, if present."""
+        entry = cls.widest(path, pidx, rot)
+        return None if entry is None else entry[0]
 
     @classmethod
     def get_dims(cls, path, pidx, rot):
