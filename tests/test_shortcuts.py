@@ -139,10 +139,52 @@ def test_page_commands_work_wherever_the_focus_is():
         _close(win)
 
 
+def test_the_keys_of_the_views_go_there_and_stay():
+    win, _sv = _window()
+    try:
+        viewer = win.viewer
+
+        def view():
+            assert [viewer._preview_btn.isChecked(), viewer._manage_btn.isChecked(),
+                    viewer._layout_btn.isChecked()].count(True) == 1
+            if viewer._current().in_manage_mode():
+                assert win._nav_index == 0 and viewer._manage_btn.isChecked()
+                return "manage"
+            if win._nav_index == win._layout_index:
+                assert viewer._layout_btn.isChecked()
+                return "layout"
+            assert win._nav_index == 0 and viewer._preview_btn.isChecked()
+            return "preview"
+
+        keys = {"preview": [(K.Key_F5, NONE)], "layout": [(K.Key_F7, NONE)],
+                "manage": [(K.Key_F6, NONE), (K.Key_O, CTRL | SHIFT)]}
+        for start in keys:
+            for target, presses in keys.items():
+                for key, mods in presses:
+                    _press(*keys[start][0])
+                    assert view() == start
+                    for _again in range(3):
+                        _press(key, mods)
+                        assert view() == target, (start, target, view())
+        # The button of the toolbar went back to Layout as well.
+        _press(K.Key_F7)
+        for _again in range(3):
+            viewer._manage_btn.click()
+            assert view() == "manage"
+        _press(K.Key_Escape)
+        assert view() == "preview"
+        _press(K.Key_W, CTRL)
+        for key in (K.Key_F6, K.Key_F7, K.Key_F5):
+            _press(key, widget=win)
+            assert win._nav_index == 0      # nothing is open
+    finally:
+        _close(win)
+
+
 def test_layout_turns_its_pages_with_the_same_keys():
     win, _sv = _window()
     try:
-        _press(K.Key_L, CTRL | SHIFT)
+        _press(K.Key_F7)
         assert win._nav_index == win._layout_index
         panel = win._by_nav[win._layout_index]
         pane, bar = panel._pane, panel._page_bar
@@ -166,7 +208,7 @@ def test_layout_turns_its_pages_with_the_same_keys():
 def test_pages_are_selected_and_turned_with_the_keyboard():
     win, _sv = _window()
     try:
-        _press(K.Key_O, CTRL | SHIFT)
+        _press(K.Key_F6)
         panel = win.viewer._current()._manage_panel
         model, grid = panel.model, panel.grid
         _spin(20)

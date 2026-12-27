@@ -59,8 +59,8 @@ class _ViewerKeyFilter(QObject):
     _TYPING_KEYS = (Qt.Key.Key_Z, Qt.Key.Key_Y, Qt.Key.Key_Home, Qt.Key.Key_End)
     _TYPING = (QLineEdit, QAbstractSpinBox, QTextEdit, QPlainTextEdit, TextFrame)
     # Held down, these would close one document after the other, or flicker.
-    _ONCE = (Qt.Key.Key_W, Qt.Key.Key_F4, Qt.Key.Key_O, Qt.Key.Key_L, Qt.Key.Key_R,
-             Qt.Key.Key_G, Qt.Key.Key_N)
+    _ONCE = (Qt.Key.Key_W, Qt.Key.Key_F4, Qt.Key.Key_O, Qt.Key.Key_R, Qt.Key.Key_G,
+             Qt.Key.Key_N)
 
     def eventFilter(self, obj, event):
         # A dialog, an open menu and the list of a dropdown own their keys.
@@ -101,6 +101,13 @@ class _ViewerKeyFilter(QObject):
                 return False
             self._escape()
             return True
+        view_button = {Qt.Key.Key_F5: self._vp._preview_btn, Qt.Key.Key_F6: self._vp._manage_btn,
+                       Qt.Key.Key_F7: self._vp._layout_btn}.get(k)
+        if view_button is not None and mods == Qt.KeyboardModifier.NoModifier:
+            # The button knows whether its view can be opened right now.
+            if not event.isAutoRepeat():
+                view_button.click()
+            return True
         if (k in (Qt.Key.Key_PageUp, Qt.Key.Key_PageDown)
                 and not mods & ~Qt.KeyboardModifier.KeypadModifier
                 and not isinstance(focused, (*self._TYPING, QComboBox, QAbstractItemView,
@@ -114,11 +121,8 @@ class _ViewerKeyFilter(QObject):
 
     def _control(self, k, shift, typing):
         """Ctrl and a key."""
-        if shift and k == Qt.Key.Key_O:
-            self._vp._toggle_manage()
-            return True
-        if shift and k == Qt.Key.Key_L:
-            self._vp._layout_btn.click()
+        if shift and k == Qt.Key.Key_O:     # the key before F6, for who is used to it
+            self._vp._manage_btn.click()
             return True
         # Ctrl+W → close current tab (like browser / Acrobat)
         if k in (Qt.Key.Key_W, Qt.Key.Key_F4) and not shift:
@@ -198,7 +202,7 @@ class PageViewerPanel(QWidget):
 
     def _toggle_manage_impl(self):
         tab = self._current()
-        if tab is not None and tab.single.editing.finish(self._toggle_manage):
+        if tab is not None and tab.single.editing.finish(self._manage_current):
             return
         # Wenn wir noch nicht im Viewer sind, müssen wir erst prüfen ob wir
         # gerade schon im Manage-Modus sind (Stack-Index 0 aber Manage aktiv)
@@ -326,13 +330,14 @@ class PageViewerPanel(QWidget):
         tbl.setSpacing(6)
 
         self._preview_btn = SegmentButton(tr("Vorschau"), "eye")
+        self._preview_btn.setToolTip(tr("Vorschau") + "  (F5)")
         self._preview_btn.clicked.connect(self._ensure_single_view)
         self._manage_btn = SegmentButton(tr("Seiten verwalten"), "grid")
-        self._manage_btn.setToolTip(tr("Seiten verwalten") + f"  ({key_text('Ctrl+Shift+O')})")
+        self._manage_btn.setToolTip(tr("Seiten verwalten") + "  (F6)")
         self._manage_btn.setEnabled(False)
         self._manage_btn.clicked.connect(self._manage_current)
         self._layout_btn = SegmentButton(tr("Layout"), "crop")
-        self._layout_btn.setToolTip(tr("Layout") + f"  ({key_text('Ctrl+Shift+L')})")
+        self._layout_btn.setToolTip(tr("Layout") + "  (F7)")
         self._layout_btn.setVisible(False)  # The main window supplies this workspace.
         self._layout_btn.clicked.connect(self.layout_requested)
         tbl.addWidget(Segments(self._preview_btn, self._manage_btn, self._layout_btn))
@@ -1124,8 +1129,13 @@ class PageViewerPanel(QWidget):
         self.tabs.setCurrentIndex(idx)
 
     def _manage_current(self):
-        # Reuse _toggle_manage so the button works as a proper toggle,
-        # exiting manage mode when clicked while already inside it.
+        """Show the page manager, and stay there if it is open already. As a
+        toggle it led back to Layout or a tool, so that the same key or button
+        went to and fro between two views."""
+        tab = self._current()
+        if tab is not None and tab.in_manage_mode():
+            self._sync_workspace_buttons()      # the click has unticked the button
+            return
         self._toggle_manage()
 
     def show_merge_tab(self, file_paths, *, dedupe=True, index=None, require_all=False):

@@ -973,8 +973,10 @@ def test_full_width_workspace_toolbar_switches_views():
         assert pane._ruler_top.isVisible()
         viewer._manage_btn.click()
         assert tab.in_manage_mode() and viewer._manage_btn.isChecked()
+        # Again: it stays. It used to go back to Layout, to and fro.
         viewer._manage_btn.click()
-        assert viewer._layout_btn.isChecked() and win._stage.currentWidget() is tool
+        assert tab.in_manage_mode() and viewer._manage_btn.isChecked()
+        assert not viewer._layout_btn.isChecked() and win._stage.currentWidget() is not tool
         viewer._preview_btn.click()
         check_full_width()
         assert viewer._preview_btn.isChecked() and win._sidebar.isVisible()
@@ -1120,6 +1122,9 @@ def test_greyscale_is_the_other_side_of_manage_pages():
         _app.processEvents()
         assert tab.in_manage_mode() and not grey.isVisible() and manage.isChecked()
         manage.click()
+        _app.processEvents()
+        assert tab.in_manage_mode() and manage.isChecked()      # it is open already
+        viewer._preview_btn.click()
         _app.processEvents()
         assert not tab.in_manage_mode() and win._nav_index == 0
         assert viewer._preview_btn.isChecked()

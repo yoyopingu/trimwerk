@@ -358,6 +358,8 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   the view on screen; what they do is `command_key()` and `page_key()` of
   `SinglePageView` and `PreviewPane`. A new key goes into both, and into the list
   behind F1 (`tools/shell/shortcut_list.py`).
+- F5, F6 and F7 press the toolbar buttons Preview, Manage Pages and Layout. Such a
+  key or button goes to its view and stays there when used again; it never toggles.
 - Test Ctrl with `plain_control()`: on Windows AltGr arrives as Ctrl+Alt. An open
   menu or dropdown keeps its keys (`activePopupWidget()`), as a dialog does. Write
   the names of keys with `key_text()`, or the German interface says "Ctrl".

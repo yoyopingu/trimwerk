@@ -30,9 +30,10 @@ def shortcut_groups():
             ("Ctrl+Q", tr("Beenden")),
         ]),
         (tr("Ansicht"), [
+            ("F5", tr("Vorschau")),
+            ("F6", tr("Seiten verwalten")),
+            ("F7", tr("Layout")),
             ("Esc", tr("Zurück zur Vorschau, Abbrechen")),
-            ("Ctrl+Shift+O", tr("Seiten verwalten")),
-            ("Ctrl+Shift+L", tr("Layout")),
             ("Ctrl++  /  Ctrl+-", tr("Vergrößern / verkleinern")),
             ("Ctrl+0", tr("Ganze Seite")),
             ("Ctrl+1", tr("Originalgröße")),

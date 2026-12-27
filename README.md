@@ -505,7 +505,8 @@ preview and in Layout alike:
 
 | Keys | |
 | --- | --- |
-| **Ctrl+Shift+O**, **Ctrl+Shift+L**, **Esc** | Manage Pages, Layout, back to the preview |
+| **F5**, **F6**, **F7** | Preview, Manage Pages, Layout |
+| **Esc** | Cancel, or back to the preview |
 | **↑ ↓**, **Page Up/Down**, **Space** | Scroll a zoomed page, then turn it |
 | **Ctrl+0**, **Ctrl+1**, **Ctrl+2** | Whole page, actual size, page width |
 | **Ctrl+G**, **Ctrl+Home/End** | Go to a page, first and last page |
