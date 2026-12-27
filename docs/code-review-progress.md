@@ -20,6 +20,26 @@ after one small change. Preserve the rules in `AGENTS.md` while doing so.
 
 ## Coverage recorded so far
 
+### Window, start-up and shutdown compared with similar programs — 2026-12-27
+
+Read tools/shell/instance.py, the closing and saving paths of viewer/panel.py
+and tab.py, write_view_pages() and the start of logging_setup.py and
+crash_report.py. A look for missing behaviour, not a line review. Nothing
+below is fixed yet; the user decides.
+
+- Reproduced: Ctrl+S, also without any change, drops bookmarks, document
+  properties, attachments, page labels and links to other pages
+  (`write_view_pages` builds a new document from the pages).
+- From the code: closing a tab or the window cancels a running export without
+  asking. Window size and place are not remembered. The minimum of 1000x640
+  does not fit a small or strongly scaled screen. The window title never names
+  the document. The maximize button does not turn into "restore". No full
+  screen, no list of recent files. A file named on the command line that does
+  not exist is ignored without a word; no --help or --version.
+- Unverified: snapping and the maximized frameless window on Windows; single
+  instance for a second user on the same Linux computer (the socket name is
+  not per user).
+
 ### Layout preview pass — 2026-12-25
 
 Reviewed tools/panels/_shared.py and crop_resize.py completely: preview state,
