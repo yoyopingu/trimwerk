@@ -2,9 +2,9 @@
 The frameless window's border: the main menu, the document tabs, free space to
 move the window by, and the window buttons.
 """
-from PyQt6.QtWidgets import QWidget, QHBoxLayout, QMenu
+from PyQt6.QtWidgets import QApplication, QWidget, QHBoxLayout, QMenu
 from PyQt6.QtCore import Qt, QPoint
-from PyQt6.QtGui import QKeySequence, QAction
+from PyQt6.QtGui import QGuiApplication, QKeySequence, QAction
 from tools.controls import IconButton
 from tools.i18n import key_text, tr
 from tools.shell.shortcut_list import show_shortcuts
@@ -32,6 +32,7 @@ class TitleBar(QWidget):
         super().__init__(parent)
         self._win = window
         self._drag_pos = None
+        self._press = None
         self.setObjectName("titleBar")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setFixedHeight(TITLE_HEIGHT)
@@ -156,12 +157,20 @@ class TitleBar(QWidget):
 
     def mousePressEvent(self, e):
         if e.button() == Qt.MouseButton.LeftButton:
-            self._drag_pos = e.globalPosition().toPoint() - self._win.frameGeometry().topLeft()
+            self._press = e.globalPosition().toPoint()
+            self._drag_pos = self._press - self._win.frameGeometry().topLeft()
             e.accept()
 
     def mouseMoveEvent(self, e):
         if self._drag_pos is not None and e.buttons() == Qt.MouseButton.LeftButton:
-            if self._win.isMaximized():
+            # A double click may shake a little; that is not a drag yet.
+            if (self._press is not None and
+                    (e.globalPosition().toPoint() - self._press).manhattanLength()
+                    < QApplication.startDragDistance()):
+                return
+            # Wayland gives a maximized window its old size back by itself.
+            wayland = QGuiApplication.platformName().startswith("wayland")
+            if self._win.isMaximized() and not wayland:
                 # Global coordinates include the monitor's offset. Anchor to
                 # this window, including on monitors left of the primary one.
                 frame = self._win.frameGeometry()
@@ -169,7 +178,14 @@ class TitleBar(QWidget):
                                     / max(1, frame.width())))
                 self._win.showNormal()
                 self._drag_pos = QPoint(int(self._win.width() * ratio), self.height() // 2)
-            self._win.move(e.globalPosition().toPoint() - self._drag_pos)
+            # The window system moves it: Wayland lets no program place its
+            # own window, so move() did nothing there.
+            handle = self._win.windowHandle()
+            if handle is not None and handle.startSystemMove():
+                # It keeps the mouse from here on; no release arrives.
+                self._drag_pos = None
+            else:
+                self._win.move(e.globalPosition().toPoint() - self._drag_pos)
             e.accept()
 
     def mouseReleaseEvent(self, e):

@@ -64,7 +64,7 @@ Imports only point downwards.
    `_imposition.py`.
 
 **`tools/shell/`** — `style`, `settings`, `settings_window`, `titlebar`, `tool_list`, `shortcut_list`,
-`window`, `instance`, `inputs`, `crash_report`.
+`resize_grips`, `interrupt`, `window`, `instance`, `inputs`, `crash_report`.
 
 | Module | What it is |
 | --- | --- |
@@ -254,6 +254,11 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   Holding Ctrl at drop time copies pages and leaves the source model intact.
 - What cannot be used right now is greyed out with `setEnabled` and keeps its
   place. Do not hide a control because it has nothing to do.
+- The window is frameless. It is moved with `startSystemMove()` from the title row
+  and resized by the grips of `tools/shell/resize_grips.py`: on Wayland a program
+  cannot place or size itself from the mouse.
+- Ctrl+C in the terminal closes the window like Ctrl+Q
+  (`tools/shell/interrupt.py`); a second one ends Folio at once.
 - The three-line button holds the main menu. A menu is hidden, so its actions
   are also added to the window, or their shortcuts do not fire. F10 opens it.
 - Speichern in the toolbar is Ctrl+S. It and the dot in the tab both ask

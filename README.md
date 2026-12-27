@@ -183,6 +183,12 @@ python3 main.py *.pdf              # several — opens the sort/merge preview
 
 Non-PDF arguments (images, Office documents, vector drawings and PostScript) are converted on open.
 
+**Ctrl+C** in that terminal closes Folio like **Ctrl+Q**: it asks about unsaved
+changes first. Pressed a second time it ends Folio at once.
+
+Drag the free space of the title row to move the window, its edges and corners to
+resize it.
+
 The app is single-instance: launching it again while a window is open hands the
 files to that window instead of starting a second copy.
 

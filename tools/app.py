@@ -38,6 +38,7 @@ from tools.i18n           import load_language
 from tools.render.document_cache import close_all, PDFIUM_LOCK
 from tools.render.queue   import shutdown_render_queue, apply_performance_settings
 from tools.shell.inputs   import install as install_number_field_behaviour
+from tools.shell.interrupt import close_on_interrupt
 from tools.shell.instance import (_forward_to_running_instance,
                                   _listen_for_open_requests)
 from tools.shell.settings import (AppSettings, _full_page_cache_bytes,
@@ -144,6 +145,7 @@ def main():
         _listen_for_open_requests(win)
     except Exception:
         pass   # QtNetwork unavailable — the app still works, just not shared
+    close_on_interrupt(win)
     rc = app.exec()
 
     # Tear the widget tree down here, while the event loop and the interpreter

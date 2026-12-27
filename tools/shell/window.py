@@ -23,6 +23,7 @@ from tools.panels.impose import ImposePanel
 from tools.panels.ocr import OcrPanel
 from tools.panels.page_numbers import PageNumbersPanel
 from tools.panels.preflight import PreflightPanel
+from tools.shell.resize_grips import ResizeGrips
 from tools.shell.settings_window import SettingsWindow
 from tools.shell.titlebar import TitleBar
 from tools.shell.tool_list import ToolButton
@@ -54,6 +55,7 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(1000, 640)
         self.resize(1280, 760)
         self._build()
+        ResizeGrips(self)
         # The startup file is opened here, synchronously, on purpose. Deferring
         # it into the event loop spends the loop's first turn blocked on the
         # open — and a launch that forwards a file in exactly that window has

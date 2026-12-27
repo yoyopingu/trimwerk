@@ -105,10 +105,11 @@ def test_dragging_maximized_window_uses_its_monitor_offset():
             frameGeometry=lambda: QRect(left, 0, 1920, 1080),
             showNormal=lambda: None,
             width=lambda: 800,
+            windowHandle=lambda: None,
         )
         moves = []
         win.move = moves.append
-        bar = SimpleNamespace(_win=win, _drag_pos=QPoint(1, 1), height=lambda: 42)
+        bar = SimpleNamespace(_win=win, _drag_pos=QPoint(1, 1), _press=None, height=lambda: 42)
         event = SimpleNamespace(buttons=lambda: Qt.MouseButton.LeftButton,
                                 globalPosition=lambda: QPointF(left + 960, 50),
                                 accept=lambda: None)
@@ -116,12 +117,75 @@ def test_dragging_maximized_window_uses_its_monitor_offset():
         assert moves == [QPoint(left + 560, 29)]
 
     moves = []
-    win = SimpleNamespace(isMaximized=lambda: False, move=moves.append)
-    bar = SimpleNamespace(_win=win, _drag_pos=QPoint(0, 0))
+    win = SimpleNamespace(isMaximized=lambda: False, move=moves.append,
+                          windowHandle=lambda: None)
+    bar = SimpleNamespace(_win=win, _drag_pos=QPoint(0, 0), _press=None)
     event = SimpleNamespace(buttons=lambda: Qt.MouseButton.LeftButton,
                             globalPosition=lambda: QPointF(20, 30), accept=lambda: None)
     TitleBar.mouseMoveEvent(bar, event)
     assert moves == [QPoint(20, 30)]
+
+
+def test_dragging_the_title_row_hands_the_move_to_the_window_system():
+    from types import SimpleNamespace
+    from PyQt6.QtCore import QPoint, QPointF, Qt
+    from tools.shell.titlebar import TitleBar
+
+    started = []
+    handle = SimpleNamespace(startSystemMove=lambda: started.append(True) or True)
+    win = SimpleNamespace(isMaximized=lambda: False, windowHandle=lambda: handle)
+    bar = SimpleNamespace(_win=win, _drag_pos=QPoint(5, 5), _press=QPoint(100, 100))
+    at = [QPointF(101, 100)]
+    event = SimpleNamespace(buttons=lambda: Qt.MouseButton.LeftButton,
+                            globalPosition=lambda: at[0], accept=lambda: None)
+    TitleBar.mouseMoveEvent(bar, event)
+    assert not started                  # the shake of a click
+    at[0] = QPointF(160, 100)
+    TitleBar.mouseMoveEvent(bar, event)
+    assert started and bar._drag_pos is None
+
+
+def test_the_border_of_the_window_resizes_it():
+    from tools.shell.resize_grips import _Grip
+
+    window = MainWindow()
+    try:
+        window.show()
+        window.resize(1100, 700)
+        _app.processEvents()
+        grips = window.findChildren(_Grip)
+        assert len(grips) == 8 and all(grip.isVisible() for grip in grips)
+        right, bottom = window.width() - 1, window.height() - 1
+        for x, y in ((0, 0), (right, 0), (0, bottom), (right, bottom),
+                     (0, 300), (right, 300), (500, 0), (500, bottom)):
+            assert isinstance(window.childAt(x, y), _Grip), (x, y)
+        window.showMaximized()
+        _app.processEvents()
+        assert not any(grip.isVisible() for grip in grips)
+    finally:
+        window.close()
+        window.deleteLater()
+
+
+def test_ctrl_c_closes_the_window_as_quitting_does():
+    import signal
+    import time
+    from tools.shell.interrupt import close_on_interrupt
+
+    before = signal.getsignal(signal.SIGINT)
+    window = MainWindow()
+    try:
+        window.show()
+        close_on_interrupt(window)
+        signal.raise_signal(signal.SIGINT)
+        deadline = time.monotonic() + 2
+        while window.isVisible() and time.monotonic() < deadline:
+            _app.processEvents()
+        assert not window.isVisible()
+    finally:
+        signal.set_wakeup_fd(-1)
+        signal.signal(signal.SIGINT, before)
+        window.deleteLater()
 
 
 def test_language_is_saved_for_next_launch_and_keeps_session_open():
