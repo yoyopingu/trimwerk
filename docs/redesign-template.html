@@ -340,9 +340,9 @@ svg.p{display:block;background:#fff}
 .la{color:var(--acc);text-decoration:underline;text-underline-offset:2px;height:auto!important;padding:0!important}
 .stw .btn:not(.pri){color:var(--ink)}.stw{width:470px;max-width:100%;text-align:center;color:var(--mid);background:var(--panel);box-shadow:var(--shade);padding:36px 32px 28px;line-height:1.5}.stw h2{font-size:18px;font-weight:600;color:var(--ink);margin:12px 0 2px}.stw .nm{color:var(--ink);overflow-wrap:anywhere;margin-bottom:12px}
 .sti{display:grid;place-items:center;height:32px}.sti svg.i{width:32px;height:32px}.sti .spin{width:28px;height:28px}.bad .sti,.gone .sti{color:var(--bad)}.stw #pw{width:100%;margin-top:14px;height:34px}.stw p.bad{margin-top:4px}
-.stw .bar{height:4px;background:var(--line);margin:14px 0 4px}.stw .bar u{display:block;height:100%;background:var(--acc)}.pairs{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:16px}
+.bar{height:4px;background:var(--line)}.stw .bar{margin:14px 0 4px}.bar u{display:block;height:100%;background:var(--acc)}.pairs{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:16px}
 .tabic.bad,.tabic.gone{color:var(--bad)}.tabic.lock{color:var(--mid)}.tabic svg.i{width:17px;height:17px}
-#pmsg{grid-column:1/3}#dlg.busy .pv,#dlg.busy .pf{opacity:.5}.fst.bad svg.i{color:var(--bad)}.fn small.err{color:var(--bad)!important;font-weight:600}[data-theme=dark] .files .fn small.err{color:#ffc4bd!important}
+#pmsg{grid-column:1/3}#dlg[hidden]{display:none}#jobw{width:420px}#jobw .dt{height:44px}@media(max-width:1100px){#status .doc:nth-last-child(n+5){display:none}}.jb{padding:18px 20px 22px}.jb p{margin-bottom:12px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.fst.bad svg.i{color:var(--bad)}.fn small.err{color:var(--bad)!important;font-weight:600}[data-theme=dark] .files .fn small.err{color:#ffc4bd!important}
 #strip select{height:28px;padding:0 8px;border-radius:6px;background:#383836;color:#fff;border:0;max-width:180px;font:inherit}
 
 /* several files */
@@ -391,8 +391,8 @@ svg.p{display:block;background:#fff}
 .turn{display:flex;gap:6px;margin:2px 0 5px}.turn .btn{width:48px;height:36px;padding:0}.turn .btn svg.i{width:22px;height:22px}
 #side.mg h3 small{float:right;font-size:12px;font-weight:400;color:var(--mid)}
 .ask{padding:12px 14px;width:270px}.ask b{font-weight:600;display:block;margin-bottom:10px}.ask .r{grid-template-columns:1fr 104px}.ask p{color:var(--mid);font-size:12px;margin:2px 0 12px}
-#status div{align-items:center}#status span{flex:none}#status>div:first-child{overflow:hidden}#status>div:last-child{flex:none}
-@media(max-width:1100px){#status>div:last-child>span{display:none}}
+#status div{align-items:center}#status span{flex:none}#status>div{overflow:hidden;min-width:0}#status .doc{flex:0 1 auto;min-width:90px;max-width:300px;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+
 .zoomer{gap:2px!important}.zoomer .ib{width:26px;height:24px}.zoomer svg.i{width:14px;height:14px}.zoomer .t{height:24px;padding:0 6px;border-radius:var(--r)}.zoomer .t:hover{background:var(--hover)}
 </style>
 </head>
@@ -867,9 +867,15 @@ const STATE={
  gone:s=>[ic('warn'),'Datei nicht gefunden',`<p>Sie wurde verschoben, umbenannt oder gelöscht, oder das Laufwerk ist nicht verbunden.</p><p class="bad" role="status">${s.no?'Immer noch nicht gefunden.':'&nbsp;'}</p>`,[['Tab schließen','st:close'],['Datei suchen …','demo'],['Erneut versuchen','st:again',1]]]};
 const stateView=()=>{const[i,t,h,b]=STATE[S.st.k](S.st);return`<div class="start mid"><div class="stw ${S.st.k}"><span class="sti">${i}</span><h2>${t}</h2><p class="nm">${S.name}</p>${h}<div class="pairs">${b.map(([t,a,p])=>`<button class="btn${p?' pri':''}" data-a="${a}">${t}</button>`).join('')}</div></div></div>`};
 const ST={close:()=>closeTab(S.tab),again:()=>{S.st.no=1;stage()},unlock:()=>{const v=$('#pw').value;if(v!='1234'){S.st.no=1;stage();$('#pw').focus();return}S.pages=S.st.pages.map(x=>mk(x));S.st=null;all()}};
-/* printing: the progress stands in the print window, whose settings are locked */
+/* printing: once the job is sent, a small window with the progress takes the
+   place of the print window. That one only returns, with all its settings, if
+   the job was stopped or failed. */
 let press=0;
-function job(m){S.job=m;const d=$('#pmsg');if(!d)return;d.outerHTML=line(m,'pmsg','jobstop','jobhush');const on=m?.k=='busy';$('#dlg').classList.toggle('busy',on);document.querySelectorAll('#dlg .pv,#dlg .pf').forEach(x=>x.inert=on);document.querySelectorAll('#dlg .df .btn,#dlg .dt .ib').forEach(b=>{b.disabled=on||b.dataset.a=='doprint'&&S.noprint});$('#pmsg button:not(:disabled)')?.focus()}
+function job(m){S.job=m;const d=$('#pmsg'),w=$('#dlg');if(!d)return;const on=m?.k=='busy',sc=w.querySelector('.scroll');let p=$('#jobw');
+ if(on){if(!p){S.jtop=sc.scrollTop;w.hidden=true;w.insertAdjacentHTML('afterend','<div id="jobw" class="askw" role="dialog" aria-modal="true" aria-label="Drucken"><div class="dt">Drucken</div><div class="jb"><p role="status"></p><div class="bar"><u></u></div></div><div class="df"><button class="btn" data-a="jobstop">Abbrechen</button></div></div>');p=$('#jobw');p.querySelector('.btn').focus()}
+  p.querySelector('p').textContent=m.t;p.querySelector('u').style.width=m.p*100+'%';const b=p.querySelector('.btn');b.disabled=!!m.late;b.title=m.late?'Der Auftrag ist schon unterwegs und lässt sich hier nicht mehr abbrechen':'';return}
+ d.outerHTML=line(m,'pmsg','jobstop','jobhush');if(p){p.remove();w.hidden=false;sc.scrollTop=S.jtop;/* after a failure Enter must not send the job a second time */
+  w.querySelector(`.df [data-a="${m?.k=='bad'?'closeprint':'doprint'}"]`).focus()}}
 function sendJob(){const n=S.sides,pdf=F.printer=='In PDF drucken',bad=S.fail=='print';S.fail=null;let i=0;clearInterval(press);
  const step=()=>{if(++i<=n)return job({k:'busy',t:`${F.hand=='size'?'Seite':'Bogen'} ${i} von ${n} wird vorbereitet …`,p:.9*i/n});clearInterval(press);job({k:'busy',t:pdf?'PDF wird geschrieben …':`Wird an „${F.printer}“ übergeben …`,p:.95,late:!pdf});
   press=setTimeout(()=>{if(bad)return job({k:'bad',t:`„${F.printer}“ antwortet nicht. Bitte erst am Drucker nachsehen, ob der Auftrag angekommen ist. Sonst wird vielleicht doppelt gedruckt.`,more:'print'});S.job=null;S.print=false;all();toast(pdf?'PDF gespeichert':`An „${F.printer}“ gesendet`)},1100)};step();press=setInterval(step,130)}
@@ -1036,7 +1042,7 @@ function status(){
  const el=$('#status'),ra=$('#rail'),e=empty(),fm=isFiles(),g=isGrid();el.hidden=e;ra.hidden=false;
  const bk=isBook(),n=fm?S.files.length:bk?Math.ceil(S.pages.length/4)*2:S.pages.length,cur=bk?S.sheet:S.page,q=at(S.page).rot%180!=0;
  const info=fm?[`${n} ${n==1?'Datei':'Dateien'}`,`${S.fsel.size} ausgewählt`]:S.mode=='manage'?S.grey?[`${n} Seiten`,`SW: ${n-greyNums()[2]}`,`Farbe: ${greyNums()[2]}`,...(S.from!=null?[`Bereich ab Seite ${S.pages.findIndex(p=>p.id==S.from)+1}: jetzt die letzte Seite anklicken`]:[])]:[`${n} Seiten`,`${S.sel.size} ausgewählt`]:bk?[`Bogen ${(cur>>1)+1} / ${n/2}, ${cur%2?'Rückseite':'Vorderseite'}`,(({l,r})=>`Seiten ${[l,r].map(i=>i<S.pages.length?i+1:'leer').join(' und ')}`)(spread(cur)),mm(...bookSheet())]:S.mode=='layout'?[`Seite ${cur+1} / ${n}`,`MediaBox ${mm(...shown())}`,`BleedBox ${mm(F.bw+2*F.mir,F.bh+2*F.mir)}`,`TrimBox ${mm(F.tw,F.th)}`]:[`${q?'297 × 210':'210 × 297'} mm`,'RGB',...(editing()&&chosen().length?(b=>[`Auswahl ${mm(b.w,b.h)}`,`links ${Math.round(b.x)} mm, oben ${Math.round(b.y)} mm`])(around(chosen())):[])];
- el.innerHTML=`<div>${info.map(t=>`<span>${t}</span>`).join('')}</div><div><span>${fm?'':S.name}</span></div>`;
+ el.innerHTML=`<div>${fm?'':`<span class="doc" title="${S.name}">${S.name}</span>`}${info.map(t=>`<span>${t}</span>`).join('')}</div>`;
  /* Each view has tools of its own at the top. They stay there and are greyed out
     where they make no sense: without N-Up there is no sheet, and a booklet is
     nothing but sheets. Below, page and zoom are the same everywhere. */

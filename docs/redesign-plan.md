@@ -47,6 +47,8 @@ is changed only once the template is agreed on. Tick a step when it is agreed.
   it merges them and says afterwards what is missing.
 - Closing Folio with several changed documents asks once for all of them.
 - A document that is loading, locked, damaged or missing gets a tab of its own.
+- While a job is sent, only a small progress window is shown. The print window
+  steps aside and returns with its settings if the job is stopped or fails.
 - Switching tabs must not stop a running conversion. The template does stop it.
 
 ## Afterwards
