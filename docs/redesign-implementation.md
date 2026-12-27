@@ -38,7 +38,7 @@ is built, and by which rules. Tick a stage when it is finished and committed.
 5. [x] **Seiten verwalten** with the switch Seiten | Graustufen.
 6. [x] **Layout** with the switch Zuschneiden / Skalieren | Broschüre.
 7. [x] **Editing column and check report.**
-8. [ ] **Dateien öffnen**, for sorting and merging.
+8. [x] **Dateien öffnen**, for sorting and merging.
 9. [ ] **Waiting, errors, closing, printing.** Holds most of the new behaviour,
        so it comes after the places it appears in.
 10. [ ] **Settings** in one window.

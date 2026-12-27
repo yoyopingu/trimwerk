@@ -3,9 +3,9 @@ Controls more than one view uses, so that they look and behave the same there.
 
 What they look like is in the stylesheet, under the object names set here.
 """
-from PyQt6.QtCore import QRectF, QSize, Qt
+from PyQt6.QtCore import QPoint, QRectF, QSize, Qt
 from PyQt6.QtGui import QColor, QFont, QPainter
-from PyQt6.QtWidgets import QHBoxLayout, QPushButton, QSizePolicy, QToolButton, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QMenu, QPushButton, QSizePolicy, QToolButton, QWidget
 
 from tools.i18n import tr
 from tools.icons import icon, paint_icon
@@ -143,3 +143,28 @@ class LayoutSwitch(_SideSwitch):
     def __init__(self, book):
         super().__init__((tr("Zuschneiden / Skalieren"), tr("Broschüre")), int(book))
         self.crop, self.book = self.buttons
+
+
+class MenuButton(QPushButton):
+    """A button that opens a list of commands: label at the left, arrow at the
+    right. Not `setMenu()`: a stylesheet that places the arrow of such a button
+    makes Qt forget the padding of its label."""
+
+    def __init__(self, label, parent=None):
+        super().__init__(label, parent)
+        self.setObjectName("menuButton")
+        self._list = QMenu(self)
+        self.clicked.connect(self._open)
+
+    def menu(self):
+        return self._list
+
+    def _open(self):
+        self._list.setMinimumWidth(self.width())
+        self._list.popup(self.mapToGlobal(QPoint(0, self.height() + 2)))
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        painter = QPainter(self)
+        paint_icon(painter, "down", QRectF(self.width() - 26, (self.height() - 14) / 2, 14, 14),
+                   _TV["mid" if self.isEnabled() else "off"])

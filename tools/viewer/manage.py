@@ -10,9 +10,9 @@ from PyQt6 import sip
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QIntValidator
-from PyQt6.QtWidgets import (QApplication, QFileDialog, QFrame, QHBoxLayout, QLabel,
-                             QInputDialog, QLineEdit, QMenu, QMessageBox, QProgressDialog, QPushButton, QScrollArea, QSizePolicy,
-                             QToolButton, QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (QApplication, QFileDialog, QHBoxLayout, QInputDialog, QLabel,
+                             QLineEdit, QMessageBox, QProgressDialog, QPushButton,
+                             QVBoxLayout, QWidget)
 from tools.app_state import AppState
 from tools.controls import CommandRow, IconButton, PagesSwitch
 from tools.export import export_pdf_parts
@@ -20,10 +20,9 @@ from tools.i18n import tr
 from tools.jobs import Cancelled, Progress, submit
 from tools.pagebox import displayed_size, write_view_pages
 from tools.pdf_access import retain_unlocked_copy, submit_with_unlocked_sources
-from tools.scrollbar import use_slim_scrollbars
 from tools.temp_ownership import delete_at_exit, keep_copy
-from tools.theme import _TV, _register_themed
 from tools.viewer.model import _parse_positions, _positions_to_str
+from tools.viewer.options_column import OptionsColumn
 from tools.viewer.shortcuts import ThumbGridShortcutFilter
 
 # Blank pages can be copied to another tab. Their source files must survive
@@ -43,7 +42,7 @@ class _PageSnapshot(NamedTuple):
     pdf_path: str
 
 
-class ManagePanel(QWidget):
+class ManagePanel(OptionsColumn):
     closed = pyqtSignal()
     greyscale_requested = pyqtSignal()
 
@@ -52,8 +51,6 @@ class ManagePanel(QWidget):
 
     def __init__(self, model, pdf_path, grid, tab, status, parent=None):
         super().__init__(parent)
-        self.setObjectName("managePanel")
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.model = model
         self.pdf_path = pdf_path
         self.grid = grid
@@ -64,54 +61,23 @@ class ManagePanel(QWidget):
         self._orientation_job = None
         self.grid.order_changed.connect(self._cancel_orientation_selection)
         self.grid.selection_changed.connect(self._cancel_orientation_selection)
-        self.setFixedWidth(296)
         self._setup()
         self._filter = ThumbGridShortcutFilter(
             self.isVisible, self.grid, self._delete, self._copy,
             self._cut, self._paste, self._undo, self._redo, parent=self)
-        _register_themed(self)
-        self._apply_theme()
         self.update_info()
 
     def _setup(self):
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 1, 0)      # the line at the right
-        outer.setSpacing(0)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        use_slim_scrollbars(scroll)
-        # Unlike a grid, this column mostly fits, and then needs no bar.
-        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        body = QWidget()
-        body.setObjectName("manageOptions")
-        options = QVBoxLayout(body)
-        options.setContentsMargins(18, 4, 18, 14)
-        options.setSpacing(6)
-        scroll.setWidget(body)
+        options = self.options
         self._switch = PagesSwitch(grey=False)
         self._switch.grey.clicked.connect(self.greyscale_requested)
-        top = QHBoxLayout()
-        top.setContentsMargins(18, 12, 18, 4)
-        top.addWidget(self._switch)
-        outer.addLayout(top)
-        outer.addWidget(scroll)
+        self.top.addWidget(self._switch)
 
         self._section(options, tr("Auswahl"))
-        self.sel_edit = QLineEdit()
-        self.sel_edit.setPlaceholderText(tr("z. B. 1, 3, 5-8"))
+        self.sel_edit, self._clear_button = self._selection_field(
+            options, self._apply_sel_edit, self.grid.deselect_all)
         self.sel_edit.setAccessibleName(tr("Seitenbereich"))
         self.sel_edit.setToolTip(tr("Seitenbereich eingeben und mit Enter bestätigen"))
-        self.sel_edit.returnPressed.connect(self._apply_sel_edit)
-        self.sel_edit.setTextMargins(0, 0, 26, 0)
-        options.addWidget(self.sel_edit)
-        self._clear_button = IconButton("x", tr("Auswahl aufheben  (Strg+D)"),
-                                        size=26, sign_size=14)
-        self._clear_button.clicked.connect(self.grid.deselect_all)
-        inside = QHBoxLayout(self.sel_edit)
-        inside.setContentsMargins(0, 0, 3, 0)
-        inside.addWidget(self._clear_button, 0, Qt.AlignmentFlag.AlignRight)
 
         selection = self._menu(tr("Auswählen"))
         menu = selection.menu()
@@ -214,42 +180,6 @@ class ManagePanel(QWidget):
         self._page_actions.setFixedSize(self._page_actions.sizeHint())
         self.grid.set_page_actions(self._page_actions)
 
-    @staticmethod
-    def _section(layout, text, note=False):
-        """A heading. With `note`, returns the label of the remark beside it."""
-        layout.addSpacing(10)
-        row = QHBoxLayout()
-        row.setSpacing(8)
-        label = QLabel(text)
-        label.setObjectName("sectionLabel")
-        row.addWidget(label)
-        remark = QLabel()
-        remark.setObjectName("dimLabel")
-        row.addWidget(remark, 1)
-        layout.addLayout(row)
-        return remark if note else None
-
-    @staticmethod
-    def _command_rows(layout, *rows):
-        # They reach a little beyond the headings, so that the icons line up
-        # with the text above them and the hovered row does not.
-        block = QVBoxLayout()
-        block.setContentsMargins(-8, 0, -8, 0)
-        block.setSpacing(0)
-        for row in rows:
-            block.addWidget(row)
-        layout.addLayout(block)
-
-    def _menu(self, label):
-        button = QToolButton(self)
-        button.setObjectName("manageMenuButton")
-        button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        button.setText(label)
-        button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        menu = QMenu(button)
-        button.setMenu(menu)
-        return button
-
     def showEvent(self, e):
         super().showEvent(e)
         QApplication.instance().installEventFilter(self._filter)
@@ -259,22 +189,6 @@ class ManagePanel(QWidget):
         super().hideEvent(e)
         self._cancel_orientation_selection()
         QApplication.instance().removeEventFilter(self._filter)
-
-    def _apply_theme(self):
-        t = _TV
-        self.setStyleSheet(
-            f"QWidget#managePanel{{background:{t['panel_bg']};"
-            f"border-right:1px solid {t['border']};}}"
-            f"QScrollArea,QWidget#manageOptions,QWidget#manageInterval"
-            f"{{background:{t['panel_bg']};}}"
-            f"QToolButton#manageMenuButton{{background:{t['raise']};color:{t['text']};"
-            f"border:1px solid {t['border']};border-radius:6px;padding:0 10px;"
-            f"min-height:30px;text-align:left;}}"
-            f"QToolButton#manageMenuButton:hover{{background:{t['hover']};}}"
-            f"QToolButton#manageMenuButton:focus{{border-color:{t['acc']};}}")
-        self._page_actions.setStyleSheet(
-            f"QWidget#managePageActions{{background:{t['panel_bg']};"
-            f"border:1px solid {t['border']};border-radius:8px;}}")
 
     def update_info(self):
         selected = self.model.selected

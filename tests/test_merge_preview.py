@@ -149,7 +149,10 @@ def test_merge_view_matches_manage_view():
     # rendered, with its caption blanked so only the frame and the well are
     # left. A stylesheet comparison would now pass on two empty strings.
     pc, fc = pgrid._cards[0], fgrid._cards[0]
-    assert pc.size() == fc.size(), f"card size {pc.size()} vs {fc.size()}"
+    # A file has a second line, "PDF, 2 Seiten"; above it they are the same.
+    from tools.viewer.merge import CARD_NOTE
+    assert pc.width() == fc.width() and pc.height() == fc.height() - CARD_NOTE, \
+        f"card size {pc.size()} vs {fc.size()}"
 
     def frame_of(card):
         from PyQt6.QtGui import QPixmap
@@ -157,7 +160,7 @@ def test_merge_view_matches_manage_view():
         pm = QPixmap(card.size()); pm.fill(_Qt.GlobalColor.black)
         card.render(pm)
         card._caption = was
-        return pm.toImage()
+        return pm.toImage().copy(0, 0, pc.width(), pc.height() - 10)
 
     for state in (False, True):
         pc.set_selected(state); fc.set_selected(state)
@@ -301,7 +304,7 @@ def test_merge_refuses_ambiguous_form_field_names():
                 widget._confirm()
                 assert _wait_for(lambda: box.called, timeout=10.0)
             assert 'customer' in box.call_args.args[2], box.call_args
-            assert 'customer' in viewer._viewer_info.text()
+            assert 'customer' in widget.log.toPlainText()
             assert isinstance(viewer.tabs.currentWidget(), MergeOrderWidget)
             assert not widget._busy
             assert all(os.path.exists(path) for path in paths)
@@ -999,7 +1002,7 @@ def test_merge_preview_thumbnails_behave_like_the_page_manager():
     from PyQt6.QtCore import Qt as _Qt, QPoint, QPointF, QEvent as _QE
     from PyQt6.QtGui import QMouseEvent
     from tools.viewer.merge import MergeOrderWidget
-    from tools.viewer.page_grid import MARGIN, GAP
+    from tools.viewer.page_grid import MARGIN
     paths = [FX["normal"], FX["single"], FX["framed"], FX["mixed"]]
     w = MergeOrderWidget(paths); w.resize(1250, 650); w.show()
     _app.processEvents()
@@ -1018,8 +1021,7 @@ def test_merge_preview_thumbnails_behave_like_the_page_manager():
     # Drop position never goes backwards as the cursor sweeps across the last
     # row. Larger monitor-sized cards may wrap the four files to two rows.
     n = len(g.get_paths())
-    cell_w = g._card_w + 16 + GAP
-    cell_h = g._card_h + 28 + GAP
+    cell_w, cell_h = g._cell_size()
     last_row = (n - 1) // g._per_row()
     seq = [g._pos_from_point(QPoint(x, MARGIN + last_row * cell_h + 10))
            for x in range(MARGIN, MARGIN + int((n + 2) * cell_w), 7)]
@@ -1112,6 +1114,86 @@ def test_grid_shortcuts_leave_multiline_editors_and_other_modifiers_alone():
                 assert not shortcut.eventFilter(None, QKeyEvent(QEvent.Type.KeyPress, key, mods))
             assert shortcut.eventFilter(None, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Z, ctrl | shift))
     assert calls == ['action']
+
+
+def test_files_are_sorted_and_everything_unusable_is_grey():
+    from tools.viewer.merge import MergeOrderWidget
+
+    with tempfile.TemporaryDirectory(dir=_TMP) as root:
+        paths = []
+        for age, name in enumerate(("Seite10.pdf", "seite2.pdf", "Anfang.docx", "Bild.png")):
+            path = os.path.join(root, name)
+            with open(FX["normal"], "rb") as source, open(path, "wb") as copy:
+                copy.write(source.read())
+            os.utime(path, (1_000_000 - age, 1_000_000 - age))
+            paths.append(path)
+        widget = MergeOrderWidget(paths)
+        names = lambda: [os.path.basename(p) for p in widget._grid.get_paths()]
+        try:
+            assert not widget._copy_row.isEnabled() and not widget._up_row.isEnabled()
+            assert not widget._clear_button.isEnabled()
+            widget._pick({0})
+            assert widget._down_row.isEnabled() and not widget._up_row.isEnabled()
+            widget._sort(widget._by_name)
+            assert names() == ["Anfang.docx", "Bild.png", "seite2.pdf", "Seite10.pdf"], names()
+            assert widget._grid._selected == {3}, "the selection stays on its file"
+            widget._sort(widget._by_date)
+            assert names() == ["Bild.png", "Anfang.docx", "seite2.pdf", "Seite10.pdf"]
+            widget._sort(widget._by_kind)
+            assert names()[:2] == ["seite2.pdf", "Seite10.pdf"]
+            widget._undo(); widget._undo(); widget._undo()
+            assert names() == ["Seite10.pdf", "seite2.pdf", "Anfang.docx", "Bild.png"]
+            assert "4" in widget._total.text() and "2" in widget._total.text()
+
+            # Pages are counted beside the window and shown on card and column.
+            assert _wait_for(lambda: widget._grid.page_counts.get(paths[1]))
+            pages = str(len(PdfReader(FX["normal"]).pages))
+            assert pages in widget._grid._cards[1].note()
+            widget._pick({1})
+            assert widget._facts[2].text() == pages
+            widget._pick({2, 3})
+            assert widget._facts[0].text() == "–"
+
+            widget._select_where(lambda _place, path: not path.endswith(".pdf"))
+            assert widget._grid._selected == {2, 3}
+            widget._remove()
+            widget._pick({0}); widget._remove()
+            assert not widget._btn_go.isEnabled() and widget._btn_single.isEnabled()
+        finally:
+            _dispose(widget)
+
+
+def test_a_conversion_can_be_stopped_and_leaves_the_list():
+    from threading import Event
+    from unittest.mock import patch
+    from tools.viewer.panel import PageViewerPanel
+
+    release = Event()
+
+    def waits(_paths, _folder, job):
+        while not release.wait(0.01):
+            job.check()
+        return [], []
+
+    viewer = PageViewerPanel()
+    viewer.resize(900, 600)
+    viewer.show()
+    paths = [FX["normal"], FX["single"]]
+    try:
+        with patch("tools.multi_open.convert_files", side_effect=waits):
+            widget = viewer.show_merge_tab(paths)
+            widget._confirm()
+            assert not widget._column.body.isEnabled() and widget._stop.isVisibleTo(widget.log)
+            widget._stop.click()
+            assert not widget._busy and widget._btn_go.isEnabled()
+            assert widget._grid.get_paths() == paths
+            assert "abgebrochen" in widget.log.toPlainText()
+            _wait_for(lambda: False, timeout=0.2)
+        widget._confirm()
+        assert _wait_for(lambda: viewer.tabs.currentWidget() is not widget, timeout=10)
+    finally:
+        release.set()
+        _dispose(viewer)
 
 
 def test_merge_preview_has_no_rotate_button():

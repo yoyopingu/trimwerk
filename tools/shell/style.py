@@ -68,6 +68,22 @@ QToolButton#documentTabClose {{
 }}
 QToolButton#flatIcon {{ color: {c["mid"]}; font-size: 12px; }}
 QToolButton#flatIcon:hover {{ background: {c["hover"]}; }}
+QWidget#optionsColumn {{
+    background: {c["panel"]}; border-right: 1px solid {c["edge"]};
+}}
+QWidget#optionsColumn QScrollArea, QWidget#optionsBody, QWidget#manageInterval {{
+    background: {c["panel"]};
+}}
+QPushButton#menuButton {{
+    background: {c["raise"]}; color: {c["ink"]}; border: 1px solid {c["edge"]};
+    border-radius: 6px; padding: 0 10px; min-height: 30px; text-align: left;
+}}
+QPushButton#menuButton:hover {{ background: {c["hover"]}; }}
+QPushButton#menuButton:focus {{ border-color: {c["acc"]}; }}
+QPushButton#menuButton:disabled {{ background: transparent; color: {c["off"]}; }}
+QWidget#managePageActions {{
+    background: {c["panel"]}; border: 1px solid {c["edge"]}; border-radius: 8px;
+}}
 QToolButton#framedIcon {{
     background: {c["raise"]}; border: 1px solid {c["edge"]}; border-radius: 6px;
 }}

@@ -7,6 +7,7 @@ from PyQt6.QtWidgets import (QHBoxLayout, QSizePolicy, QStackedWidget,
                              QStyle, QTabBar, QToolButton, QVBoxLayout, QWidget)
 from tools.controls import IconButton
 from tools.i18n import tr
+from tools.icons import icon
 from tools.theme import _TV, _register_themed
 
 TAB_HEIGHT = 36
@@ -368,6 +369,12 @@ class DocumentTabs(QWidget):
             painter.drawEllipse(QRectF(19, 6.5, 7, 7))
         painter.end()
         self._bar.setTabIcon(index, QIcon(picture))
+
+    def set_tab_sign(self, page, sign):
+        """An icon instead, for a tab that holds no document."""
+        index = self.indexOf(page)
+        if index >= 0:
+            self._bar.setTabIcon(index, icon(sign))
 
     def count(self):
         return self._bar.count()

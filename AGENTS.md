@@ -271,6 +271,15 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
 - `PaperFormatSelector` always shows its size fields. They are grey and say how
   large the sheet is (`show_size()`), until "Benutzerdefiniert" is chosen. That
   brings back the size typed in last, so write other values after it.
+- The columns of "Seiten verwalten" and "Dateien öffnen" are one class,
+  `OptionsColumn` (`tools/viewer/options_column.py`): head, scrolling options, foot.
+  Both grids draw their cards with `paint_card()`; a file card has a second line
+  with its kind and pages. Pages are counted in a job, never on a click.
+- While files are converted, "Dateien öffnen" is locked and its message line has
+  Stop. Each merge writes into a folder of its own, because the one that was
+  stopped may still be writing.
+- A button that opens a list is `MenuButton`, not `setMenu()`: with a styled
+  arrow Qt forgets the padding of the label.
 - The column of the pen (`PageTextEditor`) takes the place of the tool list, or
   of the open tool; `PageViewerPanel._editing_page()` says whether it is there.
   All its controls are always in sight, and `_sync_controls()` greys out what the

@@ -1028,8 +1028,8 @@ def test_sidebar_rotation_applies_to_the_selection_in_one_undo_step():
 def test_manager_selection_menu_uses_display_order_and_visible_orientation():
     from PyQt6.QtCore import Qt
     from PyQt6.QtTest import QTest
-    from PyQt6.QtWidgets import QToolButton
     from pypdf import PdfWriter
+    from tools.controls import MenuButton
     from tools.i18n import tr
 
     tab, panel = _manage(5, "manager_selection.pdf")
@@ -1052,7 +1052,7 @@ def test_manager_selection_menu_uses_display_order_and_visible_orientation():
     tab.show()
     tab._enter_manage()
     try:
-        menu = next(button.menu() for button in panel.findChildren(QToolButton)
+        menu = next(button.menu() for button in panel.findChildren(MenuButton)
                     if button.text() == tr("Auswählen"))
         actions = {action.text(): action for action in menu.actions()}
         actions[tr("Hochformatseiten")].trigger()

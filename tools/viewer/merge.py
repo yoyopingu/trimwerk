@@ -5,80 +5,127 @@ The same idea as the page grid one level up: a card per file, dragged into the
 order they should be merged in, with a preview of each. Picking several files
 opens this instead of guessing which one was meant.
 """
-import os, logging
+import logging
+import os
+import re
+
 from PIL import Image
-from tools.input_formats import IMAGE_EXTS
-from tools.render.images import pil_to_qpixmap
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QFrame, QApplication, QScrollArea, QSizePolicy, QSplitter, QLineEdit
-from PyQt6.QtCore import Qt, pyqtSignal, QMimeData, QTimer
-from PyQt6.QtGui import QPixmap, QImage, QColor, QDrag, QPainter, QFont
+from PyQt6 import sip
+from PyQt6.QtCore import QLocale, QMimeData, QRectF, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import (QColor, QDrag, QFont, QFontMetrics, QImage, QKeySequence, QPainter, QPixmap,
+                         QShortcut)
+from PyQt6.QtWidgets import (QApplication, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
+                             QLabel, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
+
+from tools._base import make_separator
 from tools.app_state import AppState
+from tools.controls import CommandRow
 from tools.i18n import tr
-from tools.render.caches import _ThumbnailCache
-from tools.render.queue import _ThumbSignals, _ThumbTask, _render_queue, _thumb_render_width
-from tools.viewer.model import _parse_positions, _positions_to_str
-from tools.viewer.shortcuts import ThumbGridShortcutFilter
-from tools.viewer.page_grid import (CARD_H, CARD_W, GAP, MARGIN, CardGrid,
-                                    card_size, paint_card)
-from tools.viewer.navigation import GridNavigation
-from tools.viewer.scrollbar import use_slim_scrollbars
-from tools.theme import _DROP_THICKNESS, _TV, _paint_drop_marker, _register_themed
-from tools.thumbnail_size import default_card_width, card_height
+from tools.input_formats import IMAGE_EXTS
+from tools.jobs import submit
+from tools.message_line import MessageLine
 from tools.preview_status import PreviewStatusBar
+from tools.render.caches import _ThumbnailCache
+from tools.render.images import pil_to_qpixmap
+from tools.render.queue import _ThumbSignals, _ThumbTask, _render_queue, _thumb_render_width
+from tools.theme import _DROP_THICKNESS, _TV, _paint_drop_marker, _register_themed
+from tools.thumbnail_size import card_height, default_card_width
+from tools.viewer.model import _parse_positions, _positions_to_str
+from tools.viewer.navigation import GridNavigation
+from tools.viewer.options_column import OptionsColumn
+from tools.viewer.page_grid import (CARD_CAPTION, CARD_H, CARD_SPACING, CARD_W, GAP, MARGIN,
+                                    CardGrid, card_size, paint_card)
+from tools.viewer.scrollbar import use_slim_scrollbars
+from tools.viewer.shortcuts import ThumbGridShortcutFilter
+
+
+# What a file is called by its owner, and the sign it gets where its first page
+# cannot be shown: a letter on the colour of the program.
+_WORD, _EXCEL, _POINT = ("W", "#2b6cb0"), ("X", "#2f855a"), ("P", "#c05621")
+_KINDS = {
+    ".pdf": ("PDF",), ".jpg": ("JPEG",), ".jpeg": ("JPEG",), ".png": ("PNG",),
+    ".tif": ("TIFF",), ".tiff": ("TIFF",), ".bmp": ("BMP",), ".webp": ("WebP",),
+    ".docx": ("Word", *_WORD), ".doc": ("Word", *_WORD),
+    ".odt": ("Writer", *_WORD), ".rtf": ("RTF", *_WORD), ".pages": ("Pages", *_WORD),
+    ".xlsx": ("Excel", *_EXCEL), ".xls": ("Excel", *_EXCEL), ".ods": ("Calc", *_EXCEL),
+    ".pptx": ("PowerPoint", *_POINT), ".ppt": ("PowerPoint", *_POINT),
+    ".odp": ("Impress", *_POINT),
+}
+
+
+def _extension(path):
+    return os.path.splitext(path)[1].lower()
+
+
+def file_kind(path):
+    """(name, letter, colour) of a file by its ending."""
+    ext = _extension(path)
+    name, *sign = _KINDS.get(ext, (ext.lstrip(".").upper() or tr("Datei"),))
+    return (name, *(sign or (name[:1], "#6a6a66")))
+
+
+def _unseen_page(path, width):
+    """A page for a file whose own pages are not known before it is converted."""
+    _name, letter, colour = file_kind(path)
+    picture = QPixmap(width, round(width * 1.414))
+    picture.fill(QColor("white"))
+    painter = QPainter(picture)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.scale(width / 210, width / 210)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor(colour))
+    painter.drawRoundedRect(QRectF(30, 38, 76, 76), 10, 10)
+    painter.setBrush(QColor("#dcdcd8"))
+    for line in range(9):
+        painter.drawRect(QRectF(30, 150 + 14 * line, 150 if line < 8 else 90, 3))
+    font = QFont()
+    font.setPixelSize(52)
+    font.setBold(True)
+    painter.setFont(font)
+    painter.setPen(QColor("white"))
+    painter.drawText(QRectF(30, 38, 76, 76), Qt.AlignmentFlag.AlignCenter, letter)
+    painter.end()
+    return picture
+
+
+CARD_NOTE = 16        # the second line: what kind of file, how many pages
 
 
 class FileCard(QFrame):
     """Thumbnail card for one file.
 
     The merge view is the page-manager view for files, so a file card must be
-    the same card: same size, same selected look, same Ctrl-click handling and
+    the same card: same width, same selected look, same Ctrl-click handling and
     the same multi-drag pixmap. It used to be a near-copy of PageCard kept in
     step by hand and by one test; the drawing is now literally the same code
     (page_grid.paint_card), and only what goes on the card differs — a file
-    name and an icon rather than a page number."""
+    name with a second line below it rather than a page number."""
     clicked = pyqtSignal(int)
     dragging = False          # inside QDrag.exec, so not to be deleted
 
-    FILE_ICONS = {
-        ".pdf":"📄",".jpg":"🖼",".jpeg":"🖼",".png":"🖼",
-        ".tif":"🖼",".tiff":"🖼",".bmp":"🖼",".webp":"🖼",
-        ".docx":"📝",".doc":"📝",".xlsx":"📊",".xls":"📊",
-        ".pptx":"📊",".ppt":"📊",".odt":"📝",".ods":"📊",
-        ".odp":"📊",".rtf":"📝",".pages":"📝"
-    }
-
     def __init__(self, pos, path, pixmap=None, parent=None,
-                 card_w=CARD_W, card_h=CARD_H):
+                 card_w=CARD_W, card_h=CARD_H, pages=None):
         super().__init__(parent)
         self.pos         = pos
         self.display_pos = pos       # same attribute name PageCard uses
         self.path        = path
         self._card_w     = card_w
         self._card_h     = card_h
-        self.setFixedSize(*card_size(card_w, card_h))
+        width, height = card_size(card_w, card_h)
+        self.setFixedSize(width, height + CARD_NOTE)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self._selected           = False
         self._drag_pos           = None
         self._pending_ctrl_click = False
 
         self._pixmap = None
-        self._icon = None
-        self._caption = self._label_text()
+        self._pages = pages                 # None until they are counted
+        self._caption = os.path.basename(path)
         self.setToolTip(path)
         if pixmap is not None:
             self.set_pixmap(pixmap)
         else:
             self._load_local_preview()
-
-    def _label_text(self):
-        """"<n>  <name>", elided to the card width — the position matters for the
-        merge order, the name for telling the files apart."""
-        from PyQt6.QtGui import QFontMetrics
-        f = QFont()
-        f.setPixelSize(max(9, min(13, self._card_w // 10)))
-        return QFontMetrics(f).elidedText(
-            f"{self.pos + 1}  {os.path.basename(self.path)}",
-            Qt.TextElideMode.ElideMiddle, self._card_w)
 
     def pixmap(self):
         return self._pixmap
@@ -97,13 +144,60 @@ class FileCard(QFrame):
         self.set_pixmap(QPixmap.fromImage(image))
 
     def paintEvent(self, _e):
-        paint_card(self, self._pixmap, self._caption,
-                   self._card_w, self._card_h, self._selected,
-                   placeholder=self._icon,
-                   page_index=0 if self.path.lower().endswith('.pdf') else None)
+        paint_card(self, self._pixmap, "", self._card_w, self._card_h, self._selected,
+                   page_index=0 if _extension(self.path) == ".pdf" else None,
+                   stacked=(self._pages or 0) > 1)
+        if self._caption:
+            painter = QPainter(self)
+            self._paint_caption(painter)
+            painter.end()
+
+    def _paint_caption(self, painter):
+        """The position, which is the order of the merge, then the name, and
+        what becomes of the file on a line of its own."""
+        size = max(9, min(13, self._card_w // 10))
+        font, bold = QFont(painter.font()), QFont(painter.font())
+        font.setPixelSize(size)
+        bold.setPixelSize(size)
+        bold.setBold(True)
+        number = str(self.pos + 1)
+        number_w = QFontMetrics(bold).horizontalAdvance(number) + 6
+        measure = QFontMetrics(font)
+        name = measure.elidedText(self._caption, Qt.TextElideMode.ElideMiddle,
+                                  self._card_w - number_w)
+        name_w = measure.horizontalAdvance(name) + 2
+        area = self.rect()
+        left = (area.width() - number_w - name_w) / 2
+        top = area.height() - CARD_NOTE - CARD_CAPTION - CARD_SPACING
+        middle = Qt.AlignmentFlag.AlignVCenter
+        painter.setPen(QColor(_TV["text"]))
+        painter.setFont(bold)
+        painter.drawText(QRectF(left, top, number_w, CARD_CAPTION), middle, number)
+        painter.setFont(font)
+        painter.drawText(QRectF(left + number_w, top, name_w, CARD_CAPTION), middle, name)
+        font.setPixelSize(max(9, size - 1))
+        painter.setFont(font)
+        painter.setPen(QColor(_TV["dim"]))
+        note = QFontMetrics(font).elidedText(
+            self.note(), Qt.TextElideMode.ElideRight, self._card_w)
+        painter.drawText(QRectF(0, top + CARD_CAPTION - 2, area.width(), CARD_NOTE),
+                         Qt.AlignmentFlag.AlignCenter, note)
+
+    def note(self):
+        kind = file_kind(self.path)[0]
+        if _extension(self.path) != ".pdf":
+            return tr("{p0}, wird umgewandelt").format(p0=kind)
+        if not self._pages:
+            return kind
+        return f"{kind}, " + (tr("1 Seite") if self._pages == 1
+                              else tr("{p0} Seiten").format(p0=self._pages))
+
+    def set_pages(self, pages):
+        self._pages = pages
+        self.update()
 
     def _load_local_preview(self):
-        """Non-PDF files: images render from disk, everything else gets its icon.
+        """Non-PDF files: images render from disk, everything else says what it is.
         PDF thumbnails come from the shared render queue via FileGrid."""
         ext = os.path.splitext(self.path)[1].lower()
         if ext == ".pdf":
@@ -118,14 +212,10 @@ class FileCard(QFrame):
                         image.thumbnail((self._card_w * 2, self._card_h * 2))
                         pixmap = pil_to_qpixmap(image.convert('RGBA'))
                 self.set_pixmap(pixmap)
-            else:
-                self._set_preview_icon(ext)
+                return
         except Exception:
-            self._set_preview_icon(ext)
-
-    def _set_preview_icon(self, ext):
-        self._icon = "🖼" if ext in IMAGE_EXTS else self.FILE_ICONS.get(ext, "📄")
-        self.update()
+            logging.info("no preview for %s", self.path, exc_info=True)
+        self.set_pixmap(_unseen_page(self.path, max(210, self._card_w * 2)))
 
     def set_selected(self, sel):
         sel = bool(sel)
@@ -195,7 +285,9 @@ class FileGrid(CardGrid):
 
     def __init__(self, paths, parent=None):
         super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self._paths          = list(paths)
+        self.page_counts     = {}         # path -> pages, 0 if it cannot be read
         self._cards          = []
         self._selected       = set()
         self._last_selected  = -1
@@ -215,6 +307,16 @@ class FileGrid(CardGrid):
 
     def _apply_theme(self):
         self._rebuild()
+
+    def _outer_size(self, card_w, card_h):
+        width, height = card_size(card_w, card_h)
+        return width, height + CARD_NOTE
+
+    def set_page_count(self, path, pages):
+        self.page_counts[path] = pages
+        for card in self._cards:
+            if card.path == path:
+                card.set_pages(pages)
 
     def _render_w(self):
         return _thumb_render_width(max(self._card_w * 2, 200))
@@ -241,7 +343,8 @@ class FileGrid(CardGrid):
                         pm = QPixmap.fromImage(cached)
                     else:
                         pm = old_pm.get(path)
-                card = FileCard(i, path, pm, self, self._card_w, self._card_h)
+                card = FileCard(i, path, pm, self, self._card_w, self._card_h,
+                                pages=self.page_counts.get(path))
                 card.clicked.connect(self._on_click)
                 card.set_selected(i in self._selected)
                 self._cards.append(card)
@@ -304,8 +407,9 @@ class FileGrid(CardGrid):
         pr = self._per_row()
         cell_w, cell_h = self._cell_size()
         rows   = (len(self._cards)+pr-1)//pr
+        left   = self._row_left(pr, cell_w)
         for i, card in enumerate(self._cards):
-            card.move(MARGIN+i%pr*cell_w, MARGIN+i//pr*cell_h)
+            card.move(left+i%pr*cell_w, MARGIN+i//pr*cell_h)
             card.show()
         self.setMinimumHeight(MARGIN+rows*cell_h+MARGIN)
         self.update()
@@ -319,15 +423,16 @@ class FileGrid(CardGrid):
         if self._drop_indicator < 0 or not self._cards: return
         pr     = self._per_row()
         cell_w, cell_h = self._cell_size()
+        left   = self._row_left(pr, cell_w)
         pos    = min(self._drop_indicator, len(self._cards))
         p = QPainter(self)
         if pr == 1:
             y = MARGIN + pos*cell_h - GAP//2
-            _paint_drop_marker(p, MARGIN, y - _DROP_THICKNESS/2.0,
+            _paint_drop_marker(p, left, y - _DROP_THICKNESS/2.0,
                                self._cards[0].width(), horizontal=True)
         else:
             col = pos%pr; row = pos//pr
-            x   = MARGIN+col*cell_w-GAP//2
+            x   = left+col*cell_w-GAP//2
             y   = MARGIN+row*cell_h
             _paint_drop_marker(p, x - _DROP_THICKNESS/2.0, y, self._card_h)
         p.end()
@@ -341,7 +446,7 @@ class FileGrid(CardGrid):
         n      = len(self._cards)
         pr     = self._per_row()
         cell_w, cell_h = self._cell_size()
-        rel_x  = pt.x()-MARGIN; rel_y = pt.y()-MARGIN
+        rel_x  = pt.x()-self._row_left(pr, cell_w); rel_y = pt.y()-MARGIN
         if pr == 1:
             for i in range(n):
                 top    = MARGIN + i*cell_h
@@ -494,6 +599,14 @@ class FileGrid(CardGrid):
         self._rebuild(); self.order_changed.emit()
         self.selection_changed.emit(self._last_selected)
 
+    def reorder(self, order):
+        """The files in another order, `order` being their present places. What
+        is selected stays selected."""
+        if sorted(order) != list(range(len(self._paths))):
+            return
+        self.set_state([self._paths[i] for i in order],
+                       {place for place, i in enumerate(order) if i in self._selected})
+
     def get_paths(self): return list(self._paths)
 
     def insert_paths(self, at, paths):
@@ -518,17 +631,22 @@ class FileGrid(CardGrid):
         self._rebuild(); self.order_changed.emit()
         self.selection_changed.emit(self._last_selected)
 
-    def get_selected_info(self):
-        if not self._selected: return tr("Keine Auswahl")
-        sel = sorted(self._selected)
-        if len(sel)==1: return tr('Datei {p0}').format(p0=sel[0] + 1)
-        return tr('{p0} Dateien ausgewählt').format(p0=len(sel))
+
+def _size_text(path):
+    try:
+        size = os.path.getsize(path)
+    except OSError:
+        return "–"
+    if size >= 1_000_000:
+        return f"{QLocale().toString(size / 1_000_000, 'f', 1)} MB"
+    return f"{max(1, round(size / 1000))} KB"
 
 
 class MergeOrderWidget(QWidget):
     merge_confirmed = pyqtSignal(list)
     open_separately = pyqtSignal(list)
     cancelled       = pyqtSignal()
+    stop_requested  = pyqtSignal()          # stop converting, keep the list
 
     # Shared between merge previews, like ManagePanel._shared_clipboard
     _shared_clipboard: list = []
@@ -541,12 +659,14 @@ class MergeOrderWidget(QWidget):
         self._history     = []
         self._redo_stack  = []
         self._key_filter  = None
+        self._counting    = set()              # PDFs whose pages are being counted
         self._setup(file_paths)
         self.destroyed.connect(self._cleanup_filter)
 
     # ── keyboard ─────────────────────────────────────────────────────────────
     def showEvent(self, e):
         super().showEvent(e)
+        self._sync()                # files may have been copied in another tab
         if self._key_filter is None:
             self._key_filter = ThumbGridShortcutFilter(
                 lambda: self.isVisible() and not self._busy, self._grid,
@@ -590,6 +710,7 @@ class MergeOrderWidget(QWidget):
         if not picked:
             self.status.setText(tr("Zuerst Dateien auswählen.")); return
         MergeOrderWidget._shared_clipboard = picked
+        self._sync()
         self.status.setText(tr('{p0} Datei(en) kopiert.').format(p0=len(picked)))
 
     def _cut(self):
@@ -604,11 +725,7 @@ class MergeOrderWidget(QWidget):
         clip = MergeOrderWidget._shared_clipboard
         if not clip:
             self.status.setText(tr("Zwischenablage ist leer.")); return
-        at = (max(self._grid._selected) + 1) if self._grid._selected \
-             else len(self._grid.get_paths())
-        self._save_history()
-        self._grid.insert_paths(at, clip)
-        self._on_order_changed()
+        self._insert(clip)
         self.status.setText(tr('{p0} Datei(en) eingefügt.').format(p0=len(clip)))
 
     def _undo(self):
@@ -640,136 +757,14 @@ class MergeOrderWidget(QWidget):
             return False, False
         return bool(self._history), bool(self._redo_stack)
 
-    def _sep(self):
-        f = QFrame()
-        f.setFrameShape(QFrame.Shape.HLine)
-        f.setStyleSheet(f"color:{_TV['border']};margin:3px 0;")
-        return f
-
-    def _section(self, layout, text):
-        lbl = QLabel(text)
-        lbl.setObjectName("sectionLabel")
-        layout.addWidget(lbl)
-
-    def _btn(self, text, fn):
-        b = QPushButton(text)
-        b.setObjectName("secondaryBtn")
-        b.clicked.connect(fn)
-        b.setMinimumHeight(28)
-        return b
-
     def _setup(self, file_paths):
-        # The layout below mirrors ManagePanel exactly (fixed title bar, scrollable
-        # sidebar with the same margins/sections/helpers, grid on the right) — this
-        # view is "Seiten verwalten" for files, so it should not look like a
-        # different program.
-        root = QVBoxLayout(self)
-        root.setContentsMargins(0,0,0,0); root.setSpacing(0)
-
-        splitter = QSplitter(Qt.Orientation.Horizontal)
-        splitter.setStyleSheet(
-            f"QSplitter::handle{{background:{_TV['splitter']};width:2px;}}")
-
-        # ── Links: Steuerung wie ManagePanel ─────────────────────────
-        self._left_w = QWidget(); self._left_w.setObjectName("mergeLeftW")
-        # Wide enough that the primary action still fits at the narrowest the
-        # splitter allows — "Zusammenführen (n)" needs ~200px of button.
-        self._left_w.setMinimumWidth(236)
-        ol = QVBoxLayout(self._left_w); ol.setContentsMargins(0,0,0,0); ol.setSpacing(0)
-
-        self._title_w = QWidget(); self._title_w.setObjectName("mergeTitleW")
-        self._title_w.setFixedHeight(36)
-        tl = QHBoxLayout(self._title_w); tl.setContentsMargins(10, 0, 10, 0)
-        self._title_lbl = QLabel(tr("Dateien öffnen"))
-        tl.addWidget(self._title_lbl)
-        ol.addWidget(self._title_w)
-
-        self._left_scroll = QScrollArea(); self._left_scroll.setWidgetResizable(True)
-        self._left_scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self._left_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self._left_content = QWidget(); self._left_content.setObjectName("mergeLeftContent")
-        ll = QVBoxLayout(self._left_content); ll.setContentsMargins(10, 8, 22, 10); ll.setSpacing(5)
-        self._left_scroll.setWidget(self._left_content)
-        ol.addWidget(self._left_scroll, 1)
-
-        sel_lbl = QLabel(tr("Auswahl  (z.B. 1, 3, 5-8)"))
-        sel_lbl.setObjectName("sectionLabel")
-        ll.addWidget(sel_lbl)
-        self.sel_edit = QLineEdit()
-        self.sel_edit.setPlaceholderText(tr("z.B. 1, 3, 5-8, 12  →  Enter"))
-        self.sel_edit.returnPressed.connect(self._apply_sel_edit)
-        ll.addWidget(self.sel_edit)
-        self._info = QLabel(tr("Keine Auswahl"))
-        self._info.setWordWrap(True)
-        self._info.setObjectName("dimLabel")
-        ll.addWidget(self._info); ll.addWidget(self._sep())
-
-        self._section(ll, tr("Auswahl"))
-        ll.addWidget(self._btn(tr("Alle auswählen  (Strg+A)"),  lambda: self._grid.select_all()))
-        ll.addWidget(self._btn(tr("Auswahl aufheben  (Strg+D)"), lambda: self._grid.deselect_all()))
-        ll.addWidget(self._sep())
-
-        self._section(ll, tr("Reihenfolge"))
-        ll.addWidget(self._btn(tr("▲  Hoch"),   self._move_up))
-        ll.addWidget(self._btn(tr("▼  Runter"), self._move_down))
-        ll.addWidget(self._sep())
-
-        self._section(ll, tr("Bearbeiten"))
-        ll.addWidget(self._btn(tr("Entfernen  (Entf)"),       self._remove))
-        ll.addWidget(self._btn(tr("Kopieren  (Strg+C)"),      self._copy))
-        ll.addWidget(self._btn(tr("Ausschneiden  (Strg+X)"),  self._cut))
-        ll.addWidget(self._btn(tr("Einfügen  (Strg+V)"),     self._paste))
-        ll.addWidget(self._btn(tr("Rückgängig  (Strg+Z)"),  self._undo))
-        ll.addWidget(self._sep())
-
-        self._section(ll, tr("Datei-Info"))
-        self._inf_name = QLabel("—"); self._inf_name.setWordWrap(True)
-        self._inf_name.setObjectName("currentFileLabel")
-        ll.addWidget(self._inf_name)
-        self._inf_type = QLabel(""); self._inf_pages = QLabel(""); self._inf_size = QLabel("")
-        for w in [self._inf_type, self._inf_pages, self._inf_size]:
-            w.setObjectName("dimLabel"); ll.addWidget(w)
-        ll.addStretch()
-
-        # ── The two ways out, pinned below the scroll area ───────────────
-        # These are what the view exists for, so they must never be scrolled
-        # out of reach: at the bottom of the scrolling column they sat below
-        # the fold on a standard window and "Zusammenführen" was invisible
-        # until the sidebar was scrolled.
-        self._actions_w = QWidget(); self._actions_w.setObjectName("mergeActionsW")
-        al = QVBoxLayout(self._actions_w)
-        # No 22px right inset here: that one exists in the scroll area above to
-        # clear its scrollbar, and copying it made "Zusammenführen (n)" wider
-        # than its button.
-        al.setContentsMargins(10, 8, 10, 10); al.setSpacing(5)
-
-        self._section(al, tr("Öffnen"))
-        self._total = QLabel("")
-        self._total.setWordWrap(True)
-        self._total.setObjectName("dimLabel")
-        al.addWidget(self._total)
-        self._btn_go = QPushButton(tr("  Zusammenführen"))
-        self._btn_go.setObjectName("actionBtn")
-        self._btn_go.setMinimumHeight(28)
-        self._btn_go.clicked.connect(self._confirm)
-        al.addWidget(self._btn_go)
-        self._btn_single = self._btn(tr("  Einzeln öffnen"), self._do_open_separately)
-        al.addWidget(self._btn_single)
-        self._btn_cancel = self._btn(tr("✗  Abbrechen"), self._do_cancel)
-        al.addWidget(self._btn_cancel)
-
-        self.status = QLabel(tr("Drag & Drop zum Umsortieren  ·  Strg/Shift zum Mehrfachauswählen"))
-        self.status.setWordWrap(True)
-        self.status.setStyleSheet("font-size:10px;min-height:32px;background:transparent;")
-        al.addWidget(self.status)
-        ol.addWidget(self._actions_w)
-        splitter.addWidget(self._left_w)
-
-        # ── Rechts: FileGrid ─────────────────────────────────────────
-        self._right_w = QWidget(); self._right_w.setObjectName("mergeRightW")
-        rl = QVBoxLayout(self._right_w); rl.setContentsMargins(0,0,0,0); rl.setSpacing(0)
-
+        # "Seiten verwalten" for files: the same column at the left, the same
+        # grid beside it, and the same column at the right edge.
+        root = QHBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
         self._scroll = QScrollArea()
+        self._scroll.setObjectName("gridScroll")
         self._scroll.setWidgetResizable(True)
         self._scroll.setFrameShape(QFrame.Shape.NoFrame)
         use_slim_scrollbars(self._scroll)
@@ -777,8 +772,6 @@ class MergeOrderWidget(QWidget):
         self._grid.order_changed.connect(self._on_order_changed)
         self._grid.order_about_to_change.connect(self._save_history)
         self._grid.selection_changed.connect(self._on_select)
-        self._grid.order_changed.connect(self._update_preview_status)
-        self._grid.selection_changed.connect(self._update_preview_status)
         self._scroll.setWidget(self._grid)
         view = QHBoxLayout()
         view.setContentsMargins(0, 0, 0, 0)
@@ -786,15 +779,19 @@ class MergeOrderWidget(QWidget):
         view.addWidget(self._scroll, 1)
         self._navigation = GridNavigation(self._scroll, self._grid, files=True)
         view.addWidget(self._navigation)
-        rl.addLayout(view, 1)
         self._preview_status = PreviewStatusBar()
         self._preview_count = self._preview_status.add_label()
-        rl.addWidget(self._preview_status)
-        splitter.addWidget(self._right_w)
+        self.status = self._preview_status.add_label()      # what was just done
+        right = QVBoxLayout()
+        right.setContentsMargins(0, 0, 0, 0)
+        right.setSpacing(0)
+        right.addLayout(view, 1)
+        right.addWidget(self._preview_status)
 
-        splitter.setSizes([236, 500])
-        splitter.setStretchFactor(0,0); splitter.setStretchFactor(1,1)
-        root.addWidget(splitter, 1)
+        self._column = OptionsColumn()
+        self._build_options(self._column)
+        root.addWidget(self._column)
+        root.addLayout(right, 1)
 
         # Keys go through the same app-level filter class the page manager uses
         # (ThumbGridShortcutFilter, installed in showEvent), so this view
@@ -802,20 +799,179 @@ class MergeOrderWidget(QWidget):
         # which is why
         # Ctrl+C / Ctrl+X / Ctrl+V / Ctrl+Z did nothing here while working one
         # view over.
-        self._on_order_changed()
-        self._update_preview_status()
+        self._on_select(-1)
 
         # Enter merges, the way Enter runs a tool in every panel. This is a
         # plain QWidget in a tab rather than a QDialog, so there is no default
         # button to inherit it from — the same two QShortcuts BasePanel
         # registers are what carry it here.
-        from PyQt6.QtGui import QKeySequence, QShortcut
         for key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             QShortcut(QKeySequence(key), self).activated.connect(
                 self._enter_pressed)
 
-        _register_themed(self)
-        self._apply_theme()
+    def _build_options(self, column):
+        options, section, rows = column.options, column._section, column._command_rows
+        title = QLabel(tr("Dateien öffnen"))
+        title.setObjectName("toolTitle")
+        column.top.addWidget(title)
+
+        section(options, tr("Auswahl"))
+        self.sel_edit, self._clear_button = column._selection_field(
+            options, self._apply_sel_edit, self._grid.deselect_all)
+        self.sel_edit.setAccessibleName(tr("Dateien auswählen"))
+        pick = column._menu(tr("Auswählen"))
+        menu = pick.menu()
+        menu.addAction(tr("Alle auswählen  (Strg+A)"), self._grid.select_all)
+        self._clear_action = menu.addAction(
+            tr("Auswahl aufheben  (Strg+D)"), self._grid.deselect_all)
+        menu.addAction(tr("Auswahl umkehren"), lambda: self._select_where(
+            lambda place, _path: place not in self._grid._selected))
+        menu.addSeparator()
+        menu.addAction(tr("Nur PDF-Dateien"), lambda: self._select_where(
+            lambda _place, path: _extension(path) == ".pdf"))
+        menu.addAction(tr("Dateien, die umgewandelt werden"), lambda: self._select_where(
+            lambda _place, path: _extension(path) != ".pdf"))
+        options.addWidget(pick)
+
+        section(options, tr("Reihenfolge"))
+        self._up_row = CommandRow("ahead", tr("Weiter nach vorn"), self._move_up)
+        self._down_row = CommandRow("behind", tr("Weiter nach hinten"), self._move_down)
+        rows(options, self._up_row, self._down_row)
+        self._sort_button = column._menu(tr("Sortieren"))
+        menu = self._sort_button.menu()
+        for label, key in ((tr("Nach Name"), self._by_name), (tr("Nach Datum"), self._by_date),
+                           (tr("Nach Art"), self._by_kind)):
+            menu.addAction(label, lambda key=key: self._sort(key))
+        menu.addSeparator()
+        menu.addAction(tr("Umkehren"), lambda: self._reorder(
+            list(reversed(range(len(self._grid.get_paths()))))))
+        options.addWidget(self._sort_button)
+
+        section(options, tr("Bearbeiten"))
+        self._copy_row = CommandRow("copy", tr("Kopieren"), self._copy, keys=tr("Strg+C"))
+        self._cut_row = CommandRow("cutt", tr("Ausschneiden"), self._cut, keys=tr("Strg+X"))
+        self._remove_row = CommandRow("bin", tr("Aus der Liste nehmen"), self._remove,
+                                      keys=tr("Entf"), danger=True)
+        rows(options, self._copy_row, self._cut_row, self._remove_row)
+
+        self._insert_place = section(
+            options, tr("Einfügen ").strip(), note=True)    # "Insert"; the other key is "Paste"
+        self._paste_row = CommandRow("paste", tr("Kopierte Dateien"), self._paste,
+                                     keys=tr("Strg+V"))
+        rows(options, CommandRow("folder", tr("Weitere Dateien …"), self._add_files),
+             self._paste_row)
+
+        section(options, tr("Datei"))
+        facts = QGridLayout()
+        facts.setHorizontalSpacing(14)
+        facts.setVerticalSpacing(4)
+        self._facts = []
+        for line, name in enumerate((tr("Name"), tr("Art"), tr("Seiten"), tr("Größe"))):
+            caption = QLabel(name)
+            caption.setObjectName("dimLabel")
+            value = QLabel("–")
+            value.setTextFormat(Qt.TextFormat.PlainText)
+            # A long name must not make the column wider.
+            value.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            facts.addWidget(caption, line, 0)
+            facts.addWidget(value, line, 1)
+            self._facts.append(value)
+        facts.setColumnStretch(1, 1)
+        options.addLayout(facts)
+        options.addStretch()
+
+        # ── The ways out, below the scrolling part ───────────────────────
+        # These are what the view exists for, so they must never be scrolled
+        # out of reach: at the bottom of the scrolling column they sat below
+        # the fold on a standard window and "Zusammenführen" was invisible
+        # until the sidebar was scrolled.
+        self.log = MessageLine()
+        self._stop = QPushButton(tr("Abbrechen"))
+        self._stop.setObjectName("secondaryBtn")
+        self._stop.clicked.connect(self.stop_requested)
+        self._stop.hide()
+        self.log.add_button(self._stop)
+        column.foot.addWidget(self.log)
+        column.foot.addWidget(make_separator())
+        foot = QVBoxLayout()
+        foot.setContentsMargins(18, 12, 18, 14)
+        foot.setSpacing(8)
+        column.foot.addLayout(foot)
+        self._total = QLabel()
+        self._total.setObjectName("dimLabel")
+        foot.addWidget(self._total)
+        self._btn_go = QPushButton(tr("Zusammenführen"))
+        self._btn_go.setObjectName("actionBtn")
+        self._btn_go.setToolTip(tr(
+            "Alle Dateien in dieser Reihenfolge zu einem Dokument verbinden (Eingabe)"))
+        self._btn_go.clicked.connect(self._confirm)
+        foot.addWidget(self._btn_go)
+        self._btn_single = QPushButton(tr("Einzeln öffnen"))
+        self._btn_single.setToolTip(tr("Jede Datei in einem eigenen Tab öffnen"))
+        self._btn_single.clicked.connect(self._do_open_separately)
+        self._btn_cancel = QPushButton(tr("Abbrechen"))
+        self._btn_cancel.setToolTip(tr("Tab schließen, nichts öffnen"))
+        self._btn_cancel.clicked.connect(self._do_cancel)
+        pair = QHBoxLayout()
+        pair.setSpacing(8)
+        for button in (self._btn_single, self._btn_cancel):
+            button.setObjectName("secondaryBtn")
+            pair.addWidget(button)
+        foot.addLayout(pair)
+
+    # ── picking and sorting ──────────────────────────────────────────────────
+
+    def _select_where(self, wanted):
+        self._pick({place for place, path in enumerate(self._grid.get_paths())
+                    if wanted(place, path)})
+
+    def _pick(self, places):
+        grid = self._grid
+        grid._selected = set(places)
+        grid._last_selected = min(places, default=-1)
+        grid._last_click_pos = grid._last_selected if places else None
+        grid._update_selection()
+        self._on_select(grid._last_selected)
+
+    @staticmethod
+    def _by_name(path):
+        # Seite 2 before Seite 10, and no difference between A and a.
+        return [int(part) if part.isdigit() else part.casefold()
+                for part in re.split(r"(\d+)", os.path.basename(path))]
+
+    @staticmethod
+    def _by_date(path):
+        try:
+            return os.path.getmtime(path)
+        except OSError:
+            return 0
+
+    @staticmethod
+    def _by_kind(path):
+        return file_kind(path)[0].casefold()
+
+    def _sort(self, key):
+        paths = self._grid.get_paths()
+        self._reorder(sorted(range(len(paths)), key=lambda place: key(paths[place])))
+
+    def _reorder(self, order):
+        if self._busy or order == list(range(len(order))):
+            return
+        self._save_history()
+        self._grid.reorder(order)
+
+    def _add_files(self):
+        from tools.multi_open import file_dialog_filter
+        paths, _ = QFileDialog.getOpenFileNames(
+            self, tr("Weitere Dateien"), "", file_dialog_filter())
+        if paths:
+            self._insert(paths)
+
+    def _insert(self, paths):
+        at = (max(self._grid._selected) + 1) if self._grid._selected \
+             else len(self._grid.get_paths())
+        self._save_history()
+        self._grid.insert_paths(at, paths)
 
     def _enter_pressed(self):
         """Enter merges — except in the selection box, which asked for it first.
@@ -831,68 +987,41 @@ class MergeOrderWidget(QWidget):
             return
         self._confirm()
 
-    def _apply_theme(self):
-        t = _TV
-        self._left_w.setStyleSheet(
-            f"QWidget#mergeLeftW{{background:{t['sidebar_bg']};border-right:1px solid {t['border']};}}")
-        self._title_w.setStyleSheet(
-            f"QWidget#mergeTitleW{{background:{t['sidebar_bg']};}}")
-        self._title_lbl.setStyleSheet(
-            f"color:{t['text']};font-size:13px;font-weight:bold;background:transparent;")
-        self._left_scroll.setStyleSheet(
-            f"QScrollArea{{background:{t['sidebar_bg']};border:none;}}")
-        self._left_content.setStyleSheet(
-            f"QWidget#mergeLeftContent{{background:{t['sidebar_bg']};}}")
-        self._actions_w.setStyleSheet(
-            f"QWidget#mergeActionsW{{background:{t['sidebar_bg']};"
-            f"border-top:1px solid {t['border']};}}")
-        self._right_w.setStyleSheet(
-            f"QWidget#mergeRightW{{background:{t['viewer_bg']};}}")
-        self._scroll.setStyleSheet(
-            f"QScrollArea{{background:{t['viewer_bg']};border:none;}}")
-        _zs = (f"QPushButton{{background:{t['btn_bg']};color:{t['text']};"
-               f"border:1px solid {t['btn_brd']};border-radius:4px;font-size:13px;}}"
-               f"QPushButton:hover{{background:{t['hover']};}}")
-        for b in getattr(self, "_zoom_btns", []):
-            b.setStyleSheet(_zs)
-        if hasattr(self, "_zoom_hint_lbl"):
-            self._zoom_hint_lbl.setStyleSheet(
-                f"color:{t['vdim']};font-size:9px;background:transparent;")
-        if hasattr(self, "status"):
-            self.status.setStyleSheet(
-                f"color:{t['vdim']};font-size:10px;min-height:32px;background:transparent;")
-
-    FILE_KINDS = {
-        ".pdf":"PDF",".jpg":"JPEG",".jpeg":"JPEG",".png":"PNG",
-        ".tif":"TIFF",".tiff":"TIFF",".bmp":"BMP",".webp":"WebP",
-        ".docx":"Word",".doc":"Word",".xlsx":"Excel",".xls":"Excel",
-        ".pptx":"PowerPoint",".ppt":"PowerPoint",
-        ".odt":"Writer",".ods":"Calc",".odp":"Impress",
-        ".rtf":"RTF",".pages":"Pages"
-    }
-
     def _on_order_changed(self):
-        n = len(self._grid.get_paths())
-        n_conv = sum(1 for p in self._grid.get_paths()
-                     if os.path.splitext(p)[1].lower() != ".pdf")
-        txt = tr('{p0} Datei(en)').format(p0=n)
-        if n_conv: txt += tr("  —  {p0} zu konvertieren").format(p0=n_conv)
-        self._total.setText(txt)
-        self._btn_go.setText(tr('  Zusammenführen  ({p0})').format(p0=n))
-        self._btn_single.setText(tr('  Einzeln öffnen  ({p0})').format(p0=n))
+        paths = self._grid.get_paths()
+        count, others = len(paths), sum(_extension(path) != ".pdf" for path in paths)
+        text = tr("1 Datei") if count == 1 else tr("{p0} Dateien").format(p0=count)
+        if others:
+            text += ", " + (tr("1 wird umgewandelt") if others == 1
+                            else tr("{p0} werden umgewandelt").format(p0=others))
+        self._total.setText(text)
+        self._count_pages(paths)
+        self._sync()
 
-    def _update_preview_status(self, *_):
+    def _sync(self):
+        """Grey is what cannot be done now; nothing disappears."""
+        count, picked = len(self._grid.get_paths()), self._grid._selected
+        free = not self._busy
+        self._column.body.setEnabled(free)
+        self._grid.setEnabled(free)          # the list is being worked through
+        for control in (self._clear_button, self._clear_action, self._copy_row,
+                        self._cut_row, self._remove_row):
+            control.setEnabled(bool(picked))
+        self._up_row.setEnabled(bool(picked) and min(picked) > 0)
+        self._down_row.setEnabled(bool(picked) and max(picked) < count - 1)
+        self._sort_button.setEnabled(count > 1)
+        self._paste_row.setEnabled(bool(MergeOrderWidget._shared_clipboard))
+        self._insert_place.setText(tr("nach der Auswahl") if picked else tr("am Ende"))
+        self._btn_go.setEnabled(free and count > 1)
+        self._btn_single.setEnabled(free and count > 0)
+        self._btn_cancel.setEnabled(free)
         self._preview_count.setText(tr('{p0} Dateien  ·  {p1} ausgewählt').format(
-            p0=len(self._grid.get_paths()), p1=len(self._grid._selected)))
+            p0=count, p1=len(picked)))
 
     def _apply_sel_edit(self):
         positions = _parse_positions(self.sel_edit.text(), len(self._grid.get_paths()))
         if positions:
-            self._grid._selected = set(positions)
-            self._grid._last_selected = min(positions)
-            self._grid._last_click_pos = self._grid._last_selected
-            self._grid._update_selection()
-            self._on_select(self._grid._last_selected)
+            self._pick(positions)
         else:
             self.update_info()
 
@@ -903,30 +1032,55 @@ class MergeOrderWidget(QWidget):
         self.sel_edit.setText(_positions_to_str(sorted(i+1 for i in self._grid._selected)))
         self.sel_edit.blockSignals(False)
 
-    def _on_select(self, pos):
+    def _on_select(self, _pos):
         self.update_info()
-        path = self._grid.current_path()
-        if not path:
-            self._inf_name.setText("—"); self._inf_type.setText("")
-            self._inf_pages.setText(""); self._inf_size.setText("")
-            self._info.setText(tr("Keine Auswahl")); return
-        self._info.setText(self._grid.get_selected_info())
-        ext = os.path.splitext(path)[1].lower()
-        self._inf_name.setText(os.path.basename(path))
-        self._inf_type.setText(f"Typ: {self.FILE_KINDS.get(ext, ext.upper().lstrip('.'))}")
-        try: self._inf_size.setText(tr('Größe: {p0:.0f} KB').format(p0=os.path.getsize(path) / 1024))
-        except Exception: self._inf_size.setText("")
-        if ext == ".pdf":
-            try:
-                from pypdf import PdfReader
-                with PdfReader(path, strict=False) as reader:
-                    count = len(reader.pages)
-                self._inf_pages.setText(tr('Seiten: {p0}').format(p0=count))
-            except Exception: self._inf_pages.setText(tr("Seiten: ?"))
-        else:
-            self._inf_pages.setText(tr("Seiten: nach Konvertierung"))
-        paths = self._grid.get_paths()
-        self._info.setText(tr('Datei {p0} von {p1}').format(p0=pos + 1, p1=len(paths)))
+        self._show_facts()
+        self._on_order_changed()
+
+    def _show_facts(self):
+        """About the one file that is picked."""
+        picked, paths = self._grid._selected, self._grid.get_paths()
+        path = paths[min(picked)] if len(picked) == 1 and min(picked) < len(paths) else None
+        facts = ["–"] * 4
+        if path:
+            pages = tr("nach dem Umwandeln")
+            if _extension(path) == ".pdf":
+                pages = self._grid.page_counts.get(path, "…") or "?"
+            facts = [os.path.basename(path), file_kind(path)[0], str(pages), _size_text(path)]
+        for label, text in zip(self._facts, facts):
+            label.setText(text)
+            label.setToolTip(text if label is self._facts[0] and path else "")
+
+    def _count_pages(self, paths):
+        """In a job: a large file would stop the window."""
+        new = [path for path in dict.fromkeys(paths) if _extension(path) == ".pdf"
+               and path not in self._grid.page_counts and path not in self._counting]
+        if not new:
+            return
+        self._counting.update(new)
+
+        def count(job):
+            from pypdf import PdfReader
+            for path in new:
+                if job.cancelled:
+                    return
+                try:
+                    with PdfReader(path, strict=False) as reader:
+                        job.emit_data((path, len(reader.pages)))
+                except Exception:       # locked or damaged; opening it says so
+                    logging.info("pages not counted: %s", path, exc_info=True)
+                    job.emit_data((path, 0))
+
+        def show(found):
+            if sip.isdeleted(self):
+                return
+            self._counting.discard(found[0])
+            self._grid.set_page_count(*found)
+            self._show_facts()
+
+        # Stopping a conversion stops this as well; what is left is asked again.
+        submit(count, owner=self, name="count-pages", on_data=show,
+               on_finished=lambda: self._counting.difference_update(new))
 
     def _move_up(self):
         if not self._grid._selected or min(self._grid._selected) == 0:
@@ -955,15 +1109,21 @@ class MergeOrderWidget(QWidget):
         button while the first one's work is in flight — cannot start a second
         run behind the first one."""
         self._busy = bool(busy)
-        for b in (self._btn_go, self._btn_single, self._btn_cancel):
-            b.setEnabled(not self._busy)
+        self._stop.setVisible(self._busy)
+        self._stop.setEnabled(True)
+        self.log.set_running(tr("Dateien werden umgewandelt …") if self._busy else None)
+        self._sync()
+
+    def show_progress(self, text):
+        if self._busy:
+            self.log.set_running(text)
 
     def _confirm(self):
         if self._busy:
             return
         paths = self._grid.get_paths()
         logging.debug(f"MergeOrderWidget._confirm: {paths}")
-        if not paths:
+        if len(paths) < 2:      # nothing to join; the button is grey as well
             return
         self.set_busy(True)
         self.merge_confirmed.emit(paths)
@@ -980,5 +1140,6 @@ class MergeOrderWidget(QWidget):
     def _do_cancel(self):
         if self._busy:
             return
-        self.set_busy(True)      # one cancel only — the tab is about to go
+        self._busy = True        # one cancel only — the tab is about to go
+        self._sync()
         self.cancelled.emit()

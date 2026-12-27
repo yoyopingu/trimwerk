@@ -185,7 +185,7 @@ def test_a_merge_that_cannot_be_assembled_can_be_tried_again():
              patch.object(QMessageBox, "warning") as warning:
             widget._confirm()
             assert _wait_for(lambda: not widget._busy)
-        assert "disk full" in viewer._viewer_info.text()
+        assert "disk full" in widget.log.toPlainText()
         assert "disk full" in warning.call_args.args[2]
         widget._confirm()
         assert _wait_for(lambda: viewer._current() is not None, timeout=10)

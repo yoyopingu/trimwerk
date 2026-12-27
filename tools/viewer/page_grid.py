@@ -47,6 +47,7 @@ MARGIN = 12
 # Visible cards remain widgets for drag-and-drop and cursor behavior. Offscreen
 # cards are discarded, so startup and scrolling cost follow viewport size.
 CARD_MARGIN   = 4     # around the thumbnail
+STACK         = 6     # how far the sheets behind a page of many stand out
 CARD_CAPTION  = 20    # the strip under it that holds the number
 CARD_SPACING  = 2
 
@@ -57,13 +58,13 @@ def card_size(card_w, card_h):
 
 
 def paint_card(widget, pixmap, caption, card_w, card_h, selected,
-               placeholder=None, page_index=None):
+               page_index=None, stacked=False):
     """Draw one card: selection frame, thumbnail well, thumbnail, caption.
 
     Shared by both grids so the merge view and the page manager cannot drift
-    apart — they are the same card showing different things. `placeholder` is
-    an icon for a file type the merge view cannot preview; `page_index` is the
-    source page number shown while a PDF thumbnail is still rendering.
+    apart — they are the same card showing different things. `page_index` is
+    the source page number shown while a PDF thumbnail is still rendering;
+    `stacked` draws more sheets behind the first, for a file of several pages.
     """
     p = QPainter(widget)
     p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
@@ -79,26 +80,31 @@ def paint_card(widget, pixmap, caption, card_w, card_h, selected,
     # still reads as a page rather than as a hole.
     x = CARD_MARGIN + 2
     y = CARD_MARGIN + 2
-    p.setPen(QPen(QColor(t['border']), 1))
-    p.setBrush(QColor(t['card_bg']))
-    p.drawRect(x, y, card_w - 1, card_h - 1)
+    drawn = pixmap is not None and not pixmap.isNull()
+    if not drawn:
+        p.setPen(QPen(QColor(t['border']), 1))
+        p.setBrush(QColor(t['card_bg']))
+        p.drawRect(x, y, card_w - 1, card_h - 1)
 
-    if pixmap is not None and not pixmap.isNull():
-        px = x + (card_w - pixmap.width()) // 2
-        py = y + (card_h - pixmap.height()) // 2
-        p.drawPixmap(px, py, pixmap)
+    if drawn:
+        size = pixmap.size()
+        if stacked:
+            size.scale(card_w - 2 * STACK, card_h - 2 * STACK,
+                       Qt.AspectRatioMode.KeepAspectRatio)
+        page = QRect(x + (card_w - size.width()) // 2, y + (card_h - size.height()) // 2,
+                     size.width(), size.height())
+        if stacked:
+            p.setPen(QPen(QColor(0, 0, 0, 70), 1))
+            p.setBrush(QColor("#ececea"))
+            for step in (STACK, STACK // 2):
+                p.drawRect(page.translated(step, step).adjusted(0, 0, -1, -1))
+            p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+        p.drawPixmap(page, pixmap)
         # Hairline around the page so it stays defined on a light background,
         # matching the outline in the single-page viewer.
         p.setPen(QPen(QColor(0, 0, 0, 45), 1))
         p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawRect(px, py, pixmap.width() - 1, pixmap.height() - 1)
-    elif placeholder:
-        p.setPen(QColor(t['dim']))
-        f = p.font()
-        f.setPixelSize(max(18, card_w // 3))
-        p.setFont(f)
-        p.drawText(x, y, card_w, card_h,
-                   int(Qt.AlignmentFlag.AlignCenter), placeholder)
+        p.drawRect(page.adjusted(0, 0, -1, -1))
     else:
         paint_page_number(p, QRect(x, y, card_w, card_h), page_index)
 
@@ -307,7 +313,8 @@ class CardGrid(QWidget):
         # but we also clamp to at least 1 column.
         w = self.width() or 800
         return max(1, (w - 2*MARGIN + GAP) //
-                   (card_size(self._card_w, self._card_h)[0] + self._action_gutter() + GAP))
+                   (self._outer_size(self._card_w, self._card_h)[0]
+                    + self._action_gutter() + GAP))
 
     def _row_left(self, columns, cell_w):
         return max(MARGIN, (self.width() - columns * cell_w + GAP) // 2)
@@ -315,8 +322,12 @@ class CardGrid(QWidget):
     def _action_gutter(self):
         return 0
 
+    def _outer_size(self, card_w, card_h):
+        """A whole card with everything written under it."""
+        return card_size(card_w, card_h)
+
     def _cell_size(self):
-        w, h = card_size(self._card_w, self._card_h)
+        w, h = self._outer_size(self._card_w, self._card_h)
         return w + self._action_gutter() + GAP, h + GAP
 
     def row_geometry(self):
@@ -328,7 +339,7 @@ class CardGrid(QWidget):
         """The widest cards with which nothing has to be scrolled."""
         across = room.width() - 2 * MARGIN
         for width in range(1400, 60, -10):
-            card_w, card_h = card_size(width, card_height(width))
+            card_w, card_h = self._outer_size(width, card_height(width))
             card_w += self._action_gutter()
             if card_w > across:
                 continue

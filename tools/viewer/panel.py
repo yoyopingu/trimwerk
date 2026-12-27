@@ -6,7 +6,10 @@ the render work it started is cancelled, its thumbnails and page renders are
 dropped, and the parsed document behind them is released. A loaded page of a
 large PDF is hundreds of megabytes, so a tab that is gone must not keep one.
 """
-import os, shutil, logging
+import logging
+import os
+import shutil
+import tempfile
 from PyQt6 import sip
 from PyQt6.QtWidgets import QInputDialog, QProgressDialog, QMessageBox, QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QFileDialog, QApplication, QLineEdit, QSizePolicy, QAbstractSpinBox
 from PyQt6.QtCore import Qt, pyqtSignal, QObject, QEvent, QTimer
@@ -16,7 +19,7 @@ from tools.i18n import tr
 from tools.controls import IconButton, SegmentButton, Segments
 from tools.icons import icon
 from tools.export import export_formats, resolve_export, output_paths, export_document
-from tools.jobs import Cancelled, Progress, submit
+from tools.jobs import Cancelled, Progress, cancel_owner, submit
 from tools.pdf_access import lease_unlocked_copies, release_unlocked_copies
 from tools.multi_open import classify
 from tools.render.caches import (_FullPageCache, _ThumbnailCache, _set_active,
@@ -649,7 +652,6 @@ class PageViewerPanel(QWidget):
 
     def _open_converted(self, path):
         """Convert one input with the shared input converter."""
-        import tempfile
         from tools.multi_open import convert_to_pdf
         tmp_dir = tempfile.mkdtemp(prefix="folio_")
         try:
@@ -830,7 +832,6 @@ class PageViewerPanel(QWidget):
         w = self.tabs.widget(idx)
         # Whatever this tab (or a dialog it owns) put on the pool stops here.
         try:
-            from tools.jobs import cancel_owner
             cancel_owner(w)
             for child in w.findChildren(QWidget):
                 cancel_owner(child)
@@ -932,7 +933,6 @@ class PageViewerPanel(QWidget):
         """Preview for several picked files, shown as a tab in the same style as
         the page manager: sort them, then either merge them into one document or
         open them as separate tabs."""
-        import tempfile
         file_paths = list(file_paths)
         if require_all:
             missing = next((p for p in file_paths if not os.path.isfile(p)), None)
@@ -962,7 +962,8 @@ class PageViewerPanel(QWidget):
         # whichever merge tab was cancelled first, taking the output another tab
         # was still using with it.
         widget.tmp_dir = delete_at_exit(tempfile.mkdtemp(prefix="folio_"))
-        idx = self.tabs.addTab(widget, tr("  📂  Dateien öffnen  "), index=index)
+        idx = self.tabs.addTab(widget, tr("Dateien öffnen"), index=index)
+        self.tabs.set_tab_sign(widget, "files")
         self.tabs.setCurrentIndex(idx)
         self._update_toolbar()
 
@@ -974,6 +975,13 @@ class PageViewerPanel(QWidget):
         widget.merge_confirmed.connect(lambda paths: self._do_convert_and_merge(paths, widget))
         widget.open_separately.connect(lambda paths: self._do_convert_and_open(paths, widget))
         widget.cancelled.connect(_on_cancelled)
+
+        def _on_stop():
+            cancel_owner(widget)
+            widget.set_busy(False)
+            widget.log.log(tr("Umwandeln abgebrochen. Die Liste ist unverändert."))
+
+        widget.stop_requested.connect(_on_stop)
         return widget
 
     def _start_conversion(self, file_paths, merge_widget, on_done, *, merge_to=None):
@@ -986,9 +994,6 @@ class PageViewerPanel(QWidget):
         the tab stops it.
         """
         from tools.multi_open import convert_files, merge_documents
-        self._viewer_info.setText(tr("Konvertiere Dateien..."))
-        self._set_merge_title(merge_widget, tr("  ⏳  Konvertiere...  "))
-
         def work(job):
             # A file that cannot be converted is dropped from the result, so
             # convert_files hands back which ones and why — the user is told
@@ -1015,13 +1020,7 @@ class PageViewerPanel(QWidget):
 
         merge_widget_dir = merge_widget.tmp_dir
         return submit(work, owner=merge_widget, name="convert-files",
-                      on_progress=self._viewer_info.setText, on_done=done, on_error=error)
-
-    def _set_merge_title(self, merge_widget, title):
-        # Über die Widget-Referenz, sicher gegen Index-Shifts
-        index = self.tabs.indexOf(merge_widget)
-        if index >= 0:
-            self.tabs.setTabText(index, title)
+                      on_progress=merge_widget.show_progress, on_done=done, on_error=error)
 
     def _report_conversion_failures(self, failures):
         """Never let files vanish from a merge in silence."""
@@ -1038,9 +1037,8 @@ class PageViewerPanel(QWidget):
     def _conversion_failed(self, merge_widget, message, failures=()):
         """Nothing came of it — put the tab back the way it was so the
         user can change the list and try again instead of being stuck."""
-        self._viewer_info.setText(message)
-        self._set_merge_title(merge_widget, tr("  ✗  Fehler  "))
         merge_widget.set_busy(False)
+        merge_widget.log.log(message, error=True)
         self._report_conversion_failures(failures)
 
     def _do_convert_and_merge(self, file_paths, merge_widget):
@@ -1059,7 +1057,9 @@ class PageViewerPanel(QWidget):
 
         self._start_conversion(
             file_paths, merge_widget, _on_done,
-            merge_to=os.path.join(merge_widget.tmp_dir, "zusammengeführt.pdf"))
+            # A folder per attempt: one that was stopped may still be writing.
+            merge_to=os.path.join(tempfile.mkdtemp(dir=merge_widget.tmp_dir),
+                                  "zusammengeführt.pdf"))
 
     def _do_convert_and_open(self, file_paths, merge_widget):
         """"Einzeln öffnen" — same conversion as the merge, but every file
@@ -1085,9 +1085,7 @@ class PageViewerPanel(QWidget):
         self._preview_btn.setEnabled(document or widget is None)
         for button in (self._manage_btn, self._layout_btn, self._print_btn):
             button.setEnabled(document)
-        self._viewer_info.setText(
-            tr("Dateien sortieren, zusammenführen oder einzeln öffnen")
-            if isinstance(widget, MergeOrderWidget) else "")
+        self._viewer_info.clear()
 
     def _print_current(self):
         tab = self._current()
