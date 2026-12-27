@@ -20,11 +20,12 @@ is changed only once the template is agreed on. Tick a step when it is agreed.
 1. [x] Move Broschüre from Vorschau into Layout, with a switch
        Zuschneiden / Skalieren | Broschüre on top of the column.
 2. [ ] Druckvorstufenprüfung: results on top once the check has run, a click on
-       a result goes to its page.
+       a result goes to its page. Drawn as a switch Prüfungen | Bericht, so that
+       the checks keep their place. Not agreed yet.
 3. [ ] Remove the empty Protokoll area from the tools; show a message only when
-       there is something to say.
-4. [ ] Design "Text und Objekte bearbeiten": fonts, sizes, images, objects.
-       Drawn in the template, not agreed yet.
+       there is something to say. Drawn as a line above the button, for progress,
+       result and errors. Not agreed yet.
+4. [x] Design "Text und Objekte bearbeiten": fonts, sizes, images, objects.
 5. [ ] Design the view for sorting and merging several opened files, close to
        the page manager.
 6. [ ] Design waiting and errors: converting, printing, cancelling, failures.
