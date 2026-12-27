@@ -1,0 +1,36 @@
+# Redesign plan
+
+The design is worked out in `docs/redesign-template.html` first. The app itself
+is changed only once the template is agreed on. Tick a step when it is agreed.
+
+## Settled in the template
+
+- Look: light "Papier" and graphite dark theme, blue accent, tabs in the window
+  border, three-line button for Datei / Einstellungen / Hilfe.
+- Rule for every view: options stay visible and keep their place. What cannot
+  be used right now is greyed out, not hidden.
+- Every view has its own scrollbar and, right of it, the thin column: the
+  view's own tools on top, page and zoom below.
+- Seiten verwalten: switch Seiten | Graustufen on top. Greyscale pages are
+  marked with frames, petrol for colour and neutral for grey.
+- Speichern beside Drucken.
+
+## Steps
+
+1. [ ] Move Broschüre from Vorschau into Layout, with a switch
+       Zuschneiden | Broschüre on top of the column.
+2. [ ] Druckvorstufenprüfung: results on top once the check has run, a click on
+       a result goes to its page.
+3. [ ] Remove the empty Protokoll area from the tools; show a message only when
+       there is something to say.
+4. [ ] Design "Text und Objekte bearbeiten": fonts, sizes, images, objects.
+5. [ ] Design the view for sorting and merging several opened files, close to
+       the page manager.
+6. [ ] Design waiting and errors: converting, printing, cancelling, failures.
+7. [ ] Design the settings windows: Darstellung, Leistung, Druckvorstufe,
+       Allgemein.
+
+## Afterwards
+
+Build it into the app in steps: colours, then the window border with the tabs,
+then the views. No function of the current app may get lost.
