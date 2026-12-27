@@ -93,8 +93,7 @@ def test_zoom_settles_on_a_real_render_not_an_interpolation():
 
 def test_zoom_shows_a_provisional_image_before_the_real_one():
     """Zooming *in* past what has been rendered has to show something at once,
-    flagged as a stand-in, with the real render queued behind it. (Zooming out
-    does not: shrinking a finer render is already as good as rendering.)"""
+    flagged as a stand-in, with the real render queued behind it."""
     src = _fine_detail_pdf()
     vp, sv = _open_single_view(src)
     try:
@@ -281,43 +280,55 @@ def test_zoom_gesture_renders_once_not_once_per_step():
         vp.deleteLater()
 
 
-def test_zooming_out_reuses_the_finer_render():
-    """Shrinking a render made at a higher scale is supersampling — as sharp as
-    rendering again. Re-rendering for it made zooming out on a complex page as
-    slow as zooming in, for nothing visible."""
-    src = _fine_detail_pdf()
-    # At one of these heights the scrollbar that a zoomed page brings pushes the
-    # view over a step of the cache key.
-    for height in range(764, 814, 17):
-        _zoom_out_without_rendering(src, height)
-
-
-def _zoom_out_without_rendering(src, height):
+def test_zooming_out_settles_sharp_and_reuses_a_much_finer_render():
+    """Shrinking a render by a little mixes neighbouring pixels: 9 pt text lost
+    a fifth of its contrast and stayed that way. From half the size down the
+    average is as sharp as a render, and a complex page is spared one."""
     import tools.render.queue as pv
-    from tools.render.caches import _FullPageCache
+    src = _fine_detail_pdf()
     _FullPageCache.invalidate()
-    vp, sv = _open_single_view(src, w=1100, h=height)
-    started = []
-    orig = pv._PageRenderTask.run
-    def counting(self):
-        started.append(1)
-        return orig(self)
-    pv._PageRenderTask.run = counting
+    vp, sv = _open_single_view(src, w=1100, h=780)
+    rendered = []
+    original = pv.render_window
+    def counting(path, *args, **kwargs):
+        if path == src:
+            rendered.append(args)
+        return original(path, *args, **kwargs)
+    pv.render_window = counting
     try:
-        sv._zoom = 3.0                       # render fine once
-        sv._render()
-        assert _settled_deep(vp, sv)
-        assert started, "the zoom-in did not render"
-        started.clear()
-        for zoom in (2.4, 1.9, 1.5, 1.2, 1.0):
+        for zoom in (3.0, 2.9, 2.4):
             sv._zoom = zoom
             sv._render()
             assert _settled_deep(vp, sv), f"zoom {zoom} never settled"
-            assert not sv._showing_provisional, \
-                f"zoom {zoom} left a stand-in on screen"
-        assert not started, f"zooming out re-rendered {len(started)} times"
+            ok, detail = _matches_pdfium(sv._last_pm, src, 0, _target_scale_of(sv, zoom))
+            assert ok, f"zoom {zoom} settled on a shrunk image: {detail}"
+        # What the fitted page left in the cache would be exact for these.
+        _FullPageCache.invalidate()
+        sv._render()
+        assert _settled_deep(vp, sv)
+        del rendered[:]
+        for zoom in (1.1, 0.8):
+            sv._zoom = zoom
+            sv._render()
+            assert _settled_deep(vp, sv), f"zoom {zoom} never settled"
+        assert not rendered, f"zooming far out rendered {len(rendered)} times"
     finally:
-        pv._PageRenderTask.run = orig
+        pv.render_window = original
+        vp.deleteLater()
+
+
+def test_a_slightly_resized_window_shows_a_render_of_its_own_size():
+    """The default view: a few pixels less room used to shrink the old render."""
+    src = _fine_detail_pdf()
+    vp, sv = _open_single_view(src, w=1100, h=780)
+    try:
+        for height in (777, 760, 740, 765):
+            vp.resize(1100, height)
+            assert _wait_for(lambda: sv._last_pm.height() == sv._view.height() - 16
+                             and not sv._showing_provisional), height
+            ok, detail = _matches_pdfium(sv._last_pm, src, 0, _target_scale_of(sv, 1.0))
+            assert ok, f"window height {height}: {detail}"
+    finally:
         vp.deleteLater()
 
 

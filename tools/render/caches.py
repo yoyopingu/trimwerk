@@ -277,12 +277,18 @@ class _ThumbnailCache(_ByteBoundedCache):
         return best[1] if best else None
 
 
+def _same_scale(a, b):
+    """Do two scales give the same pixels? Both come out of snap_scale, so equal
+    ones differ by float noise only, and one pixel more is another scale."""
+    return abs(a - b) <= 1e-6 * max(a, b)
+
+
 class _FullPageCache(_ByteBoundedCache):
     """LRU cache for full-page render results. Zoom is NOT part of the key: the
     entry holds one render, at whatever scale it was made, and a request at a
     different zoom Qt-scales it as a *stand-in* only — see _PageRenderTask.run,
     which then renders the page properly at the scale actually asked for and
-    stores that here in its place (put(force=True)).
+    stores that here in its place.
 
     Key:   (pdf_path, page_idx, rotation, aw_bucket, ah_bucket)
            aw/ah are bucketed to the nearest 50 px so minor window resizes
@@ -318,32 +324,20 @@ class _FullPageCache(_ByteBoundedCache):
             return entry   # (QImage, pw_pt, ph_pt, render_scale, raw_chars)
 
     @classmethod
-    def put(cls, path, pidx, rot, aw, ah, entry, force=False,
+    def put(cls, path, pidx, rot, aw, ah, entry,
             *, revision=_CURRENT_REVISION):
-        """Store a render.
+        """Store a render in place of the one made for a window of this size.
 
-        `force` marks a render made for what is on screen right now. That one
-        always wins, even at a lower resolution than what is already cached:
-        it is the exact render for the current zoom, so keeping a higher-res
-        entry instead only means re-rendering it again on the next call — which
-        is precisely what zooming back out used to do, four renders for four
-        repaints.
-
-        Without `force` the higher-resolution entry is kept, which is what a
-        speculative pre-render wants."""
+        Also when that one is finer: a render is only sharp at the scale it was
+        made for (see _good_enough), so keeping the finer one would mean
+        rendering this page again every time it is shown."""
         key = cls._key(path, pidx, rot, aw, ah)
         rev = _revision(path) if revision is _CURRENT_REVISION else revision
-        _, _, _, new_scale, _ = entry
         nbytes = _full_page_bytes(entry)
         with cls._lock:
             if revision is not _CURRENT_REVISION and revision != _stat_key(path):
                 return
             existing = cls._store.get(key)
-            if existing is not None and not force and existing[0] == rev:
-                _, _, _, ex_scale, _ = existing[2]
-                if new_scale < ex_scale * 0.99:
-                    cls._store.move_to_end(key)  # refresh LRU even if not replacing
-                    return
             if existing is not None:
                 cls._bytes -= existing[1]
                 cls._store.pop(key, None)
@@ -383,6 +377,30 @@ class _FullPageCache(_ByteBoundedCache):
                                                  or img.width() < best.width()):
                         best = img
         return best
+
+    @classmethod
+    def best(cls, path, pidx, rot, wanted_scale, *, revision=_CURRENT_REVISION):
+        """The entry to show at a zoom: the render made at just that scale if
+        there is one, else the finest. None if the page is not cached.
+
+        `wanted_scale(page_w_pt, page_h_pt, fallback)` says what the zoom needs;
+        the size of the page is only known from the entry. An entry describes
+        the page, not the window it was made for, so all of them are looked at.
+        """
+        rev = _revision(path) if revision is _CURRENT_REVISION else revision
+        best = None
+        with cls._lock:
+            for key, (entry_rev, _nbytes, entry) in cls._store.items():
+                if key[:3] != (path, pidx, rot) or entry_rev != rev:
+                    continue
+                _img, page_w_pt, page_h_pt, scale, _chars = entry
+                exact = _same_scale(scale, wanted_scale(page_w_pt, page_h_pt, scale))
+                if best is None or (exact, scale) > best[0]:
+                    best = (exact, scale), key, entry
+            if best is None:
+                return None
+            cls._store.move_to_end(best[1])
+            return best[2]
 
     @classmethod
     def widest(cls, path, pidx, rot):

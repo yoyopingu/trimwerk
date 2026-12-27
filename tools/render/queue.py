@@ -23,9 +23,9 @@ from PyQt6.QtCore import Qt, pyqtSignal, QObject
 from PyQt6.QtGui import QImage
 from tools.gui_release import give_back
 from tools.pagebox import is_quarter_turned
-from tools.render.caches import _FullPageCache, _ThumbnailCache
+from tools.render.caches import _FullPageCache, _ThumbnailCache, _same_scale
 from tools.render.document_cache import _stat_key, close_all
-from tools.render.images import (MAX_RENDER_PX, _SCALE_EPS, _error_placeholder,
+from tools.render.images import (MAX_RENDER_PX, _error_placeholder,
                                  _good_enough, _render_image)
 from tools.render.raster import render_window
 from tools.render.region import (page_chars, page_px_size, page_size_pt,
@@ -392,6 +392,23 @@ def _target_scale(avail_w, avail_h, zoom, page_w_pt, page_h_pt, fallback=1.0):
                         MAX_RENDER_PX, fallback)
 
 
+def _at_scale(entry, scale):
+    """A cached render as it looks at `scale`: (image, width and height in
+    points, scale, character boxes)."""
+    img, page_w_pt, page_h_pt, cached_scale, chars = entry
+    if cached_scale <= 0 or _same_scale(scale, cached_scale):
+        return img, page_w_pt, page_h_pt, scale, chars
+    # Exactly the pixels a render at `scale` would have made, computed the same
+    # way rather than by multiplying out a ratio. One pixel narrower is a page
+    # shown at the wrong physical size, and the status bar states that size.
+    ratio = scale / cached_scale
+    img = img.scaled(*page_px_size(page_w_pt, page_h_pt, scale),
+                     Qt.AspectRatioMode.IgnoreAspectRatio,
+                     Qt.TransformationMode.SmoothTransformation)
+    return img, page_w_pt, page_h_pt, scale, [
+        (ch, x*ratio, y*ratio, x2*ratio, y2*ratio) for ch, x, y, x2, y2 in chars]
+
+
 class _PageRenderTask:
     """Renders the full single-page view, submitted to _RenderQueue.
 
@@ -435,47 +452,21 @@ class _PageRenderTask:
         if not self._active:
             return
 
-        # ── Anything cached is a stand-in, never the answer ────────────────────
-        # Qt-scaling a render made at a different zoom is interpolation, and the
-        # user must not be left looking at interpolated pixels. So a cached image
-        # is emitted immediately — flagged provisional — purely so the view has
-        # something sharp-ish to show, and then this falls through and renders
-        # the page properly at the scale actually being asked for.
-        #
-        # There used to be a threshold here: anything within 1.45x of the cached
-        # scale was declared "good enough" and no real render ever happened. That
-        # band is exactly where the blurring lived.
+        # ── A cached render: the answer, or something to look at meanwhile ─────
+        # _good_enough() says which. The answer is emitted as it is. Anything
+        # else goes out flagged provisional, so the view is not empty, and this
+        # falls through and renders the page at the scale being asked for.
         revision = _stat_key(self._path)
-        cached = _FullPageCache.get(self._path, self._orig, self._rot,
-                                    self._aw, self._ah, revision=revision)
+        cached = _FullPageCache.best(self._path, self._orig, self._rot,
+                                     self.target_scale, revision=revision)
         if cached is not None:
             img, pw, ph, cached_scale, raw_chars = cached
-            if self._sig is None:
-                return           # pre-render mode: the cache is already warm
             wanted = self.target_scale(pw, ph, cached_scale)
-            ratio  = wanted / cached_scale if cached_scale > 0 else 1.0
-            if _good_enough(cached_scale, wanted):
-                # Rendered at this scale or finer: shrinking it is as sharp as
-                # rendering again, so this is the final image, not a stand-in.
-                if abs(ratio - 1.0) > _SCALE_EPS:
-                    img = img.scaled(max(1, int(img.width()  * ratio)),
-                                     max(1, int(img.height() * ratio)),
-                                     Qt.AspectRatioMode.IgnoreAspectRatio,
-                                     Qt.TransformationMode.SmoothTransformation)
-                    raw_chars = [(ch, x*ratio, y*ratio, x2*ratio, y2*ratio)
-                                 for ch, x, y, x2, y2 in raw_chars]
-                self._emit(img, pw, ph, wanted, raw_chars, False)
+            final = _good_enough(cached_scale, wanted)
+            if self._sig is not None and (final or not self._stand_in_shown):
+                self._emit(*_at_scale(cached, wanted), not final)
+            if final:
                 return
-            if not self._stand_in_shown:
-                self._emit(
-                    img.scaled(max(1, int(img.width()  * ratio)),
-                               max(1, int(img.height() * ratio)),
-                               Qt.AspectRatioMode.IgnoreAspectRatio,
-                               Qt.TransformationMode.SmoothTransformation),
-                    pw, ph, wanted,
-                    [(ch, x*ratio, y*ratio, x2*ratio, y2*ratio)
-                     for ch, x, y, x2, y2 in raw_chars],
-                    True)
             # …and on to the real render.
 
         # Geometry, pixels and text extraction may span a file replacement.
@@ -536,17 +527,13 @@ class _PageRenderTask:
             raw_chars, chars_complete = page_chars(
                 self._path, self._orig, scale, self._rot, with_status=True)
 
-            # A display render is the exact one for the current zoom, so it
-            # takes the slot; a pre-render only fills an empty one. The fine
-            # image is what is cached — that is the point of rendering finer
-            # than the screen needs.
             # Reusing a bitmap also reuses its character boxes. Do not retain
             # incomplete boxes after a transient text extraction failure.
             if chars_complete:
                 _FullPageCache.put(self._path, self._orig, self._rot,
                                    self._aw, self._ah,
                                    (img, page_w_pt, page_h_pt, scale, raw_chars),
-                                   force=self._sig is not None, revision=revision)
+                                   revision=revision)
 
             # The real thing, at the scale asked for: not provisional.
             self._emit(img, page_w_pt, page_h_pt, scale, raw_chars, False)

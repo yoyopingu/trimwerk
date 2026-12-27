@@ -201,6 +201,10 @@ Imports only point downwards.
   previews. `cached_screen_page()` can use either. Keep the print preview's
   render path separate: its form and annotation visibility differs from the
   screen view, so shared screen pixels could misrepresent the printed sheet.
+- A page at rest is shown at the scale it was rendered for, or shrunk to half
+  and less (`_good_enough`, `PreviewPane.draw_page`). A cached render that is a
+  little too large blurs text just as one that is too small does: it is a
+  stand-in until the exact render arrives, never the final image.
 
 ### Comments and tests
 - Comments explain why, not what. When the behaviour changes, update the

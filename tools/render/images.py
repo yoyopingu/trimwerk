@@ -8,12 +8,12 @@ tools/render/region.py.
 
 MAX_RENDER_PX is where the two meet: past it a whole-page bitmap is too large to
 be worth building, and the viewer switches to window rendering. _good_enough
-decides when an image already in hand can be scaled instead of re-rendered —
-shrinking a finer render is supersampling and looks the same, enlarging a
-coarser one does not.
+decides when an image already in hand can be scaled instead of re-rendered:
+only when it is shrunk to half or less.
 """
 from PyQt6.QtGui import QPixmap, QImage, QColor, QPainter
 from tools.theme import _TV
+from tools.render.caches import _same_scale
 from tools.render.placeholder import paint_page_number
 from tools.render.raster import render_window
 from tools.render.region import page_px_size, page_size_pt
@@ -31,29 +31,30 @@ from tools.render.region import page_px_size, page_size_pt
 # cached and pre-rendered for page flipping; above it, it would be gigabytes.
 MAX_RENDER_PX = 4000
 
-_SCALE_EPS = 0.01
+# From this many rendered pixels per screen pixel and axis, averaging them is as
+# sharp as a render of its own.
+SHRINK_FACTOR = 2.0
 
 
 def _good_enough(cached_scale, wanted_scale):
     """May a render made at `cached_scale` stand as the final image at
     `wanted_scale`, or must the page be rendered again?
 
-    Only when it does not have to be enlarged. Shrinking a render made at a
-    higher scale is supersampling — the result is as sharp as a fresh render and
-    often smoother, because it averages several rendered pixels into each screen
-    pixel. Enlarging is the opposite: Qt has to invent the pixels, and that is
-    the blur this rule exists to keep off the screen.
+    Only at the same scale, or shrunk to half and less. Enlarging invents
+    pixels. Shrinking by a little is no better, although it was long taken for
+    supersampling here: nearly every screen pixel then straddles two rendered
+    ones and becomes a mix of both. On 9 pt text a render 0.5 % to 10 % too large
+    lost 16-20 % of its edge contrast, and that is what a slightly resized
+    window or a step of zooming out left on screen for good. At 1.5x the loss was
+    2 %, from 2x on there was none.
 
-    So zooming out reuses what is already rendered and costs nothing, while
-    zooming in past what has been rendered triggers a real render. An earlier
-    rule reused anything within 1.45x, which meant enlarging by up to 45% and
-    left the page visibly soft; the rule after that re-rendered for any change
-    at all, including shrinking, and made zooming out on a complex page as
-    expensive as zooming in for no gain in what you see.
+    So zooming far out stays free on a complex page. Everything between shows
+    the shrunk image at once, as a stand-in, while the exact one is rendered.
     """
     if cached_scale <= 0 or wanted_scale <= 0:
         return False
-    return cached_scale >= wanted_scale * (1.0 - _SCALE_EPS)
+    return (_same_scale(cached_scale, wanted_scale)
+            or cached_scale >= wanted_scale * SHRINK_FACTOR)
 
 
 def pil_to_qimage(pil) -> QImage:

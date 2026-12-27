@@ -93,7 +93,39 @@ def test_zoom_keeps_the_pointed_at_spot_and_sharpens_what_is_on_screen():
         assert pane._window_covers()
 
         pane.zoom_fit()
-        assert not pane._hbar.isVisibleTo(pane) and not pane._details
+        assert not pane._hbar.isVisibleTo(pane)
+    finally:
+        panel.close()
+        panel.deleteLater()
+        _app.processEvents()
+
+
+def test_fitted_sheet_shows_the_page_rendered_at_its_own_size():
+    """Layout drew the viewer's image scaled by the painter, which blurs it."""
+    from tools.render.raster import render_window
+    _open(FX["normal"])
+    panel = CropResizePanel()
+    panel.resize(1100, 800)
+    try:
+        panel.show()
+        pane = panel._pane
+        for height in (800, 770):
+            panel.resize(1100, height)
+            _spin(20)
+            assert _wait_for(lambda: pane._sheet_px is not None and pane._details and all(
+                image is not None for _, image in pane._details.values()))
+            _spin(20)
+            width, height_px = pane._sheet_px
+            shown = pane.label.pixmap().toImage()
+            truth = render_window(FX["normal"], panel._preview_source(FX["normal"], 0)[1],
+                                  width, height_px)
+            assert (shown.width(), shown.height()) == (width, height_px)
+            # The box outlines and corner marks lie near the edge.
+            differing = sum(
+                shown.pixel(x, y) & 0xFFFFFF != truth.pixel(x, y) & 0xFFFFFF
+                for x in range(width // 8, width * 7 // 8, 2)
+                for y in range(height_px // 8, height_px * 7 // 8, 2))
+            assert not differing, f"{differing} pixels are not the page's own render"
     finally:
         panel.close()
         panel.deleteLater()

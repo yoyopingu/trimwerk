@@ -447,7 +447,7 @@ def test_stale_render_cannot_replace_a_newer_cached_image():
             assert caches._ThumbnailCache.get(key).width() == 20
             caches._FullPageCache.put(path, 0, 0, 500, 600, (new_image, 1, 1, 1, []))
             caches._FullPageCache.put(path, 0, 0, 500, 600, (old_image, 1, 1, 1, []),
-                                     force=True, revision=old_revision)
+                                     revision=old_revision)
             assert caches._FullPageCache.get(path, 0, 0, 500, 600)[0].width() == 20
         finally:
             caches._ThumbnailCache.invalidate(path)
@@ -1129,7 +1129,7 @@ def test_page_cache_budget_includes_character_geometry():
         _FullPageCache.set_max_bytes(100_000)
         for page in range(2):
             _FullPageCache.put("/nonexistent/text.pdf", page, 0, 800, 600,
-                               (image, 595.0, 842.0, 1.0, chars), force=True)
+                               (image, 595.0, 842.0, 1.0, chars))
         # One oversized visible entry is deliberately retained; two must not
         # fit merely because their raster images are tiny.
         assert len(_FullPageCache._store) == 1
@@ -1181,7 +1181,7 @@ def test_the_page_cache_is_bounded_by_memory_not_by_a_page_count():
         _FullPageCache.MAX_BYTES = one * 4 + one // 2
         for i in range(10):
             _FullPageCache.put(f"/nonexistent/doc.pdf", i, 0, 800, 600,
-                               (img, 595.0, 842.0, 1.0, []), force=True)
+                               (img, 595.0, 842.0, 1.0, []))
         held = len(_FullPageCache._store)
         assert _FullPageCache._bytes <= _FullPageCache.MAX_BYTES, \
             f"{_FullPageCache._bytes} bytes held against a budget of " \
@@ -1193,7 +1193,7 @@ def test_the_page_cache_is_bounded_by_memory_not_by_a_page_count():
         _FullPageCache.MAX_BYTES = one * 8 + one // 2
         for i in range(10, 20):
             _FullPageCache.put("/nonexistent/doc.pdf", i, 0, 800, 600,
-                               (img, 595.0, 842.0, 1.0, []), force=True)
+                               (img, 595.0, 842.0, 1.0, []))
         assert 7 <= len(_FullPageCache._store) <= 9, \
             f"doubling the budget held {len(_FullPageCache._store)}, not ~8"
 
@@ -1202,7 +1202,7 @@ def test_the_page_cache_is_bounded_by_memory_not_by_a_page_count():
         _FullPageCache.invalidate()
         big = QImage(1500, 1500, QImage.Format.Format_RGB32)
         _FullPageCache.put("/nonexistent/big.pdf", 0, 0, 800, 600,
-                           (big, 595.0, 842.0, 1.0, []), force=True)
+                           (big, 595.0, 842.0, 1.0, []))
         assert _FullPageCache.capacity() < small_capacity, (
             f"a page {int(big.sizeInBytes()) // one}x the size still reports "
             f"room for {_FullPageCache.capacity()} of them")

@@ -1444,6 +1444,14 @@ measure of risk coverage.
   of which do not yet lease their inputs. Audit those readers before changing
   the lifetime; do not trade a retained file for missing pages in a live job.
 
+## Preview sharpness pass — 2026-12-27
+
+Examined `tools/render/` (images, caches, queue, region, raster), the page view
+and `PreviewPane` with its Layout and booklet callers. Both views kept a cached
+render that was slightly too large and shrank it, which cost 9 pt text 16-20 % of
+its edge contrast. They now settle on a render of the exact size, or on one at
+least twice as fine. Not examined: the print preview and the cards of the grids.
+
 ## Outstanding work
 
 Every application file has had one systematic pass. What remains is outside
@@ -1461,5 +1469,8 @@ that list, or needs equipment or a decision:
 4. **Shutdown and GC ownership:** the two follow-up findings above.
 5. **Desktop checks:** real drags between tabs, activation under the compositor
    in use, touchpad scrolling, and memory over a long day.
-6. **Operator decision:** whether closing a tab with changed pages should ask,
+6. **Scaled displays:** the page view and `PreviewPane` ignore
+   `devicePixelRatio`. At 150 % a page 939 screen pixels high is rendered with 626
+   and enlarged, so it is soft at every zoom.
+7. **Operator decision:** whether closing a tab with changed pages should ask,
    as it does now, for temporary documents that were only turned and printed.

@@ -5,14 +5,14 @@ preview pane, the paper sizes and the page geometry.
 from PyQt6.QtWidgets import (QVBoxLayout, QHBoxLayout, QLabel,
                              QSizePolicy, QWidget, QComboBox, QDoubleSpinBox,
                              QCheckBox, QGridLayout)
-from PyQt6.QtCore import Qt, QTimer, QEvent, QLocale, QRect, QRectF, QSignalBlocker, pyqtSignal
+from PyQt6.QtCore import Qt, QTimer, QEvent, QLocale, QPoint, QRect, QRectF, QSignalBlocker, pyqtSignal
 from PyQt6.QtGui import QPainter, QTransform
 from tools.app_state import AppState
 from tools.i18n      import tr
 from tools.scrollbar import SlimScrollBar
 from tools.preview_status import PreviewStatusBar
 from tools.render.caches import _revision
-from tools.render.images import MAX_RENDER_PX, _SCALE_EPS
+from tools.render.images import MAX_RENDER_PX, SHRINK_FACTOR
 from tools.render.queue import _WindowSignals, _render_queue
 from tools.leased_render import LeasedWindowTask as _WindowRenderTask
 from tools.render.region import covers, region_for_viewport
@@ -183,6 +183,11 @@ class PreviewPane(GuideHost, QWidget):
         self._want_bottom = False
         self._details = {}          # key -> [task, image]
         self._used_details = set()
+        self._used_shrunk = {}
+        self._shrunk = {}           # (image, size) -> the image averaged down to it
+        self._detail_timer = QTimer(self)
+        self._detail_timer.setSingleShot(True)
+        self._detail_timer.timeout.connect(self.refresh)
         self._place_found = None    # the current place of the search, sheet pixels
         self._reveal = False        # bring it into sight with the next drawing
         self._detail_signals = _WindowSignals()
@@ -404,18 +409,34 @@ class PreviewPane(GuideHost, QWidget):
 
     def draw_page(self, painter, source, target, image, window=None):
         """Draw a source page at `target` (sheet pixels) from `image`, and over
-        it the visible part rendered at exactly this size if `image` is too
-        coarse to be shown that large. `window` replaces the visible part for
-        a painter that mirrors, whose coordinates are not the sheet's."""
+        it the visible part at exactly this size. `window` replaces the visible
+        part for a painter that mirrors, whose coordinates are not the sheet's.
+
+        The painter's own scaling is for the moment until the exact render is
+        there. It is never sharp: a cached image a few pixels too large blurs
+        the text, one much too large loses thin lines (see _good_enough)."""
         painter.drawImage(target, image)
         width, height = round(target.width()), round(target.height())
-        if (self._window is None or (image.width() >= width * (1 - _SCALE_EPS)
-                                     and image.height() >= height * (1 - _SCALE_EPS))):
+        if self._window is None or min(width, height) < 1:
             return
+        if window is not None and image.width() >= width and image.height() >= height:
+            return              # a mirrored strip is not read
         left, top = round(target.x()), round(target.y())
         window = self._shown_window() if window is None else window
         visible = window.intersected(QRect(left, top, width, height))
         if visible.isEmpty():
+            return
+        if (image.width(), image.height()) == (width, height):
+            painter.drawImage(QPoint(left, top), image)
+            return
+        if image.width() >= width * SHRINK_FACTOR and image.height() >= height * SHRINK_FACTOR:
+            key = (image.cacheKey(), width, height)
+            shrunk = self._shrunk.get(key)
+            if shrunk is None:
+                shrunk = image.scaled(width, height, Qt.AspectRatioMode.IgnoreAspectRatio,
+                                      Qt.TransformationMode.SmoothTransformation)
+            self._used_shrunk[key] = shrunk
+            painter.drawImage(QPoint(left, top), shrunk)
             return
         box = (visible.x() - left, visible.y() - top, visible.width(), visible.height())
         key = (_revision(source[0]), *source, width, height, *box)
@@ -479,7 +500,14 @@ class PreviewPane(GuideHost, QWidget):
     def _detail_ready(self, key, image):
         if key in self._details:
             self._details[key][1] = image
-            self.refresh()
+            # A sheet of many pages gets one per page. Drawing it anew for each
+            # would keep the window busy, so those that follow closely share one.
+            if any(task._active for other, (task, _) in self._details.items() if other != key):
+                if not self._detail_timer.isActive():
+                    self._detail_timer.start(50)
+            else:
+                self._detail_timer.stop()
+                self.refresh()
 
     def _drop_details(self, keep=()):
         for key in [key for key in self._details if key not in keep]:
@@ -573,6 +601,7 @@ class PreviewPane(GuideHost, QWidget):
         self._sheet_px = self._pm_rect = None
         self._overhang = (0, 0, 0, 0)
         self._used_details = set()
+        self._used_shrunk = {}
         self._place_found = None
         try:
             pm, info = self._render_fn(avail_w, avail_h, self.zoom)
@@ -592,6 +621,7 @@ class PreviewPane(GuideHost, QWidget):
             self.label.setPixmap(pm)
             self.info.setText(info or "")
         self._drop_details(keep=self._used_details)
+        self._shrunk = self._used_shrunk
         self.label.update()
         self._sync_scrollbars()
         self._sync_rulers()

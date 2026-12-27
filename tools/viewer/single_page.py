@@ -31,8 +31,8 @@ from tools.pagebox import read_display_boxes
 from tools.page_numbering import number_label
 from tools.pdf_access import submit_with_unlocked_sources
 from tools.render.caches import _FullPageCache, _ThumbnailCache, _revision
-from tools.render.images import MAX_RENDER_PX, _SCALE_EPS, _good_enough
-from tools.render.queue import _PageSignals, _RegionSignals, prerender_enabled, _render_queue, _target_scale
+from tools.render.images import MAX_RENDER_PX, _good_enough
+from tools.render.queue import _PageSignals, _RegionSignals, _at_scale, prerender_enabled, _render_queue, _target_scale
 from tools.leased_render import (LeasedPageTask as _PageRenderTask,
                                  LeasedRegionTask as _RegionRenderTask)
 from tools.render.region import cached_page_size_pt, covers, page_px_size, region_for_viewport, snap_scale
@@ -905,6 +905,8 @@ class SinglePageView(GuideHost, QWidget):
             self._showing_provisional = True
             return
         f = scale / src_scale
+        if src_pm is self._last_pm and src_pm.width() == page_px_w and src_pm.height() == page_px_h:
+            f = 1.0             # only scrolled: or rounding would drop a row of pixels
         rx, ry, _, _ = src_rect
         avail_w = float(self._view.width()); avail_h = float(self._view.height())
 
@@ -1122,12 +1124,25 @@ class SinglePageView(GuideHost, QWidget):
             uid = order[pos]
             src_path, orig = self.model.page_source(uid, self.pdf_path)
             rot            = self.model.get_rotation(uid)
-            if _FullPageCache.get(src_path, orig, rot, avail_w, avail_h) is None:
+            if pos != cur and self._wants_prerender(src_path, orig, rot, avail_w, avail_h):
                 task = _PageRenderTask(0, src_path, orig, rot,
                                        avail_w, avail_h, 1.0,
                                        signals=None)
                 self._prerender_tasks.append(task)
                 _render_queue.submit(task, 2)   # lowest priority: pre-render
+
+    def _wants_prerender(self, src_path, orig, rot, avail_w, avail_h):
+        """Would a render at the fitted size help when this page is turned to?"""
+        def fitted(w_pt, h_pt, fallback=1.0):
+            return _target_scale(avail_w, avail_h, 1.0, w_pt, h_pt, fallback)
+        cached = _FullPageCache.best(src_path, orig, rot, fitted)
+        if cached is None:
+            return True
+        _img, w_pt, h_pt, scale, _chars = cached
+        wanted = fitted(w_pt, h_pt, scale)
+        if self._zoom != 1.0 and scale > wanted:
+            return False        # a page seen at this zoom; do not replace it
+        return not _good_enough(scale, wanted)
 
     def refresh(self):
         if self.model:
@@ -1250,55 +1265,26 @@ class SinglePageView(GuideHost, QWidget):
     def _show_cached_page(self, src_path, orig, rot, avail_w, avail_h):
         """Put an already-rendered page on screen, if there is one good enough.
 
-        Returns True when nothing more is needed — the cached render was made
-        at this scale or finer, so shrinking it is the finished article.
-        Returns False when there is nothing cached, or only something coarser
-        that would have to be enlarged, which is _start_page_render's job.
+        Returns True when something is on screen: the finished page, or a
+        stand-in with the exact render already on its way (_good_enough decides).
+        Returns False when nothing is cached, which is _start_page_render's job.
         """
-        # ── Something to look at now; the real render may follow ──────────────
-        # The cached render is resized to this zoom so the page appears at once.
-        # Whether that resize is the finished article or only a stand-in is
-        # _good_enough()'s call: shrinking is, enlarging is not.
-        cached = _FullPageCache.get(src_path, orig, rot, avail_w, avail_h)
-        finest = _FullPageCache.widest(src_path, orig, rot)
-        if finest is not None and (cached is None or finest[3] > cached[3]):
-            _img, page_w_pt, page_h_pt, scale, _chars = finest
-            if _good_enough(scale, _target_scale(avail_w, avail_h, self._zoom,
-                                                 page_w_pt, page_h_pt, scale)):
-                cached = finest
+        def wanted(w_pt, h_pt, fallback=1.0):
+            return _target_scale(avail_w, avail_h, self._zoom, w_pt, h_pt, fallback)
+
+        cached = _FullPageCache.best(src_path, orig, rot, wanted)
         if cached is not None:
-            img, page_w_pt, page_h_pt, cached_scale, raw_chars = cached
-            # Compute how much we need to scale the cached image for this zoom
-            ratio = 1.0
-            target_scale = cached_scale
-            if page_w_pt > 0 and page_h_pt > 0 and cached_scale > 0:
-                target_scale = _target_scale(avail_w, avail_h, self._zoom,
-                                             page_w_pt, page_h_pt, cached_scale)
-                ratio = target_scale / cached_scale
-            final = _good_enough(cached_scale, target_scale)
-            # Qt-scale the cached pixmap to the requested zoom (GUI thread — fast)
-            if abs(ratio - 1.0) > _SCALE_EPS:
-                # Exactly the pixels a render at target_scale would have made,
-                # computed the same way rather than by multiplying out a ratio.
-                # One pixel narrower is a page shown at the wrong physical size,
-                # and this tool puts that size on the status bar.
-                disp_w, disp_h = page_px_size(page_w_pt, page_h_pt,
-                                              target_scale, 0)
-                pm = QPixmap.fromImage(img).scaled(
-                    max(1, disp_w), max(1, disp_h),
-                    Qt.AspectRatioMode.IgnoreAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation)
-            else:
-                pm = QPixmap.fromImage(img)
+            target_scale = wanted(*cached[1:4])
+            final = _good_enough(cached[3], target_scale)
+            img, page_w_pt, page_h_pt, _, chars = _at_scale(cached, target_scale)
+            pm = QPixmap.fromImage(img)
             # Clamp to the page, and settle a pending "start at the bottom"
             # from prev_page now that the height is known.
             self._place_scroll(pm.width(), pm.height(), avail_w, avail_h)
             off_x = int(max(0.0, (avail_w - pm.width())  / 2.0) - self._scroll_x)
             off_y = int(max(0.0, (avail_h - pm.height()) / 2.0) - self._scroll_y)
-            # raw_chars are image-relative: multiply by ratio then add display offset
-            display_chars = [(ch, off_x + x*ratio, off_y + y*ratio,
-                                  off_x + x2*ratio, off_y + y2*ratio)
-                             for ch, x, y, x2, y2 in raw_chars]
+            display_chars = [(ch, off_x + x, off_y + y, off_x + x2, off_y + y2)
+                             for ch, x, y, x2, y2 in chars]
             self._last_pm   = pm
             self._last_zoom = self._zoom
             self._last_pm_key = (src_path, orig, rot)
@@ -1308,9 +1294,6 @@ class SinglePageView(GuideHost, QWidget):
             self._view.set_page(pm, display_chars, off_x, off_y)
             self._apply_zoom_labels(pm, page_w_pt, page_h_pt)
             QTimer.singleShot(0, self._colour.update)
-            # Enlarged from a coarser render? Then this is a stand-in and the
-            # page has to be rendered properly. Shrunk from a finer one? Then it
-            # is already as good as a render and nothing more is needed.
             if self._render_task is not None:
                 self._render_task.cancel()
                 self._render_task = None
@@ -1602,6 +1585,10 @@ class SinglePageView(GuideHost, QWidget):
                 self._region_task.cancel()
                 self._region_task = None
             self._showing_provisional = True
+            if self._zoom == 1.0:
+                # The pages around were rendered for the old size of the window
+                # and would be soft for a moment when they are turned to.
+                self._prerender_aim = None
             self._size_retry_timer.start(0)
         return super().eventFilter(obj, event)
 
