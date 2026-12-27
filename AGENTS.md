@@ -44,11 +44,12 @@ Imports only point downwards.
 
 1. **`tools/render/`** — PDF → pixels. Depends on nothing above it.
    `document_cache` (pooled documents + the process-wide pdfium lock),
-   `raster`, `region`, `search`, `images`, `caches`, `queue` (one worker; a page turn
+   `raster`, `region`, `search`, `white_edge`, `images`, `caches`, `queue` (one worker; a page turn
    preempts thumbnails).
 2. **`tools/viewer/`** — `model`, `canvas`, `single_page`,
    `page_editing` (the pen mode of that page), `page_colour`, `page_grid`,
-   `manage` (in-memory page-manager edits), `merge`, `tab`, `tab_base`, `search`, `search_marks`,
+   `manage` (in-memory page-manager edits), `merge`, `tab`, `tab_base`,
+   `search`, `search_marks`, `cutting`, `cut_column`, `cut_frame`,
    `panel`, `rulers`, `shortcuts`.
 3. **`tools/printing/`** — `dialog` (what / on what / how), `panes` (its groups
    of controls; each knows only its own), `printers` (which queues exist and
@@ -495,15 +496,22 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   `single.editing.finish(then)` and returns if it is True. Escape discards.
   `keep_picture()` and `PageEditing._linger()` hold the old picture until the new page is
   drawn. Without them the text blinks at every step.
-- The viewer's rough-crop tool is the icon in `DocumentNavigation` (hidden in
-  shared `PreviewPane`s). `PdfPageCanvas` turns the drag into fractions of the
-  displayed page; `SinglePageView` asks whether to apply the crop to the
-  current page or all pages, writes a one-page temp PDF with the cut CropBox
-  via `pagebox.crop_page_file` and points `model.foreign_src` at it, so
-  rendering, saving and printing all see the cut page. Each application is one
-  `QUndoCommand` on the viewer's stack, reversible with Ctrl+Z/Ctrl+Y. Escape
-  cancels the active crop before the global viewer key filter returns to
-  single view.
+- "Rand abschneiden" is the crop icon of the viewer (hidden in shared
+  `PreviewPane`s). Its column (`cut_column.py`) takes the place of the tool list, as
+  the pen's does; `cutting.py` decides, `cut_frame.py` draws the frame on the canvas
+  and takes the mouse. Frames belong to a page (uid) and are kept in fractions of it
+  before the page manager's turn, so moving or turning the page does not matter.
+  They survive page turns, Escape and tab changes; only "Abschneiden", "Abbrechen"
+  and loading drop them. They have undo steps of their own, used first while the
+  tool is open.
+- Cutting and "Zuschnitt aufheben" write one-page temp PDFs with another CropBox
+  (`pagebox.crop_page_file`, `uncrop_page_file`) and point `model.foreign_src` at
+  them, so rendering, saving and printing all see the cut page: one `QUndoCommand`
+  on the viewer's stack for all pages. Such a command is `reframed`: it drops the
+  frames of its pages, which lay on another part of the sheet.
+- The white edge is found in `tools/render/white_edge.py`. A clean page and a scan are
+  judged differently: on a clean one a hairline counts, on a scan dust and the shadow
+  along the edge do not. The limits there are guesses tested on made-up scans.
 - Paper sizes come from `tools/paper.py`. No local size table.
 - N-Up is an optional second stage of Scale/Crop with its own paper format,
   margins, gutters, placement and 100% option. Its header toggles the stage

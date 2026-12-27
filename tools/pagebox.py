@@ -553,26 +553,45 @@ def apply_visible_transform(page, pdf, matrix, clip, width, height):
             del page.obj[key]
 
 
+def _change_page_file(src_path, index, change):
+    """Write one page into a private temporary PDF, after `change(page)`."""
+    import tempfile
+    from pypdf import PdfWriter
+
+    with closing(PdfWriter()) as out:
+        # This one-page source may later be saved through the page manager.
+        # Keep its AcroForm linked so both the temporary view and that save
+        # retain the page's interactive fields.
+        pages = write_view_pages(out, [(src_path, index)])
+        if not pages:
+            raise IndexError(index)
+        change(pages[0])
+        global _crop_sources
+        with _crop_sources_lock:      # two tabs can be cropping at once
+            if _crop_sources is None:
+                _crop_sources = tempfile.TemporaryDirectory(prefix="folio_quickcrop_")
+        fd, dest = tempfile.mkstemp(prefix="page_", suffix=".pdf", dir=_crop_sources.name)
+        try:
+            with os.fdopen(fd, "wb") as file:
+                out.write(file)
+        except Exception:
+            os.unlink(dest)
+            raise
+    return dest
+
+
 def crop_page_file(src_path, index, extra_rotation, fractions):
     """Write a one-page temporary PDF with its CropBox cut to a displayed rect.
 
     ``fractions`` is (x0, y0, x1, y1) in displayed page coordinates, measured
     from the top-left like the viewer's rectangle. Returns the temp file path.
     """
-    import tempfile
-    from pypdf import PdfWriter
     from pypdf.generic import RectangleObject
     from tools.i18n import tr
 
     fx0, fy0, fx1, fy1 = fractions
-    with closing(PdfWriter()) as out:
-        # This one-page source may later be saved through the page manager.
-        # Keep its AcroForm linked so both the temporary view and that save
-        # retain the cropped page's interactive fields.
-        pages = write_view_pages(out, [(src_path, index)])
-        if not pages:
-            raise IndexError(index)
-        page = pages[0]
+
+    def cut(page):
         visible = _visible_box(page)
         rot = (_inherited_rotate(page) + int(extra_rotation or 0)) % 360
         matrix = _display_matrix(visible, rot)
@@ -586,18 +605,50 @@ def crop_page_file(src_path, index, extra_rotation, fractions):
         if raw[2] - raw[0] <= 1 or raw[3] - raw[1] <= 1:
             raise ValueError(tr("Der Ausschnitt ist zu klein."))
         page.cropbox = RectangleObject(raw)
-        global _crop_sources
-        with _crop_sources_lock:      # two tabs can be cropping at once
-            if _crop_sources is None:
-                _crop_sources = tempfile.TemporaryDirectory(prefix="folio_quickcrop_")
-        fd, dest = tempfile.mkstemp(prefix="page_", suffix=".pdf", dir=_crop_sources.name)
-        try:
-            with os.fdopen(fd, "wb") as file:
-                out.write(file)
-        except Exception:
-            os.unlink(dest)
-            raise
-    return dest
+
+    return _change_page_file(src_path, index, cut)
+
+
+def uncrop_page_file(src_path, index):
+    """Write a one-page temporary PDF that shows the whole page again.
+
+    Returns its path and where the visible page lay on it: (x0, y0, x1, y1) in
+    fractions of the whole page as displayed, from the top left.
+    """
+    from pypdf.generic import RectangleObject
+    place = []
+
+    def widen(page):
+        sheet = _box_rect(page.mediabox)
+        matrix = _display_matrix(sheet, _inherited_rotate(page))
+        _, _, width, height = transform_rect(sheet, matrix)
+        x0, y0, x1, y1 = transform_rect(_visible_box(page), matrix)
+        place[:] = (x0 / width, 1 - y1 / height, x1 / width, 1 - y0 / height)
+        page.cropbox = RectangleObject(sheet)
+
+    return _change_page_file(src_path, index, widen), tuple(place)
+
+
+def page_shapes(sources, check=None):
+    """[(width, height, cropped)] of pages, given as (path, index): the size in
+    points as their files show them, and whether a part of the sheet is hidden."""
+    import pikepdf
+    files, shapes = {}, []
+    try:
+        for path, index in sources:
+            if check is not None:
+                check()
+            if path not in files:
+                files[path] = pikepdf.open(path)
+            page = files[path].pages[index]
+            sheet, seen = _box_rect(page.mediabox), _visible_box(page)
+            # Less than a tenth of a millimetre is rounding by whatever wrote it.
+            cropped = max(abs(a - b) for a, b in zip(sheet, seen)) > .3
+            shapes.append((*_visible_size(page), cropped))
+    finally:
+        for pdf in files.values():
+            pdf.close()
+    return shapes
 
 
 def materialize_visible(src, dest) -> bool:

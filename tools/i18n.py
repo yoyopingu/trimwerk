@@ -125,15 +125,61 @@ _EN: dict[str, str] = {
         "The BleedBox does not fit inside the sheet size.",
     "Skaliert die Blattgröße relativ zur Ausgangsseite.":
         "Scales the sheet size relative to the original page.",
-    "Grob zuschneiden": "Quick crop",
-    "Zuschnitt anwenden?": "Apply this crop?",
-    "Auf alle Seiten anwenden": "Apply to all pages",
+    "Rand abschneiden": "Trim edges",
+    "Jede Seite einzeln": "Each page by itself",
+    "Auf der Seite einen Rahmen aufziehen. Was außerhalb liegt, fällt weg.":
+        "Draw a frame on the page. What lies outside of it goes.",
+    "Rahmen verschieben oder am Rand ziehen. Daneben beginnt ein neuer.":
+        "Move the frame or drag its edges. Beside it a new one begins.",
+    "Wieder die ganze Seite": "The whole page again",
+    "Neue Größe": "New size",
+    "Eine Seite hat ein anderes Format. Dort wird im gleichen Verhältnis abgeschnitten.":
+        "One page has another size. It is trimmed in the same proportion.",
+    "{p0} Seiten haben ein anderes Format. Dort wird im gleichen Verhältnis abgeschnitten.":
+        "{p0} pages have another size. They are trimmed in the same proportion.",
+    "Weißen Rand finden": "Find white edges",
+    "Mit eigenem Rahmen je Seite.": "With a frame of its own for each page.",
+    "Nimmt nur weg, was auf allen Seiten weiß ist.": "Takes off only what is white on all pages.",
+    "Seiten mit Rahmen": "Pages with a frame",
+    "Noch keine": "None yet",
+    "Diesen Rahmen auch für Seiten": "This frame for pages, too",
+    "Zuschnitt aufheben": "Undo trimming",
+    "Holt den ausgeblendeten Rand zurück, auch nach dem Speichern.":
+        "Brings the hidden edge back, even after saving.",
+    "Noch nichts abgeschnitten.": "Nothing trimmed yet.",
+    "Auf einer Seite fällt etwas weg.": "Something goes on one page.",
+    "Auf {p0} Seiten fällt etwas weg.": "Something goes on {p0} pages.",
+    "Der Rand wird ausgeblendet, nicht gelöscht.": "The edge is hidden, not deleted.",
+    "Alle Rahmen verwerfen": "Discard all frames",
+    "Abschneiden": "Trim",
+    "Abschneiden (Eingabe)": "Trim (Enter)",
+    "Der Rahmen bleibt gemerkt, abgeschnitten ist noch nichts.":
+        "The frame is remembered. Nothing has been trimmed yet.",
+    "Die Rahmen bleiben gemerkt, abgeschnitten ist noch nichts.":
+        "The frames are remembered. Nothing has been trimmed yet.",
+    "Kein weißer Rand, den alle Seiten gemeinsam haben.": "No white edge that all pages share.",
+    "Weißen Rand auf {p0} von {p1} Seiten gefunden.": "White edges found on {p0} of {p1} pages.",
+    "Keinen weißen Rand gefunden.": "No white edges found.",
+    "Diese Seite hat keinen weißen Rand.": "This page has no white edge.",
+    "Weißer Rand wird gesucht …": "Looking for white edges …",
+    "Rand abgeschnitten: Seite {p0} ist jetzt {p1} groß. Strg+Z macht es rückgängig.":
+        "Edge trimmed: page {p0} is now {p1}. Ctrl+Z undoes it.",
+    "Rand auf {p0} Seiten abgeschnitten. Strg+Z macht es rückgängig.":
+        "Edges trimmed on {p0} pages. Ctrl+Z undoes it.",
+    "Der Rand ist wieder da.": "The edge is back.",
+    "Auf {p0} Seiten ist der Rand wieder da.": "The edge is back on {p0} pages.",
+    "Der Rand wird zurückgeholt …": "Bringing the edge back …",
+    "Die Seiten wurden inzwischen geändert. Bitte noch einmal versuchen.":
+        "The pages were changed meanwhile. Please try again.",
+    "Ausschnitt {p0}": "Selection {p0}",
+    "Diese Seite": "This page",
+    "Alle Seiten": "All pages",
+    "{p0:.0f} × {p1:.0f} mm": "{p0:.0f} × {p1:.0f} mm",
     "Ausführen": "Run",
     "Grob zuschneiden — Rechteck aufziehen, Esc bricht ab":
         "Quick crop — drag a rectangle, Esc cancels",
     "Der Ausschnitt ist zu klein.": "The crop area is too small.",
     "Zuschneiden fehlgeschlagen: {p0}": "Cropping failed: {p0}",
-    "Seite grob zugeschnitten.": "Page cropped roughly.",
     "Endformat": "Finished size",
     "Wie Vorlage": "Original size",
     "Ränder": "Margins",
@@ -1211,8 +1257,6 @@ _EN: dict[str, str] = {
     "Gespeichert als: {p0}": "Saved as: {p0}",
     "Diese Seite kann nicht dargestellt werden.": "This page cannot be displayed.",
     "Seiten werden zugeschnitten …": "Cropping pages …",
-    "Die Seiten wurden inzwischen geändert. Bitte erneut zuschneiden.":
-        "The pages have changed in the meantime. Please crop again.",
     "Gespeichert: {p0} Seiten -> {p1}": "Saved: {p0} pages -> {p1}",
     "Text gespeichert: {p0}": "Text saved: {p0}",
     "Seite {p0}": "Page {p0}",

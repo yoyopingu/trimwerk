@@ -93,7 +93,7 @@ QPushButton#findingTitle {{
 QPushButton#findingTitle:hover, QPushButton#findingTitle:focus {{ color: {c["acc"]}; }}
 QPushButton#pageChip {{
     background: {c["raise"]}; color: {c["ink"]}; border: 1px solid {c["edge"]};
-    border-radius: 6px; padding: 0; min-height: 0; font-size: 12px;
+    border-radius: 6px; padding: 0; min-height: 24px; font-size: 12px;
 }}
 QPushButton#pageChip:hover {{ background: {c["hover"]}; }}
 QPushButton#pageChip:focus {{ border-color: {c["acc"]}; }}

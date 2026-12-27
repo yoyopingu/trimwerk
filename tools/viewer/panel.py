@@ -166,8 +166,7 @@ class _ViewerKeyFilter(QObject):
         tab = self._vp._current()
         if tab is not None and tab.single.editing.escape():
             return
-        if tab is not None and tab.single._crop_btn.isChecked():
-            tab.single._cancel_quick_crop()
+        if tab is not None and tab.single.cutting.leave():
             return
         if self._vp._search_field.is_open:
             self._vp._close_search()
@@ -297,9 +296,17 @@ class PageViewerPanel(QWidget):
             self._print_btn.style().polish(self._print_btn)
 
     def _editing_page(self):
-        """Whether the column of the pen stands where the tools are."""
+        """Whether the column of the pen or of the cut stands where the tools are."""
         tab = self._current()
-        return tab is not None and not tab.in_manage_mode() and tab.single.editing.active()
+        return tab is not None and not tab.in_manage_mode() and (
+            tab.single.editing.active() or tab.single.cutting.active())
+
+    def leave_page_columns(self):
+        """Close the column of the pen or of the cut, for a tool that takes its place."""
+        tab = self._current()
+        if tab is not None:
+            tab.single.editing.cancel()
+            tab.single.cutting.leave()
 
     def _pen_toggled(self):
         # The column takes the place of an open tool, as one tool does of another.
@@ -871,6 +878,7 @@ class PageViewerPanel(QWidget):
         tab.changed.connect(self._history_timer.start)
         tab.greyscale_requested.connect(self.greyscale_requested)
         tab.single.editing.mode_changed.connect(self._pen_toggled)
+        tab.single.cutting.mode_changed.connect(self._pen_toggled)
         if in_front:
             self.tabs.setCurrentIndex(index)
             self.tab_opened.emit()

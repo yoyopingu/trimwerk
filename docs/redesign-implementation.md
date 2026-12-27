@@ -45,6 +45,12 @@ is built, and by which rules. Tick a stage when it is finished and committed.
 11. [x] **Clean-up.** Remove styles and names nobody uses any more, bring
         AGENTS.md, README.md and `how-folio-works.md` up to date, run every test.
 
+Added to the template afterwards:
+
+12. [x] **Logo and status bar** in the same place in every view.
+13. [x] **Search** from a field in the toolbar.
+14. [x] **Rand abschneiden**, a column of its own instead of "Grob zuschneiden".
+
 ## Where it can go wrong
 
 - **Tabs in the title row.** The strip is also where page and file cards are

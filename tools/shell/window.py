@@ -318,6 +318,7 @@ class MainWindow(QMainWindow):
 
     def _open_text_recognition(self):
         self.viewer._leave_manage()
+        self.viewer.leave_page_columns()
         self._switch(next(index for index, panel in enumerate(self._by_nav)
                           if isinstance(panel, OcrPanel)))
 

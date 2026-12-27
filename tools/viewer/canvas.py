@@ -14,6 +14,7 @@ from tools.page_numbering import number_label, number_position
 from tools.theme import PAPER, _TV
 from tools.render.placeholder import paint_page_number
 from tools.viewer.box_overlay import paint_boxes
+from tools.viewer.cut_frame import CutFrame
 from tools.viewer.rulers import GuideSurface
 from tools.viewer.search_marks import paint_marks
 from tools.viewer.text_frame import EDGE
@@ -71,10 +72,6 @@ class PdfPageCanvas(GuideSurface, QWidget):
     guide_moved = pyqtSignal(str, int, float, bool)
     # Something was repainted, so the rulers need their scale again.
     repainted = pyqtSignal()
-    # A quick-crop rectangle was drawn: fractions of the displayed page
-    # (x0, y0, x1, y1), measured from the top-left like the widget rectangle.
-    crop_selected = pyqtSignal(float, float, float, float)
-    crop_cancelled = pyqtSignal()
     # Text editing: which field, and where. -1 is a click beside all of them.
     text_edit_clicked = pyqtSignal(int, QPointF)
     text_frame_pressed = pyqtSignal(int, QPointF)
@@ -97,7 +94,7 @@ class PdfPageCanvas(GuideSurface, QWidget):
         self._placeholder_page = None
         self._number_overlay = None
         self._init_guides()
-        self._crop_mode   = False
+        self.cut_frame = CutFrame(self)     # of "Rand abschneiden", while that is open
         self._text_edit_mode = False
         self._text_regions = ()
         self._text_selected = -1
@@ -107,21 +104,11 @@ class PdfPageCanvas(GuideSurface, QWidget):
         self.search_marks = tuple   # what the search has found on this page
         self.placing = False        # the next click or drag says where to add something
         self._text_area = None      # (corner, corner, add) of the selection rectangle
-        self._crop_start  = None
-        self._crop_end    = None
 
         self.setStyleSheet(f"background:{_TV['viewer_bg']};")
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMouseTracking(True)
-
-    # ── quick crop ───────────────────────────────────────────────────────────
-
-    def set_crop_mode(self, enabled):
-        self._crop_mode = bool(enabled)
-        self._crop_start = self._crop_end = None
-        self._refresh_cursor()
-        self.update()
 
     def set_text_edit_mode(self, enabled):
         self._text_edit_mode = enabled
@@ -289,35 +276,6 @@ class PdfPageCanvas(GuideSurface, QWidget):
             return QRectF(*self._page_rect)
         return None
 
-    def _clamp_to_sheet(self, point, sheet):
-        return QPointF(max(sheet.left(), min(sheet.right(), point.x())),
-                       max(sheet.top(), min(sheet.bottom(), point.y())))
-
-    def _paint_crop_selection(self, p):
-        if not self._crop_mode or self._crop_start is None or self._crop_end is None:
-            return
-        sheet = self._sheet_rect()
-        if sheet is None:
-            return
-        chosen = QRectF(self._crop_start, self._crop_end).normalized().intersected(sheet)
-        if chosen.isEmpty():
-            return
-        colour = QColor(_TV["acc"])
-        colour.setAlpha(45)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QBrush(colour))
-        p.drawRect(QRectF(sheet.left(), sheet.top(),
-                          sheet.width(), chosen.top() - sheet.top()))
-        p.drawRect(QRectF(sheet.left(), chosen.bottom(),
-                          sheet.width(), sheet.bottom() - chosen.bottom()))
-        p.drawRect(QRectF(sheet.left(), chosen.top(),
-                          chosen.left() - sheet.left(), chosen.height()))
-        p.drawRect(QRectF(chosen.right(), chosen.top(),
-                          sheet.right() - chosen.right(), chosen.height()))
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(QPen(QColor(_TV["acc"]), 1.5, Qt.PenStyle.DashLine))
-        p.drawRect(chosen)
-
     # ── guides ───────────────────────────────────────────────────────────────
 
     def _guides_changed(self):
@@ -454,8 +412,8 @@ class PdfPageCanvas(GuideSurface, QWidget):
         self._update_cursor(point)
 
     def _update_cursor(self, point):
-        if self._crop_mode:
-            shape = Qt.CursorShape.CrossCursor
+        if self.cut_frame.on:
+            shape = self.cut_frame.cursor_at(QPointF(point) if point is not None else None)
         elif self._text_edit_mode and self.placing:
             shape = Qt.CursorShape.CrossCursor
         elif self._text_edit_mode:
@@ -526,14 +484,8 @@ class PdfPageCanvas(GuideSurface, QWidget):
                 self.text_edit_clicked.emit(-1, point)
                 self._begin_text_area(point, False)
             return
-        if self._crop_mode and e.button() == Qt.MouseButton.LeftButton:
-            sheet = self._sheet_rect()
-            if sheet is None:
-                return
-            start = self._clamp_to_sheet(e.position(), sheet)
-            self._crop_start = start
-            self._crop_end = start
-            self.update()
+        if self.cut_frame.on and e.button() == Qt.MouseButton.LeftButton:
+            self.cut_frame.press(e.position())
             return
         if e.button() == Qt.MouseButton.LeftButton:
             # Within a few pixels of a guide, the drag moves the guide. Only
@@ -561,11 +513,9 @@ class PdfPageCanvas(GuideSurface, QWidget):
             else:
                 self._update_cursor(e.position())
             return
-        if self._crop_mode and self._crop_start is not None:
-            sheet = self._sheet_rect()
-            if sheet is not None:
-                self._crop_end = self._clamp_to_sheet(e.position(), sheet)
-                self.update()
+        if self.cut_frame.on:
+            self.cut_frame.move(e.position())
+            self._update_cursor(e.position())
             return
         if self._move_guide(e.position().toPoint()):
             return
@@ -604,20 +554,10 @@ class PdfPageCanvas(GuideSurface, QWidget):
                     else:
                         self.text_edit_clicked.emit(index, e.position())
             return
-        if self._crop_mode and e.button() == Qt.MouseButton.LeftButton:
-            start, end = self._crop_start, self._crop_end
-            self._crop_start = self._crop_end = None
-            sheet = self._sheet_rect()
-            self.update()
-            if start is None or end is None or sheet is None:
-                return
-            chosen = QRectF(start, end).normalized().intersected(sheet)
-            if chosen.width() >= 4 and chosen.height() >= 4:
-                self.crop_selected.emit(
-                    (chosen.left() - sheet.left()) / sheet.width(),
-                    (chosen.top() - sheet.top()) / sheet.height(),
-                    (chosen.right() - sheet.left()) / sheet.width(),
-                    (chosen.bottom() - sheet.top()) / sheet.height())
+        if self.cut_frame.on:
+            if e.button() == Qt.MouseButton.LeftButton:
+                self.cut_frame.release()
+                self._update_cursor(e.position())
             return
         if e.button() == Qt.MouseButton.LeftButton:
             if self._release_guide():
@@ -628,7 +568,7 @@ class PdfPageCanvas(GuideSurface, QWidget):
 
     def mouseDoubleClickEvent(self, e):
         """Doppelklick: ganzes Wort auswählen."""
-        if self._crop_mode or self._text_edit_mode or e.button() != Qt.MouseButton.LeftButton:
+        if self.cut_frame.on or self._text_edit_mode or e.button() != Qt.MouseButton.LeftButton:
             return
         idx = self._char_at(e.position().toPoint())
         if idx < 0 or not self._chars:
@@ -648,11 +588,6 @@ class PdfPageCanvas(GuideSurface, QWidget):
     # ── Tastatur ─────────────────────────────────────────────────────────────
 
     def keyPressEvent(self, e):
-        if self._crop_mode and e.key() == Qt.Key.Key_Escape:
-            self._crop_start = self._crop_end = None
-            self.crop_cancelled.emit()
-            e.accept()
-            return
         if e.matches(QKeySequence.StandardKey.Copy):
             self._copy()
         elif e.matches(QKeySequence.StandardKey.SelectAll):
@@ -704,7 +639,7 @@ class PdfPageCanvas(GuideSurface, QWidget):
             self._paint_number_overlay(p)
             self._paint_page_boxes(p)
             self._paint_guides(p)
-            self._paint_crop_selection(p)
+            self.cut_frame.paint(p)
             p.end()
             return
 
@@ -741,7 +676,7 @@ class PdfPageCanvas(GuideSurface, QWidget):
             p.restore()
 
         self._paint_guides(p)
-        self._paint_crop_selection(p)
+        self.cut_frame.paint(p)
         self._paint_text_regions(p)
         p.end()
 

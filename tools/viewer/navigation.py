@@ -144,8 +144,7 @@ class DocumentNavigation(_Column):
         self.pen = (self.add_tool("text", tr("Text und Objekte bearbeiten"))
                     if text_edit else None)
         self.rulers = self.add_tool("ruler", tr("Lineale und Hilfslinien"))
-        self.crop = self.add_tool("crop", tr("Grob zuschneiden"))
-        self.crop.setToolTip(tr("Grob zuschneiden — Rechteck aufziehen, Esc bricht ab"))
+        self.crop = self.add_tool("crop", tr("Rand abschneiden"))
         self._column.addStretch(1)
 
         self.previous = self._button("up", tr("Vorherige Seite"))
