@@ -31,10 +31,11 @@ _install_logging()
 # Before the first search for Ghostscript, LibreOffice and the others.
 system.prepare()
 
-from PyQt6.QtCore import QEvent
+from PyQt6.QtCore import QEvent, QTimer
 from PyQt6.QtWidgets import QApplication
 
-from tools.i18n           import load_language
+from tools.i18n           import load_language, tr
+from tools.version        import VERSION
 from tools.render.document_cache import close_all, PDFIUM_LOCK
 from tools.render.queue   import shutdown_render_queue, apply_performance_settings
 from tools.shell.inputs   import install as install_number_field_behaviour
@@ -59,7 +60,22 @@ def close_idle_documents():
             PDFIUM_LOCK.release()
 
 
+def _answer_and_leave(arguments) -> bool:
+    """--help and --version answer in the terminal and open nothing."""
+    if "--version" in arguments:
+        print(f"Folio {VERSION}")
+        return True
+    if "--help" in arguments or "-h" in arguments:
+        load_language()
+        print(tr("Aufruf: folio [--help] [--version] [DATEI …]") + "\n" +
+              tr("Mehrere Dateien öffnen die Vorschau zum Sortieren und Zusammenführen."))
+        return True
+    return False
+
+
 def main():
+    if _answer_and_leave(sys.argv[1:]):
+        return
     app = QApplication(sys.argv)
 
     # Needs the QApplication to exist before Qt will route messages to it.
@@ -77,9 +93,13 @@ def main():
 
     # Forward before sweeping shared temporary directories: their files may
     # belong to the live instance that is about to receive this request.
-    files = [os.path.abspath(a) for a in sys.argv[1:] if os.path.isfile(a)]
+    # Qt has taken its own options out of arguments().
+    named = [os.path.abspath(a) for a in app.arguments()[1:]
+             if os.path.isfile(a) or not a.startswith("-")]
+    files = [a for a in named if os.path.isfile(a)]
+    missing = [a for a in named if not os.path.isfile(a)]
     try:
-        if _forward_to_running_instance(files):
+        if _forward_to_running_instance(named):
             return
     except Exception:
         pass   # no running instance reachable — carry on and open normally
@@ -122,7 +142,7 @@ def main():
 
 
     # Reopen last file if the setting is enabled and no file was passed on CLI
-    if not files and s.reopen_last():
+    if not named and s.reopen_last():
         last = s.last_file()
         if last and os.path.isfile(last):
             files.append(last)
@@ -134,6 +154,10 @@ def main():
         win = MainWindow()
 
     win.show()
+    for path in missing:
+        print(tr("Datei nicht gefunden: {p0}").format(p0=path), file=sys.stderr)
+    if missing:
+        QTimer.singleShot(0, lambda: win.open_missing(missing))
 
     # After the window exists, so a dialog has something to sit on — and so a
     # crash the last run died of is reported against a built UI rather than an

@@ -24,21 +24,18 @@ after one small change. Preserve the rules in `AGENTS.md` while doing so.
 
 Read tools/shell/instance.py, the closing and saving paths of viewer/panel.py
 and tab.py, write_view_pages() and the start of logging_setup.py and
-crash_report.py. A look for missing behaviour, not a line review. Nothing
-below is fixed yet; the user decides.
+crash_report.py. A look for missing behaviour, not a line review.
 
-- Reproduced: Ctrl+S, also without any change, drops bookmarks, document
-  properties, attachments, page labels and links to other pages
-  (`write_view_pages` builds a new document from the pages).
-- From the code: closing a tab or the window cancels a running export without
-  asking. Window size and place are not remembered. The minimum of 1000x640
-  does not fit a small or strongly scaled screen. The window title never names
-  the document. The maximize button does not turn into "restore". No full
-  screen, no list of recent files. A file named on the command line that does
-  not exist is ignored without a word; no --help or --version.
-- Unverified: snapping and the maximized frameless window on Windows; single
-  instance for a second user on the same Linux computer (the socket name is
-  not per user).
+Fixed the same day: document data lost on save (tools/document_data.py),
+closing during running work, window geometry, screen fit, title, restore icon,
+F11, recent files, missing command-line files, --help/--version, and a socket
+name per user. Links that point straight at a page had survived before; only
+named ones broke.
+
+Open: the tag tree of tagged PDFs is not carried; split files and documents
+merged from several inputs keep no bookmarks; tools that rewrite a document
+with their own writer were not checked. Unverified: snapping and the maximized
+frameless window on Windows, and dragging on a real desktop.
 
 ### Layout preview pass — 2026-12-25
 

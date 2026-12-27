@@ -2,6 +2,7 @@
 One app, one window: a second launch hands its files to the running
 instance over a local socket instead of opening another window.
 """
+import getpass
 import logging
 import os
 import time
@@ -15,7 +16,18 @@ except ImportError:                       # QtNetwork not installed
     QLocalServer = QLocalSocket = None
 
 
-_IPC_KEY = "folio_single_instance"
+
+
+def _user() -> str:
+    try:
+        return getpass.getuser()
+    except Exception:               # no name for this account
+        return str(getattr(os, "getuid", lambda: "")())
+
+
+# Per user: two people signed in on one computer each have a window of their own,
+# and neither's files go to the other's.
+_IPC_KEY = "folio_single_instance-" + "".join(c for c in _user() if c.isalnum())
 _IPC_TOKEN_PREFIX = "\x01token="
 
 
@@ -122,7 +134,7 @@ def _listen_for_open_requests(win):
             for line in data.split("\n"):
                 if line.startswith(_IPC_TOKEN_PREFIX):
                     token = line[len(_IPC_TOKEN_PREFIX):]
-                elif line and os.path.isfile(line):
+                elif line:
                     paths.append(line)
             # open_paths does the raising, so the window is activated exactly
             # once and with the token that came in with the files.

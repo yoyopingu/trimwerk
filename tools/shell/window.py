@@ -7,7 +7,7 @@ options column beside the document or supply a specialized preview workspace.
 """
 import os
 from PyQt6.QtWidgets import QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QStackedWidget, QScrollArea, QFrame, QFileDialog, QMessageBox
-from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtCore import QEvent, Qt, QTimer
 from tools._base import BasePanel
 from tools.brand import AppBrand
 from tools.i18n import tr
@@ -24,6 +24,7 @@ from tools.panels.ocr import OcrPanel
 from tools.panels.page_numbers import PageNumbersPanel
 from tools.panels.preflight import PreflightPanel
 from tools.shell.resize_grips import ResizeGrips
+from tools.shell.settings import AppSettings
 from tools.shell.settings_window import SettingsWindow
 from tools.shell.titlebar import TitleBar
 from tools.shell.tool_list import ToolButton
@@ -52,10 +53,20 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle(tr("Folio"))
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint)
-        self.setMinimumSize(1000, 640)
-        self.resize(1280, 760)
+        # A small or strongly scaled screen has less room than the usual
+        # minimum, and a window larger than the screen cannot be got at.
+        screen = QApplication.primaryScreen().availableGeometry()
+        self.setMinimumSize(min(1000, screen.width()), min(640, screen.height()))
+        self.resize(min(1280, screen.width()), min(760, screen.height()))
         self._build()
         ResizeGrips(self)
+        # Size, place and whether it was maximized, as it was left. Wayland
+        # gives back the size only; the compositor decides the place.
+        geometry = AppSettings.get().window_geometry()
+        if geometry is not None:
+            self.restoreGeometry(geometry)
+        self.viewer.tabs_changed.connect(self._show_document_name)
+        self.viewer.tabs.currentChanged.connect(self._show_document_name)
         # The startup file is opened here, synchronously, on purpose. Deferring
         # it into the event loop spends the loop's first turn blocked on the
         # open — and a launch that forwards a file in exactly that window has
@@ -68,10 +79,28 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(100, lambda: self._open_multi(open_files))
 
     def closeEvent(self, event):
-        if not self.viewer.can_close_all():
+        running = self.viewer.running_work() + [
+            panel for panel in self._by_nav[1:] if getattr(panel, "_async_running", False)]
+        if not self.viewer.may_stop(running) or not self.viewer.can_close_all():
             event.ignore()
             return
+        AppSettings.get().set_window_geometry(self.saveGeometry())
         super().closeEvent(event)
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange and hasattr(self, "_title_bar"):
+            self._title_bar.show_window_state()
+
+    def toggle_full_screen(self):
+        # The other bits stay, so a maximized window comes back maximized.
+        self.setWindowState(self.windowState() ^ Qt.WindowState.WindowFullScreen)
+
+    def _show_document_name(self, *_):
+        """The file in front in the title, for the task bar and Alt+Tab."""
+        tabs = self.viewer.tabs
+        name = tabs.tabText(tabs.currentIndex()).strip() if tabs.count() else ""
+        self.setWindowTitle(f"{name} — Folio" if name else tr("Folio"))
 
     def open_paths(self, paths, activation_token=""):
         """Open files in THIS window — one file becomes a tab, several go through
@@ -83,14 +112,23 @@ class MainWindow(QMainWindow):
         and again here without one — and that second, unauthenticated request
         landing right behind the good one is what left the window merely
         blinking in the task bar instead of coming forward."""
+        # A file asked for by name that is not there gets a tab that says so.
+        missing = [p for p in paths if not os.path.isfile(p)]
         paths = [p for p in paths if os.path.isfile(p)]
         self._raise_to_front(activation_token)
+        if missing:
+            QTimer.singleShot(0, lambda: self.open_missing(missing))
         if not paths:
             return
         # Let the raise reach the compositor before anything slow runs. Opening
         # a non-PDF shells out to LibreOffice for seconds on this very thread,
         # and a frozen window cannot come forward.
         QTimer.singleShot(0, lambda: self._open_forwarded(paths))
+
+    def open_missing(self, paths):
+        for path in paths:
+            self._switch(0)
+            self.viewer.open_file(path)
 
     def _open_forwarded(self, paths):
         # A second launch is part of the merge preview the operator is using.

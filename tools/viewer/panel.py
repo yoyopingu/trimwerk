@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (QAbstractItemView, QAbstractSlider, QAbstractSpinBo
                              QVBoxLayout, QWidget)
 from PyQt6.QtCore import Qt, pyqtSignal, QObject, QEvent, QTimer
 from PyQt6.QtGui import QKeySequence, QShortcut
+from tools.shell.settings import AppSettings
 from tools.app_state import AppState
 from tools.ask import ask, plain_reason
 from tools.i18n import key_text, tr
@@ -953,9 +954,13 @@ class PageViewerPanel(QWidget):
 
     @staticmethod
     def _remember_last_file(path):
+        # A converted or merged document is deleted with the session.
+        if is_temporary_document(path):
+            return
         try:
             from PyQt6.QtCore import QSettings
             QSettings("Folio", "Folio").setValue("general/last_file", path)
+            AppSettings.get().add_recent_file(path)
         except Exception:
             logging.debug("could not record the last opened file", exc_info=True)
 
@@ -1031,7 +1036,29 @@ class PageViewerPanel(QWidget):
                 return False
         return True
 
+    def running_work(self):
+        """The tabs whose export or conversion closing the window would stop."""
+        found = []
+        for index in range(self.tabs.count()):
+            tab = self.tabs.widget(index)
+            job = getattr(tab, '_export_job', None)
+            if (job is not None and not job.is_finished) or (
+                    isinstance(tab, MergeOrderWidget) and tab._busy):
+                found.append(tab)
+        return found
+
+    def may_stop(self, work):
+        """Ask before closing what would end `work` half done; True if it may."""
+        if not work:
+            return True
+        return ask(self, tr("Es läuft noch ein Vorgang"),
+                   tr("Beim Schließen wird er abgebrochen, und die Ausgabe "
+                      "bleibt unvollständig oder fehlt."),
+                   [("stop", tr("Trotzdem schließen")), ("", tr("Weiterarbeiten"))]) == "stop"
+
     def _close_tab(self, idx):
+        if not self.may_stop([t for t in self.running_work() if t is self.tabs.widget(idx)]):
+            return
         if not self.can_close(idx):
             return
         w = self.tabs.widget(idx)
@@ -1538,6 +1565,8 @@ class PageViewerPanel(QWidget):
         if idx >= 0:
             self.tabs.setTabText(idx, name)
             self.tabs.setTabToolTip(idx, name)
+        self._remember_last_file(path)
+        self.tabs_changed.emit()
         if self.tabs.currentWidget() is tab:
             # Save As changes the open document's identity as well as its tab
             # title. Keep tool file bars and the preview status bars in sync.

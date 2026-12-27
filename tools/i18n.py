@@ -66,6 +66,18 @@ def tr(text: str) -> str:
 
 # ── English translations (key = German source string) ─────────────────────────
 _EN: dict[str, str] = {
+    "Es läuft noch ein Vorgang": "A task is still running",
+    "Beim Schließen wird er abgebrochen, und die Ausgabe bleibt unvollständig oder fehlt.": "Closing stops it, and the output will be incomplete or missing.",
+    "Trotzdem schließen": "Close anyway",
+    "Weiterarbeiten": "Keep working",
+    "Zuletzt geöffnet": "Open Recent",
+    "Liste leeren": "Clear List",
+    "Keine Dateien": "No files",
+    "Vollbild": "Full Screen",
+    "Wiederherstellen": "Restore",
+    "Aufruf: folio [--help] [--version] [DATEI …]": "Usage: folio [--help] [--version] [FILE …]",
+    "Mehrere Dateien öffnen die Vorschau zum Sortieren und Zusammenführen.": "Several files open the preview for sorting and merging.",
+    "Datei nicht gefunden: {p0}": "File not found: {p0}",
     "Ghostscript: {p0} Seitenbereiche parallel …": "Ghostscript: processing {p0} page ranges in parallel …",
     "Seitenbereiche werden zusammengefügt …": "Combining page ranges …",
     "LibreOffice-Timeout nach {p0}s ({p1} MB)": "LibreOffice timed out after {p0}s ({p1} MB)",

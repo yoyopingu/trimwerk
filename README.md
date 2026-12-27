@@ -189,6 +189,11 @@ links of the file you opened, and follows pages you moved or removed.
 **Ctrl+C** in that terminal closes Folio like **Ctrl+Q**: it asks about unsaved
 changes first. Pressed a second time it ends Folio at once.
 
+The window comes back with the size it was closed with (on Wayland the desktop
+chooses the place). **F11** is full screen, **Datei ▸ Zuletzt geöffnet** lists
+the last ten files, and closing while an export or a tool is still running asks
+first. `--version` and `--help` answer in the terminal.
+
 Drag the free space of the title row to move the window, its edges and corners to
 resize it.
 

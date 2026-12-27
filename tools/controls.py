@@ -56,6 +56,12 @@ class IconButton(QToolButton):
         self.setFixedSize(size, size)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
+    def set_sign(self, sign, label):
+        self._sign = sign
+        self.setAccessibleName(label)
+        self.setToolTip(label)
+        self.update()
+
     def sign_colour(self):
         if not self.isEnabled():
             return _TV["off"]

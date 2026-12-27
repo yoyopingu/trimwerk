@@ -265,6 +265,10 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   cannot place or size itself from the mouse.
 - Ctrl+C in the terminal closes the window like Ctrl+Q
   (`tools/shell/interrupt.py`); a second one ends Folio at once.
+- `MainWindow` clamps its minimum size to the screen, restores its geometry, and
+  names the document in front in its title. Closing while `running_work()` or a
+  tool job is under way asks first. A file named but not there reaches
+  `open_file()`, which shows it in a `WaitingTab`.
 - The three-line button holds the main menu. A menu is hidden, so its actions
   are also added to the window, or their shortcuts do not fire. F10 opens it.
 - Speichern in the toolbar is Ctrl+S. It and the dot in the tab both ask

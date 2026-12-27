@@ -357,7 +357,9 @@ def test_unlocked_source_survives_export_split_and_orientation_workers():
                         viewer._export_current(tab, os.path.join(root, "out.pdf"), fmt)
                         assert started.wait(2)
                         job = tab._export_job
-                        viewer._close_tab(0)
+                        # The operator closes it in spite of the running export.
+                        with patch("tools.viewer.panel.ask", return_value="stop"):
+                            viewer._close_tab(0)
                         assert os.path.exists(path)
                         release.set()
                         assert job._done.wait(5)
@@ -368,7 +370,9 @@ def test_unlocked_source_survives_export_split_and_orientation_workers():
                         panel._split_to_files(root, 1, "part")
                         assert started.wait(2)
                         job = tab._export_job
-                        viewer._close_tab(0)
+                        # The operator closes it in spite of the running export.
+                        with patch("tools.viewer.panel.ask", return_value="stop"):
+                            viewer._close_tab(0)
                         assert os.path.exists(path)
                         release.set()
                         assert job._done.wait(5)

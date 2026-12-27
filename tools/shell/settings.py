@@ -1,8 +1,12 @@
 """
 Persisted preferences. The window over them is tools/shell/settings_window.py.
 """
+import os
+
 from PyQt6.QtCore import QSettings
 from tools.system import memory_kb
+
+RECENT_FILES = 10
 
 
 def _total_ram_kb() -> int:
@@ -129,6 +133,27 @@ class AppSettings:
 
     def set_reopen_last(self, val: bool):
         self._qs.setValue("general/reopen_last", bool(val))
+
+    def window_geometry(self):
+        return self._qs.value("window/geometry")
+
+    def set_window_geometry(self, val):
+        self._qs.setValue("window/geometry", val)
+
+    def recent_files(self) -> list:
+        """The files opened last, the newest first."""
+        value = self._qs.value("general/recent_files", [])
+        if isinstance(value, str):      # QSettings stores one entry as a string
+            value = [value]
+        return [path for path in value or [] if isinstance(path, str) and path][:RECENT_FILES]
+
+    def add_recent_file(self, path):
+        path = os.path.abspath(path)
+        self._qs.setValue("general/recent_files",
+                          [path] + [p for p in self.recent_files() if p != path][:RECENT_FILES - 1])
+
+    def clear_recent_files(self):
+        self._qs.remove("general/recent_files")
 
     def last_file(self) -> str:
         return self._qs.value("general/last_file", "")

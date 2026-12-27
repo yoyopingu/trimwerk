@@ -2,11 +2,14 @@
 The frameless window's border: the main menu, the document tabs, free space to
 move the window by, and the window buttons.
 """
+import os
+
 from PyQt6.QtWidgets import QApplication, QWidget, QHBoxLayout, QMenu
 from PyQt6.QtCore import Qt, QPoint
 from PyQt6.QtGui import QGuiApplication, QKeySequence, QAction
 from tools.controls import IconButton
 from tools.i18n import key_text, tr
+from tools.shell.settings import AppSettings
 from tools.shell.shortcut_list import show_shortcuts
 
 TITLE_HEIGHT = 44
@@ -63,6 +66,8 @@ class TitleBar(QWidget):
             button = _WindowButton(sign, tr(tip), closes=sign == "x")
             button.clicked.connect(slot)
             layout.addWidget(button)
+            if sign == "max":
+                self.max_button = button
 
     def set_documents(self, strip):
         """Take the document tabs into the row, with space left to grab."""
@@ -90,6 +95,8 @@ class TitleBar(QWidget):
         act_multi = QAction(tr("Mehrere Dateien öffnen…"), self)
         act_multi.triggered.connect(self._win._open_multi_dialog)
         menu_file.addAction(act_multi)
+        self.recent_menu = menu_file.addMenu(tr("Zuletzt geöffnet"))
+        self.recent_menu.aboutToShow.connect(self._fill_recent)
         menu_file.addSeparator()
         # Saving belongs to the document, not to the page manager — it used to
         # live only in that sidebar, so it was unreachable from the normal view
@@ -105,6 +112,10 @@ class TitleBar(QWidget):
         act_save_as.triggered.connect(lambda: self._win.viewer._save_as_current())
         menu_file.addAction(act_save_as)
         menu_file.addSeparator()
+        act_full = QAction(tr("Vollbild"), self)
+        act_full.setShortcut(QKeySequence("F11"))
+        act_full.triggered.connect(self._win.toggle_full_screen)
+        menu_file.addAction(act_full)
         act_quit = QAction(tr("Beenden"), self)
         act_quit.setShortcut(QKeySequence("Ctrl+Q"))
         act_quit.triggered.connect(self._win.close)
@@ -149,8 +160,35 @@ class TitleBar(QWidget):
                     action.setText(f"{action.text()}\t{key_text(action.shortcut().toString())}")
         return mb
 
+    def _fill_recent(self):
+        """Built when opened: files come and go between two looks."""
+        menu = self.recent_menu
+        menu.clear()
+        paths = AppSettings.get().recent_files()
+        for path in paths:
+            # A single & would underline a letter instead of showing.
+            action = menu.addAction(os.path.basename(path).replace("&", "&&"))
+            action.setToolTip(path)
+            action.triggered.connect(
+                lambda _=False, path=path: self._win.open_paths([path]))
+        menu.setToolTipsVisible(True)
+        if paths:
+            menu.addSeparator()
+            menu.addAction(tr("Liste leeren")).triggered.connect(
+                lambda _=False: AppSettings.get().clear_recent_files())
+        else:
+            menu.addAction(tr("Keine Dateien")).setEnabled(False)
+
+    def show_window_state(self):
+        """The middle button says what it will do now."""
+        back = self._win.isMaximized() or self._win.isFullScreen()
+        label = tr("Wiederherstellen") if back else tr("Maximieren")
+        self.max_button.set_sign("restore" if back else "max", label)
+
     def _toggle_max(self):
-        if self._win.isMaximized():
+        if self._win.isFullScreen():
+            self._win.toggle_full_screen()
+        elif self._win.isMaximized():
             self._win.showNormal()
         else:
             self._win.showMaximized()
@@ -163,6 +201,8 @@ class TitleBar(QWidget):
 
     def mouseMoveEvent(self, e):
         if self._drag_pos is not None and e.buttons() == Qt.MouseButton.LeftButton:
+            if getattr(self._win, "isFullScreen", bool)():
+                return
             # A double click may shake a little; that is not a drag yet.
             if (self._press is not None and
                     (e.globalPosition().toPoint() - self._press).manhattanLength()

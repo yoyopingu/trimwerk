@@ -27,6 +27,7 @@ def shortcut_groups():
             ("Ctrl+Tab  /  Ctrl+Shift+Tab", tr("Nächstes / vorheriges Dokument")),
             ("Ctrl+,", tr("Einstellungen")),
             ("F10", tr("Hauptmenü")),
+            ("F11", tr("Vollbild")),
             ("F1", tr("Tastenkürzel")),
             ("Ctrl+Q", tr("Beenden")),
         ]),
