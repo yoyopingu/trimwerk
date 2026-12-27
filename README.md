@@ -196,8 +196,9 @@ first. `--version` and `--help` answer in the terminal.
 
 Links in a PDF can be clicked in the preview: to another page, or to a web or
 mail address (nothing that opens a file or starts a program). The bookmark
-button at the right, or **F4**, lists the bookmarks where the tools stand.
-**Alt+←** goes back to where you came from.
+button at the right, or **F4**, lists the bookmarks in a column beside the page,
+in the preview, in Layout and in the page manager. In the page manager a click
+selects the whole chapter. **Alt+←** goes back to where you came from.
 
 Drag the free space of the title row to move the window, its edges and corners to
 resize it.

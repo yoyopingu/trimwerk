@@ -7,7 +7,7 @@ shows a hand over them. Reading them needs pdfium's lock, so a job does it.
 import os
 
 from PyQt6 import sip
-from PyQt6.QtCore import QObject, QUrl, pyqtSignal
+from PyQt6.QtCore import QObject, QUrl
 from PyQt6.QtGui import QDesktopServices
 
 from tools.app_state import AppState
@@ -17,11 +17,10 @@ from tools.pdf_access import submit_with_unlocked_sources
 from tools.render.document_cache import Unwanted, _stat_key
 from tools.render.links import bookmarks, page_links, placed
 from tools.render.search import turned
+from tools.viewer.bookmarks import Bookmarks
 
 
 class PageLinks(QObject):
-    outline_read = pyqtSignal(list)
-
     def __init__(self, page):
         super().__init__(page)
         self.page = page
@@ -29,6 +28,7 @@ class PageLinks(QObject):
         self._found = []            # (box as shown, target, file the target counts in)
         self._back, self._forward = [], []
         self._closed = False
+        self.entries = []           # the bookmarks, see tools/render/links.py
 
     def close(self):
         """The tab is closed. A render still on its way repaints its view, and
@@ -52,20 +52,34 @@ class PageLinks(QObject):
         source = shown if home is None else (self._document(), home)
         return shown, source, model.get_rotation(uid)
 
+    def refresh_outline(self):
+        """Read the bookmarks of the document, if it has changed. They are read
+        for a view that is not on screen too: the page manager lists them."""
+        page = self.page
+        if self._closed or not page.model or not page.pdf_path or not page.model.order:
+            return
+        document = self._document()
+        key = document, _stat_key(document)
+        if key == self._outline_key:
+            return
+        self._outline_key, self.entries = key, []
+        self._back, self._forward = [], []
+
+        def done(entries):
+            if key == self._outline_key:
+                self.entries = entries
+                Bookmarks.get().poke()
+
+        self._run("bookmarks", lambda wanted: bookmarks(document, wanted=wanted),
+                  [document], done)
+
     def refresh(self):
         """Read what belongs to the page in front, if that has changed."""
         page = self.page
         if self._closed or not page.model or not page.pdf_path or not page.model.order:
             return
+        self.refresh_outline()
         shown, source, rotation = self._sources()
-        document = self._document()
-        outline_key = document, _stat_key(document)
-        if outline_key != self._outline_key:
-            self._outline_key = outline_key
-            self._back, self._forward = [], []
-            self._run("bookmarks", lambda wanted: bookmarks(document, wanted=wanted), [document],
-                      lambda entries: self.outline_read.emit(entries)
-                      if outline_key == self._outline_key else None)
         key = shown, _stat_key(shown[0]), source, rotation
         if key == self._key:
             return
@@ -137,9 +151,7 @@ class PageLinks(QObject):
         if position is None:
             AppState.get().status_message.emit(self.describe(target))
             return
-        self._back.append(self._here())
-        del self._back[:-100]
-        self._forward = []
+        self.remember(self.page._current)
         self.page.show_place(position)
         spot = target[2]
         if spot is None:
@@ -158,16 +170,19 @@ class PageLinks(QObject):
 
         self._run("link-target", read, [shown[0]], done)
 
-    def _here(self):
-        return self.page.model.order[self.page._current]
+    def remember(self, position):
+        """Note the page a jump leaves from."""
+        self._back.append(self.page.model.order[position])
+        del self._back[:-100]
+        self._forward = []
 
-    def back(self, forward=False):
-        """To where the last link or bookmark was followed from."""
+    def step(self, here, forward=False):
+        """From the page at `here` one jump back or forward: where to, or None."""
         source, other = (self._forward, self._back) if forward else (self._back, self._forward)
+        order = self.page.model.order
         while source:
             uid = source.pop()
-            if uid in self.page.model.order:
-                other.append(self._here())
-                self.page.show_place(self.page.model.order.index(uid))
-                return True
-        return False
+            if uid in order:
+                other.append(order[here])
+                return order.index(uid)
+        return None

@@ -17,6 +17,7 @@ from tools.render.caches import _set_active
 from tools.viewer.model import PageModel
 from tools.printing.dialog import PrintDialog
 from tools.viewer.manage import ManagePanel
+from tools.viewer.bookmarks import BookmarkColumn
 from tools.viewer.navigation import GridNavigation
 from tools.viewer.page_grid import PageGrid
 from tools.viewer.scrollbar import use_slim_scrollbars
@@ -144,8 +145,9 @@ class PdfTab(PdfTabBase):
         beside.setSpacing(0)
         beside.addWidget(grid_scroll, 0, 0)
         self._manage_navigation = GridNavigation(grid_scroll, grid)
-        beside.addWidget(self._manage_navigation, 0, 1)
-        beside.addWidget(self._manage_status, 1, 0, 1, 2)
+        beside.addWidget(BookmarkColumn(), 0, 1)
+        beside.addWidget(self._manage_navigation, 0, 2)
+        beside.addWidget(self._manage_status, 1, 0, 1, 3)
         beside.setRowStretch(0, 1)
         beside.setColumnStretch(0, 1)
         layout.addLayout(beside, 1)

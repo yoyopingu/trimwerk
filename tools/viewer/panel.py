@@ -33,6 +33,8 @@ from tools.render.caches import (_FullPageCache, _ThumbnailCache, _set_active,
                                  cached_screen_page)
 from tools.render.document_cache import release
 from tools.temp_ownership import delete_at_exit, is_temporary_document, keep_copy
+from tools.viewer.bookmark_presenter import BookmarkPresenter
+from tools.viewer.bookmarks import Bookmarks
 from tools.viewer.document_tabs import DocumentTabs
 from tools.viewer.manage import ManagePanel
 from tools.viewer.merge import FileCard, FileGrid, MergeOrderWidget
@@ -120,19 +122,16 @@ class _ViewerKeyFilter(QObject):
             self._escape()
             return True
         if k == Qt.Key.Key_F4 and mods == Qt.KeyboardModifier.NoModifier:
-            view = self._vp.page_view_in_front()
-            tab = self._vp._current()
-            if tab is None or view is not tab.single:
-                return False
             if not event.isAutoRepeat():
-                tab.single._navigation.bookmarks.click()
+                Bookmarks.get().toggle()
             return True
         if k in (Qt.Key.Key_Left, Qt.Key.Key_Right) and _alt_arrow(event):
-            view = self._vp.page_view_in_front()
             tab = self._vp._current()
-            if tab is None or view is not tab.single:
+            # The page manager and the grid of greys have no page to go back to.
+            if (tab is None or tab.in_manage_mode()
+                    or self._vp.page_view_in_front() is None):
                 return False
-            tab.single.links.back(forward=k == Qt.Key.Key_Right)
+            self._vp.bookmarks.step_back(forward=k == Qt.Key.Key_Right)
             return True
         view_button = {Qt.Key.Key_F5: self._vp._preview_btn, Qt.Key.Key_F6: self._vp._manage_btn,
                        Qt.Key.Key_F7: self._vp._layout_btn}.get(k)
@@ -184,7 +183,7 @@ class _ViewerKeyFilter(QObject):
         tab = self._vp._current()
         if tab is not None and tab.single.editing.escape():
             return
-        if tab is not None and (tab.single.cutting.leave() or tab.single.bookmarks.leave()):
+        if tab is not None and tab.single.cutting.leave():
             return
         if self._vp._search_field.is_open:
             self._vp._close_search()
@@ -212,6 +211,7 @@ class PageViewerPanel(QWidget):
         self.tool_in_front      = None   # lambda: the panel that is open, or this viewer
         self.active_tool_preview = None  # MainWindow's visible output-sheet pane
         self._pre_manage_idx    = None   # gespeicherter Stack-Index vor Manage-Modus
+        self.bookmarks = BookmarkPresenter(self)
         self._setup_ui()
         AppState.get().result_ready.connect(self._open_tool_result)
         # Qt removes the filter when its parent destroys it. Calling back
@@ -302,14 +302,12 @@ class PageViewerPanel(QWidget):
         self._tool_open = tool_open
         self._sync_print_button()
         self._sync_workspace_buttons()
+        Bookmarks.get().poke()
 
     def _sync_print_button(self):
         """A view has one filled button. Where a tool or the editing column
         brings its own, Drucken steps back to a tint."""
-        # The bookmarks bring no button of their own.
-        tab = self._current()
-        quiet = self._tool_open or (self._editing_page()
-                                    and not tab.single.bookmarks.active())
+        quiet = self._tool_open or self._editing_page()
         if self._print_btn.property("quiet") != quiet:
             self._print_btn.setProperty("quiet", quiet)
             self._print_btn.setIcon(icon("print", "soft_ink" if quiet else "on_acc"))
@@ -320,8 +318,7 @@ class PageViewerPanel(QWidget):
         """Whether the column of the pen or of the cut stands where the tools are."""
         tab = self._current()
         return tab is not None and not tab.in_manage_mode() and (
-            tab.single.editing.active() or tab.single.cutting.active()
-            or tab.single.bookmarks.active())
+            tab.single.editing.active() or tab.single.cutting.active())
 
     def leave_page_columns(self):
         """Close the column of the pen or of the cut, for a tool that takes its place."""
@@ -329,7 +326,6 @@ class PageViewerPanel(QWidget):
         if tab is not None:
             tab.single.editing.cancel()
             tab.single.cutting.leave()
-            tab.single.bookmarks.leave()
 
     def _pen_toggled(self):
         # The column takes the place of an open tool, as one tool does of another.
@@ -924,7 +920,6 @@ class PageViewerPanel(QWidget):
         tab.greyscale_requested.connect(self.greyscale_requested)
         tab.single.editing.mode_changed.connect(self._pen_toggled)
         tab.single.cutting.mode_changed.connect(self._pen_toggled)
-        tab.single.bookmarks.mode_changed.connect(self._pen_toggled)
         if in_front:
             self.tabs.setCurrentIndex(index)
             self.tab_opened.emit()
@@ -1612,6 +1607,7 @@ class PageViewerPanel(QWidget):
 
     def _on_tab_changed(self, idx):
         self._history_timer.start()
+        Bookmarks.get().poke()
         if self._manage_tab is not None:
             old_tab = self._manage_tab
             old_tab._leave_manage_view()

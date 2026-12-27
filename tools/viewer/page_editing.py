@@ -104,7 +104,6 @@ class PageEditing(QObject):
         self.panel.setVisible(checked)
         if checked:
             self.page.cutting.leave()
-            self.page.bookmarks.leave()
             self.view.setFocus()
             self.sync()
         else:

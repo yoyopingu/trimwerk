@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import QApplication, QFrame, QLabel, QLineEdit, QToolButton
 
 from tools.controls import IconButton
 from tools.i18n import key_text, tr
+from tools.viewer.bookmarks import Bookmarks, bind_button
 
 
 def physical_dpi(widget):
@@ -143,9 +144,9 @@ class DocumentNavigation(_Column):
         super().__init__(parent)
         self.pen = (self.add_tool("text", tr("Text und Objekte bearbeiten"))
                     if text_edit else None)
-        # Only the page view of a document has them, like the pen.
-        self.bookmarks = (self.add_tool("bookmark", tr("Lesezeichen"))
-                          if text_edit else None)
+        self.bookmarks = self.add_tool("bookmark", tr("Lesezeichen"))
+        self.bookmarks.setToolTip(f"{tr('Lesezeichen')}  (F4)")
+        bind_button(self.bookmarks)
         self.rulers = self.add_tool("ruler", tr("Lineale und Hilfslinien"))
         self.crop = self.add_tool("crop", tr("Rand abschneiden"))
         self._column.addStretch(1)
@@ -177,6 +178,7 @@ class DocumentNavigation(_Column):
         self.set_document(0, 0)
 
     def set_document(self, page, total):
+        Bookmarks.get().poke()
         self.page.set_page(page)
         self.total.setText(tr("von {p0}").format(p0=total))
         self.previous.setEnabled(page > 1)
@@ -205,6 +207,11 @@ class GridNavigation(_Column):
         self._before_fit = None         # the size of the cards "show all" replaced,
         self._place_before = None       # and where one was
         self._fitted = None
+        self.bookmarks = None       # files to be merged have none
+        if not files:
+            self.bookmarks = self.add_tool("bookmark", tr("Lesezeichen"))
+            self.bookmarks.setToolTip(f"{tr('Lesezeichen')}  (F4)")
+            bind_button(self.bookmarks)
         self._column.addStretch(1)
         self.previous = self._button(
             "up", tr("Vorherige Dateien") if files else tr("Vorherige Seiten"))
@@ -276,6 +283,8 @@ class GridNavigation(_Column):
         if self._fitted is not None and self._grid.card_width() != self._fitted:
             # Zoomed by hand meanwhile. The size chosen there is the one to keep.
             self._fitted = self._before_fit = None
+        if not self._files:
+            Bookmarks.get().poke()
         self.fit.setChecked(self._fitted is not None)
         count = self._rows()[1]
         seen = self.seen()

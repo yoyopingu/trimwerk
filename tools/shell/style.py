@@ -164,6 +164,9 @@ QPushButton#quietBtn:disabled {{ color: {c["off"]}; }}
 QWidget#documentNavigation {{
     background: {c["panel"]}; border-left: 1px solid {c["edge"]};
 }}
+QWidget#bookmarkColumn {{
+    background: {c["panel"]}; border-left: 1px solid {c["edge"]};
+}}
 QFrame#navigationLine {{ background: {c["line"]}; border: none; }}
 QWidget#documentNavigation QLineEdit {{ padding: 0; min-height: 26px; }}
 QWidget#documentNavigation QLineEdit:focus {{ border-width: 1px; }}

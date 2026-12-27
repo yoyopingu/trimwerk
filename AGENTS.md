@@ -49,7 +49,7 @@ Imports only point downwards.
 2. **`tools/viewer/`** — `model`, `canvas`, `single_page`,
    `page_editing` (the pen mode of that page), `page_colour`, `page_grid`,
    `manage` (in-memory page-manager edits), `merge`, `tab`, `tab_base`,
-   `search`, `search_marks`, `links`, `bookmarks`, `cutting`, `cut_column`, `cut_frame`,
+   `search`, `search_marks`, `links`, `bookmarks`, `bookmark_presenter`, `cutting`, `cut_column`, `cut_frame`,
    `panel`, `rulers`, `shortcuts`.
 3. **`tools/printing/`** — `dialog` (what / on what / how), `panes` (its groups
    of controls; each knows only its own), `printers` (which queues exist and
@@ -274,8 +274,14 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   from and are mapped to positions through `PageModel.home`. A cut or edited page
   takes its links from the document, not from its one-page file. Only web and
   mail addresses are opened: the address comes from somebody else's file.
-- The bookmarks column (`tools/viewer/bookmarks.py`) takes the place of the tool
-  list, as the pen's and the cut's do; only one of the three is open.
+- The bookmarks column (`tools/viewer/bookmarks.py`) stands left of the column at
+  the right edge, in every view that shows a document, so that it covers no tool.
+  Each view has a `BookmarkColumn` of its own; `Bookmarks` holds whether they are
+  open and what they list, `tools/viewer/bookmark_presenter.py` fills it for the
+  view on screen. A click goes to the page; in the page manager it picks the
+  chapter (up to the next bookmark on the same level or above, counted in
+  `PageModel.home`), with Ctrl as well as what is picked. A new view with a
+  navigation column gets a `BookmarkColumn` beside it.
 - The three-line button holds the main menu. A menu is hidden, so its actions
   are also added to the window, or their shortcuts do not fire. F10 opens it.
 - Speichern in the toolbar is Ctrl+S. It and the dot in the tab both ask

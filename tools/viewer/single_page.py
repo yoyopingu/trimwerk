@@ -38,7 +38,7 @@ from tools.leased_render import (LeasedPageTask as _PageRenderTask,
 from tools.render.region import cached_page_size_pt, covers, page_px_size, region_for_viewport, snap_scale
 from tools.system import memory_kb
 from tools.viewer.canvas import PdfPageCanvas
-from tools.viewer.bookmarks import PageBookmarks
+from tools.viewer.bookmarks import BookmarkColumn
 from tools.viewer.cutting import PageCutting
 from tools.viewer.links import PageLinks
 from tools.viewer.navigation import DocumentNavigation, physical_dpi
@@ -200,8 +200,6 @@ class SinglePageView(GuideHost, QWidget):
         self.cutting = PageCutting(self, self._view, self._navigation.crop, self._put_cropped)
         beside.addWidget(self.cutting.column)
         self.links = PageLinks(self)
-        self.bookmarks = PageBookmarks(self, self._navigation.bookmarks, self.links)
-        beside.addWidget(self.bookmarks.column)
         self._view.link_at = self.links.at
         self._view.link_hint = self.links.describe
         self._view.link_clicked.connect(self.links.follow)
@@ -243,6 +241,7 @@ class SinglePageView(GuideHost, QWidget):
         page_wrap.setRowStretch(0, 1)
         page_wrap.setColumnStretch(0, 1)
         main.addLayout(page_wrap, 1)
+        main.addWidget(BookmarkColumn())
         main.addWidget(self._navigation)
         self._num_lbl = self._navigation.page
         self._tot_lbl = self._navigation.total
@@ -1603,8 +1602,7 @@ class SinglePageView(GuideHost, QWidget):
                 and event.key() == Qt.Key.Key_Escape and self.editing.escape()):
             return True
         if (obj is self._view and event.type() == QEvent.Type.KeyPress
-                and event.key() == Qt.Key.Key_Escape
-                and (self.cutting.leave() or self.bookmarks.leave())):
+                and event.key() == Qt.Key.Key_Escape and self.cutting.leave()):
             return True
         if (obj is self._view and event.type() == QEvent.Type.Resize
                 and self.pdf_path and not self._manager_active):

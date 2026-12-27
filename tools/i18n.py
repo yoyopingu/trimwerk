@@ -66,6 +66,9 @@ def tr(text: str) -> str:
 
 # ── English translations (key = German source string) ─────────────────────────
 _EN: dict[str, str] = {
+    "Lesezeichen schließen": "Close bookmarks",
+    "Ein Klick wählt das ganze Kapitel aus, {p0}+Klick nimmt ein weiteres dazu.":
+        "A click selects the whole chapter, {p0}+click adds another.",
     "Lesezeichen": "Bookmarks",
     "Die Zielseite ist nicht mehr im Dokument.": "The target page is no longer in the document.",
     "Nach einem Verweis zurück / wieder vor": "Back / forward after following a link",

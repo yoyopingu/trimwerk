@@ -31,6 +31,7 @@ from tools.render.document_cache import open_document as _open_pdf, _stat_key
 from tools.preview_status import PreviewStatusBar
 from tools.scrollbar import use_slim_scrollbars
 from tools.viewer.model import _parse_positions, _positions_to_str
+from tools.viewer.bookmarks import BookmarkColumn
 from tools.viewer.navigation import GridNavigation
 
 
@@ -445,6 +446,7 @@ class GrayscalePanel(BasePanel):
         preview_row.setContentsMargins(0, 0, 0, 0)
         preview_row.setSpacing(0)
         preview_row.addWidget(self._preview_scroll, 1)
+        preview_row.addWidget(BookmarkColumn())
         preview_row.addWidget(self._grid_navigation)
         right_w.layout().addLayout(preview_row, 1)
 

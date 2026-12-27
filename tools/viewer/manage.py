@@ -17,6 +17,7 @@ from tools.app_state import AppState
 from tools.controls import CommandRow, IconButton, PagesSwitch
 from tools.export import export_pdf_parts
 from tools.i18n import tr
+from tools.viewer.bookmarks import Bookmarks
 from tools.viewer.page_grid import focus_grid
 from tools.jobs import Cancelled, Progress, submit
 from tools.pagebox import displayed_size, write_view_pages
@@ -202,6 +203,7 @@ class ManagePanel(OptionsColumn):
         self._paste_row.setEnabled(bool(ManagePanel._shared_clipboard))
         self._insert_place.setText(tr("nach der Auswahl") if selected else tr("am Ende"))
         self._output_what.setText(tr("Auswahl") if selected else tr("ganzes Dokument"))
+        Bookmarks.get().poke()
 
     _positions_to_str = staticmethod(_positions_to_str)
 

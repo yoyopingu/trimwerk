@@ -16,6 +16,7 @@ from tools.render.images import MAX_RENDER_PX, SHRINK_FACTOR
 from tools.render.queue import _WindowSignals, _render_queue
 from tools.leased_render import LeasedWindowTask as _WindowRenderTask
 from tools.render.region import covers, region_for_viewport
+from tools.viewer.bookmarks import BookmarkColumn
 from tools.viewer.navigation import DocumentNavigation, physical_dpi
 from tools.viewer.rulers import GuideHost, GuideSurface, RulerBar, RulerCorner
 from tools.viewer.search_marks import SearchMarks, paint_marks
@@ -267,6 +268,7 @@ class PreviewPane(GuideHost, QWidget):
         self.navigation.actual.clicked.connect(self.zoom_actual_size)
         self._page_bar = None
         self._page_row.addWidget(self._vbar)
+        self._page_row.addWidget(BookmarkColumn())
         self._page_row.addWidget(self.navigation)
         outer.addLayout(self._page_row, 1)
 
