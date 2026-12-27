@@ -299,6 +299,7 @@ svg.p{display:block;background:#fff}
 .menu.big{display:flex;padding:0;min-width:430px;overflow:hidden}
 .gl{width:150px;padding:6px;background:var(--hover)}.gr{flex:1;padding:6px}
 .gl button{height:36px}.gl button.on{background:var(--panel);font-weight:600}.gl svg.i{width:14px;height:14px;color:var(--low)}
+.menu.chapters p{padding:2px 10px 5px;font-size:12px;color:var(--mid)}
 .menu hr{border:0;border-top:1px solid var(--line);margin:5px 8px}
 #veil{position:absolute;inset:0;z-index:10;background:#0006;display:grid;place-items:center;padding:16px}
 #dlg{width:800px;max-width:100%;height:min(700px,100%);display:grid;grid-template:44px minmax(0,1fr) auto auto/220px minmax(0,1fr);border-radius:var(--R);overflow:hidden;background:var(--panel);box-shadow:var(--pop)}
@@ -533,6 +534,10 @@ function bookmarks(){
  if(S.bm!=null&&placeOf(MARKS[S.bm][2])==best)here=S.bm;
  return`<div class="head">${btn('back','back','Zur Werkzeugliste')}${tile(['mark','','m'])}<h2>Lesezeichen</h2></div><div class="scroll bm">${MARKS.map(([d,t,src],i)=>{const n=placeOf(src);return`<button data-a="bm:${i}" class="${i==here?'on':''}" style="padding-left:${10+d*18}px" ${n<0?'disabled':''}>${t}<span>${n<0?'':n+1}</span></button>`}).join('')}
  <p class="hint">Zum Ausprobieren: auf Seite 2 eine Zeile im Inhalt oder die Webadresse anklicken. Alt+← führt zurück, Alt+→ wieder vor, F4 schließt und öffnet diese Spalte. Unter „Seiten verwalten“ eine Seite verschieben oder löschen: die Seitenzahlen hier folgen.</p></div>`}
+
+/* In the page manager a bookmark stands for its chapter: the pages of the file
+   from there to the next bookmark on the same level or above, wherever they are now. */
+const chapter=i=>{const[d,,a]=MARKS[i],next=MARKS.slice(i+1).find(m=>m[0]<=d),b=next?next[2]:Infinity;return p=>p.src>=a&&p.src<b};
 
 /* controls */
 const sel=(k,o,v)=>`<select class="f" id="f-${k}" data-f="${k}">${o.map(x=>`<option${x==(F[k]??v)?' selected':''}>${x}</option>`).join('')}</select>`;
@@ -1400,9 +1405,9 @@ const snap=()=>{S.undo.push(S.pages.map(p=>({...p})));S.redo=[];S.dirty=true};
 const swap=(a,b)=>{if(!a.length)return;b.push(S.pages);S.pages=a.pop();S.sel=new Set([...S.sel].filter(i=>S.pages.some(p=>p.id==i)));S.page=Math.min(S.page,Math.max(0,S.pages.length-1));S.dirty=true;all()};
 const MENU={Datei:[['Datei öffnen …','Strg+O'],['Mehrere Dateien öffnen …','','jump:files'],0,['Speichern','Strg+S','save'],['Speichern unter …','Strg+Umschalt+S'],0,['Beenden','Strg+Q','quit']],Einstellungen:[['Darstellung …','Strg+,','cfg:look'],['Leistung …','','cfg:perf'],['Druckvorstufe …','','cfg:pre'],['Papierformate …','','cfg:paper'],['Allgemein …','','cfg:gen'],0,['Sprache …','','cfg:gen']],
  Dateien:[['Alle auswählen','Strg+A','f:all'],['Auswahl aufheben','Strg+D','f:none'],['Auswahl umkehren','','f:inv'],0,['PDF-Dateien','','f:pdf'],['Dateien zum Umwandeln','','f:conv']],Sortieren:[['Nach Name (1, 2, 10)','','f:name'],['Nach Änderungsdatum','','f:day'],['Nach Art','','f:kind'],0,['Reihenfolge umkehren','','f:rev']],
- 'Auswählen':[['Alle auswählen','Strg+A','pick:all'],['Auswahl aufheben','Strg+D','pick:none'],['Auswahl umkehren','','pick:inv'],0,['Hochformatseiten','','pick:port'],['Querformatseiten','','pick:land'],0,['Ungerade Seiten','','pick:odd'],['Gerade Seiten','','pick:even'],['Jede n-te Seite …','','asknth']],
+ 'Auswählen':[['Alle auswählen','Strg+A','pick:all'],['Auswahl aufheben','Strg+D','pick:none'],['Auswahl umkehren','','pick:inv'],0,['Hochformatseiten','','pick:port'],['Querformatseiten','','pick:land'],0,['Ungerade Seiten','','pick:odd'],['Gerade Seiten','','pick:even'],['Jede n-te Seite …','','asknth'],0,['Nach Lesezeichen …','','pickmarks']],
  Hilfe:[['Fehlerprotokoll anzeigen','','logs'],0,['Über Folio','']]};
-const items=m=>MENU[m].map(x=>x?`<button data-a="${x[2]||'demo'}" ${x[2]=='pick:none'&&!S.sel.size?'disabled':''}>${x[0]}<kbd>${x[1]}</kbd></button>`:'<hr>').join('');
+const items=m=>MENU[m].map(x=>x?`<button data-a="${x[2]||'demo'}" ${x[2]=='pick:none'&&!S.sel.size||x[2]=='pickmarks'&&!hasMarks()?'disabled':''}>${x[0]}<kbd>${x[1]}</kbd></button>`:'<hr>').join('');
 const shut=()=>{$('#pop').hidden=true;$('.mainmenu')?.classList.remove('on')};
 /* after the last picked page, or at the end */
 const insert=ps=>{snap();const i=S.pages.findLastIndex(p=>S.sel.has(p.id));S.pages=S.pages.toSpliced(i<0?S.pages.length:i+1,0,...ps);all()};
@@ -1422,6 +1427,11 @@ const A={
  ans:i=>answer(S.ask.b[i][1]),more:k=>details(k),st:k=>ST[k](),quit:()=>bye(),logs:()=>toast('Hier öffnet Folio den Ordner mit dem Protokoll'),
  crash:()=>ask({k:'bad',title:'In Folio ist ein Fehler aufgetreten',text:'Die Dokumente sind noch offen. Zur Sicherheit jetzt speichern und Folio neu starten.',b:[['Details',()=>details('crash',A.crash),'left'],['Schließen',null,'pri']]}),
  demo:()=>toast('Im Konzept ohne Funktion'),
+ pickmarks:()=>{const p=$('#pop'),a=$('#app').getBoundingClientRect();p.dataset.m='marks';p.className='menu chapters';p.hidden=false;
+  p.innerHTML=MARKS.map(([d,t],i)=>{const pages=pagesText(chapter(i));return`<button data-a="chapter:${i}" style="padding-left:${10+d*18}px" ${pages?'':'disabled'}>${t}<kbd>${pages?(/[-,]/.test(pages)?'S. ':'Seite ')+pages:'gelöscht'}</kbd></button>`}).join('')+'<hr><p>Strg+Klick nimmt ein Kapitel zur Auswahl dazu.</p>';
+  p.style.top=Math.min(parseFloat(p.style.top),a.height-p.offsetHeight-8)+'px'},
+ chapter:(i,_,e)=>{if(!(e.ctrlKey||e.metaKey))S.sel=new Set();S.pages.filter(chapter(+i)).forEach(p=>S.sel.add(p.id));last=-1;side();stage();status();
+  $('#view .card.sel')?.scrollIntoView({block:'nearest'})},
  lk:i=>{const t=LINKS[at(S.page).src][i][4];if(t===WEB)return toast('Folio öffnet hier '+linkName(t)+' im Browser');S.bm=null;follow(t)},
  bm:i=>{S.bm=+i;follow(MARKS[i][2])},
  links:()=>{S.over=false;A.jump('view');if(!hasMarks()){park();front(Math.max(0,DOCS.findIndex(d=>d.name=='Stadtgarten_Programm.pdf')))}S.tool='marks';S.page=Math.max(0,placeOf(1));all()},
