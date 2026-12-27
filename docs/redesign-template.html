@@ -145,7 +145,8 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 #brand{grid-area:brand;display:flex;align-items:center;gap:8px;padding:0 16px;background:var(--panel);border-top:1px solid var(--edge);border-right:1px solid var(--edge);font-weight:600;white-space:nowrap}
 #brand svg{width:14px;height:17px}#brand small{font-size:12px;font-weight:400;color:var(--low)}
 .cutsz{display:flex;justify-content:space-between;margin:12px 0 10px;color:var(--mid)}.cutsz b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
-.cutr{display:flex;align-items:center;gap:10px}.cutr .c{flex:none}.cutr .f{flex:1;min-width:0}.cutf{flex-wrap:wrap}.cutf p{flex:1 0 100%;color:var(--mid);font-size:12px;line-height:1.45;margin-bottom:4px}
+.cutr{display:flex;gap:8px}.cutr .f{flex:1;min-width:0}.cutl{display:block;margin:12px 0 5px;color:var(--mid)}.pgs>span{color:var(--mid);line-height:26px}#side.edit .two>.btn{padding:0 8px}.cutf{flex-wrap:wrap}.cutf p{flex:1 0 100%;color:var(--mid);font-size:12px;line-height:1.45;margin-bottom:4px}
+#ftip{position:absolute;z-index:6;width:320px;display:flex;gap:10px;padding:12px 14px;border-radius:var(--R);background:var(--panel);color:var(--ink);box-shadow:var(--pop)}#ftip[hidden]{display:none}#ftip>svg.i{flex:none;color:var(--info)}#ftip p{margin-bottom:10px;line-height:1.45}
 #cv{position:absolute;inset:0;width:100%;height:100%;overflow:visible;touch-action:none}.cutoff{fill:#000;fill-opacity:.5;fill-rule:evenodd}
 /* the vertical rail at the right edge: page tools above, page and zoom below */
 #rail{grid-area:rail;width:50px;background:var(--panel);border-left:1px solid var(--edge);display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0;color:var(--mid);font-size:12px;font-variant-numeric:tabular-nums}
@@ -402,7 +403,7 @@ svg.p{display:block;background:#fff}
 .gkey{display:flex;align-items:center;gap:7px;font-weight:600;margin-bottom:4px}.gkey small{margin-left:auto;font-weight:400;font-size:12px;color:var(--mid)}
 .pagesf{display:block;width:100%;height:32px;min-height:32px;max-height:55px;box-sizing:border-box;padding:6px 11px;line-height:19px;resize:none;border:1px solid var(--edge);border-radius:var(--r);background:var(--field);color:var(--ink);font:inherit;line-height:19px;overflow:auto;margin-bottom:8px}
 .under{padding:0 0 3px 27px}.under.off{opacity:.38}.under label{display:flex;justify-content:space-between;color:var(--mid);font-size:12px;line-height:17px}.under output{color:var(--ink);font-variant-numeric:tabular-nums}.sl{display:flex;align-items:center;gap:7px;height:21px;font-size:12px;color:var(--low)}.sl input{flex:1;min-width:0}
-#side.mg .c{min-height:26px}#side.mg .scroll{overflow-x:hidden}.under label{white-space:nowrap}#side.mg h3 .reset{float:right;font-size:12px;font-weight:400;color:var(--acc)}#side.mg h3 .reset:hover:not(:disabled){text-decoration:underline}
+#side.mg .c{min-height:26px}#side.mg .scroll{overflow-x:hidden}.under label{white-space:nowrap}:is(#side.mg,#side.edit) h3 .reset{float:right;font-size:12px;font-weight:400;color:var(--acc)}:is(#side.mg,#side.edit) h3 .reset:hover:not(:disabled){text-decoration:underline}
 .how{display:grid;grid-template-columns:auto 1fr;gap:3px 8px;margin:0;align-items:baseline;white-space:nowrap;font-size:12px;color:var(--mid)}.how dt{color:var(--ink);font-weight:600}.how dd{margin:0}.how dd b{color:var(--ink);font-weight:600}
 #side.mg .foot{display:block;border-top:1px solid var(--line);padding:8px 18px 12px}#side.mg .foot p{margin:0 0 8px;color:var(--mid);font-size:12px}
 
@@ -429,7 +430,7 @@ svg.p{display:block;background:#fff}
   <header id="title"></header>
   <div id="bar"></div>
   <div id="body"><aside id="side"></aside><div id="brand"><svg viewBox="0 0 22 26"><path d="M2 1h12l7 7v17H2z" fill="var(--acc)"/><path d="M14 1v7h7z" fill="var(--on)" opacity=".55"/><path d="M6 13h10M6 17h10M6 21h6" stroke="var(--on)" stroke-width="1.600"/></svg> Folio <small>v0</small></div><section id="stage"><div id="view"></div></section><div id="track" role="scrollbar" aria-orientation="vertical" aria-label="Dokument"><i></i><b hidden></b></div><nav id="rail" aria-label="Werkzeuge, Seite und Zoom"></nav><footer id="status"></footer></div>
-  <div id="veil" hidden></div><div id="set" hidden></div><div id="ask" hidden></div><div id="pop" class="menu" hidden></div><div id="toast" role="status" hidden></div>
+  <div id="veil" hidden></div><div id="set" hidden></div><div id="ask" hidden></div><div id="pop" class="menu" hidden></div><div id="ftip" role="status" hidden></div><div id="toast" role="status" hidden></div>
 </main>
 <script>
 {
@@ -488,9 +489,9 @@ const blank={src:-1,rot:0};
 
 /* state */
 let uid=0;const mk=(src,rot=0)=>({src,rot,id:++uid});
-const S={mode:'view',es:[],ed:null,ep:0,adding:null,crop:false,eclip:[],clip:[],nth:0,split:1,tool:null,page:0,zoom:1,fit:false,grey:false,book:false,from:null,rulers:false,lrul:true,lv:'sheet',mem:{},w:220,theme:'light',acc:'blue',over:true,gm:'Datei',box:'media',print:false,sheet:0,rep:false,report:null,msg:null,on:'',
+const S={mode:'view',es:[],ed:null,ep:0,adding:null,crop:false,eclip:[],clip:[],nth:0,split:1,tool:null,page:0,zoom:1,fit:false,grey:false,book:false,from:null,cuts:{},csame:false,cundo:[],credo:[],rulers:false,lrul:true,lv:'sheet',mem:{},w:220,theme:'light',acc:'blue',over:true,gm:'Datei',box:'media',print:false,sheet:0,rep:false,report:null,msg:null,on:'',
  pages:D.slice(0,12).map((_,i)=>mk(i)),sel:new Set(),undo:[],redo:[],tab:0,dirty:false,anchor:0,pp:0};
-const F={cutto:'one',cutr:'',paper:'Wie Vorlage',scale:100,ml:0,mr:0,mt:0,mb:0,bfmt:'Unverändert',bw:210,bh:297,mir:0,tfmt:'Abstände zur BleedBox',tw:204,th:291,eq:false,marks:false,nup:false,cols:2,rows:2,gap:0,
+const F={paper:'Wie Vorlage',scale:100,ml:0,mr:0,mt:0,mb:0,bfmt:'Unverändert',bw:210,bh:297,mir:0,tfmt:'Abstände zur BleedBox',tw:204,th:291,eq:false,marks:false,nup:false,cols:2,rows:2,gap:0,
  booknorm:true,bpaper:'Wie Quellseite × 2',bq:true,bsw:420,bsh:297,pos:'Unten Mitte',start:1,skip:0,size:10,dist:20,tolOne:20,tolShare:20,share:1.500,how:'share',
  printer:'In PDF drucken',copies:1,sort:'a',range:'all',rng:'1-4',rev:false,hand:'size',fit:'fit',pct:100,psize:'Wie im Drucker eingestellt',duplex:false,ori:'auto'};
 const TOOLS=[['hash','Seitenzahlen','m','Auf jede Seite stempeln'],['scan','OCR – Texterkennung','m','Scans durchsuchbar machen'],['form','Formulare / Reduzieren','m','Felder ausfüllen und einbetten'],0,['check','Druckvorstufenprüfung','y','Auf Drucktauglichkeit prüfen'],['drop','Farbprofil / CMYK','y','Profil prüfen und umwandeln'],0,['out','Datei exportieren','k','PDF/X, TIFF, Word und mehr'],['zip','Komprimieren','k','Dateigröße verringern'],['plug','Plugin-Manager','k','Eigene Werkzeuge verwalten']];
@@ -585,7 +586,13 @@ function findSync(){
  f.classList.toggle('open',on);f.firstChild.disabled=dis;f.firstChild.setAttribute('aria-expanded',on);
  const i=f.querySelector('input'),o=f.querySelector('output');if(i.value!=Q.q)i.value=Q.q;
  o.textContent=!some?'':n?`${Q.i+1} von ${n}`:'Kein Treffer';o.className=some&&!n?'bad':'';
- f.querySelectorAll('[data-a^=hit]').forEach(b=>b.disabled=!n)}
+ f.querySelectorAll('[data-a^=hit]').forEach(b=>b.disabled=!n);findTip(on&&some&&!n)}
+/* "Kein Treffer" must not sound as if the word were not there, when Folio could
+   not read every page. A page without any text is probably a scan. */
+const mute=p=>p.src>=0&&!els(p).some(e=>e.k=='text');
+function findTip(on){const t=$('#ftip'),n=on?S.pages.filter(mute).length:0;t.hidden=!n;if(!n)return;
+ t.innerHTML=`${ic('note')}<div><p>${n==1?`Seite ${S.pages.findIndex(mute)+1} enthält`:n==S.pages.length?'Dieses Dokument enthält':n>12?`${n} Seiten enthalten`:`Seiten ${pagesText(mute)} enthalten`} keinen lesbaren Text, vielleicht ${n==1?'ein Scan':'Scans'}. Dort kann die Suche nichts finden.</p><button class="btn" data-a="findocr">Texterkennung öffnen</button></div>`;
+ const a=$('#app').getBoundingClientRect(),b=findBox.getBoundingClientRect();t.style.right=a.right-b.right+'px';t.style.top=b.bottom-a.top+8+'px'}
 /* the page on screen, where a search begins */
 const herePage=()=>isGrid()?Math.max(0,seen()[0]):isBook()?Math.min(S.sheet,S.pages.length-1):S.page;
 function toHit(){
@@ -596,7 +603,7 @@ function toHit(){
  const v=$('#view'),c=v.querySelector('.hit.cur');if(!c)return;const a=v.getBoundingClientRect(),b=c.getBoundingClientRect();
  if(b.top<a.top+30||b.bottom>a.bottom-10)v.scrollTop+=b.top+b.height/2-a.top-a.height/2;if(b.left<a.left+30||b.right>a.right-10)v.scrollLeft+=b.left+b.width/2-a.left-a.width/2}
 /* while typing, the first hit from the page where the search began */
-function findType(t){Q.q=t;Q.i=0;seek();const i=Q.hits.findIndex(h=>h.n>=Q.from);Q.i=Math.max(0,i);toHit()}
+function findType(t){Q.q=t;Q.i=0;seek();const i=Q.hits.findIndex(h=>h.n>=Q.from);Q.i=Math.max(0,i);if(!Q.hits.length&&!isGrid()&&!isBook())S.page=Math.min(Q.from,S.pages.length-1);toHit()}
 function findOpen(){if(empty()||isFiles()||S.print)return;if(S.ed&&commit())redraw();if(!Q.open){Q.open=true;Q.from=herePage();findType(Q.q)}const i=$('#fq');i.focus();i.select()}
 function findClose(){Q.open=false;stage();status();if(findBox.contains(document.activeElement))document.activeElement.blur()}
 
@@ -617,7 +624,7 @@ function chrome(){
  const e=empty(),fm=isFiles(),typing=document.activeElement?.id=='fq'&&[$('#fq').selectionStart,$('#fq').selectionEnd];Q.live=false;Q.moving=true;
  $('#title').innerHTML=`<button class="mainmenu" data-a="main" title="Datei, Einstellungen, Hilfe" aria-label="Datei, Einstellungen, Hilfe" aria-haspopup="menu">${ic('lines')}</button><div id="docs"></div><span class="drag"></span><div class="win">${[['minus','Minimieren'],['max','Maximieren'],['x','Schließen']].map(([i,t])=>`<button data-a="${i=='x'?'quit':'demo'}" aria-label="${t}" title="${t}">${ic(i)}</button>`).join('')}</div>`;
  const seg3=[['view','eye','Vorschau'],['manage','grid','Seiten verwalten'],['layout','crop','Layout']].map(([k,i,t])=>`<button data-a="mode:${k}" class="${S.mode==k||e&&k=='view'?'on':''}" aria-pressed="${S.mode==k}" ${e&&k!='view'||fm?'disabled':''}>${ic(i)}${t}</button>`).join('');
- $('#bar').innerHTML=`<div class="seg">${seg3}</div><span class="grow"></span>${btn('undo','undo','Rückgängig (Strg+Z)',0,!S.undo.length&&!S.ed?.hist.length)+btn('redo','redo','Wiederholen (Strg+Y)',0,!S.redo.length&&!S.ed?.fut.length)}<i id="findat"></i><button class="btn" data-a="save" title="Speichern (Strg+S)" ${e||fm||!S.dirty&&!S.ed?.hist.length?'disabled':''}>${ic('save')}Speichern</button><button class="btn ${S.tool||fm||S.mode=='layout'?'quiet':'pri'}" data-a="print" title="Drucken (Strg+P)" ${e||fm?'disabled':''}>${ic('print')}Drucken</button>`;
+ $('#bar').innerHTML=`<div class="seg">${seg3}</div><span class="grow"></span>${btn('undo','undo','Rückgängig (Strg+Z)',0,!S.undo.length&&!S.ed?.hist.length&&!(cutting()&&S.cundo.length))+btn('redo','redo','Wiederholen (Strg+Y)',0,!S.redo.length&&!S.ed?.fut.length&&!(cutting()&&S.credo.length))}<i id="findat"></i><button class="btn" data-a="save" title="Speichern (Strg+S)" ${e||fm||!S.dirty&&!S.ed?.hist.length?'disabled':''}>${ic('save')}Speichern</button><button class="btn ${S.tool||fm||S.mode=='layout'?'quiet':'pri'}" data-a="print" title="Drucken (Strg+P)" ${e||fm?'disabled':''}>${ic('print')}Drucken</button>`;
  $('#findat').replaceWith(findBox);findSync();if(typing&&finding()){$('#fq').focus();$('#fq').setSelectionRange(...typing)}Q.moving=false;
  $('#docs').classList.toggle('tight',DOCS.length>6);$('#docs').innerHTML=(S.mode=='start'?'':DOCS.map((d,i)=>{const o=i==S.tab?S:d,n=o.name;return`<div class="tab${S.tab==i?' on':''}" data-a="tab:${i}" title="${n}">${shot(i)}${o.dirty?'<em title="Nicht gespeichert"></em>':''}<span>${n}</span><button class="x" data-a="close:${i}" aria-label="Tab schließen">${ic('x')}</button></div>`}).join(''))+`<button class="plus" data-a="demo" title="Datei öffnen (Strg+O)" aria-label="Datei öffnen">${ic('plus')}</button>`;
 }
@@ -848,60 +855,88 @@ $('#view').addEventListener('contextmenu',e=>{if(!editing())return;if(e.target.c
  const l=chosen(),obj=l.length&&l.every(q=>q.k!='text'&&!q.body),img=l.length==1&&l[0].k=='img',p=$('#pop'),a=$('#app').getBoundingClientRect();p.dataset.m='ctx';p.className='menu';
  p.innerHTML=[['Ausschneiden','Strg+X','cut',l.length],['Kopieren','Strg+C','copy',l.length],['Hier einfügen','','paste:here',S.eclip.length],['Löschen','Entf','del',l.length],0,['Bild zuschneiden','','crop',img],['Bild ersetzen …','','replace',img],0,['In den Vordergrund','','lay:front',obj&&stacks('front')],['In den Hintergrund','','lay:back',obj&&stacks('back')]].map(x=>x?`<button data-a="e:${x[2]}" ${x[3]?'':'disabled'}>${x[0]}<kbd>${x[1]}</kbd></button>`:'<hr>').join('');
  p.hidden=false;p.style.left=Math.min(e.clientX-a.left,a.width-p.offsetWidth-8)+'px';p.style.top=Math.min(e.clientY-a.top,a.height-p.offsetHeight-8)+'px'});
-/* Grob zuschneiden: a frame on the page instead of a rectangle that is final once
-   the mouse is let go. S.cut is what falls away on each side as a part of the
-   page, not in mm, so that one frame also suits pages of another size. */
+/* Rand abschneiden: a frame on the page instead of a rectangle that is final once
+   the mouse is let go. S.cuts holds the frame of every page that has one, measured
+   on the upright page like p.crop, so it stays in place when the page is turned or
+   an earlier cut is taken back. Nothing happens to a page before "Abschneiden".
+   S.csame: one frame for all pages, put on pages of another size in proportion. */
 const cutting=()=>S.tool=='cut'&&S.mode=='view'&&!empty();
-const cutOff=()=>S.cut||{l:0,r:0,t:0,b:0},cutAny=()=>Object.values(cutOff()).some(v=>v>.0005);
+const cutOff=(p=at(S.page))=>{const c=S.cuts[p.id];if(!c)return{l:0,r:0,t:0,b:0};const[X,Y,W,H]=win({...p,crop:c}),[x,y,w,h]=win(p),q=v=>Math.max(0,v);return{l:q((X-x)/w),r:q((x+w-X-W)/w),t:q((Y-y)/h),b:q((y+h-Y-H)/h)}};
+const cutAny=(p=at(S.page))=>Object.values(cutOff(p)).some(v=>v>.0005);
 const cutMm=()=>{const[w,h]=pageSize(at(S.page)),c=cutOff();return{l:c.l*w,r:c.r*w,t:c.t*h,b:c.b*h}};
 const cutSize=()=>{const[w,h]=pageSize(at(S.page)),c=cutMm();return[w-c.l-c.r,h-c.t-c.b]};
+const cutRect=(p,c)=>{const[x,y,w,h]=win(p);return unwin(p,[x+c.l*w,y+c.t*h,w*(1-c.l-c.r),h*(1-c.t-c.b)])};
+const cutPages=()=>S.pages.map((_,i)=>i).filter(i=>cutAny(S.pages[i]));
 const CUTMIN=5,OTHER={l:'r',r:'l',t:'b',b:'t'};
-const setCut=(k,v)=>{const[w,h]=pageSize(at(S.page)),L=k=='l'||k=='r'?w:h,c={...cutOff()};c[k]=Math.max(0,Math.min(L-CUTMIN-c[OTHER[k]]*L,v))/L;S.cut=c};
-const cutPages=()=>F.cutto=='all'?S.pages.map((_,i)=>i):F.cutto=='rng'?[...new Set(parse(F.cutr||''))]:[S.page];
+const lay1=(p,c)=>{const n={...S.cuts};if(Object.values(c).some(v=>v>.0005))n[p.id]=cutRect(p,c);else delete n[p.id];S.cuts=n};
+/* what is drawn or typed goes to this page, or to all of them */
+const putCut=c=>(S.csame?S.pages:[at(S.page)]).forEach(p=>lay1(p,c));
+/* the frames have steps of their own, as long as the tool is open */
+const cutStep=f=>{const b={cuts:S.cuts,same:S.csame};S.msg=null;f();if(JSON.stringify([b.cuts,b.same])!=JSON.stringify([S.cuts,S.csame])){S.cundo.push(b);S.credo=[]}redraw()};
+const cutBack=(a,b)=>{b.push({cuts:S.cuts,same:S.csame});const q=a.pop();S.cuts=q.cuts;S.csame=q.same;S.msg=null;redraw()};
+const setCut=(k,v)=>{const[w,h]=pageSize(at(S.page)),L=k=='l'||k=='r'?w:h,c={...cutOff()};c[k]=Math.max(0,Math.min(L-CUTMIN-c[OTHER[k]]*L,v))/L;putCut(c)};
+/* Where there is something on the page, with 2 mm of air, in whole millimetres. */
+function content(p){const[x,y,w,h]=win(p),l=els(p).filter(e=>!gone(p,e));if(!l.length)return null;const b=around(l),[X,Y,W,H]=win({...p,crop:[b.x,b.y,b.w,b.h]}),q=v=>Math.max(0,Math.floor(v-2));
+ return{l:q(X-x)/w,r:q(x+w-X-W)/w,t:q(Y-y)/h,b:q(y+h-Y-H)/h}}
+function cutFind(all){
+ const l=all?S.pages:[at(S.page)],found=l.map(content),n=found.filter(c=>c&&Object.values(c).some(v=>v>0)).length;
+ cutStep(()=>{if(all&&S.csame){const f=found.filter(Boolean),m=k=>f.length?Math.min(...f.map(c=>c[k])):0,c={l:m('l'),r:m('r'),t:m('t'),b:m('b')};if(Object.values(c).some(v=>v))putCut(c)}else l.forEach((p,i)=>{if(found[i]&&Object.values(found[i]).some(v=>v))lay1(p,found[i])})});
+ if(all&&S.csame&&!cutAny())say({k:'info',t:'Kein weißer Rand, den alle Seiten gemeinsam haben.'});
+ else if(all&&!S.csame)say({k:n?'ok':'info',t:n?`Weißen Rand auf ${n} von ${l.length} Seiten gefunden.`:'Keinen weißen Rand gefunden.'});
+ else if(!n)say({k:'info',t:'Diese Seite hat keinen weißen Rand.'})}
 function cutter(){
- const c=cutMm(),n=cutPages().length,any=cutAny(),[w,h]=cutSize(),here=pageSize(at(S.page)).map(Math.round).join(),odd=cutPages().filter(i=>pageSize(S.pages[i]).map(Math.round).join()!=here).length;
+ const c=cutMm(),l=cutPages(),n=l.length,here=at(S.page),any=cutAny(),[w,h]=cutSize(),size=p=>pageSize(p).map(Math.round).join(),odd=S.csame?S.pages.filter(p=>size(p)!=size(here)).length:0,old=S.pages.filter(p=>p.crop).length;
  const f=(k,t)=>`<div><label for="c-${k}">${t}</label><div class="num"><input id="c-${k}" data-cut="${k}" inputmode="decimal" value="${String(+c[k].toFixed(1)).replace('.',',')}"><i>mm</i><button data-a="cutstep:${k}:-1" aria-label="Weniger" tabindex="-1">−</button><button data-a="cutstep:${k}:1" aria-label="Mehr" tabindex="-1">+</button></div></div>`;
- const tip=any?'Rahmen verschieben oder an den Griffen ziehen. Daneben ziehen beginnt neu.':'Auf der Seite einen Rahmen aufziehen. Was außerhalb liegt, fällt weg.';
- return`<div class="head">${btn('back','back','Zur Werkzeugliste (Esc)')}<span class="tile tm">${ic('crop')}</span><h2>Grob zuschneiden</h2></div><div class="scroll">
- <p class="ehint">${tip}</p>
- ${grp('Abschneiden',`<div class="two">${f('l','Links')}${f('r','Rechts')}${f('t','Oben')}${f('b','Unten')}</div><div class="cutsz"><span>Neue Größe</span><b>${mm(w,h)}</b></div><button class="btn wide" data-a="cutall" ${any?'':'disabled'}>Ganze Seite</button>`)}
- ${grp('Anwenden auf',rad('cutto','one',`Diese Seite (${S.page+1})`)+rad('cutto','all',`Alle ${S.pages.length} Seiten`)+`<div class="line cutr">${rad('cutto','rng','Seiten')}<input class="f" id="f-cutr" data-f="cutr" placeholder="z. B. 1-3, 8" aria-label="Seiten" value="${F.cutr||''}"></div><p class="hint">${odd?`${odd==1?'Eine Seite hat':odd+' Seiten haben'} ein anderes Format. Dort wird im gleichen Verhältnis zugeschnitten.`:''}</p>`)}
- </div><div class="foot line1 cutf"><p>${!any?'Noch nichts abgeschnitten.':n?`${n} ${n==1?'Seite wird':'Seiten werden'} zugeschnitten.`:'Bitte Seiten angeben.'}<br>Der Rand wird ausgeblendet, nicht gelöscht.</p><button class="btn" data-a="back" title="Abbrechen (Esc)">Abbrechen</button><button class="btn pri" data-a="cutgo" title="Zuschneiden (Eingabe)" ${any&&n?'':'disabled'}>Zuschneiden</button></div>`}
-function cutDraw(k){
- const v=$('#cv'),[w,h]=pageSize(at(S.page)),c=cutMm(),x=c.l,y=c.t,[a,b]=cutSize(),s=5/k,any=cutAny(),R=st=>`<rect x="${x}" y="${y}" width="${a}" height="${b}" fill="none" vector-effect="non-scaling-stroke" ${st}/>`;S.ck=k;
- v.innerHTML=`<path class="cutoff" d="M0 0h${w}v${h}h${-w}zM${x} ${y}v${b}h${a}v${-b}z"/>${R('stroke="#fff" stroke-width="4"')+R('stroke="var(--mark)" stroke-width="2"')}${CUTH.map(([i,j])=>`<rect x="${x+(i+1)*a/2-s}" y="${y+(j+1)*b/2-s}" width="${2*s}" height="${2*s}" fill="#fff" vector-effect="non-scaling-stroke" stroke="var(--mark)" stroke-width="1.5"/>`).join('')}`}
+ const b=(a,t,on)=>`<button class="btn" data-a="${a}" ${on?'':'disabled'}>${t}</button>`;
+ return`<div class="head">${btn('back','back','Zur Werkzeugliste (Esc)')}<span class="tile tm">${ic('crop')}</span><h2>Rand abschneiden</h2></div>
+ <div class="seg mswitch" role="group" aria-label="Rahmen">${[[0,'Jede Seite einzeln'],[1,'Alle gleich']].map(([k,t])=>`<button data-a="cutsame:${k}" class="${+S.csame==k?'on':''}" aria-pressed="${+S.csame==k}">${t}</button>`).join('')}</div>
+ <div class="scroll"><p class="ehint">${any?'Rahmen verschieben oder am Rand ziehen. Daneben beginnt ein neuer.':'Auf der Seite einen Rahmen aufziehen. Was außerhalb liegt, fällt weg.'}</p>
+ ${grp(`${S.csame?'Alle Seiten':'Seite '+(S.page+1)}<button class="reset" data-a="cutall" title="Wieder die ganze Seite" ${any?'':'disabled'}>Zurücksetzen</button>`,`<div class="two">${f('l','Links')}${f('r','Rechts')}${f('t','Oben')}${f('b','Unten')}</div><div class="cutsz"><span>Neue Größe</span><b>${mm(w,h)}</b></div>${odd?`<p class="hint">${odd==1?'Eine Seite hat':odd+' Seiten haben'} ein anderes Format. Dort wird im gleichen Verhältnis abgeschnitten.</p>`:''}`)}
+ ${grp('Weißen Rand finden',`<div class="two">${b('cutfind:0','Diese Seite',!S.csame)}${b('cutfind:1','Alle Seiten',1)}</div><p class="hint">${S.csame?'Nimmt nur weg, was auf allen Seiten weiß ist.':'Mit eigenem Rahmen je Seite.'}</p>`)}
+ ${grp('Seiten mit Rahmen',`<div class="pgs">${S.csame||!n?`<span>${n?'Alle Seiten':'Noch keine'}</span>`:n>24?`<span>${pagesText(p=>cutAny(p))}</span>`:l.map(i=>`<button data-a="show:${S.pages[i].id}" data-id="${S.pages[i].id}" class="${i==S.page?'on':''}" aria-label="Seite ${i+1} zeigen">${i+1}</button>`).join('')}</div>
+ <label class="cutl" for="cutto">Diesen Rahmen auch für Seiten</label><div class="cutr"><input class="f" id="cutto" placeholder="z. B. 1-3, 8" value="${S.cutto||''}" ${any&&!S.csame?'':'disabled'}>${b('cutcopy','Übernehmen',any&&!S.csame)}</div>`)}
+ ${grp('Zuschnitt aufheben',`<div class="two">${b('uncut:0','Diese Seite',here.crop)}${b('uncut:1','Alle Seiten',old)}</div><p class="hint">Holt den ausgeblendeten Rand zurück, auch nach dem Speichern.</p>`)}
+ </div>${msg()}<div class="foot line1 cutf"><p>${n?`Auf ${n} ${n==1?'Seite':'Seiten'} fällt etwas weg.`:'Noch nichts abgeschnitten.'}<br>Der Rand wird ausgeblendet, nicht gelöscht.</p><button class="btn" data-a="cutno" title="Alle Rahmen verwerfen">Abbrechen</button><button class="btn pri" data-a="cutgo" title="Abschneiden (Eingabe)" ${n?'':'disabled'}>Abschneiden</button></div>`}
 const CUTH=[[-1,-1],[0,-1],[1,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0]];
+function cutDraw(k){
+ const v=$('#cv'),[w,h]=pageSize(at(S.page)),c=cutMm(),x=c.l,y=c.t,[a,b]=cutSize(),s=5/k,R=st=>`<rect x="${x}" y="${y}" width="${a}" height="${b}" fill="none" vector-effect="non-scaling-stroke" ${st}/>`;S.ck=k;
+ v.innerHTML=`<path class="cutoff" d="M0 0h${w}v${h}h${-w}zM${x} ${y}v${b}h${a}v${-b}z"/>${R('stroke="#fff" stroke-width="4"')+R('stroke="var(--mark)" stroke-width="2"')}${CUTH.map(([i,j])=>`<rect x="${x+(i+1)*a/2-s}" y="${y+(j+1)*b/2-s}" width="${2*s}" height="${2*s}" fill="#fff" vector-effect="non-scaling-stroke" stroke="var(--mark)" stroke-width="1.5"/>`).join('')}`}
 const cutAt=e=>{const b=$('#sh').getBoundingClientRect(),[w,h]=pageSize(at(S.page));return[(e.clientX-b.left)/b.width*w,(e.clientY-b.top)/b.height*h]};
-/* a handle, else the whole edge, else inside or not. Nothing is cut at first,
-   then the frame is the page itself and a drag inside draws a new one. */
+/* a handle, else the whole edge, else inside or not. Without a frame yet it is
+   the page itself, and a drag inside draws a new one. */
 function cutGrip([x,y]){const c=cutMm(),[a,b]=cutSize(),g=9/S.ck,H=CUTH.find(([i,j])=>Math.hypot(c.l+(i+1)*a/2-x,c.t+(j+1)*b/2-y)<g);if(H)return H;
  const u=x-c.l,v=y-c.t,m=5/S.ck,inx=u>-m&&u<a+m,iny=v>-m&&v<b+m;if(iny&&Math.abs(u)<m)return[-1,0];if(iny&&Math.abs(u-a)<m)return[1,0];if(inx&&Math.abs(v)<m)return[0,-1];if(inx&&Math.abs(v-b)<m)return[0,1];
  return cutAny()&&inx&&iny?'move':null}
-const cutShow=()=>{cutDraw(S.ck);side();status()};
 $('#view').addEventListener('pointerdown',e=>{
  const v=$('#view');if(!cutting()||e.button||S.over||S.print||e.target==v&&e.offsetX>v.clientWidth)return;e.preventDefault();shut();if(document.activeElement?.closest?.('#side'))document.activeElement.blur();
- const p=cutAt(e),g=cutGrip(p),was=S.cut,[w,h]=pageSize(at(S.page)),c0=cutMm(),lim=(v,a,b)=>Math.max(a,Math.min(b,v));let moved=false;
+ const p=cutAt(e),g=cutGrip(p),was=S.cuts,[w,h]=pageSize(at(S.page)),c0=cutMm(),lim=(v,a,b)=>Math.max(a,Math.min(b,v));let moved=false;
  /* a rough cut lands on whole millimetres; finer ones can be typed */
- const put4=(l,t,r,b)=>{const q=Math.round;S.cut={l:q(l)/w,t:q(t)/h,r:q(r)/w,b:q(b)/h}};
+ const put4=(l,t,r,b)=>{const q=Math.round;putCut({l:q(l)/w,t:q(t)/h,r:q(r)/w,b:q(b)/h})};
  const mv=m=>{const q=cutAt(m),dx=q[0]-p[0],dy=q[1]-p[1];if(!moved&&Math.hypot(dx,dy)*S.ck<4)return;moved=true;
   if(g=='move'){const x=lim(dx,-c0.l,c0.r),y=lim(dy,-c0.t,c0.b);put4(c0.l+x,c0.t+y,c0.r-x,c0.b-y)}
   else if(g){const[i,j]=g;put4(i<0?lim(c0.l+dx,0,w-c0.r-CUTMIN):c0.l,j<0?lim(c0.t+dy,0,h-c0.b-CUTMIN):c0.t,i>0?lim(c0.r-dx,0,w-c0.l-CUTMIN):c0.r,j>0?lim(c0.b-dy,0,h-c0.t-CUTMIN):c0.b)}
-  else{const X=[lim(p[0],0,w),lim(q[0],0,w)].sort((a,b)=>a-b),Y=[lim(p[1],0,h),lim(q[1],0,h)].sort((a,b)=>a-b);put4(X[0],Y[0],w-X[1],h-Y[1])}
-  cutShow()};
- const up=()=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);if(!moved||!cutting())return;const[a,b]=cutSize();if(a<CUTMIN-1||b<CUTMIN-1){S.cut=was;cutShow()}};
+  else{const X=[lim(p[0],0,w),lim(q[0],0,w)].sort((a,b)=>a-b),Y=[lim(p[1],0,h),lim(q[1],0,h)].sort((a,b)=>a-b);if(X[1]-X[0]<1||Y[1]-Y[0]<1)return;put4(X[0],Y[0],w-X[1],h-Y[1])}
+  cutDraw(S.ck);side();status()};
+ const up=()=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);if(!moved||!cutting())return;const[a,b]=cutSize(),now=S.cuts;S.cuts=was;cutStep(()=>{if(a>=CUTMIN-1&&b>=CUTMIN-1)S.cuts=now})};
  addEventListener('pointermove',mv);addEventListener('pointerup',up);addEventListener('pointercancel',up)});
 $('#view').addEventListener('pointermove',e=>{if(!cutting()||e.buttons||S.over||!$('#cv'))return;const g=cutGrip(cutAt(e));$('#view').style.cursor=g=='move'?'move':g?g[0]&&g[1]?(g[0]==g[1]?'nwse-resize':'nesw-resize'):g[0]?'ew-resize':'ns-resize':'crosshair'});
-function cutGo(){
- const l=cutPages(),c=cutOff();if(!cutting()||!cutAny()||!l.length)return;const size=mm(...cutSize());step(copyPages());
- S.pages=S.pages.map((p,i)=>{if(!l.includes(i))return p;const[x,y,w,h]=win(p);return{...p,crop:unwin(p,[x+c.l*w,y+c.t*h,w*(1-c.l-c.r),h*(1-c.t-c.b)])}});
- S.cut=null;swapView(()=>{S.tool=null});toast(`${l.length==1?`Seite ${l[0]+1} zugeschnitten: ${size}`:`${l.length} Seiten zugeschnitten`}. Strg+Z macht es rückgängig.`)}
+function cutClear(){S.cuts={};S.cundo=[];S.credo=[];S.cutto='';S.msg=null}
+const CUTA={
+ cutsame:k=>{k=k=='1';if(k==S.csame)return;cutStep(()=>{S.csame=k;if(!k)return;/* the frame in sight, else the first there is, becomes the one for all */
+  const p=cutAny()?at(S.page):S.pages.find(p=>cutAny(p));if(p)putCut(cutOff(p))})},
+ cutall:()=>cutStep(()=>putCut({l:0,r:0,t:0,b:0})),cutstep:(k,d)=>cutStep(()=>setCut(k,Math.round(cutMm()[k])+ +d)),cutfind:k=>cutFind(k=='1'),
+ cutcopy:()=>{const l=[...new Set(parse(S.cutto||''))];if(!l.length||!cutAny()||S.csame)return $('#cutto')?.focus();const c=cutOff();cutStep(()=>{l.forEach(i=>lay1(S.pages[i],c));S.cutto=''})},
+ uncut:k=>{const l=k=='1'?S.pages:[at(S.page)],n=l.filter(p=>p.crop).length;if(!n)return;step(copyPages());S.pages=S.pages.map(p=>l.includes(p)&&p.crop?(({crop,...q})=>q)(p):p);S.cundo=[];S.credo=[];S.msg=null;redraw();say({k:'ok',t:n==1?'Der Rand ist wieder da.':`Auf ${n} Seiten ist der Rand wieder da.`})},
+ cutno:()=>{cutClear();A.back()},
+ cutgo:()=>{const l=cutPages();if(!cutting()||!l.length)return;step(copyPages());S.pages=S.pages.map((p,i)=>l.includes(i)?{...p,crop:cutRect(p,cutOff(p))}:p);const one=S.pages[l[0]];cutClear();S.csame=false;swapView(()=>{S.tool=null});
+  toast(`${l.length==1?`Rand abgeschnitten: Seite ${l[0]+1} ist jetzt ${mm(...pageSize(one))} groß`:`Rand auf ${l.length} Seiten abgeschnitten`}. Strg+Z macht es rückgängig.`)}};
 const photo=([x,y,w,h],n)=>land(0,160,[C.y,C.b,C.c][n%3],[60,150,105][n%3]).replace('x="0" y="0" width="210" height="160"',`x="${x}" y="${y}" width="${w}" height="${h}"`);
 let shots=0;
 /* Every tab is a document with its own pages, history and place. The one in
    front lives in S, the others wait in DOCS. A tab with S.files is not a
    document but a list of files to sort, then merge or open one by one. */
-const OWN=['name','mode','tool','pages','sel','undo','redo','page','sheet','dirty','report','rep','mem','grey','from','cut','book','zoom','fit','w','files','fsel','flast','st'];
-const fresh=o=>({name:'',mode:'view',tool:null,pages:[],sel:new Set(),undo:[],redo:[],page:0,sheet:0,dirty:false,report:null,rep:false,mem:{},grey:false,from:null,cut:null,book:false,zoom:1,fit:false,w:220,files:null,fsel:new Set(),flast:null,st:null,...o});
+const OWN=['name','mode','tool','pages','sel','undo','redo','page','sheet','dirty','report','rep','mem','grey','from','cuts','csame','cundo','credo','book','zoom','fit','w','files','fsel','flast','st'];
+const fresh=o=>({name:'',mode:'view',tool:null,pages:[],sel:new Set(),undo:[],redo:[],page:0,sheet:0,dirty:false,report:null,rep:false,mem:{},grey:false,from:null,cuts:{},csame:false,cundo:[],credo:[],book:false,zoom:1,fit:false,w:220,files:null,fsel:new Set(),flast:null,st:null,...o});
 S.name='Stadtgarten_Programm.pdf';S.files=null;S.st=null;S.ask=null;S.job=null;S.fsel=new Set();S.flast=null;
 const DOCS=[{},fresh({name:'Visitenkarten_Bogen.pdf',pages:[7,8].map(i=>mk(i))})];
 const park=()=>{commit();if(S.halt){S.halt();toast('Umwandeln abgebrochen')}quiet();if(S.mode=='start')return;S.mem[key()]={zoom:S.zoom,w:S.w,fit:S.fit,top:$('#view').scrollTop,left:$('#view').scrollLeft};if(DOCS[S.tab])DOCS[S.tab]=Object.fromEntries(OWN.map(k=>[k,S[k]]))};
@@ -1165,6 +1200,8 @@ function stage(){
  const here=editing()&&!empty()?at(S.page).id:0;if(here!=S.ep){const c=commit();S.ep=here;S.es=[];S.adding=null;S.crop=false;if(c)chrome();if(here)side()}
  if(!here&&!cutting())$('#view').style.cursor='';
  if(S.mode=='layout'&&!empty()&&fromPage())side();
+ /* the column speaks of the page in sight */
+ const cp=cutting()?at(S.page).id:0;if(cp!=S.cp){S.cp=cp;if(cp){S.msg=null;side()}}
  seek();Q.live=true;const v=$('#view'),top=v.scrollTop,left=v.scrollLeft;geo=null;
  if(S.st){v.innerHTML=stateView();return}
  if(empty()){v.innerHTML=`<div class="start mid"><div class="blank"><svg class="cm" viewBox="0 0 412 492" fill="none" stroke="currentColor"><path d="M44 0v18M368 0v18M44 474v18M368 474v18M0 44h18M0 448h18M394 44h18M394 448h18M206 1v18M197 10h18M206 473v18M197 482h18"/><circle cx="206" cy="10" r="5.500"/><circle cx="206" cy="482" r="5.500"/></svg><div><div class="inks">${['c','m','y','k'].map(k=>`<span class="tile t${k}"></span>`).join('')}</div><h2>Datei hier ablegen</h2><p>PDF, Bilder, Office- und PostScript-Dateien</p><button class="btn pri" data-a="jump:view">Datei öffnen …</button></div></div></div>`;return}
@@ -1213,7 +1250,7 @@ function status(){
     nothing but sheets. Below, page and zoom are the same everywhere. */
  document.querySelectorAll('.pgs button').forEach(b=>b.classList.toggle('on',b.dataset.id==at(S.page).id));
  const own=g?'':S.mode=='layout'?btn('rulers','ruler','Lineale (Strg+R)',S.lrul)+'<hr>'+btn('lv:page','one',bk?'Einzelne Seite zeigen (hier nicht verfügbar)':'Einzelne Seite zeigen',!bk&&!onSheet(),bk)+btn('lv:sheet','grid',F.nup||bk?'Druckbogen zeigen':'Druckbogen zeigen (N-Up ist aus)',bk||onSheet(),!bk&&!F.nup)
-  :btn(editing()?'back':'tool:edit','text','Text und Objekte bearbeiten',editing(),e)+btn('rulers','ruler','Lineale (Strg+R)',S.rulers&&!e,e)+btn(cutting()?'back':'tool:cut','crop','Grob zuschneiden',cutting(),e);
+  :btn(editing()?'back':'tool:edit','text','Text und Objekte bearbeiten',editing(),e)+btn('rulers','ruler','Lineale (Strg+R)',S.rulers&&!e,e)+btn(cutting()?'back':'tool:cut','crop','Rand abschneiden',cutting(),e);
  ra.innerHTML=own+`<span class="grow"></span>${btn('go:-1','up',fm?'Vorherige Dateien':g?'Vorherige Seiten':'Vorherige Seite')}${g?'<output class="rng" id="pgno" aria-label="Angezeigte Seiten"></output>':`<input type="text" id="pgno" aria-label="Seite" ${e?'disabled':''}>`}<small>von ${e?0:n}</small>${btn('go:1','down',fm?'Nächste Dateien':g?'Nächste Seiten':'Nächste Seite')}<hr>`+(g?`<span>&nbsp;</span>${btn('thumb:30','plus','Vorschaubilder vergrößern')}${btn('thumb:-30','minus','Vorschaubilder verkleinern')}${btn('fit','fitall',S.fit?'Vorherige Größe':fm?'Alle Dateien zeigen':'Alle Seiten zeigen',S.fit)}`
   :`${btn('zoom:+','plus','Vergrößern',0,e)}<span id="pct"></span>${btn('zoom:-','minus','Verkleinern',0,e)}<button class="t" data-a="zoom:real" title="Originalgröße (Strg+1)" ${e?'disabled':''}>1:1</button>`);pct();pos();
 }
@@ -1286,7 +1323,7 @@ const put=(k,v)=>{if(!EDGE.includes(k))v=Math.max(['copies','cols','rows','size'
  if(F.eq&&EDGE.includes(k))EDGE.forEach(e=>F[e]=v);if(k=='bw'||k=='bh')F.bfmt='Benutzerdefiniert';if(k=='tw'||k=='th')F.tfmt='Benutzerdefiniert';if((k=='bw'||k=='bh')&&F.tfmt[0]=='A'&&F.tfmt[1]=='b'){F.tw=F.bw-6;F.th=F.bh-6}};
 const fmt=k=>{if(k=='bfmt'&&F.bfmt!='Benutzerdefiniert'){[F.bw,F.bh]=F.bfmt[0]=='U'?PAPER['Wie Vorlage']:piece();if(F.tfmt[1]=='b'){F.tw=F.bw-6;F.th=F.bh-6}}if(k=='tfmt'&&F.tfmt!='Benutzerdefiniert')[F.tw,F.th]=PAPER[F.tfmt]||[F.bw-6,F.bh-6];if(k=='eq'&&F.eq)EDGE.forEach(e=>F[e]=F.ml)};
 const A={
- fopen:()=>findOpen(),findx:()=>findClose(),hit:d=>{const n=Q.hits.length;if(!n)return;Q.i=(Q.i+ +d+n)%n;Q.from=Q.hits[Q.i].n;toHit();$('#fq').focus()},
+ findocr:()=>{findClose();if(S.mode!='view')A.mode('view');A.tool('scan')},fopen:()=>findOpen(),findx:()=>findClose(),hit:d=>{const n=Q.hits.length;if(!n)return;Q.i=(Q.i+ +d+n)%n;Q.from=Q.hits[Q.i].n;toHit();$('#fq').focus()},
  nop:()=>{},e:(k,v,ev)=>E[k](v,ev),book:k=>swapView(()=>{S.book=k=='1'}),bookreset:()=>{Object.assign(F,{bpaper:AUTO,bq:true,booknorm:true});all()},nup:()=>{F.nup=!F.nup;S.lv='sheet';all()},lv:k=>{S.lv=k;stage();status()},thumb:d=>{const w=parseInt($('#view .grid').style.getPropertyValue('--w')),n=seen()[0];S.fit=false;S.w=Math.max(MINW,Math.min(340,w+ +d));stage();$('#view').scrollTop=n?cards()[n]:0;status()},
  fit:()=>{const v=$('#view');if(S.fit=!S.fit)S.before=v.scrollTop;stage();v.scrollTop=S.fit?0:S.before;status()},
  cfg:k=>{if(!S.cfg)return cfgOpen(k);S.cfg.sec=k;cfgBody()},cfgx:()=>cfgClose(),cfgok:()=>cfgSave(),cfgadd:()=>cfgAdd(),icc:()=>iccAsk(),cfgs:(k,d)=>setG(k,(S.cfg.d[k]??S.cfg[k])+ +d),cfgdel:i=>{const n=S.cfg.d.own[i].n;S.cfg.d.own.splice(i,1);S.cfg.d.off=S.cfg.d.off.filter(x=>x!=n);cfgBody(1)},
@@ -1297,7 +1334,7 @@ const A={
   /* a view of the first document, if a list of files or nothing is in front */
   if(S.tab<0||!DOCS.length){DOCS.splice(0,9,fresh({name:'Stadtgarten_Programm.pdf',pages:D.slice(0,12).map((_,i)=>mk(i))}));S.tab=0;Object.assign(S,DOCS[0])}else if(S.files||S.st){let i=DOCS.findIndex((d,i)=>i!=S.tab&&!d.files&&!d.st);if(i<0){addDocs([{name:'Stadtgarten_Programm.pdf',pages:D.slice(0,12).map((_,i)=>mk(i))}],0);i=0}else{park();front(i)}}else if(S.mode=='start')Object.assign(S,DOCS[S.tab]);
   S.print=k=='print';if(k!='print')swapView(()=>{S.mode=k;S.tool=null});else{if(S.mode=='start')S.mode='view';all()}},
- mode:k=>swapView(()=>{S.mode=k;S.tool=null}),tool:k=>{if(empty())return;if(k=='cut'){S.cut=null;F.cutto='one';F.cutr=''}swapView(()=>{S.tool=k})},cutgo:()=>cutGo(),cutall:()=>{S.cut=null;redraw()},cutstep:(k,d)=>{setCut(k,Math.round(cutMm()[k])+ +d);redraw()},back:()=>swapView(()=>{S.tool=null}),
+ mode:k=>swapView(()=>{S.mode=k;S.tool=null}),tool:k=>{if(empty())return;if(k=='cut')S.msg=null;swapView(()=>{S.tool=k})},...CUTA,back:()=>{const n=cutting()&&cutPages().length;swapView(()=>{S.tool=null});if(n)toast(n==1?'Der Rahmen bleibt gemerkt, abgeschnitten ist noch nichts.':'Die Rahmen bleiben gemerkt, abgeschnitten ist noch nichts.')},
  theme:k=>{S.theme=k;S.over=false;if(isFiles()&&!S.files){S.mode='view';return openFiles()}all()},over:()=>{S.over=true;all()},
  main:()=>{const p=$('#pop'),open=!p.hidden&&p.dataset.m=='main';shut();if(open)return;p.dataset.m='main';p.className='menu big';p.style.left='8px';p.style.top=$('#title').offsetHeight+2+'px';p.hidden=false;$('.mainmenu').classList.add('on');A.gm(S.gm)},
  gm:m=>{S.gm=m;$('#pop').innerHTML=`<div class="gl">${['Datei','Einstellungen','Hilfe'].map(x=>`<button data-a="gm:${x}" class="${x==m?'on':''}">${x}${ic('right')}</button>`).join('')}</div><div class="gr">${items(m)}</div>`},acc:k=>{S.acc=k;all()},tab:i=>{if(+i==S.tab)return;park();front(+i)},close:i=>{i=+i;if(i==S.tab)commit();docAt(i).dirty?leave(i,()=>closeTab(S.tab)):closeTab(i)},f:k=>FA[k](),fcard:(id,_,e)=>{id=+id;if(S.msg?.k=='busy')return;const l=S.files,i=l.findIndex(f=>f.id==id),a=l.findIndex(f=>f.id==S.flast);if(e.shiftKey&&a>=0)l.slice(Math.min(a,i),Math.max(a,i)+1).forEach(f=>S.fsel.add(f.id));else{if(e.ctrlKey||e.metaKey)S.fsel.has(id)?S.fsel.delete(id):S.fsel.add(id);else S.fsel=new Set([id]);S.flast=id}side();stage();status()},rulers:()=>{if(S.mode=='layout')S.lrul=!S.lrul;else S.rulers=!S.rulers;all()},
@@ -1338,7 +1375,7 @@ const A={
   p.innerHTML=`<b>${S.sel.size?'Auswahl':'Dokument'} in einzelne Dateien</b><div class="r"><label for="f-split">Seiten pro Datei</label><input class="f" id="f-split" data-f="split" value="${S.split}"></div><p id="parts"></p><button class="btn pri wide" data-a="demo">Zielordner wählen …</button>`;
   p.style.left=q.left-a.left+8+'px';p.style.top=Math.min(q.bottom-a.top+4,a.height-p.offsetHeight-8)+'px';parts();$('#f-split').select()},
  blank:()=>insert([mk(-1)]),
- undo:()=>{if(isFiles())return fswap(S.undo,S.redo);if(S.ed?.hist.length)return back1('hist','fut');commit();swap(S.undo,S.redo)},redo:()=>{if(isFiles())return fswap(S.redo,S.undo);if(S.ed?.fut.length)return back1('fut','hist');if(commit())return redraw();swap(S.redo,S.undo)},save:()=>{if(isFiles()||empty())return;commit();if(S.fail=='save'){S.fail=null;return saveBad()}S.dirty=false;all();toast('Gespeichert')},
+ undo:()=>{if(cutting()&&S.cundo.length)return cutBack(S.cundo,S.credo);S.credo=[];if(isFiles())return fswap(S.undo,S.redo);if(S.ed?.hist.length)return back1('hist','fut');commit();swap(S.undo,S.redo)},redo:()=>{if(cutting()&&S.credo.length)return cutBack(S.credo,S.cundo);if(isFiles())return fswap(S.redo,S.undo);if(S.ed?.fut.length)return back1('fut','hist');if(commit())return redraw();swap(S.redo,S.undo)},save:()=>{if(isFiles()||empty())return;commit();if(S.fail=='save'){S.fail=null;return saveBad()}S.dirty=false;all();toast('Gespeichert')},
  print:()=>{if(isFiles())return;commit();S.print=true;S.pp=0;all()},closeprint:()=>{if(S.job?.k=='busy')return;S.job=null;S.print=false;all()},doprint:()=>sendJob(),jobstop:()=>{clearInterval(press);job({k:'info',t:'Abgebrochen. Es wurde nichts gedruckt.'})},jobhush:()=>job(null),pp:d=>{S.pp+= +d;print()},
  menu:(m,_,e)=>{const p=$('#pop'),b=e.target.closest('button'),r=b.getBoundingClientRect(),a=$('#app').getBoundingClientRect();if(!p.hidden&&p.dataset.m==m){p.hidden=true;return}p.dataset.m=m;p.className='menu';p.innerHTML=items(m);p.style.left=r.left-a.left+'px';p.style.top=r.bottom-a.top+4+'px';p.hidden=false}};
 addEventListener('click',e=>{const b=e.target.closest('[data-a]'),m=/^(menu:|main|gm:)/.test(b?.dataset.a||'');
@@ -1346,18 +1383,18 @@ addEventListener('click',e=>{const b=e.target.closest('[data-a]'),m=/^(menu:|mai
  if(!b&&isFiles()&&S.fsel.size&&S.msg?.k!='busy'&&!S.over&&e.target.closest('#view'))return FA.none();
  if(!b&&S.mode=='manage'&&!S.grey&&S.sel.size&&!S.over&&e.target.closest('#view'))return A.pick('none');if(!b||b.disabled)return;const[a,x,y]=b.dataset.a.split(':');if(S.ed&&!['e','demo','undo','redo','rulers','zoom','main','gm'].includes(a)&&commit())redraw();A[a](x,y,e)});
 addEventListener('mouseover',e=>{const b=e.target.closest?.('.gl button');if(b&&!b.classList.contains('on'))A.gm(b.dataset.a.slice(3))});
-addEventListener('change',e=>{if(e.target.id=='try'){const k=e.target.value;if(k){plain();SIT[k][1]()}return}if(e.target.id=='pw')return;if(e.target.closest('#set'))return cfgInput(e.target);const t=e.target,k=t.dataset.f,x=t.dataset.e;if(t.dataset.cut){const v=parseFloat(t.value.replace(',','.'));if(!isNaN(v))setCut(t.dataset.cut,v);side();stage();status();document.getElementById(t.id)?.focus();return}
+addEventListener('change',e=>{if(e.target.id=='try'){const k=e.target.value;if(k){plain();SIT[k][1]()}return}if(e.target.id=='pw')return;if(e.target.closest('#set'))return cfgInput(e.target);const t=e.target,k=t.dataset.f,x=t.dataset.e;if(t.dataset.cut){const v=parseFloat(t.value.replace(',','.'));const id=t.id;cutStep(()=>{if(!isNaN(v))setCut(t.dataset.cut,v)});document.getElementById(id)?.focus();return}
  if(x){if(x=='fam'){if(FONTS.includes(t.value))style('fam',t.value)}else{const v=parseFloat(t.value.replace(',','.'));isNaN(v)?side():setNum(x,v)}document.getElementById(t.id)?.focus();return}
  if(t.dataset.pages){const n=parse(t.value);if(n.length||!t.value.trim())setPages(t.dataset.pages,n);side();stage();status();return}
  if(t.id=='pgno'){A.go((parseInt(t.value)||1)-1-(isBook()?S.sheet:S.page));return}if(!k)return;
  if(k=='nth'||k=='split')return;
  if(k=='fpick'){const n=parse(t.value,S.files.length);S.fsel=new Set(n.map(i=>S.files[i].id));side();stage();status();if(n.length){const[a,b]=seen(),k=Math.min(...n);if(k<a||k>b)moveTo(cards()[k])}return}
  if(k=='pick'){const n=parse(t.value);if(n.length)S.sel=new Set(n.map(i=>S.pages[i].id));side();stage();status();if(n.length){const[a,b]=seen(),k=Math.min(...n);if(k<a||k>b)moveTo(cards()[k])}return}
- if(t.dataset.n){const v=parseFloat(t.value.replace(',','.'));if(isNaN(v)){t.value=F[k];return}put(k,v)}else{F[k]=t.type=='checkbox'?t.checked:t.value;fmt(k)}if(k=='range')S.pp=0;if(k=='rng')F.range='rng';if(k=='cutr')F.cutto='rng';
+ if(t.dataset.n){const v=parseFloat(t.value.replace(',','.'));if(isNaN(v)){t.value=F[k];return}put(k,v)}else{F[k]=t.type=='checkbox'?t.checked:t.value;fmt(k)}if(k=='range')S.pp=0;if(k=='rng')F.range='rng';
  if(S.print)print();else{side();stage();status()}document.getElementById(t.id)?.focus()});
 addEventListener('input',e=>{const u=e.target;if(u.closest('#set')){if(u.id=='g-nn'){S.cfg.nn=u.value;$('#adde').textContent='';$('[data-a="cfgadd"]').disabled=!u.value.trim()}else if(u.dataset.n&&u.dataset.g in S.cfg.d)cfgFoot(u.value.trim()!=S.cfg.d[u.dataset.g]);return}if(u.dataset?.u!=null)u.closest('.sl').previousElementSibling.lastChild.textContent=u.value.replace('.',',')+u.dataset.u;
  if(e.target.id=='f-split')parts()});
-addEventListener('input',e=>{if(e.target.id=='fq')findType(e.target.value)});
+addEventListener('input',e=>{if(e.target.id=='cutto')S.cutto=e.target.value;if(e.target.id=='fq')findType(e.target.value)});
 /* an empty field that is left folds up again; one with a text stays */
 addEventListener('focusout',e=>{if(e.target.id=='fq'&&!Q.moving&&!Q.q.trim()&&!findBox.contains(e.relatedTarget)&&document.hasFocus())setTimeout(()=>{if(finding()&&!findBox.contains(document.activeElement)&&!Q.q.trim())findClose()},150)});
 let turned=0;
@@ -1396,7 +1433,7 @@ addEventListener('keydown',e=>{if(isFiles()&&!S.over){const k=e.key.toLowerCase(
   if(e.target.tagName=='INPUT'){if(k=='enter'){e.preventDefault();e.target.blur()}return}if(c&&k=='p'){e.preventDefault();return}if(busy)return;
   const go=c?{a:FA.all,d:FA.none,c:FA.copy,x:FA.cut,v:FA.paste,z:e.shiftKey?A.redo:A.undo,y:A.redo}[k]:k=='delete'||k=='backspace'?FA.del:k==' '&&e.target.matches('.card')?()=>e.target.click():k=='enter'&&e.target.tagName!='BUTTON'?FA.merge:null;if(go){e.preventDefault();go()}return}
  if(editing()&&!S.print&&!S.over&&editKey(e))return;
- if(cutting()&&!S.print&&!S.over&&e.key=='Enter'&&e.target.tagName!='BUTTON'&&e.target.id!='pgno'){e.preventDefault();if(e.target.tagName=='INPUT')e.target.dispatchEvent(new Event('change',{bubbles:true}));return cutGo()}
+ if(cutting()&&!S.print&&!S.over&&e.key=='Enter'&&e.target.tagName!='BUTTON'&&e.target.id!='pgno'){e.preventDefault();if(e.target.tagName=='INPUT')e.target.dispatchEvent(new Event('change',{bubbles:true}));return e.target.id=='cutto'?A.cutcopy():A.cutgo()}
  if(e.key=='Enter'&&e.target.dataset?.pages){e.preventDefault();return e.target.blur()}
  /* the picked pages are out of sight here, so no key may touch them */
  if(S.mode=='manage'&&S.grey&&!S.print&&!S.over&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)){const k=e.key.toLowerCase();
@@ -1419,7 +1456,7 @@ addEventListener('dragend',()=>{drag=null;document.querySelectorAll('.drop').for
 $('#view').addEventListener('scroll',()=>{rule();pos()});
 addEventListener('resize',()=>{if(S.over)return fitOver();stage();status()});
 /* #dark,layout or #light,tool=check opens a given state directly */
-for(const h of location.hash.slice(1).split(',')){if(['start','view','manage','layout'].includes(h))S.mode=h;if(h=='files')setTimeout(()=>A.jump('files'));if(h=='print')S.print=true;if(h.startsWith('set='))setTimeout(()=>{S.over=false;all();cfgOpen(h.slice(4))});if(h.startsWith('sit='))setTimeout(()=>{plain();SIT[h.slice(4)][1]()});if(['light','dark'].includes(h)){S.theme=h;S.over=false}if(['folio','orange','green','mono'].includes(h))S.acc=h;if(h.startsWith('tool='))S.tool=h.slice(5);if(h=='grey')S.grey=true;if(h=='book')S.book=true;if(h=='edit')S.tool='edit';if(h=='cut')S.tool='cut';if(h.startsWith('cut=')){const[l,t,r,b]=h.slice(4).split('-').map(v=>v/100);S.tool='cut';S.cut={l,t,r,b}}if(h=='report'){S.tool='check';S.rep=true;S.report=inspect()}if(/^p\d+$/.test(h))S.page=h.slice(1)-1;if(h=='none')S.sel=new Set();if(h=='sel')S.sel=new Set([2,3]);if(h=='nup')F.nup=true;if(h=='one')S.over=false;if(h.startsWith('find='))setTimeout(()=>{findOpen();findType(decodeURIComponent(h.slice(5)))});if(h=='main')setTimeout(()=>A.main());if(['bleed','trim'].includes(h))S.box=h}
+for(const h of location.hash.slice(1).split(',')){if(['start','view','manage','layout'].includes(h))S.mode=h;if(h=='files')setTimeout(()=>A.jump('files'));if(h=='print')S.print=true;if(h.startsWith('set='))setTimeout(()=>{S.over=false;all();cfgOpen(h.slice(4))});if(h.startsWith('sit='))setTimeout(()=>{plain();SIT[h.slice(4)][1]()});if(['light','dark'].includes(h)){S.theme=h;S.over=false}if(['folio','orange','green','mono'].includes(h))S.acc=h;if(h.startsWith('tool='))S.tool=h.slice(5);if(h=='grey')S.grey=true;if(h=='book')S.book=true;if(h=='edit')S.tool='edit';if(h=='cut')S.tool='cut';if(h.startsWith('cut=')){const[l,t,r,b]=h.slice(4).split('-').map(v=>v/100);S.tool='cut';putCut({l,t,r,b})}if(h=='report'){S.tool='check';S.rep=true;S.report=inspect()}if(/^p\d+$/.test(h))S.page=h.slice(1)-1;if(h=='none')S.sel=new Set();if(h=='sel')S.sel=new Set([2,3]);if(h=='nup')F.nup=true;if(h=='one')S.over=false;if(h.startsWith('find='))setTimeout(()=>{findOpen();findType(decodeURIComponent(h.slice(5)))});if(h=='main')setTimeout(()=>A.main());if(['bleed','trim'].includes(h))S.box=h}
 all();
 }
 </script>
