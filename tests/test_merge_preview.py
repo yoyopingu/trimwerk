@@ -266,6 +266,7 @@ def test_merge_keeps_form_fields_from_each_document():
 
 
 def test_merge_refuses_ambiguous_form_field_names():
+    from unittest.mock import patch
     import pikepdf
     from reportlab.pdfgen import canvas
     from tools.viewer.panel import PageViewerPanel
@@ -292,8 +293,13 @@ def test_merge_refuses_ambiguous_form_field_names():
         try:
             viewer.show_merge_tab(paths)
             widget = viewer.tabs.currentWidget()
-            widget._confirm()
-            assert _wait_for(lambda: 'customer' in viewer._viewer_info.text(), timeout=10.0)
+            # The reason is also shown in a message box, which would wait for a
+            # click nobody makes here.
+            with patch('tools.viewer.panel.QMessageBox.warning') as box:
+                widget._confirm()
+                assert _wait_for(lambda: box.called, timeout=10.0)
+            assert 'customer' in box.call_args.args[2], box.call_args
+            assert 'customer' in viewer._viewer_info.text()
             assert isinstance(viewer.tabs.currentWidget(), MergeOrderWidget)
             assert not widget._busy
             assert all(os.path.exists(path) for path in paths)
