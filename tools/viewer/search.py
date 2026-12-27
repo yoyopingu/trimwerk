@@ -28,11 +28,12 @@ class _SearchEdit(QLineEdit):
     closed = pyqtSignal()
     focus_changed = pyqtSignal(bool)
 
-    _OWN = (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Escape)
+    _OWN = (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Escape,
+            Qt.Key.Key_Up, Qt.Key.Key_Down)
 
     def event(self, event):
         # An open tool runs on Enter wherever the focus is. Here it means the
-        # next place.
+        # next page with a match, as the arrow down does.
         if event.type() == QEvent.Type.ShortcutOverride and event.key() in self._OWN:
             event.accept()
             return True
@@ -42,7 +43,8 @@ class _SearchEdit(QLineEdit):
         if event.key() == Qt.Key.Key_Escape:
             self.closed.emit()
         elif event.key() in self._OWN:
-            back = event.modifiers() & Qt.KeyboardModifier.ShiftModifier
+            back = (event.key() == Qt.Key.Key_Up or event.key() != Qt.Key.Key_Down
+                    and event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
             self.step.emit(-1 if back else 1)
         else:
             super().keyPressEvent(event)
@@ -64,7 +66,7 @@ class SearchField(QWidget):
     closed = pyqtSignal()
     step = pyqtSignal(int)
 
-    FOLDED, NARROW, WIDE = 34, 210, 340
+    FOLDED, NARROW, WIDE = 34, 250, 340
 
     def __init__(self):
         super().__init__()
@@ -84,8 +86,8 @@ class SearchField(QWidget):
         self.edit.setMinimumWidth(30)
         self.count = QLabel()
         self.count.setObjectName("searchCount")
-        self.previous = self._button("up", tr("Vorheriger Treffer  (Umschalt+Eingabe)"))
-        self.next = self._button("down", tr("Nächster Treffer  (Eingabe)"))
+        self.previous = self._button("up", tr("Vorherige Seite mit Treffern  (↑)"))
+        self.next = self._button("down", tr("Nächste Seite mit Treffern  (↓)"))
         self.cross = self._button("x", tr("Suche schließen  (Esc)"))
         row.addWidget(self.sign)
         row.addWidget(self.edit, 1)
@@ -157,9 +159,11 @@ class SearchField(QWidget):
         self.style().unpolish(self)
         self.style().polish(self)
 
-    def show_count(self, text, found):
-        """`found`: whether there is something to step through; None without a search."""
+    def show_count(self, text, found, pages=""):
+        """`found`: whether there is something to step through; None without a search.
+        `pages`: which pages that is, to read under the pointer."""
         self.count.setText(text)
+        self.count.setToolTip(pages)
         bad = found is False and bool(text)
         if self.count.property("bad") != bad:
             self.count.setProperty("bad", bad)
@@ -261,9 +265,9 @@ class DocumentSearch(QObject):
         self._model = None
         self._sources = ()
         self._found = {}            # position -> places
-        self._places = []           # (position, number), in the order of the pages
+        self._pages = []            # the positions with a match, in their order
         self._unread = []
-        self.current = None
+        self.current = None         # (position, number of the place on it)
 
     # ── running it ───────────────────────────────────────────────────────────
 
@@ -310,15 +314,14 @@ class DocumentSearch(QObject):
                     self._found[position] = places
                 if unreadable:
                     self._unread.append(position)
-            self._places = [(position, number) for position in sorted(self._found)
-                            for number in range(len(self._found[position]))]
+            self._pages = sorted(self._found)
             led = self._leading and self.current is None
-            if before in self._places:
-                self.current = before
-            elif self.current is None and self._places:
+            if before is not None and before[0] in self._found:
+                self.current = before[0], 0
+            elif self.current is None and self._pages:
                 # The pages come in this order, so this is the next one from here.
-                self.current = next((place for place in self._places if place[0] >= first),
-                                    self._places[0])
+                self.current = next((page for page in self._pages if page >= first),
+                                    self._pages[0]), 0
             self._show()
             if led and self.current is not None:
                 self._leading = False
@@ -328,7 +331,7 @@ class DocumentSearch(QObject):
             if not alive():
                 return
             self._running, self._job = False, None
-            if go and not self._places:
+            if go and not self._pages:
                 self.host.show_found(first, None)
             self._show()
 
@@ -381,13 +384,15 @@ class DocumentSearch(QObject):
             self._show()
 
     def step(self, direction):
+        """To the next page with a match, not to the next match: all of a page are
+        marked at once, and a word that is on it twenty times held one up there."""
         if self._typing.isActive():         # Enter before the typing has settled
             self.search(go=True)
             return
-        if not self._places:
+        if not self._pages:
             return
-        index = self._places.index(self.current) if self.current in self._places else 0
-        self.current = self._places[(index + direction) % len(self._places)]
+        index = self._pages.index(self.current[0])
+        self.current = self._pages[(index + direction) % len(self._pages)], 0
         self._show()
         self._go()
 
@@ -406,12 +411,15 @@ class DocumentSearch(QObject):
             self.close(room=0)
 
     def _show(self):
-        total = len(self._places)
+        total = len(self._pages)
         if self._model is None or not wanted_text(self.field.edit.text()):
             self.field.show_count("", None)
         elif total:
-            self.field.show_count(tr("{p0} von {p1}").format(
-                p0=self._places.index(self.current) + 1, p1=total), True)
+            text = tr("{p0} von {p1} Seiten") if total > 1 else tr("{p0} von {p1} Seite")
+            self.field.show_count(
+                text.format(p0=self._pages.index(self.current[0]) + 1, p1=total), True,
+                tr("Treffer auf Seite {p0}").format(
+                    p0=_positions_to_str([position + 1 for position in self._pages])))
         else:
             self.field.show_count("" if self._running else tr("Kein Treffer"), False)
         if self._found:

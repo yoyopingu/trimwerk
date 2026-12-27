@@ -281,7 +281,8 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   it with its places; the job is owned by the viewer panel. A view that shows pages
   marks what is found with `SearchMarks` / `paint_marks` and is led to it by
   `show_place(position, box)` and asked by `shown_position()`. Marks are for the
-  screen: never in the print preview. The field takes Enter and Escape for itself
+  screen: never in the print preview. Stepping goes from page to page, not from
+  match to match. The field takes Enter, Escape, Up and Down for itself
   (`ShortcutOverride`), or Enter would run the open tool.
 - Places of letters come from `region.shown_matrix()`, never from the height of the
   page: a page with a CropBox or a `/Rotate` had them beside the text.

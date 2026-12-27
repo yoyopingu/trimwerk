@@ -118,7 +118,7 @@ def test_the_field_leads_through_the_places_and_never_runs_a_tool():
         _spin(15)
         assert field.is_open and field.geometry().right() == edge
         _type(win, "page")
-        assert field.count.text() == "3 von 5", field.count.text()
+        assert field.count.text() == "3 von 5 Seiten", field.count.text()
         assert single._current == 2, "the search begins at the page in sight"
         QTest.keyClick(field.edit, Qt.Key.Key_Return)
         assert single._current == 3 and field.count.text().startswith("4 ")
@@ -141,6 +141,59 @@ def test_the_field_leads_through_the_places_and_never_runs_a_tool():
         # What was typed is still there the next time.
         viewer.open_search()
         assert field.edit.text() == "pagex"
+    finally:
+        _shut(win)
+
+
+def test_the_arrows_go_through_the_pages_with_a_match_only():
+    path = os.path.join(_TMP, "search_pages.pdf")
+    with pikepdf.open(FX["normal"]) as doc:
+        font = doc.make_indirect(pikepdf.Dictionary(
+            Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica))
+        for index, word in enumerate(("other", "folio", "other", "folio", "folio")):
+            page = doc.pages[index]
+            page.Resources = pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=font))
+            page.Contents = doc.make_stream("\n".join(
+                f"BT /F1 20 Tf 60 {700 - 60 * line} Td ({word}) Tj ET"
+                for line in range(3)).encode())
+        doc.save(path)
+    win = _window()
+    try:
+        viewer = win.viewer
+        viewer.open_file(path)
+        _spin(10)
+        single = viewer.tabs.currentWidget().single
+        viewer.open_search()
+        field = _type(win, "folio")
+        assert field.count.text() == "1 von 3 Seiten" and single._current == 1
+        assert field.count.toolTip().endswith(" 2, 4-5"), field.count.toolTip()
+        assert len(single._view.search_marks()) == 3, "all places of the page are marked"
+        seen = []
+        for key in (Qt.Key.Key_Down, Qt.Key.Key_Down, Qt.Key.Key_Down, Qt.Key.Key_Up):
+            QTest.keyClick(field.edit, key)
+            seen.append(single._current)
+        assert seen == [3, 4, 1, 4], seen
+        field.previous.click()
+        assert single._current == 3 and field.count.text() == "2 von 3 Seiten"
+        field.next.click()
+        viewer._search_step(-1)
+        assert single._current == 3 and field.edit.hasFocus()
+        # Sideways the arrows still belong to the text.
+        QTest.keyClick(field.edit, Qt.Key.Key_Left)
+        assert field.edit.cursorPosition() == 4 and single._current == 3
+        # The page manager is led to the same pages, and nothing gets selected.
+        viewer._manage_btn.click()
+        field.edit.setFocus()
+        _spin(5)
+        QTest.keyClick(field.edit, Qt.Key.Key_Down)
+        assert viewer.search.current[0] == 4
+        assert not viewer.tabs.currentWidget().model.selected
+        # All of it can be read where the toolbar has little room.
+        field.setFixedWidth(field.NARROW)
+        _spin(3)
+        assert field.count.width() >= field.count.sizeHint().width()
+        assert field.edit.width() >= 30
+        field.grab().save(os.environ.get("FOLIO_SHOT", os.path.join(_TMP, "field.png")))
     finally:
         _shut(win)
 
@@ -169,7 +222,7 @@ def test_the_search_is_about_the_pages_as_they_are_arranged():
         tab.model.order = tab.model.order[::-1]
         viewer.open_search()
         field = _type(win, "page 5")
-        assert field.count.text() == "1 von 1" and viewer.search.current[0] == 0
+        assert field.count.text() == "1 von 1 Seite" and viewer.search.current[0] == 0
         # Moved while the search is open: found again, where it is now.
         tab.model.order = tab.model.order[::-1]
         AppState.get().history_changed.emit()

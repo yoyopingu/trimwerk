@@ -517,7 +517,10 @@ preview and in Layout alike:
 
 Click the magnifying glass in the toolbar or press **Ctrl+F**. Every place is
 marked, in the viewer as well as in the page manager, greyscale and layout.
-**Enter** or **F3** goes to the next place, with **Shift** to the one before. A
+The arrows in the field, or **↓** and **↑** on the keyboard, go through the pages
+that have a match and skip the others. **Enter** and **F3** do the same, with
+**Shift** backwards. The field shows how many pages there are; hold the pointer
+over that number to read which. A
 scanned page has no text to search; Folio says so and leads to OCR.
 
 ### Edit existing text
