@@ -330,6 +330,17 @@ svg.p{display:block;background:#fff}
 #ov{position:absolute;inset:0;width:100%;height:100%;overflow:visible;touch-action:none}#fo{overflow:visible}
 #tx{outline:0;cursor:text}#tx>div:last-child{margin-bottom:0!important}
 
+/* settings */
+#set{position:absolute;inset:0;z-index:15;background:#0006;display:grid;place-items:center;padding:16px}#set[hidden]{display:none}
+#cfg{width:780px;max-width:100%;height:min(600px,100%);display:grid;grid-template:44px minmax(0,1fr) auto/190px minmax(0,1fr);border-radius:var(--R);overflow:hidden;background:var(--panel);color:var(--ink);box-shadow:var(--pop)}
+#cfg nav{padding:12px 8px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:2px}#cfg nav button{height:36px;padding:0 10px;display:flex;align-items:center;gap:11px;border-radius:var(--r);text-align:left}#cfg nav svg.i{color:var(--mid)}#cfg nav button:hover{background:var(--hover)}#cfg nav button.on{background:var(--soft);color:var(--soft-ink);font-weight:600}#cfg nav .on svg.i{color:inherit}
+#cfg .cb{overflow:auto;padding:4px 24px 22px}#cfg .group{margin:0;padding:16px 0 14px;border:0}#cfg .group+.group{border-top:1px solid var(--line)}#cfg .hint{color:var(--mid);line-height:1.5}#cfg .hint.err{color:var(--bad);min-height:18px}
+.c.top{align-items:flex-start;padding:5px 0}.c.top input{margin-top:2px}.c.top small{display:block;color:var(--mid);font-size:12px;line-height:1.5}
+.themes{display:flex;gap:18px;padding:4px 0 0 4px}.theme{cursor:pointer;text-align:center}.theme input{position:absolute;opacity:0}.theme svg{display:block;width:176px;border-radius:var(--R);outline:1px solid var(--edge);outline-offset:0;margin-bottom:8px;overflow:hidden}.theme:hover svg{outline-color:var(--low)}.theme input:checked~svg{outline:2px solid var(--acc);outline-offset:3px}.theme input:checked~span{font-weight:600}.theme input:focus-visible~span{text-decoration:underline}.theme span{display:block;padding-top:3px}
+.prof{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:10px;align-items:center;margin-top:12px;min-height:38px}.prof p{color:var(--mid);line-height:1.45;overflow-wrap:anywhere}.prof svg.i{display:block;width:18px;height:18px}
+.lead0{padding-top:14px;color:var(--mid)}.stock{display:grid;grid-template-columns:1fr 1fr;gap:0 24px}.stock>div{display:flex;align-items:center;min-height:30px}.stock .c{flex:1;min-width:0}.stock b{font-weight:500;min-width:62px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.stock small{font-size:12px;color:var(--mid);margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}.stock .ib{width:28px;height:28px;margin-left:4px}.stock .ib svg.i{width:15px;height:15px}
+.addp{margin-top:10px;display:grid;grid-template-columns:minmax(0,1fr) 122px 8px 122px auto;gap:8px;align-items:center;color:var(--mid)}
+
 /* waiting and errors */
 #ask{position:absolute;inset:0;z-index:20;background:#0006;display:grid;place-items:center;padding:16px}#ask[hidden]{display:none}
 .askw{width:480px;max-width:100%;max-height:100%;overflow:auto;border-radius:var(--R);background:var(--panel);color:var(--ink);box-shadow:var(--pop)}.askw.wide{width:600px}
@@ -403,7 +414,7 @@ svg.p{display:block;background:#fff}
   <header id="title"></header>
   <div id="bar"></div>
   <div id="body"><aside id="side"></aside><section id="stage"><div id="view"></div></section><div id="track" role="scrollbar" aria-orientation="vertical" aria-label="Dokument"><i></i><b hidden></b></div><nav id="rail" aria-label="Werkzeuge, Seite und Zoom"></nav><footer id="status"></footer></div>
-  <div id="veil" hidden></div><div id="ask" hidden></div><div id="pop" class="menu" hidden></div><div id="toast" role="status" hidden></div>
+  <div id="veil" hidden></div><div id="set" hidden></div><div id="ask" hidden></div><div id="pop" class="menu" hidden></div><div id="toast" role="status" hidden></div>
 </main>
 <script>
 {
@@ -427,7 +438,7 @@ const I={
  aleft:'M4 3v18M7.500 6h12v4h-12zM7.500 14h7v4h-7z',acenter:'M12 3v3M12 10v4M12 18v3M5.500 6h13v4h-13zM8.500 14h7v4h-7z',aright:'M20 3v18M4.500 6h12v4h-12zM9.500 14h7v4h-7z',
  atop:'M3 4h18M6 7.500h4v12H6zM14 7.500h4v7h-4z',amiddle:'M3 12h3M10 12h4M18 12h3M6 5.500h4v13H6zM14 8.500h4v7h-4z',abottom:'M3 20h18M6 4.500h4v12H6zM14 9.500h4v7h-4z',
  lfront:'M12 13V4M8 8l4-4 4 4M4 16.500h16M4 20h16',lfwd:'M12 16V6M8 10l4-4 4 4M4 20h16',lbwd:'M12 8v10M8 14l4 4 4-4M4 4h16',lback:'M12 11v9M8 16l4 4 4-4M4 4h16M4 7.500h16',
- note:'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM12 11v5M12 8v.1',files:'M8 3.500h7l4 4V17H8zM5 7v13.500h11',ahead:'M20 12H8M12.500 7 7.500 12l5 5M4 5v14',behind:'M4 12h12M11.500 7l5 5-5 5M20 5v14',lock:'M6.500 11h11v9h-11zM9 11V8a3 3 0 0 1 6 0v3',tick:'M5 12.500l4.500 4.500L19 7.500', warn:'M12 4 21 19.500H3zM12 10v4.500M12 17v.1', one:'M6.500 3.500h11v17h-11z', fitall:'M3.5 3.5h4v4h-4zM10 3.5h4v4h-4zM16.5 3.5h4v4h-4zM3.5 10h4v4h-4zM10 10h4v4h-4zM16.5 10h4v4h-4zM3.5 16.5h4v4h-4zM10 16.5h4v4h-4zM16.5 16.5h4v4h-4z', port:'M7 3.500h10v17H7z', land:'M3.500 7h17v10h-17z', auto:'M4 9V4h9v11H9M20 9v11H9v-9M15 9h5'};
+ note:'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM12 11v5M12 8v.1',files:'M8 3.500h7l4 4V17H8zM5 7v13.500h11',ahead:'M20 12H8M12.500 7 7.500 12l5 5M4 5v14',behind:'M4 12h12M11.500 7l5 5-5 5M20 5v14',gauge:'M4.500 17a8.500 8.500 0 1 1 15 0M12 14l4-5',press:'M7 8V4h10v4M7 16H4V8h16v8h-3M7 13h10v7H7z',gear:'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',sheets:'M8 3.500h11v14H8zM5 7v13.500h11',lock:'M6.500 11h11v9h-11zM9 11V8a3 3 0 0 1 6 0v3',tick:'M5 12.500l4.500 4.500L19 7.500', warn:'M12 4 21 19.500H3zM12 10v4.500M12 17v.1', one:'M6.500 3.500h11v17h-11z', fitall:'M3.5 3.5h4v4h-4zM10 3.5h4v4h-4zM16.5 3.5h4v4h-4zM3.5 10h4v4h-4zM10 10h4v4h-4zM16.5 10h4v4h-4zM3.5 16.5h4v4h-4zM10 16.5h4v4h-4zM16.5 16.5h4v4h-4z', port:'M7 3.500h10v17H7z', land:'M3.500 7h17v10h-17z', auto:'M4 9V4h9v11H9M20 9v11H9v-9M15 9h5'};
 const ic=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${I[n]}"/></svg>`;
 
 /* sample document: a 12-page programme booklet */
@@ -465,7 +476,12 @@ const F={paper:'Wie Vorlage',scale:100,ml:0,mr:0,mt:0,mb:0,bfmt:'Unverändert',b
  printer:'In PDF drucken',copies:1,sort:'a',range:'all',rng:'1-4',rev:false,hand:'size',fit:'fit',pct:100,psize:'Wie im Drucker eingestellt',duplex:false,ori:'auto'};
 const TOOLS=[['hash','Seitenzahlen','m','Auf jede Seite stempeln'],['scan','OCR – Texterkennung','m','Scans durchsuchbar machen'],['form','Formulare / Reduzieren','m','Felder ausfüllen und einbetten'],0,['check','Druckvorstufenprüfung','y','Auf Drucktauglichkeit prüfen'],['drop','Farbprofil / CMYK','y','Profil prüfen und umwandeln'],0,['out','Datei exportieren','k','PDF/X, TIFF, Word und mehr'],['zip','Komprimieren','k','Dateigröße verringern'],['plug','Plugin-Manager','k','Eigene Werkzeuge verwalten']];
 const tile=t=>`<span class="tile t${t[2]}">${ic(t[0])}</span>`;
-const PAPER={'Wie Vorlage':[210,297],'A4':[210,297],'SRA4':[225,320],'A3':[297,420],'SRA3':[320,450]};
+/* the sizes tools/paper.py ships with, as whole millimetres */
+const STOCK=[['ISO A',[['A0',841,1189],['A1',594,841],['A2',420,594],['A3',297,420],['A4',210,297],['A5',148,210],['A6',105,148]]],['Rohbogen',[['SRA3',320,450],['SRA4',225,320],['RA3',305,430],['RA4',215,305]]],['ISO B',[['B3',353,500],['B4',250,353],['B5',176,250]]],['Nordamerika',[['Letter',216,279],['Legal',216,356],['Tabloid',279,432],['Executive',184,267],['Folio',216,330]]]];
+const G={frames:false,pre:true,ram:25,std:'x4',cond:1,dpi:600,off:['A0','A1','A2','A6','RA3','RA4','B3','B4','B5','Letter','Legal','Tabloid','Executive','Folio'],own:[{n:'Plakat Stadt',w:500,h:700}],reopen:false,lang:'Deutsch'};
+const PAPER={'Wie Vorlage':[210,297]},papers=()=>{for(const k in PAPER)if(k!='Wie Vorlage')delete PAPER[k];STOCK.forEach(g=>g[1].forEach(([n,w,h])=>PAPER[n]=[w,h]));G.own.forEach(p=>PAPER[p.n]=[p.w,p.h])};papers();
+/* what the dropdowns offer; a hidden size that is in use stays in its own list */
+const sizes=k=>Object.keys(PAPER).filter(n=>n!='Wie Vorlage'&&(!G.off.includes(n)||F[k]==n));
 
 /* controls */
 const sel=(k,o,v)=>`<select class="f" id="f-${k}" data-f="${k}">${o.map(x=>`<option${x==(F[k]??v)?' selected':''}>${x}</option>`).join('')}</select>`;
@@ -568,7 +584,7 @@ function bookArt(){
 function booklet(){
  const n=S.pages.length,sheets=Math.ceil(n/4),pad=sheets*4-n,own=F.bpaper=='Benutzerdefiniert',off=(on,h)=>on?h:h.replaceAll('<input','<input disabled').replaceAll('<button','<button disabled'),ok=bookFits(),[w,h]=bookPage();
  if(!own)[F.bsw,F.bsh]=bookSheet();
- return `<div class="scroll">${grp('Ausgabeformat',row('Bogen',sel('bpaper',[AUTO,'A4','SRA4','A3','SRA3','Benutzerdefiniert']))+`<div class="wh${own?'':' dim'}"><span>B</span>${off(own,num('bsw','mm'))}<span>H</span>${off(own,num('bsh','mm'))}</div>`+off(F.bpaper!=AUTO&&!own,chk('bq','Querformat',1))+'<p class="hint">Der Bogen, auf den gedruckt wird. Zwei Seiten liegen nebeneinander darauf, A3 quer nimmt also zwei A4-Seiten auf.</p>')}${grp('Seiten normalisieren',chk('booknorm','Vor dem Ausschießen normalisieren')+'<p class="hint">Alle Seiten werden auf ihre Hälfte des Bogens gebracht. Proportionen bleiben erhalten, der Rand wird aufgefüllt.</p>')}</div>
+ return `<div class="scroll">${grp('Ausgabeformat',row('Bogen',sel('bpaper',[AUTO,...sizes('bpaper'),'Benutzerdefiniert']))+`<div class="wh${own?'':' dim'}"><span>B</span>${off(own,num('bsw','mm'))}<span>H</span>${off(own,num('bsh','mm'))}</div>`+off(F.bpaper!=AUTO&&!own,chk('bq','Querformat',1))+'<p class="hint">Der Bogen, auf den gedruckt wird. Zwei Seiten liegen nebeneinander darauf, A3 quer nimmt also zwei A4-Seiten auf.</p>')}${grp('Seiten normalisieren',chk('booknorm','Vor dem Ausschießen normalisieren')+'<p class="hint">Alle Seiten werden auf ihre Hälfte des Bogens gebracht. Proportionen bleiben erhalten, der Rand wird aufgefüllt.</p>')}</div>
   <div class="foot top booksum">${ok?`<p>${n} Seiten auf ${sheets} ${sheets==1?'Bogen':'Bögen'}, beidseitig.${pad?` ${pad==1?'Eine Seite bleibt':pad+' Seiten bleiben'} am Ende leer.`:''}</p>`:`<p class="no">Der Bogen ist zu klein. In Originalgröße braucht er mindestens ${mm(2*w,h)}.</p>`}</div><div class="foot"><button class="btn" data-a="bookreset">Zurücksetzen</button><span class="grow"></span><button class="btn pri" data-a="demo" ${ok?'':'disabled'}>Broschüre erstellen …</button></div>`;
 }
 /* what Layout shows: a booklet sheet, the N-Up sheet, or the single page that goes onto it */
@@ -880,7 +896,7 @@ function sendJob(){const n=S.sides,pdf=F.printer=='In PDF drucken',bad=S.fail=='
  const step=()=>{if(++i<=n)return job({k:'busy',t:`${F.hand=='size'?'Seite':'Bogen'} ${i} von ${n} wird vorbereitet …`,p:.9*i/n});clearInterval(press);job({k:'busy',t:pdf?'PDF wird geschrieben …':`Wird an „${F.printer}“ übergeben …`,p:.95,late:!pdf});
   press=setTimeout(()=>{if(bad)return job({k:'bad',t:`„${F.printer}“ antwortet nicht. Bitte erst am Drucker nachsehen, ob der Auftrag angekommen ist. Sonst wird vielleicht doppelt gedruckt.`,more:'print'});S.job=null;S.print=false;all();toast(pdf?'PDF gespeichert':`An „${F.printer}“ gesendet`)},1100)};step();press=setInterval(step,130)}
 /* what can be tried from the bar above the template */
-const plain=()=>{answer();clearInterval(press);S.job=null;S.fail=null;S.over=false;A.jump('view')};
+const plain=()=>{answer();S.cfg=null;cfg();clearInterval(press);S.job=null;S.fail=null;S.over=false;A.jump('view')};
 const SIT={
  close:['Tab mit Änderungen schließen',()=>{snap();S.pages[0].rot=(S.pages[0].rot+90)%360;all();A.close(S.tab)}],
  quit:['Folio beenden, zwei Dokumente geändert',()=>{while(DOCS.filter(d=>!d.files&&!d.st).length<2)addDocs([{name:'Visitenkarten_Bogen.pdf',pages:[7,8].map(i=>mk(i))}]);let n=0;DOCS.forEach((_,i)=>{const d=docAt(i);if(!d.files&&!d.st&&n++<2)d.dirty=true});all();bye()}],
@@ -896,6 +912,46 @@ const SIT={
  save:['Speichern nicht möglich',()=>{snap();S.fail='save';all();A.save()}],
  crash:['Unerwarteter Fehler',()=>A.crash()]};
 const saveBad=()=>ask({k:'bad',title:`„${S.name}“ wurde nicht gespeichert`,text:'Die Datei oder ihr Ordner ist schreibgeschützt. Die bisherige Datei ist unverändert, die Änderungen sind hier noch offen.',b:[['Details',()=>details('save',saveBad),'left'],['Abbrechen'],['Speichern unter …',()=>A.demo(),'pri']]});
+
+/* ---- settings: one window, its sections on the left. Nothing changes before
+   Speichern, and that button is grey until there is something to save. */
+const SEC=[['look','eye','Darstellung'],['perf','gauge','Leistung'],['pre','press','Druckvorstufe'],['paper','sheets','Papierformate'],['gen','gear','Allgemein']];
+const ICC=[['Standard (generisch)','universell, ohne ICC-Datei'],['ISO Coated v2 (FOGRA39)','gestrichenes Papier, EU-Offset-Standard','ISOcoated_v2_eci.icc',1],['PSO Coated v3 (FOGRA51)','modernes gestrichenes Papier, Premium-Offset','PSOcoated_v3.icc'],['PSO Uncoated v3 (FOGRA52)','ungestrichenes Papier, Bücher und Briefbögen','PSOuncoated_v3_FOGRA52.icc'],['U.S. Web Coated (SWOP) v2','US-Rollenoffset, Magazine','USWebCoatedSWOP.icc'],['Coated GRACoL 2006','US-Bogenoffset, gestrichenes Papier','GRACoL2006_Coated1v2.icc']];
+const GLIM={ram:[5,80],dpi:[72,2400],nw:[1,5000],nh:[1,5000]};let secLast='look';
+const cfgDirty=()=>JSON.stringify(S.cfg.d)!=S.cfg.was;
+const gnum=(k,u,st)=>`<div class="num"><input id="g-${k}" data-g="${k}" data-n="1" inputmode="numeric" value="${S.cfg.d[k]??S.cfg[k]}"><i>${u}</i><button data-a="cfgs:${k}:${-st}" aria-label="Weniger" tabindex="-1">−</button><button data-a="cfgs:${k}:${st}" aria-label="Mehr" tabindex="-1">+</button></div>`;
+const gchk=(k,t,sub='')=>`<label class="c top"><input type="checkbox" id="g-${k}" data-g="${k}" ${S.cfg.d[k]?'checked':''}><span>${t}${sub?`<small>${sub}</small>`:''}</span></label>`;
+const grad=(k,v,t,sub='')=>`<label class="c top"><input type="radio" name="g-${k}" id="g-${k}-${v}" data-g="${k}" value="${v}" ${S.cfg.d[k]==v?'checked':''}><span>${t}${sub?`<small>${sub}</small>`:''}</span></label>`;
+const ramText=p=>{const gb=16*p/100,n=Math.round((gb-Math.min(.25,gb/4))*1024/2.5);return`≈ ${gb.toFixed(1).replace('.',',')} GB von 16 GB, etwa ${n.toLocaleString('de')} Seiten üblicher Größe`};
+/* a small picture of the window says more than the word */
+const mini=(a,b,c,d)=>`<svg viewBox="0 0 160 96"><path fill="${a}" d="M0 0h160v96H0z"/><path fill="${b}" d="M10 5h46v11H10zM0 16h160v80H0z"/><path fill="${c}" d="M46 28h114v68H46z"/><path fill="#fff" d="M82 36h42v60H82z"/><path fill="#ef6b4a" d="M82 36h42v34H82z"/><path fill="#1f4b3a" d="M82 70h42v26H82z"/><rect x="130" y="19" width="24" height="6" rx="2" fill="${d}"/><path stroke="${d}" stroke-width="3" d="M8 36h7M8 48h7M8 60h7"/><path stroke="${c}" stroke-width="3" d="M20 36h18M20 48h14M20 60h18"/></svg>`;
+const CFG={
+ look:d=>grp('Farbschema',`<div class="themes">${[['light','Hell',mini('#e5e5e1','#fcfcfa','#d5d5d2','#0b70ab')],['dark','Dunkel',mini('#30302e','#454543','#767674','#5bbcf0')]].map(([v,t,m])=>`<label class="theme"><input type="radio" name="g-theme" id="g-theme-${v}" data-g="theme" value="${v}" ${d.theme==v?'checked':''}>${m}<span>${t}</span></label>`).join('')}</div>`)+grp('Vorschau',gchk('frames','PDF-Seitenrahmen anzeigen','Zeichnet Endformat und Beschnitt als farbige Linien über die Seite. Gedruckt werden sie nicht.')),
+ perf:d=>grp('Blättern',gchk('pre','Seiten im Hintergrund vorbereiten','Die nächsten Seiten sind dann schon fertig, wenn weitergeblättert wird.'))+grp('Seitenspeicher',row('Höchstens',`<div style="width:150px">${gnum('ram','% RAM',5)}</div>`)+`<p class="hint" id="ramh">${ramText(d.ram)}</p><p class="hint">Mehr Speicher hält mehr Seiten bereit. Bei großen Dokumenten muss Folio sie dann seltener neu zeichnen.</p>`),
+ pre:d=>{const c=ICC[d.cond];return grp('PDF/X-Standard',grad('std','x4','PDF/X-4','Für moderne Druckmaschinen. Transparenz bleibt erhalten.')+grad('std','x3','PDF/X-3','Für ältere Systeme. Seiten mit Transparenz werden zu Bildern.'))+grp('Druckbedingung',`<select class="f" id="g-cond" data-g="cond" aria-label="Druckbedingung">${ICC.map((x,i)=>`<option value="${i}" ${i==d.cond?'selected':''}>${x[0]}, ${x[1]}</option>`).join('')}</select><div class="prof"><span class="${!c[2]||c[3]?'ok':'warn'}">${ic(!c[2]||c[3]?'tick':'warn')}</span><p>${!c[2]?'Kein ICC-Profil nötig.':c[3]?`Profil installiert: ${c[2]}`:'Profil fehlt. Bis es installiert ist, exportiert Folio mit generischem CMYK und vermerkt das im Bericht.'}</p><button class="btn" data-a="icc" ${c[2]?'':'disabled'}>Profil installieren …</button></div>`)+grp('Bildauflösung',row('Höchstens',`<div style="width:150px">${gnum('dpi','dpi',50)}</div>`)+'<p class="hint">Bilder darüber werden beim Export verkleinert, kleinere bleiben, wie sie sind. PDF/X-3 wandelt Seiten mit Transparenz in dieser Auflösung um. Höher heißt größere Dateien und längeres Warten.</p>')},
+ paper:d=>`<p class="lead0">Angehakte Formate stehen in allen Werkzeugen und beim Drucken zur Auswahl.</p>`+[['Eigene Formate',d.own.map(p=>[p.n,p.w,p.h,1])],...STOCK].map(([t,l],i)=>grp(t,(l.length?`<div class="stock">${l.map(([n,w,h,own])=>`<div><label class="c"><input type="checkbox" data-off="${n}" ${d.off.includes(n)?'':'checked'}><b>${n}</b><small>${w} × ${h} mm</small></label>${own?btn('cfgdel:'+l.findIndex(x=>x[0]==n),'bin',`${n} löschen`):''}</div>`).join('')}</div>`:'<p class="hint">Noch keine.</p>')+(i?'':`<div class="addp"><input class="f" id="g-nn" placeholder="Name" aria-label="Name des neuen Formats" value="${S.cfg.nn}">${gnum('nw','mm',10)}<span>×</span>${gnum('nh','mm',10)}<button class="btn" data-a="cfgadd" ${S.cfg.nn.trim()?'':'disabled'}>Hinzufügen</button></div><p class="hint err" id="adde" role="alert"></p>`))).join(''),
+ gen:()=>grp('Programmstart',gchk('reopen','Letzte Datei automatisch öffnen'))+grp('Sprache',`<select class="f" id="g-lang" data-g="lang" aria-label="Sprache" style="width:240px">${['Deutsch','English'].map(x=>`<option ${x==S.cfg.d.lang?'selected':''}>${x}</option>`).join('')}</select><p class="hint">Eine neue Sprache gilt ab dem nächsten Start von Folio.</p>`)};
+function cfg(){const el=$('#set');el.hidden=!S.cfg||S.over;if(el.hidden){el.innerHTML='';return}
+ el.innerHTML=`<div id="cfg" role="dialog" aria-modal="true" aria-label="Einstellungen"><div class="dt">Einstellungen${btn('cfgx','x','Schließen (Esc)')}</div><nav>${SEC.map(([k,i,t])=>`<button data-a="cfg:${k}">${ic(i)}${t}</button>`).join('')}</nav><div class="cb scroll"></div><div class="df"><p id="cfgn"></p><button class="btn" data-a="cfgx">Abbrechen</button><button class="btn pri" data-a="cfgok">Speichern</button></div></div>`;cfgBody()}
+/* only the section is drawn anew: the buttons below stay the same ones */
+function cfgBody(keep){const b=$('#cfg .cb'),t=keep?b.scrollTop:0,id=document.activeElement?.id;b.innerHTML=CFG[S.cfg.sec](S.cfg.d);b.scrollTop=t;if(keep&&id)document.getElementById(id)?.focus();document.querySelectorAll('#cfg nav button').forEach(x=>{const on=x.dataset.a=='cfg:'+S.cfg.sec;x.classList.toggle('on',on);on?x.setAttribute('aria-current','true'):x.removeAttribute('aria-current')});cfgFoot()}
+function cfgFoot(live){const on=live||cfgDirty();$('#cfg [data-a="cfgok"]').disabled=!on;$('#cfgn').textContent=on?'Geändert, noch nicht gespeichert':''}
+const clampG=(k,v)=>Math.max(GLIM[k][0],Math.min(GLIM[k][1],Math.round(v)));
+const setG=(k,v)=>{v=clampG(k,v);if(k in S.cfg.d)S.cfg.d[k]=v;else S.cfg[k]=v;const e=$('#g-'+k);if(e)e.value=v;if(k=='ram')$('#ramh').textContent=ramText(v);cfgFoot()};
+function cfgInput(t){const c=S.cfg,k=t.dataset.g;if(!c)return;
+ if(t.dataset.off){c.d.off=t.checked?c.d.off.filter(n=>n!=t.dataset.off):[...c.d.off,t.dataset.off].sort();return cfgFoot()}
+ if(t.id=='g-nn'||!k)return;if(t.dataset.n){const v=parseFloat(t.value.replace(',','.'));return setG(k,isNaN(v)?c.d[k]??c[k]:v)}
+ c.d[k]=t.type=='checkbox'?t.checked:k=='cond'?+t.value:t.value;k=='cond'?cfgBody(1):cfgFoot()}
+const cfgOpen=k=>{shut();if(S.print)return;S.cfg={sec:k,nn:'',nw:320,nh:450};S.cfg.d=JSON.parse(JSON.stringify({...G,theme:S.theme=='light'?'light':'dark',off:[...G.off].sort()}));S.cfg.was=JSON.stringify(S.cfg.d);cfg();$(`#cfg [data-a="cfg:${k}"]`).focus()};
+const cfgClose=()=>{S.cfg=null;cfg();$('.mainmenu')?.focus()};
+function cfgSave(){if(!S.cfg||!cfgDirty())return;const{theme,...d}=S.cfg.d,lang=d.lang!=G.lang;Object.assign(G,d);S.theme=theme;papers();
+ /* a size of the shop's own that is gone cannot stay picked */
+ for(const[k,v]of[['paper','Wie Vorlage'],['bpaper',AUTO],['tfmt','Abstände zur BleedBox'],['nfmt','Wie Quellseite × Raster'],['psize','Wie im Drucker eingestellt']])if(F[k]&&!PAPER[F[k]]&&!/^(Wie|Abst|Benutzer)/.test(F[k])&&F[k]!=AUTO)F[k]=v;
+ S.cfg=null;cfg();all();$('.mainmenu')?.focus();toast(lang?'Gespeichert. Die Sprache wechselt beim nächsten Start.':'Einstellungen gespeichert')}
+function cfgAdd(){const c=S.cfg,n=c.nn.trim().replace(/[<>&"]/g,''),bad=t=>{$('#adde').textContent=t;$('#g-nn').focus()};if(!n)return;
+ if(STOCK.some(g=>g[1].some(x=>x[0]==n)))return bad(`${n} gibt es schon als mitgeliefertes Format.`);if(n.startsWith('Custom.'))return bad('Der Name darf nicht mit „Custom.“ beginnen.');
+ c.d.own=[...c.d.own.filter(p=>p.n!=n),{n,w:c.nw,h:c.nh}];c.d.off=c.d.off.filter(x=>x!=n);c.nn='';cfgBody(1);$('#g-nn').focus()}
+const iccAsk=()=>{const c=ICC[S.cfg.d.cond];ask({k:'plain',i:'note',title:'Profil installieren?',text:`„${c[2]}“ wird als Profil für ${c[0]} eingerichtet und gilt sofort. In Folio wird die Datei vorher ausgewählt und geprüft.`,b:[['Abbrechen'],['Installieren',()=>{c[3]=1;cfgBody(1);toast('Profil installiert')},'pri']]})};
 
 const LIM={s:[.5,2000],lead:[.5,10],gap:[0,500],ls:[-50,200],lw:[10,500]},UNIT={s:PT,gap:PT,ls:PT,lead:1,lw:1};
 const setNum=(k,v)=>{v=Math.max(LIM[k][0],Math.min(LIM[k][1],v))/UNIT[k];k=='s'?style('s',v):change(()=>({[k]:v}))};
@@ -939,10 +995,10 @@ function side(){
   const sw=`<div class="seg mswitch wide" role="group" aria-label="Art des Layouts">${[[0,'Zuschneiden / Skalieren'],[1,'Broschüre']].map(([k,t])=>`<button data-a="book:${k}" class="${+S.book==k?'on':''}" aria-pressed="${+S.book==k}">${t}</button>`).join('')}</div>`;
   if(S.book){el.innerHTML=sw+booklet();el.querySelector('.scroll').scrollTop=old;return}
   el.innerHTML=sw+`<div class="scroll">`+
-  inset('media','var(--low)','Papierformat','Blattgröße',mm(...p),row('Format',sel('paper',Object.keys(PAPER)))+row('Skalierung',num('scale','%'))+'<h3 class="sub">Ränder</h3><div class="two">'+[['ml','Links'],['mr','Rechts'],['mt','Oben'],['mb','Unten']].map(([k,l])=>`<div><label for="f-${k}">${l}</label>${num(k,'mm')}</div>`).join('')+`</div>${chk('eq','Alle gleich')}<p class="hint">+ erweitert das Papier, − schneidet ab.</p>`)+
+  inset('media','var(--low)','Papierformat','Blattgröße',mm(...p),row('Format',sel('paper',['Wie Vorlage',...sizes('paper')]))+row('Skalierung',num('scale','%'))+'<h3 class="sub">Ränder</h3><div class="two">'+[['ml','Links'],['mr','Rechts'],['mt','Oben'],['mb','Unten']].map(([k,l])=>`<div><label for="f-${k}">${l}</label>${num(k,'mm')}</div>`).join('')+`</div>${chk('eq','Alle gleich')}<p class="hint">+ erweitert das Papier, − schneidet ab.</p>`)+
   inset('bleed','var(--bleed)','Beschnitt','BleedBox',mm(F.bw+m,F.bh+m),row('Format',sel('bfmt',['Unverändert','Wie Blattgröße','Benutzerdefiniert']))+`<div class="wh"><span>B</span>${num('bw','mm')}<span>H</span>${num('bh','mm')}</div>`+row('Inhalt skalieren',sel('bfit',['Proportional skalieren','Skalieren und beschneiden','Skalieren und verzerren']))+row('Gespiegelter Beschnitt',num('mir','mm'))+'<p class="hint">Zusätzlich je Seite, außerhalb der Größe oben. Der Rand des Motivs wird nach außen gespiegelt.</p>')+
-  inset('trim','var(--trim)','Endformat','TrimBox',mm(F.tw,F.th),row('Format',sel('tfmt',['Abstände zur BleedBox','A4','A5','Benutzerdefiniert']))+`<div class="wh"><span>B</span>${num('tw','mm')}<span>H</span>${num('th','mm')}</div>`+chk('marks','Schnittmarken hinzufügen')+row('Muster',sel('mk',['Eckmarken mit Schnitthilfen (1 mm)','Eckmarken'])))+
-  `<div class="box nup${F.nup?' open':''}"><button data-a="nup" role="switch" aria-checked="${F.nup}"><b>N-Up Layout<small>${F.nup?'Aktiv':'Aus'}</small></b><u>${F.nup?mm(...sheet()):''}</u><i class="sw"></i></button>${F.nup?`<div class="in" style="padding-left:0">${chk('prep','Zuschneiden / Skalieren anwenden',1)}${row('Ausgabeformat',sel('nfmt',['Wie Quellseite × Raster','A3','SRA3']))}${row('Reihenfolge',sel('nord',['Alle Seiten der Reihe nach','Seite wiederholen','Schneiden und stapeln']))}<div class="two"><div><label>Spalten</label>${num('cols')}</div><div><label>Zeilen</label>${num('rows')}</div><div><label>Abstand</label>${num('gap','mm')}</div></div></div>`:''}</div>`+
+  inset('trim','var(--trim)','Endformat','TrimBox',mm(F.tw,F.th),row('Format',sel('tfmt',['Abstände zur BleedBox',...sizes('tfmt'),'Benutzerdefiniert']))+`<div class="wh"><span>B</span>${num('tw','mm')}<span>H</span>${num('th','mm')}</div>`+chk('marks','Schnittmarken hinzufügen')+row('Muster',sel('mk',['Eckmarken mit Schnitthilfen (1 mm)','Eckmarken'])))+
+  `<div class="box nup${F.nup?' open':''}"><button data-a="nup" role="switch" aria-checked="${F.nup}"><b>N-Up Layout<small>${F.nup?'Aktiv':'Aus'}</small></b><u>${F.nup?mm(...sheet()):''}</u><i class="sw"></i></button>${F.nup?`<div class="in" style="padding-left:0">${chk('prep','Zuschneiden / Skalieren anwenden',1)}${row('Ausgabeformat',sel('nfmt',['Wie Quellseite × Raster',...sizes('nfmt')]))}${row('Reihenfolge',sel('nord',['Alle Seiten der Reihe nach','Seite wiederholen','Schneiden und stapeln']))}<div class="two"><div><label>Spalten</label>${num('cols')}</div><div><label>Zeilen</label>${num('rows')}</div><div><label>Abstand</label>${num('gap','mm')}</div></div></div>`:''}</div>`+
   `</div><div class="foot top">${chk('allp','Alle PDF-Seiten')}<span>${F.allp?S.pages.length+' Seiten':'Seite '+(S.page+1)}</span></div><div class="foot"><button class="btn" data-a="reset">Zurücksetzen</button><span class="grow"></span><button class="btn pri" data-a="run">Ausführen</button></div>`;el.querySelector('.scroll').scrollTop=old;return}
  if(S.tool=='edit'){el.className='edit';el.innerHTML=editor();el.querySelector('.scroll').scrollTop=old;return}
  if(S.on!=S.tool+S.mode){S.on=S.tool+S.mode;quiet()}
@@ -1023,7 +1079,7 @@ function stage(){
  }else{
   const q=p.rot%180!=0,w=q?297:210,h=q?210:297,k=Math.min(fitW()/w,fitH()/h)*S.zoom;
   let ov='';if(S.tool=='hash'&&S.page>=F.skip){const P=F.pos,d=F.dist*.353,x=P.includes('links')?d:P.includes('rechts')?210-d:105,y=P.includes('Oben')?d+4:297-d;ov=`<svg viewBox="0 0 210 297" style="position:absolute;inset:0"><text x="${x}" y="${y}" text-anchor="${P.includes('links')?'start':P.includes('rechts')?'end':'middle'}" font-size="${F.size*.353}" fill="#111" id="pn"></text></svg>`}
-  v.innerHTML=`<div class="mid${S.rulers?' rul':''}"><div class="sheet" id="sh" style="position:relative;width:${Math.round(w*k)}px;height:${Math.round(h*k)}px">${pg(p)}${ov}${here?overlay(p):''}</div></div>`;if(here)ready(k);
+  v.innerHTML=`<div class="mid${S.rulers?' rul':''}"><div class="sheet" id="sh" style="position:relative;width:${Math.round(w*k)}px;height:${Math.round(h*k)}px">${pg(p)}${ov}${G.frames?`<svg id="frames" viewBox="0 0 ${w} ${h}" fill="none" stroke-width="1.500" style="position:absolute;inset:0;pointer-events:none"><rect width="${w}" height="${h}" stroke="#cc2f45" vector-effect="non-scaling-stroke"/>${p.src<0||FACT.noTrim.includes(p.src)?'':`<rect x="3" y="3" width="${w-6}" height="${h-6}" stroke="#0a8f66" vector-effect="non-scaling-stroke"/>`}</svg>`:''}${here?overlay(p):''}</div></div>`;if(here)ready(k);
   if($('#pn'))$('#pn').textContent=`${F.pre?F.pre+' ':''}${S.page-F.skip+ +F.start}${F.suf?' '+F.suf.replace('{gesamt}',S.pages.length):''}`;
   if(S.rulers)geo={k};
  }
@@ -1095,16 +1151,16 @@ function print(){
  ${row('Kopien',`<div class="line"><div style="width:104px">${num('copies')}</div>${rad('sort','a','1,2,3,1,2,3')}${rad('sort','b','1,1,2,2,3,3')}</div>`)}
  ${row('Farbe',sel('color',['Drucker-Standard','Farbe','Graustufen']))}
  ${grp('Zu druckende Seiten',`<div class="line">${rad('range','all',`Alle (1 – ${S.pages.length})`)}${rad('range','cur','Aktuelle')}${rad('range','rng','Bereich')}<div style="flex:1">${txt('rng','z. B. 1-3, 8')}</div>${chk('rev','Umgekehrt')}</div>`)}
- ${grp('Seitengröße & Handhabung',seg('hand',[['size','Größe'],['poster','Poster'],['nup','Mehrere'],['book','Broschüre']])+`<div style="min-height:92px;padding-bottom:10px">${hand}</div><div class="g3">${seg('ori',[['auto','Automatisch','auto'],['port','Hochformat','port'],['land','Querformat','land']])}${sel('psize',['Wie im Drucker eingestellt','A4','A3','SRA3'])}${sel('tray',['Fach: Standard','Fach 1','Fach 2','Einzelblatt'])}${chk('duplex','Beidseitig')}${sel('edge',['Lange Seite (Buch)','Kurze Seite (Block)'])}${sel('cont',['Dokument','Dokument und Kommentare','Nur Formularfelder'])}</div>`)}
+ ${grp('Seitengröße & Handhabung',seg('hand',[['size','Größe'],['poster','Poster'],['nup','Mehrere'],['book','Broschüre']])+`<div style="min-height:92px;padding-bottom:10px">${hand}</div><div class="g3">${seg('ori',[['auto','Automatisch','auto'],['port','Hochformat','port'],['land','Querformat','land']])}${sel('psize',['Wie im Drucker eingestellt',...sizes('psize')])}${sel('tray',['Fach: Standard','Fach 1','Fach 2','Einzelblatt'])}${chk('duplex','Beidseitig')}${sel('edge',['Lange Seite (Buch)','Kurze Seite (Block)'])}${sel('cont',['Dokument','Dokument und Kommentare','Nur Formularfelder'])}</div>`)}
  </div>${line(null,'pmsg')}<div class="df"><p class="${need?'warn':''}">${need?'Bitte zuerst ein Papierformat wählen.':`${a.length} ${a.length==1?'Seite':'Seiten'} auf ${sheets} ${sheets==1?'Blatt':'Blättern'}`}</p><button class="btn" data-a="closeprint">Abbrechen</button><button class="btn pri" data-a="doprint" ${need||!a.length?'disabled':''}>Drucken</button></div></div>`;
  el.querySelector('.scroll').scrollTop=old;S.noprint=need||!a.length;if(S.job)job(S.job);
 }
-function all(){const d=document.documentElement;d.dataset.theme=S.theme=='light'||S.over?'light':'dark';d.dataset.acc=S.acc;d.classList.toggle('embed',EMBED);strip();over();asks();if(S.over)return;chrome();side();stage();status();print()}
+function all(){const d=document.documentElement;d.dataset.theme=S.theme=='light'||S.over?'light':'dark';d.dataset.acc=S.acc;d.classList.toggle('embed',EMBED);strip();over();asks();if(S.over){cfg();return}chrome();side();stage();status();print()}
 
 let tt;const toast=t=>{const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,2200)};
 const snap=()=>{S.undo.push(S.pages.map(p=>({...p})));S.redo=[];S.dirty=true};
 const swap=(a,b)=>{if(!a.length)return;b.push(S.pages);S.pages=a.pop();S.sel=new Set([...S.sel].filter(i=>S.pages.some(p=>p.id==i)));S.page=Math.min(S.page,Math.max(0,S.pages.length-1));S.dirty=true;all()};
-const MENU={Datei:[['Datei öffnen …','Strg+O'],['Mehrere Dateien öffnen …','','jump:files'],0,['Speichern','Strg+S','save'],['Speichern unter …','Strg+Umschalt+S'],0,['Beenden','Strg+Q','quit']],Einstellungen:[['Darstellung …',''],['Leistung …','Strg+,'],['Druckvorstufe …',''],['Allgemein …',''],0,['Sprache: Deutsch','']],
+const MENU={Datei:[['Datei öffnen …','Strg+O'],['Mehrere Dateien öffnen …','','jump:files'],0,['Speichern','Strg+S','save'],['Speichern unter …','Strg+Umschalt+S'],0,['Beenden','Strg+Q','quit']],Einstellungen:[['Darstellung …','Strg+,','cfg:look'],['Leistung …','','cfg:perf'],['Druckvorstufe …','','cfg:pre'],['Papierformate …','','cfg:paper'],['Allgemein …','','cfg:gen'],0,['Sprache …','','cfg:gen']],
  Dateien:[['Alle auswählen','Strg+A','f:all'],['Auswahl aufheben','Strg+D','f:none'],['Auswahl umkehren','','f:inv'],0,['PDF-Dateien','','f:pdf'],['Dateien zum Umwandeln','','f:conv']],Sortieren:[['Nach Name (1, 2, 10)','','f:name'],['Nach Änderungsdatum','','f:day'],['Nach Art','','f:kind'],0,['Reihenfolge umkehren','','f:rev']],
  'Auswählen':[['Alle auswählen','Strg+A','pick:all'],['Auswahl aufheben','Strg+D','pick:none'],['Auswahl umkehren','','pick:inv'],0,['Hochformatseiten','','pick:port'],['Querformatseiten','','pick:land'],0,['Ungerade Seiten','','pick:odd'],['Gerade Seiten','','pick:even'],['Jede n-te Seite …','','asknth']],
  Hilfe:[['Fehlerprotokoll anzeigen','','logs'],0,['Über Folio','']]};
@@ -1119,10 +1175,11 @@ const EDGE=['ml','mr','mt','mb'];
    switching their format to custom, as in the app */
 const put=(k,v)=>{if(!EDGE.includes(k))v=Math.max(['copies','cols','rows','size','scale','pct','bw','bh','tw','th'].includes(k)?1:0,v);if(k=='cols'||k=='rows')v=Math.min(6,v|0);F[k]=v;
  if(F.eq&&EDGE.includes(k))EDGE.forEach(e=>F[e]=v);if(k=='bw'||k=='bh')F.bfmt='Benutzerdefiniert';if(k=='tw'||k=='th')F.tfmt='Benutzerdefiniert';if((k=='bw'||k=='bh')&&F.tfmt[0]=='A'&&F.tfmt[1]=='b'){F.tw=F.bw-6;F.th=F.bh-6}};
-const fmt=k=>{if(k=='bfmt'&&F.bfmt!='Benutzerdefiniert'){[F.bw,F.bh]=F.bfmt[0]=='U'?[210,297]:piece();if(F.tfmt[1]=='b'){F.tw=F.bw-6;F.th=F.bh-6}}if(k=='tfmt'&&F.tfmt!='Benutzerdefiniert')[F.tw,F.th]=F.tfmt=='A4'?[210,297]:F.tfmt=='A5'?[148,210]:[F.bw-6,F.bh-6];if(k=='eq'&&F.eq)EDGE.forEach(e=>F[e]=F.ml)};
+const fmt=k=>{if(k=='bfmt'&&F.bfmt!='Benutzerdefiniert'){[F.bw,F.bh]=F.bfmt[0]=='U'?[210,297]:piece();if(F.tfmt[1]=='b'){F.tw=F.bw-6;F.th=F.bh-6}}if(k=='tfmt'&&F.tfmt!='Benutzerdefiniert')[F.tw,F.th]=PAPER[F.tfmt]||[F.bw-6,F.bh-6];if(k=='eq'&&F.eq)EDGE.forEach(e=>F[e]=F.ml)};
 const A={
  nop:()=>{},e:(k,v,ev)=>E[k](v,ev),book:k=>swapView(()=>{S.book=k=='1'}),bookreset:()=>{Object.assign(F,{bpaper:AUTO,bq:true,booknorm:true});all()},nup:()=>{F.nup=!F.nup;S.lv='sheet';all()},lv:k=>{S.lv=k;stage();status()},thumb:d=>{const w=parseInt($('#view .grid').style.getPropertyValue('--w')),n=seen()[0];S.fit=false;S.w=Math.max(MINW,Math.min(340,w+ +d));stage();$('#view').scrollTop=n?cards()[n]:0;status()},
  fit:()=>{const v=$('#view');if(S.fit=!S.fit)S.before=v.scrollTop;stage();v.scrollTop=S.fit?0:S.before;status()},
+ cfg:k=>{if(!S.cfg)return cfgOpen(k);S.cfg.sec=k;cfgBody()},cfgx:()=>cfgClose(),cfgok:()=>cfgSave(),cfgadd:()=>cfgAdd(),icc:()=>iccAsk(),cfgs:(k,d)=>setG(k,(S.cfg.d[k]??S.cfg[k])+ +d),cfgdel:i=>{const n=S.cfg.d.own[i].n;S.cfg.d.own.splice(i,1);S.cfg.d.off=S.cfg.d.off.filter(x=>x!=n);cfgBody(1)},
  ans:i=>answer(S.ask.b[i][1]),more:k=>details(k),st:k=>ST[k](),quit:()=>bye(),logs:()=>toast('Hier öffnet Folio den Ordner mit dem Protokoll'),
  crash:()=>ask({k:'bad',title:'In Folio ist ein Fehler aufgetreten',text:'Die Dokumente sind noch offen. Zur Sicherheit jetzt speichern und Folio neu starten.',b:[['Details',()=>details('crash',A.crash),'left'],['Schließen',null,'pri']]}),
  demo:()=>toast('Im Konzept ohne Funktion'),
@@ -1179,7 +1236,7 @@ addEventListener('click',e=>{const b=e.target.closest('[data-a]'),m=/^(menu:|mai
  if(!b&&isFiles()&&S.fsel.size&&S.msg?.k!='busy'&&!S.over&&e.target.closest('#view'))return FA.none();
  if(!b&&S.mode=='manage'&&!S.grey&&S.sel.size&&!S.over&&e.target.closest('#view'))return A.pick('none');if(!b||b.disabled)return;const[a,x,y]=b.dataset.a.split(':');if(S.ed&&!['e','demo','undo','redo','rulers','zoom','main','gm'].includes(a)&&commit())redraw();A[a](x,y,e)});
 addEventListener('mouseover',e=>{const b=e.target.closest?.('.gl button');if(b&&!b.classList.contains('on'))A.gm(b.dataset.a.slice(3))});
-addEventListener('change',e=>{if(e.target.id=='try'){const k=e.target.value;if(k){plain();SIT[k][1]()}return}if(e.target.id=='pw')return;const t=e.target,k=t.dataset.f,x=t.dataset.e;
+addEventListener('change',e=>{if(e.target.id=='try'){const k=e.target.value;if(k){plain();SIT[k][1]()}return}if(e.target.id=='pw')return;if(e.target.closest('#set'))return cfgInput(e.target);const t=e.target,k=t.dataset.f,x=t.dataset.e;
  if(x){if(x=='fam'){if(FONTS.includes(t.value))style('fam',t.value)}else{const v=parseFloat(t.value.replace(',','.'));isNaN(v)?side():setNum(x,v)}document.getElementById(t.id)?.focus();return}
  if(t.dataset.pages){const n=parse(t.value);if(n.length||!t.value.trim())setPages(t.dataset.pages,n);side();stage();status();return}
  if(t.id=='pgno'){A.go((parseInt(t.value)||1)-1-(isBook()?S.sheet:S.page));return}if(!k)return;
@@ -1188,7 +1245,7 @@ addEventListener('change',e=>{if(e.target.id=='try'){const k=e.target.value;if(k
  if(k=='pick'){const n=parse(t.value);if(n.length)S.sel=new Set(n.map(i=>S.pages[i].id));side();stage();status();if(n.length){const[a,b]=seen(),k=Math.min(...n);if(k<a||k>b)moveTo(cards()[k])}return}
  if(t.dataset.n){const v=parseFloat(t.value.replace(',','.'));if(isNaN(v)){t.value=F[k];return}put(k,v)}else{F[k]=t.type=='checkbox'?t.checked:t.value;fmt(k)}if(k=='range')S.pp=0;if(k=='rng')F.range='rng';
  if(S.print)print();else{side();stage();status()}document.getElementById(t.id)?.focus()});
-addEventListener('input',e=>{const u=e.target;if(u.dataset?.u!=null)u.closest('.sl').previousElementSibling.lastChild.textContent=u.value.replace('.',',')+u.dataset.u;
+addEventListener('input',e=>{const u=e.target;if(u.closest('#set')){if(u.id=='g-nn'){S.cfg.nn=u.value;$('#adde').textContent='';$('[data-a="cfgadd"]').disabled=!u.value.trim()}else if(u.dataset.n&&u.dataset.g in S.cfg.d)cfgFoot(u.value.trim()!=S.cfg.d[u.dataset.g]);return}if(u.dataset?.u!=null)u.closest('.sl').previousElementSibling.lastChild.textContent=u.value.replace('.',',')+u.dataset.u;
  if(e.target.id=='f-split')parts()});
 let turned=0;
 $('#view').addEventListener('wheel',e=>{if(empty())return;const dy=e.deltaY*(e.deltaMode?30:1);
@@ -1201,9 +1258,19 @@ $('#track').addEventListener('pointerdown',e=>{const t=$('#track'),i=t.firstChil
  if(e.clientY<b.top||e.clientY>b.bottom)return moveTo(w.P+(e.clientY<b.top?-1:1)*(isGrid()?w.V*.9:w.H));
  const y=e.clientY,P=w.P,q=(w.T-w.V)/(t.clientHeight-6-b.height);t.classList.add('drag');t.lastChild.hidden=false;t.setPointerCapture(e.pointerId);
  t.onpointermove=m=>moveTo(P+(m.clientY-y)*q);t.onpointerup=t.onpointercancel=()=>{t.onpointermove=null;t.classList.remove('drag');t.lastChild.hidden=true}});
+/* Leaving a field draws parts anew, also the button that is being pressed at
+   that moment. The press then counts for the one that took its place. */
+let held=null;
+addEventListener('pointerdown',e=>held=e.target.closest?.('[data-a]'),true);
+addEventListener('pointerup',e=>{const h=held;held=null;if(!h||h.isConnected)return;const b=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-a]');if(b&&b.dataset.a==h.dataset.a)b.click()},true);
 /* a question goes first: no key may reach what is behind it */
 addEventListener('keydown',e=>{if(S.over)return;if(S.ask){const b=[...document.querySelectorAll('#ask button')],i=b.indexOf(document.activeElement);e.stopImmediatePropagation();
   if(e.key=='Escape'){e.preventDefault();answer(S.ask.b.length==1?null:S.ask.b.find(x=>x[0]=='Schließen')?.[1])}else if(e.key=='Tab'){e.preventDefault();b[(i+(e.shiftKey?-1:1)+b.length)%b.length].focus()}else if(e.key!='Enter'&&e.key!=' ')e.preventDefault();else if(i<0){e.preventDefault();b.at(-1).click()}return}
+ if(S.cfg){const t=e.target,b=[...document.querySelectorAll('#cfg button:not(:disabled):not([tabindex]),#cfg input,#cfg select')],i=b.indexOf(document.activeElement);e.stopImmediatePropagation();
+  if(e.key=='Escape'){e.preventDefault();cfgClose()}else if(e.key=='Tab'){if(i<0||(e.shiftKey?i==0:i==b.length-1)){e.preventDefault();b[e.shiftKey?b.length-1:0].focus()}}
+  else if(e.key=='Enter'&&t.tagName!='BUTTON'){e.preventDefault();if(/^g-n[nwh]$/.test(t.id)){cfgInput(t);cfgAdd()}else{if(t.tagName=='INPUT')cfgInput(t);cfgSave()}}
+  else if((e.ctrlKey||e.metaKey)&&'psoqwn,'.includes(e.key.toLowerCase()))e.preventDefault();return}
+ if((e.ctrlKey||e.metaKey)&&e.key==','&&!S.print){e.preventDefault();e.stopImmediatePropagation();return cfgOpen('look')}
  if(S.job?.k=='busy'){if(e.key=='Escape'&&!S.job.late)A.jobstop();if(e.key!='Enter'&&e.key!=' '){e.preventDefault();e.stopImmediatePropagation()}return}
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()=='q'){e.preventDefault();e.stopImmediatePropagation();return bye()}
  if(S.st&&e.target.id=='pw'&&e.key=='Enter'){e.preventDefault();e.stopImmediatePropagation();ST.unlock()}},true);
@@ -1233,7 +1300,7 @@ addEventListener('dragend',()=>{drag=null;document.querySelectorAll('.drop').for
 $('#view').addEventListener('scroll',()=>{rule();pos()});
 addEventListener('resize',()=>{if(S.over)return fitOver();stage();status()});
 /* #dark,layout or #light,tool=check opens a given state directly */
-for(const h of location.hash.slice(1).split(',')){if(['start','view','manage','layout'].includes(h))S.mode=h;if(h=='files')setTimeout(()=>A.jump('files'));if(h=='print')S.print=true;if(h.startsWith('sit='))setTimeout(()=>{plain();SIT[h.slice(4)][1]()});if(['light','dark'].includes(h)){S.theme=h;S.over=false}if(['folio','orange','green','mono'].includes(h))S.acc=h;if(h.startsWith('tool='))S.tool=h.slice(5);if(h=='grey')S.grey=true;if(h=='book')S.book=true;if(h=='edit')S.tool='edit';if(h=='report'){S.tool='check';S.rep=true;S.report=inspect()}if(/^p\d+$/.test(h))S.page=h.slice(1)-1;if(h=='none')S.sel=new Set();if(h=='sel')S.sel=new Set([2,3]);if(h=='nup')F.nup=true;if(h=='one')S.over=false;if(h=='main')setTimeout(()=>A.main());if(['bleed','trim'].includes(h))S.box=h}
+for(const h of location.hash.slice(1).split(',')){if(['start','view','manage','layout'].includes(h))S.mode=h;if(h=='files')setTimeout(()=>A.jump('files'));if(h=='print')S.print=true;if(h.startsWith('set='))setTimeout(()=>{S.over=false;all();cfgOpen(h.slice(4))});if(h.startsWith('sit='))setTimeout(()=>{plain();SIT[h.slice(4)][1]()});if(['light','dark'].includes(h)){S.theme=h;S.over=false}if(['folio','orange','green','mono'].includes(h))S.acc=h;if(h.startsWith('tool='))S.tool=h.slice(5);if(h=='grey')S.grey=true;if(h=='book')S.book=true;if(h=='edit')S.tool='edit';if(h=='report'){S.tool='check';S.rep=true;S.report=inspect()}if(/^p\d+$/.test(h))S.page=h.slice(1)-1;if(h=='none')S.sel=new Set();if(h=='sel')S.sel=new Set([2,3]);if(h=='nup')F.nup=true;if(h=='one')S.over=false;if(h=='main')setTimeout(()=>A.main());if(['bleed','trim'].includes(h))S.box=h}
 all();
 }
 </script>

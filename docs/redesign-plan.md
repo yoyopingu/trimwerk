@@ -28,12 +28,13 @@ is changed only once the template is agreed on. Tick a step when it is agreed.
 4. [x] Design "Text und Objekte bearbeiten": fonts, sizes, images, objects.
 5. [x] Design the view for sorting and merging several opened files, close to
        the page manager.
-6. [ ] Design waiting and errors: converting, printing, cancelling, failures.
-       Drawn in the template, not agreed yet. Three forms: a line above the
+6. [x] Design waiting and errors: converting, printing, cancelling, failures.
+       Three forms: a line above the
        button for the tool in use, a small window only for decisions, and the
        page area for a document that cannot be shown.
-7. [ ] Design the settings windows: Darstellung, Leistung, Druckvorstufe,
-       Allgemein.
+7. [ ] Design the settings: one window for Darstellung, Leistung,
+       Druckvorstufe, Papierformate and Allgemein (with the language). Drawn in
+       the template, not agreed yet.
 
 ## Not drawn, but must stay when building
 
@@ -49,6 +50,9 @@ is changed only once the template is agreed on. Tick a step when it is agreed.
 - A document that is loading, locked, damaged or missing gets a tab of its own.
 - While a job is sent, only a small progress window is shown. The print window
   steps aside and returns with its settings if the job is stopped or fails.
+- All settings are saved together by one Speichern, own paper sizes included.
+  Today those are added and removed at once. Only an ICC profile is still
+  installed at once.
 - Switching tabs must not stop a running conversion. The template does stop it.
 
 ## Afterwards
