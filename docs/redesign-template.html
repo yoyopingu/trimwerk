@@ -137,8 +137,8 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .btn.quiet{background:var(--soft);color:var(--soft-ink);border-color:transparent;font-weight:600;padding:0 18px}
 .btn.wide{width:100%}
 
-#body{flex:1;min-height:0;display:grid;grid-template:minmax(0,1fr) 30px/auto minmax(0,1fr) auto auto;grid-template-areas:"side stage track rail" "brand status status status"}
-#body.empty{grid-template-areas:"side stage track rail" "brand stage track rail"}
+#body{flex:1;min-height:0;display:grid;grid-template:minmax(0,1fr) 30px/auto minmax(0,1fr) auto auto auto;grid-template-areas:"side stage track bm rail" "brand status status status status"}
+#body.empty{grid-template-areas:"side stage track bm rail" "brand stage track bm rail"}
 #side{grid-area:side;width:296px;background:var(--panel);border-right:1px solid var(--edge);display:flex;flex-direction:column;min-height:0}
 #side.form{width:384px}#side.mg{width:246px}
 /* the same place in every view: below the column, in line with the status bar */
@@ -184,7 +184,7 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .head h2{font-size:16px;font-weight:600;letter-spacing:-.01em}
 .scroll{flex:1;overflow:auto;padding:6px 18px 20px}
 .lead{color:var(--mid);margin-bottom:16px}
-.lk{cursor:pointer}.bm>button{display:flex;gap:8px;width:100%;min-height:28px;align-items:center;border:0;border-radius:5px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.bm>button span{margin-left:auto;padding-right:8px;font-variant-numeric:tabular-nums}.bm>button:hover:not(:disabled){background:var(--hover)}.bm>button.on{background:var(--soft)}.bm>button:disabled{opacity:.45;cursor:default}.bm .hint{margin-top:18px}
+.lk{cursor:pointer}#bm{grid-area:bm;width:240px;min-height:0;display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--edge)}#bm[hidden]{display:none}#bm header{display:flex;align-items:center;justify-content:space-between;padding:8px 8px 4px 16px}#bm h2{font-size:14px}.bm{flex:1;overflow:auto;padding:4px 8px 12px}.bm>button{display:flex;gap:8px;width:100%;min-height:28px;align-items:center;border:0;border-radius:5px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.bm>button span{margin-left:auto;padding-right:8px;white-space:nowrap;font-variant-numeric:tabular-nums}.bm>button:hover:not(:disabled){background:var(--hover)}.bm>button.on{background:var(--soft)}.bm>button:disabled{opacity:.45;cursor:default}.bm .hint{margin:16px 8px 0}
 .foot{flex:none;padding:12px 18px 14px;display:flex;gap:8px;align-items:center;justify-content:flex-end}
 .foot .btn.pri{min-width:124px}
 .foot.top{border-top:1px solid var(--line);padding:8px 18px 0;justify-content:space-between;color:var(--mid)}.foot.top .c{color:var(--ink)}
@@ -299,7 +299,6 @@ svg.p{display:block;background:#fff}
 .menu.big{display:flex;padding:0;min-width:430px;overflow:hidden}
 .gl{width:150px;padding:6px;background:var(--hover)}.gr{flex:1;padding:6px}
 .gl button{height:36px}.gl button.on{background:var(--panel);font-weight:600}.gl svg.i{width:14px;height:14px;color:var(--low)}
-.menu.chapters p{padding:2px 10px 5px;font-size:12px;color:var(--mid)}
 .menu hr{border:0;border-top:1px solid var(--line);margin:5px 8px}
 #veil{position:absolute;inset:0;z-index:10;background:#0006;display:grid;place-items:center;padding:16px}
 #dlg{width:800px;max-width:100%;height:min(700px,100%);display:grid;grid-template:44px minmax(0,1fr) auto auto/220px minmax(0,1fr);border-radius:var(--R);overflow:hidden;background:var(--panel);box-shadow:var(--pop)}
@@ -442,7 +441,7 @@ svg.p{display:block;background:#fff}
 <main id="app">
   <header id="title"></header>
   <div id="bar"></div>
-  <div id="body"><aside id="side"></aside><div id="brand"><svg viewBox="0 0 22 26"><path d="M2 1h12l7 7v17H2z" fill="var(--acc)"/><path d="M14 1v7h7z" fill="var(--on)" opacity=".55"/><path d="M6 13h10M6 17h10M6 21h6" stroke="var(--on)" stroke-width="1.600"/></svg> Folio <small>v0</small></div><section id="stage"><div id="view"></div></section><div id="track" role="scrollbar" aria-orientation="vertical" aria-label="Dokument"><i></i><b hidden></b></div><nav id="rail" aria-label="Werkzeuge, Seite und Zoom"></nav><footer id="status"></footer></div>
+  <div id="body"><aside id="side"></aside><div id="brand"><svg viewBox="0 0 22 26"><path d="M2 1h12l7 7v17H2z" fill="var(--acc)"/><path d="M14 1v7h7z" fill="var(--on)" opacity=".55"/><path d="M6 13h10M6 17h10M6 21h6" stroke="var(--on)" stroke-width="1.600"/></svg> Folio <small>v0</small></div><section id="stage"><div id="view"></div></section><div id="track" role="scrollbar" aria-orientation="vertical" aria-label="Dokument"><i></i><b hidden></b></div><aside id="bm" aria-label="Lesezeichen" hidden></aside><nav id="rail" aria-label="Werkzeuge, Seite und Zoom"></nav><footer id="status"></footer></div>
   <div id="veil" hidden></div><div id="set" hidden></div><div id="ask" hidden></div><div id="pop" class="menu" hidden></div><div id="ftip" role="status" hidden></div><div id="toast" role="status" hidden></div>
 </main>
 <script>
@@ -504,7 +503,7 @@ const blank={src:-1,rot:0};
 
 /* state */
 let uid=0;const mk=(src,rot=0)=>({src,rot,id:++uid});
-const S={os:'linux',drv:false,silent:false,mode:'view',es:[],ed:null,ep:0,adding:null,crop:false,eclip:[],clip:[],nth:0,split:1,tool:null,page:0,zoom:1,fit:false,grey:false,book:false,from:null,cuts:{},csame:false,cundo:[],credo:[],gpin:[],gpage:{},glay:[],lback:[],lfwd:[],bm:null,rulers:false,lrul:true,lv:'sheet',mem:{},w:220,theme:'light',acc:'blue',over:true,gm:'Datei',box:'media',print:false,sheet:0,rep:false,report:null,msg:null,on:'',
+const S={os:'linux',drv:false,silent:false,mode:'view',es:[],ed:null,ep:0,adding:null,crop:false,eclip:[],clip:[],nth:0,split:1,tool:null,marks:false,page:0,zoom:1,fit:false,grey:false,book:false,from:null,cuts:{},csame:false,cundo:[],credo:[],gpin:[],gpage:{},glay:[],lback:[],lfwd:[],bm:null,rulers:false,lrul:true,lv:'sheet',mem:{},w:220,theme:'light',acc:'blue',over:true,gm:'Datei',box:'media',print:false,sheet:0,rep:false,report:null,msg:null,on:'',
  pages:D.slice(0,12).map((_,i)=>mk(i)),sel:new Set(),undo:[],redo:[],tab:0,dirty:false,anchor:0,pp:0};
 const F={paper:'Wie Vorlage',scale:100,ml:0,mr:0,mt:0,mb:0,bfmt:'Unverändert',bw:210,bh:297,mir:0,tfmt:'Abstände zur BleedBox',tw:204,th:291,eq:false,marks:false,nup:false,cols:2,rows:2,gap:0,
  booknorm:true,bpaper:'Wie Quellseite × 2',bq:true,bsw:420,bsh:297,pos:'Unten Mitte',start:1,skip:0,size:10,dist:20,tolOne:20,tolShare:20,share:1.500,how:'share',
@@ -528,12 +527,27 @@ const linkLayer=p=>LINKS[p.src]?`<svg viewBox="${win(p).join(' ')}" preserveAspe
 function follow(src){const n=placeOf(src);if(n<0)return toast(linkName(src));S.lback.push(S.pages[S.page].id);S.lfwd=[];goPage(n)}
 const goPage=n=>{S.page=n;$('#view').scrollTop=0;side();stage();status()};
 function linkBack(fwd){const from=fwd?S.lfwd:S.lback,to=fwd?S.lback:S.lfwd;while(from.length){const id=from.pop(),n=S.pages.findIndex(p=>p.id==id);if(n>=0){to.push(S.pages[S.page].id);return goPage(n)}}}
-function bookmarks(){
+/* The column at the right. It stands beside every view of a document, so no tool
+   is covered; a click goes to the page, and in the page manager picks the chapter. */
+function bmPanel(){
+ const el=$('#bm'),on=S.marks&&!empty()&&!isFiles()&&hasMarks();el.hidden=!on;if(!on)return;
+ const manage=S.mode=='manage',old=el.querySelector('.bm')?.scrollTop||0;
  /* the last entry that begins on the page in front or before it */
- let here=-1,best=-1;MARKS.forEach(([,,src],i)=>{const n=placeOf(src);if(n>=0&&n<=S.page&&n>=best){best=n;here=i}});
+ let here=-1,best=-1;const front=isBook()?Math.max(...[spread(S.sheet).l,spread(S.sheet).r].filter(i=>i<S.pages.length)):S.page;
+ MARKS.forEach(([,,src],i)=>{const n=placeOf(src);if(n>=0&&n<=front&&n>=best){best=n;here=i}});
  if(S.bm!=null&&placeOf(MARKS[S.bm][2])==best)here=S.bm;
- return`<div class="head">${btn('back','back','Zur Werkzeugliste')}${tile(['mark','','m'])}<h2>Lesezeichen</h2></div><div class="scroll bm">${MARKS.map(([d,t,src],i)=>{const n=placeOf(src);return`<button data-a="bm:${i}" class="${i==here?'on':''}" style="padding-left:${10+d*18}px" ${n<0?'disabled':''}>${t}<span>${n<0?'':n+1}</span></button>`}).join('')}
- <p class="hint">Zum Ausprobieren: auf Seite 2 eine Zeile im Inhalt oder die Webadresse anklicken. Alt+← führt zurück, Alt+→ wieder vor, F4 schließt und öffnet diese Spalte. Unter „Seiten verwalten“ eine Seite verschieben oder löschen: die Seitenzahlen hier folgen.</p></div>`}
+ const picked=i=>{const l=S.pages.filter(chapter(i));return l.length&&l.every(p=>S.sel.has(p.id))};
+ el.innerHTML=`<header><h2>Lesezeichen</h2>${btn('marks','x','Lesezeichen schließen (F4)')}</header><div class="bm">${MARKS.map(([d,t,src],i)=>{const n=placeOf(src),pages=manage?pagesText(chapter(i)):n<0?'':n+1;return`<button data-a="bm:${i}" class="${(manage&&!S.grey?picked(i):i==here)?'on':''}" style="padding-left:${10+d*16}px" ${pages===''?'disabled':''}>${t}<span>${pages}</span></button>`}).join('')}
+ <p class="hint">${manage?'Ein Klick wählt das ganze Kapitel aus, Strg+Klick nimmt ein weiteres dazu.':'Ein Klick springt zur Seite. Zum Ausprobieren auch die Zeilen im Inhalt auf Seite 2 anklicken; Alt+← führt zurück.'}</p></div>`;
+ el.querySelector('.bm').scrollTop=old}
+function toMark(i,e){
+ const src=MARKS[i][2];S.bm=i;
+ if(S.mode=='manage'){const first=S.pages.find(chapter(i));if(!first)return;
+  if(!S.grey){if(!(e.ctrlKey||e.metaKey))S.sel=new Set();S.pages.filter(chapter(i)).forEach(p=>S.sel.add(p.id));last=-1;side()}
+  stage();status();return $(`#view [data-a="card:${first.id}"]`)?.scrollIntoView({block:'start'})}
+ const n=placeOf(src);
+ if(n>=0&&isBook()){for(let k=0;k<count();k++){const{l,r}=spread(k);if(l==n||r==n){S.sheet=k;break}}$('#view').scrollTop=0;stage();return status()}
+ follow(src)}
 
 /* In the page manager a bookmark stands for its chapter: the pages of the file
    from there to the next bookmark on the same level or above, wherever they are now. */
@@ -647,7 +661,7 @@ const DS={light:'Hell',dark:'Dunkel'};
 const EMBED=location.search.includes('embed');
 function strip(){
  const cur=S.print?'print':S.mode,b=(a,t,on,c='')=>`<button data-a="${a}" class="${c}${on?' on':''}">${t}</button>`;
- $('#strip').innerHTML='<b>Folio Vorlage</b>'+b('over','Beide',S.over)+b('theme:light','Hell',!S.over&&S.theme=='light')+b('theme:dark','Dunkel',!S.over&&S.theme=='dark')+(S.print?'<span class="gap"></span>'+b('os:linux','Linux',!S.over&&S.os=='linux')+b('os:win','Windows',!S.over&&S.os=='win'):'')+'<span class="gap"></span>'+[['start','Ohne Datei'],['files','Mehrere Dateien'],['view','Vorschau'],['manage','Seiten verwalten'],['layout','Layout'],['print','Drucken']].map(([k,t])=>b('jump:'+k,t,cur==k)).join('')+b('links','Verweise & Lesezeichen',!S.over&&S.tool=='marks')+`<select id="try" aria-label="Warten und Fehler ausprobieren"><option value="">Warten & Fehler …</option>${Object.entries(SIT).map(([k,[t]])=>`<option value="${k}">${t}</option>`).join('')}</select>`+'<span class="gap"></span>Akzent '+[['blue','#2a8fc7','Blau'],['folio','#1f6feb','Bisheriges Folio-Blau'],['orange','#e0713a','Orange'],['green','#3a9a70','Grün'],['mono','#b5b5b0','Neutral']].map(([k,c,t])=>`<button class="dot${S.acc==k?' on':''}" style="background:${c}" data-a="acc:${k}" aria-label="${t}" title="${t}"></button>`).join('');
+ $('#strip').innerHTML='<b>Folio Vorlage</b>'+b('over','Beide',S.over)+b('theme:light','Hell',!S.over&&S.theme=='light')+b('theme:dark','Dunkel',!S.over&&S.theme=='dark')+(S.print?'<span class="gap"></span>'+b('os:linux','Linux',!S.over&&S.os=='linux')+b('os:win','Windows',!S.over&&S.os=='win'):'')+'<span class="gap"></span>'+[['start','Ohne Datei'],['files','Mehrere Dateien'],['view','Vorschau'],['manage','Seiten verwalten'],['layout','Layout'],['print','Drucken']].map(([k,t])=>b('jump:'+k,t,cur==k)).join('')+b('links','Verweise & Lesezeichen',!S.over&&S.marks)+`<select id="try" aria-label="Warten und Fehler ausprobieren"><option value="">Warten & Fehler …</option>${Object.entries(SIT).map(([k,[t]])=>`<option value="${k}">${t}</option>`).join('')}</select>`+'<span class="gap"></span>Akzent '+[['blue','#2a8fc7','Blau'],['folio','#1f6feb','Bisheriges Folio-Blau'],['orange','#e0713a','Orange'],['green','#3a9a70','Grün'],['mono','#b5b5b0','Neutral']].map(([k,c,t])=>`<button class="dot${S.acc==k?' on':''}" style="background:${c}" data-a="acc:${k}" aria-label="${t}" title="${t}"></button>`).join('');
 }
 /* The same screen light and dark. A click opens it full size. */
 function over(){
@@ -661,7 +675,7 @@ function chrome(){
  const e=empty(),fm=isFiles(),typing=document.activeElement?.id=='fq'&&[$('#fq').selectionStart,$('#fq').selectionEnd];Q.live=false;Q.moving=true;
  $('#title').innerHTML=`<button class="mainmenu" data-a="main" title="Datei, Einstellungen, Hilfe" aria-label="Datei, Einstellungen, Hilfe" aria-haspopup="menu">${ic('lines')}</button><div id="docs"></div><span class="drag"></span><div class="win">${[['minus','Minimieren'],['max','Maximieren'],['x','Schließen']].map(([i,t])=>`<button data-a="${i=='x'?'quit':'demo'}" aria-label="${t}" title="${t}">${ic(i)}</button>`).join('')}</div>`;
  const seg3=[['view','eye','Vorschau'],['manage','grid','Seiten verwalten'],['layout','crop','Layout']].map(([k,i,t])=>`<button data-a="mode:${k}" class="${S.mode==k||e&&k=='view'?'on':''}" aria-pressed="${S.mode==k}" ${e&&k!='view'||fm?'disabled':''}>${ic(i)}${t}</button>`).join('');
- $('#bar').innerHTML=`<div class="seg">${seg3}</div><span class="grow"></span>${btn('undo','undo','Rückgängig (Strg+Z)',0,!S.undo.length&&!S.ed?.hist.length&&!(cutting()&&S.cundo.length))+btn('redo','redo','Wiederholen (Strg+Y)',0,!S.redo.length&&!S.ed?.fut.length&&!(cutting()&&S.credo.length))}<i id="findat"></i><button class="btn" data-a="save" title="Speichern (Strg+S)" ${e||fm||!S.dirty&&!S.ed?.hist.length?'disabled':''}>${ic('save')}Speichern</button><button class="btn ${S.tool&&S.tool!='marks'||fm||S.mode=='layout'?'quiet':'pri'}" data-a="print" title="Drucken (Strg+P)" ${e||fm?'disabled':''}>${ic('print')}Drucken</button>`;
+ $('#bar').innerHTML=`<div class="seg">${seg3}</div><span class="grow"></span>${btn('undo','undo','Rückgängig (Strg+Z)',0,!S.undo.length&&!S.ed?.hist.length&&!(cutting()&&S.cundo.length))+btn('redo','redo','Wiederholen (Strg+Y)',0,!S.redo.length&&!S.ed?.fut.length&&!(cutting()&&S.credo.length))}<i id="findat"></i><button class="btn" data-a="save" title="Speichern (Strg+S)" ${e||fm||!S.dirty&&!S.ed?.hist.length?'disabled':''}>${ic('save')}Speichern</button><button class="btn ${S.tool||fm||S.mode=='layout'?'quiet':'pri'}" data-a="print" title="Drucken (Strg+P)" ${e||fm?'disabled':''}>${ic('print')}Drucken</button>`;
  $('#findat').replaceWith(findBox);findSync();if(typing&&finding()){$('#fq').focus();$('#fq').setSelectionRange(...typing)}Q.moving=false;
  $('#docs').classList.toggle('tight',DOCS.length>6);$('#docs').innerHTML=(S.mode=='start'?'':DOCS.map((d,i)=>{const o=i==S.tab?S:d,n=o.name;return`<div class="tab${S.tab==i?' on':''}" data-a="tab:${i}" title="${n}">${shot(i)}${o.dirty?'<em title="Nicht gespeichert"></em>':''}<span>${n}</span><button class="x" data-a="close:${i}" aria-label="Tab schließen">${ic('x')}</button></div>`}).join(''))+`<button class="plus" data-a="demo" title="Datei öffnen (Strg+O)" aria-label="Datei öffnen">${ic('plus')}</button>`;
 }
@@ -1180,7 +1194,6 @@ function side(){
   inset('trim','var(--trim)','Endformat','TrimBox',mm(F.tw,F.th),row('Format',sel('tfmt',['Abstände zur BleedBox',...sizes('tfmt'),'Benutzerdefiniert']))+`<div class="wh"><span>B</span>${num('tw','mm')}<span>H</span>${num('th','mm')}</div>`+chk('marks','Schnittmarken hinzufügen')+row('Muster',sel('mk',['Eckmarken mit Schnitthilfen (1 mm)','Eckmarken'])))+
   `<div class="box nup${F.nup?' open':''}"><button data-a="nup" role="switch" aria-checked="${F.nup}"><b>N-Up Layout<small>${F.nup?'Aktiv':'Aus'}</small></b><u>${F.nup?mm(...sheet()):''}</u><i class="sw"></i></button>${F.nup?`<div class="in" style="padding-left:0">${chk('prep','Zuschneiden / Skalieren anwenden',1)}${row('Ausgabeformat',sel('nfmt',['Wie Quellseite × Raster',...sizes('nfmt')]))}${row('Reihenfolge',sel('nord',['Alle Seiten der Reihe nach','Seite wiederholen','Schneiden und stapeln']))}<div class="two"><div><label>Spalten</label>${num('cols')}</div><div><label>Zeilen</label>${num('rows')}</div><div><label>Abstand</label>${num('gap','mm')}</div></div></div>`:''}</div>`+
   `</div><div class="foot top">${chk('allp','Alle PDF-Seiten')}<span>${F.allp?S.pages.length+' Seiten':'Seite '+(S.page+1)}</span></div><div class="foot"><button class="btn" data-a="reset">Zurücksetzen</button><span class="grow"></span><button class="btn pri" data-a="run">Ausführen</button></div>`;el.querySelector('.scroll').scrollTop=old;return}
- if(S.tool=='marks'){el.className='edit';el.innerHTML=bookmarks();el.querySelector('.scroll').scrollTop=old;return}
  if(S.tool=='cut'){el.className='edit';el.innerHTML=cutter();el.querySelector('.scroll').scrollTop=old;return}
  if(S.tool=='edit'){el.className='edit';el.innerHTML=editor();el.querySelector('.scroll').scrollTop=old;return}
  if(S.on!=S.tool+S.mode){S.on=S.tool+S.mode;quiet()}
@@ -1330,10 +1343,11 @@ function status(){
     where they make no sense: without N-Up there is no sheet, and a booklet is
     nothing but sheets. Below, page and zoom are the same everywhere. */
  document.querySelectorAll('.pgs button').forEach(b=>b.classList.toggle('on',b.dataset.id==at(S.page).id));
- const own=g?'':S.mode=='layout'?btn('rulers','ruler','Lineale (Strg+R)',S.lrul)+'<hr>'+btn('lv:page','one',bk?'Einzelne Seite zeigen (hier nicht verfügbar)':'Einzelne Seite zeigen',!bk&&!onSheet(),bk)+btn('lv:sheet','grid',F.nup||bk?'Druckbogen zeigen':'Druckbogen zeigen (N-Up ist aus)',bk||onSheet(),!bk&&!F.nup)
-  :btn(editing()?'back':'tool:edit','text','Text und Objekte bearbeiten',editing(),e)+btn(S.tool=='marks'?'back':'tool:marks','mark','Lesezeichen (F4)',S.tool=='marks',e||!hasMarks())+btn('rulers','ruler','Lineale (Strg+R)',S.rulers&&!e,e)+btn(cutting()?'back':'tool:cut','crop','Rand abschneiden',cutting(),e);
+ const mark=btn('marks','mark','Lesezeichen (F4)',S.marks&&hasMarks(),e||!hasMarks());
+ const own=fm?'':g?mark:S.mode=='layout'?mark+btn('rulers','ruler','Lineale (Strg+R)',S.lrul)+'<hr>'+btn('lv:page','one',bk?'Einzelne Seite zeigen (hier nicht verfügbar)':'Einzelne Seite zeigen',!bk&&!onSheet(),bk)+btn('lv:sheet','grid',F.nup||bk?'Druckbogen zeigen':'Druckbogen zeigen (N-Up ist aus)',bk||onSheet(),!bk&&!F.nup)
+  :btn(editing()?'back':'tool:edit','text','Text und Objekte bearbeiten',editing(),e)+mark+btn('rulers','ruler','Lineale (Strg+R)',S.rulers&&!e,e)+btn(cutting()?'back':'tool:cut','crop','Rand abschneiden',cutting(),e);
  ra.innerHTML=own+`<span class="grow"></span>${btn('go:-1','up',fm?'Vorherige Dateien':g?'Vorherige Seiten':'Vorherige Seite')}${g?'<output class="rng" id="pgno" aria-label="Angezeigte Seiten"></output>':`<input type="text" id="pgno" aria-label="Seite" ${e?'disabled':''}>`}<small>von ${e?0:n}</small>${btn('go:1','down',fm?'Nächste Dateien':g?'Nächste Seiten':'Nächste Seite')}<hr>`+(g?`<span>&nbsp;</span>${btn('thumb:30','plus','Vorschaubilder vergrößern')}${btn('thumb:-30','minus','Vorschaubilder verkleinern')}${btn('fit','fitall',S.fit?'Vorherige Größe':fm?'Alle Dateien zeigen':'Alle Seiten zeigen',S.fit)}`
-  :`${btn('zoom:+','plus','Vergrößern',0,e)}<span id="pct"></span>${btn('zoom:-','minus','Verkleinern',0,e)}<button class="t" data-a="zoom:real" title="Originalgröße (Strg+1)" ${e?'disabled':''}>1:1</button>`);pct();pos();
+  :`${btn('zoom:+','plus','Vergrößern',0,e)}<span id="pct"></span>${btn('zoom:-','minus','Verkleinern',0,e)}<button class="t" data-a="zoom:real" title="Originalgröße (Strg+1)" ${e?'disabled':''}>1:1</button>`);bmPanel();pct();pos();
 }
 /* Where in the document we are. A grid scrolls through itself; a page view
    has all pages on one track, each as high as the zoomed page. */
@@ -1405,9 +1419,9 @@ const snap=()=>{S.undo.push(S.pages.map(p=>({...p})));S.redo=[];S.dirty=true};
 const swap=(a,b)=>{if(!a.length)return;b.push(S.pages);S.pages=a.pop();S.sel=new Set([...S.sel].filter(i=>S.pages.some(p=>p.id==i)));S.page=Math.min(S.page,Math.max(0,S.pages.length-1));S.dirty=true;all()};
 const MENU={Datei:[['Datei öffnen …','Strg+O'],['Mehrere Dateien öffnen …','','jump:files'],0,['Speichern','Strg+S','save'],['Speichern unter …','Strg+Umschalt+S'],0,['Beenden','Strg+Q','quit']],Einstellungen:[['Darstellung …','Strg+,','cfg:look'],['Leistung …','','cfg:perf'],['Druckvorstufe …','','cfg:pre'],['Papierformate …','','cfg:paper'],['Allgemein …','','cfg:gen'],0,['Sprache …','','cfg:gen']],
  Dateien:[['Alle auswählen','Strg+A','f:all'],['Auswahl aufheben','Strg+D','f:none'],['Auswahl umkehren','','f:inv'],0,['PDF-Dateien','','f:pdf'],['Dateien zum Umwandeln','','f:conv']],Sortieren:[['Nach Name (1, 2, 10)','','f:name'],['Nach Änderungsdatum','','f:day'],['Nach Art','','f:kind'],0,['Reihenfolge umkehren','','f:rev']],
- 'Auswählen':[['Alle auswählen','Strg+A','pick:all'],['Auswahl aufheben','Strg+D','pick:none'],['Auswahl umkehren','','pick:inv'],0,['Hochformatseiten','','pick:port'],['Querformatseiten','','pick:land'],0,['Ungerade Seiten','','pick:odd'],['Gerade Seiten','','pick:even'],['Jede n-te Seite …','','asknth'],0,['Nach Lesezeichen …','','pickmarks']],
+ 'Auswählen':[['Alle auswählen','Strg+A','pick:all'],['Auswahl aufheben','Strg+D','pick:none'],['Auswahl umkehren','','pick:inv'],0,['Hochformatseiten','','pick:port'],['Querformatseiten','','pick:land'],0,['Ungerade Seiten','','pick:odd'],['Gerade Seiten','','pick:even'],['Jede n-te Seite …','','asknth']],
  Hilfe:[['Fehlerprotokoll anzeigen','','logs'],0,['Über Folio','']]};
-const items=m=>MENU[m].map(x=>x?`<button data-a="${x[2]||'demo'}" ${x[2]=='pick:none'&&!S.sel.size||x[2]=='pickmarks'&&!hasMarks()?'disabled':''}>${x[0]}<kbd>${x[1]}</kbd></button>`:'<hr>').join('');
+const items=m=>MENU[m].map(x=>x?`<button data-a="${x[2]||'demo'}" ${x[2]=='pick:none'&&!S.sel.size?'disabled':''}>${x[0]}<kbd>${x[1]}</kbd></button>`:'<hr>').join('');
 const shut=()=>{$('#pop').hidden=true;$('.mainmenu')?.classList.remove('on')};
 /* after the last picked page, or at the end */
 const insert=ps=>{snap();const i=S.pages.findLastIndex(p=>S.sel.has(p.id));S.pages=S.pages.toSpliced(i<0?S.pages.length:i+1,0,...ps);all()};
@@ -1427,14 +1441,10 @@ const A={
  ans:i=>answer(S.ask.b[i][1]),more:k=>details(k),st:k=>ST[k](),quit:()=>bye(),logs:()=>toast('Hier öffnet Folio den Ordner mit dem Protokoll'),
  crash:()=>ask({k:'bad',title:'In Folio ist ein Fehler aufgetreten',text:'Die Dokumente sind noch offen. Zur Sicherheit jetzt speichern und Folio neu starten.',b:[['Details',()=>details('crash',A.crash),'left'],['Schließen',null,'pri']]}),
  demo:()=>toast('Im Konzept ohne Funktion'),
- pickmarks:()=>{const p=$('#pop'),a=$('#app').getBoundingClientRect();p.dataset.m='marks';p.className='menu chapters';p.hidden=false;
-  p.innerHTML=MARKS.map(([d,t],i)=>{const pages=pagesText(chapter(i));return`<button data-a="chapter:${i}" style="padding-left:${10+d*18}px" ${pages?'':'disabled'}>${t}<kbd>${pages?(/[-,]/.test(pages)?'S. ':'Seite ')+pages:'gelöscht'}</kbd></button>`}).join('')+'<hr><p>Strg+Klick nimmt ein Kapitel zur Auswahl dazu.</p>';
-  p.style.top=Math.min(parseFloat(p.style.top),a.height-p.offsetHeight-8)+'px'},
- chapter:(i,_,e)=>{if(!(e.ctrlKey||e.metaKey))S.sel=new Set();S.pages.filter(chapter(+i)).forEach(p=>S.sel.add(p.id));last=-1;side();stage();status();
-  $('#view .card.sel')?.scrollIntoView({block:'nearest'})},
  lk:i=>{const t=LINKS[at(S.page).src][i][4];if(t===WEB)return toast('Folio öffnet hier '+linkName(t)+' im Browser');S.bm=null;follow(t)},
- bm:i=>{S.bm=+i;follow(MARKS[i][2])},
- links:()=>{S.over=false;A.jump('view');if(!hasMarks()){park();front(Math.max(0,DOCS.findIndex(d=>d.name=='Stadtgarten_Programm.pdf')))}S.tool='marks';S.page=Math.max(0,placeOf(1));all()},
+ bm:(i,_,e)=>toMark(+i,e),
+ marks:()=>{S.marks=!S.marks;stage();status()},
+ links:()=>{S.over=false;A.jump('view');if(!hasMarks()){park();front(Math.max(0,DOCS.findIndex(d=>d.name=='Stadtgarten_Programm.pdf')))}S.tool=null;S.marks=true;S.page=Math.max(0,placeOf(1));all()},
  jump:k=>{if(k=='files'){S.print=false;if(S.over){S.mode='files';return all()}return openFiles()}if(k=='start'){if(S.mode!='start'&&DOCS[S.tab])park();S.print=false;S.mode='start';return all()}
   /* a view of the first document, if a list of files or nothing is in front */
   if(S.tab<0||!DOCS.length){DOCS.splice(0,9,fresh({name:'Stadtgarten_Programm.pdf',pages:D.slice(0,12).map((_,i)=>mk(i))}));S.tab=0;Object.assign(S,DOCS[0])}else if(S.files||S.st){let i=DOCS.findIndex((d,i)=>i!=S.tab&&!d.files&&!d.st);if(i<0){addDocs([{name:'Stadtgarten_Programm.pdf',pages:D.slice(0,12).map((_,i)=>mk(i))}],0);i=0}else{park();front(i)}}else if(S.mode=='start')Object.assign(S,DOCS[S.tab]);
@@ -1529,10 +1539,10 @@ addEventListener('keydown',e=>{if(S.over)return;if(S.ask){const b=[...document.q
  if(S.job?.k=='busy'){if(e.key=='Escape'&&!S.job.late)A.jobstop();if(e.key!='Enter'&&e.key!=' '){e.preventDefault();e.stopImmediatePropagation()}return}
  if(S.drv&&!S.over){const b=[...document.querySelectorAll('#drv button,#drv select,#drv input')],i=b.indexOf(document.activeElement);e.stopImmediatePropagation();if(e.key=='Escape'){e.preventDefault();drvShut()}else if(e.key=='Enter'&&e.target.tagName!='BUTTON'){e.preventDefault();drvOk()}else if(e.key=='Tab'){e.preventDefault();b[(i+(e.shiftKey?-1:1)+b.length)%b.length].focus()}else if(e.ctrlKey||e.metaKey)e.preventDefault();return}
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()=='q'){e.preventDefault();e.stopImmediatePropagation();return bye()}
- if(!S.print&&!empty()&&S.mode=='view'){const eat=()=>{e.preventDefault();e.stopImmediatePropagation()};
+ if(!S.print&&!empty()&&!isFiles()){const eat=()=>{e.preventDefault();e.stopImmediatePropagation()};
   /* AltGr, the right Alt on a German keyboard, does not set altKey */
-  if((e.altKey||e.getModifierState('AltGraph'))&&(e.key=='ArrowLeft'||e.key=='ArrowRight')){eat();return linkBack(e.key=='ArrowRight')}
-  if(e.key=='F4'&&!e.ctrlKey&&!e.altKey){eat();return S.tool=='marks'?A.back():hasMarks()?A.tool('marks'):0}}
+  if((e.altKey||e.getModifierState('AltGraph'))&&(e.key=='ArrowLeft'||e.key=='ArrowRight')){eat();return S.mode=='manage'?0:linkBack(e.key=='ArrowRight')}
+  if(e.key=='F4'&&!e.ctrlKey&&!e.altKey){eat();return hasMarks()?A.marks():0}}
  const fk=e.key.toLowerCase(),fc=e.ctrlKey||e.metaKey,own=e.target.id=='fq',eat=()=>{e.preventDefault();e.stopImmediatePropagation()};
  if(fc&&fk=='f'&&!e.shiftKey){eat();return findOpen()}
  if(fk=='f3'){eat();return S.print?0:finding()&&Q.hits.length?A.hit(e.shiftKey?-1:1):findOpen()}
