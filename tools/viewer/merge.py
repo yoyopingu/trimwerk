@@ -296,10 +296,6 @@ class FileGrid(CardGrid):
             self._cards[cidx].set_image(image)
 
     # ── layout ────────────────────────────────────────────────────────────────
-    def _per_row(self):
-        w = self.width() or 800
-        return max(1, (w - 2*MARGIN + GAP) // (self._card_w+16+GAP))
-
     def _relayout(self):
         if not self._cards:
             self.setMinimumHeight(200)

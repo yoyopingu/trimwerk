@@ -68,6 +68,14 @@ QToolButton#documentTabClose {{
 }}
 QToolButton#flatIcon {{ color: {c["mid"]}; font-size: 12px; }}
 QToolButton#flatIcon:hover {{ background: {c["hover"]}; }}
+QToolButton#framedIcon {{
+    background: {c["raise"]}; border: 1px solid {c["edge"]}; border-radius: 6px;
+}}
+QToolButton#framedIcon:hover {{ background: {c["hover"]}; }}
+QToolButton#framedIcon:focus {{ border-color: {c["acc"]}; }}
+QToolButton#framedIcon:disabled {{ background: transparent; }}
+QWidget#subOption {{ background: transparent; }}
+QWidget#greyGrid {{ background: {c["canvas"]}; }}
 QToolButton#flatIcon:pressed {{ background: {c["press"]}; }}
 QToolButton#flatIcon:checked {{ background: {c["soft"]}; }}
 QToolButton#flatIcon:disabled {{ background: transparent; color: {c["off"]}; }}

@@ -2,6 +2,7 @@
 Tools Colour.
 """
 import os, shutil
+from PyQt6.QtCore import Qt
 from pypdf import PdfReader
 from reportlab.pdfgen import canvas
 from reportlab.lib.pagesizes import A4
@@ -104,7 +105,6 @@ def test_stopped_greyscale_scan_can_be_started_again():
 
     _open(_grey_fixture())
     panel = GrayscalePanel()
-    panel._load_preview_pixmaps_async = lambda _src: None
     started, release = threading.Event(), threading.Event()
     calls = []
 
@@ -1351,28 +1351,24 @@ def test_dragging_a_slider_classifies_once_and_not_forty_times():
     return "40 steps of the handle, 1 classification"
 
 
-def test_a_card_is_only_repainted_when_its_colour_changes():
-    """setStyleSheet re-parses the sheet for the widget it is set on. Setting
-    every card blindly was 108 ms of the 132 ms a slider step cost on a long
-    document, to move two or three cards from red to green."""
+def test_a_card_is_only_repainted_when_its_look_changes():
+    """Repainting every card at each step of a slider froze the window on a long
+    document, to change the frames of two or three pages."""
     src = _grey_fixture()
     _open(src)
     p = GrayscalePanel(); _sync_async(p); p.log.log = lambda *a, **k: None
     p._scan()
     painted = []
-    for frame, _, _ in p._preview_cards:
-        real = frame.setStyleSheet
-        frame.setStyleSheet = lambda css, r=real, f=frame: (painted.append(f), r(css))[1]
+    p._grid.update = lambda *rect: painted.append(rect)
 
     p._reclassify()
     assert not painted, f"{len(painted)} cards repainted for no change"
-    # A real change must still get through, and so must a theme switch, where
-    # the statuses are the same but the palette under them is not.
-    p._manual_skip.add(1); p._update_preview_borders()
+    colour = next(i for i in range(len(p._page_data)) if i not in p._already_grey)
+    p._toggle_manual(colour)
     assert len(painted) == 1, f"{len(painted)} cards repainted for one change"
     painted.clear()
-    p._update_preview_borders(force=True)
-    assert len(painted) == len(p._preview_cards), "the theme switch missed cards"
+    p._grid._apply_theme()
+    assert painted == [()], "a theme switch has to repaint everything"
     return "1 change -> 1 card"
 
 
@@ -1392,18 +1388,55 @@ def test_an_already_grey_page_cannot_be_forced_into_the_conversion():
     assert grey not in p._manual_sel, "an already-grey page was selected anyway"
     # And a shift-range across it takes the rest and leaves it alone.
     p._toggle_manual(colour)
-    p._last_click = colour
-    p._toggle_manual(len(p._page_data) - 1, _ShiftClick())
+    shift = Qt.KeyboardModifier.ShiftModifier
+    p._toggle_manual(0, shift)
+    p._toggle_manual(len(p._page_data) - 1, shift)
     assert grey not in p._manual_sel, "a range selection swept the grey page in"
     assert len(p._manual_sel) > 1, "the range selected nothing"
     return "left alone by both a click and a range"
 
 
-class _ShiftClick:
-    """The one thing _toggle_manual reads off a mouse event."""
-    def modifiers(self):
-        from PyQt6.QtCore import Qt
-        return Qt.KeyboardModifier.ShiftModifier
+def test_greyscale_pages_are_set_by_click_and_by_number():
+    """A click means grey, with Ctrl colour, the same again automatic; Shift
+    takes two pages for a range. The two fields always say the outcome."""
+    _open(FX["normal"])
+    p = GrayscalePanel(); _sync_async(p); p.log.log = lambda *a, **k: None
+    try:
+        p._scan()
+        n = len(p._page_data)
+        assert n == 5
+        # Take the scan out of it: every page looks coloured, none is grey yet.
+        p._already_grey = set(); p._grey_pages.clear(); p._update_pages()
+        ctrl, shift = Qt.KeyboardModifier.ControlModifier, Qt.KeyboardModifier.ShiftModifier
+        fields = lambda: (p._colour_field.text(), p._grey_field.text())
+        assert fields() == ("1-5", "") and not p.run_btn.isEnabled()
+
+        p._toggle_manual(1)
+        assert fields() == ("1, 3-5", "2") and p.run_btn.isEnabled()
+        p._toggle_manual(1)
+        assert fields() == ("1-5", "") and not p._manual_sel
+
+        p._toggle_manual(3, shift)
+        assert p._range_start == 3 and fields() == ("1-5", "")
+        p._toggle_manual(1, shift)
+        assert p._range_start is None and fields() == ("1, 5", "2-4")
+        p._toggle_manual(2, ctrl | shift); p._toggle_manual(3, ctrl | shift)
+        assert fields() == ("1, 3-5", "2") and p._manual_skip == {2, 3}
+
+        p._grey_field.setText("4-5"); p._grey_field.setModified(True)
+        p._pages_typed("grey")
+        assert fields() == ("1-3", "4-5")
+        assert p._manual_sel == {3, 4} and not p._manual_skip, \
+            "a page Folio finds coloured by itself needs no mark"
+        # Not a list of pages: the field goes back to what is so.
+        p._grey_field.setText("abc"); p._grey_field.setModified(True)
+        p._pages_typed("grey")
+        assert fields() == ("1-3", "4-5")
+
+        p._reset_button.click()
+        assert fields() == ("1-5", "") and not p._reset_button.isEnabled()
+    finally:
+        _dispose(p)
 
 
 def _mixed_pages_pdf():
@@ -1577,36 +1610,20 @@ def test_a_spot_colour_page_is_not_mistaken_for_a_grey_one():
     return "spot, indexed and Lab all count as colour; plain grey still does not"
 
 
-def test_the_greyscale_sidebar_opens_the_width_it_asks_for():
-    """The sidebar is the shared one — its width and its minimum are
-    build_tool_sidebar's business, not this tool's. What was this tool's fault
-    is that it never set the splitter's stretch factors, so the splitter shared
-    the spare width out and handed the sidebar 465 px of the window when 400
-    was asked for, then gave it more each time the window grew. Crop and N-Up
-    both open at 400; this one was the odd one out, and the preview grid paid
-    for it."""
-    from tools._base import BasePanel
-    from tests.support import _nup_panel
+def test_the_greyscale_column_is_as_wide_as_the_page_manager_s():
+    """It is the other side of the same view, so nothing may move when the
+    switch is used — and widening the window must feed the grid, not the column."""
     _open(FX["normal"])
     p = GrayscalePanel(); p.resize(1400, 800); p.show(); _app.processEvents()
-    nup = _nup_panel(); nup.resize(1400, 800); nup.show(); _app.processEvents()
     try:
-        sidebar = p._tool_splitter.sizes()[0]
-        assert sidebar == BasePanel.OPTIONS_WIDTH, sidebar
-        assert sidebar == nup._tool_splitter.sizes()[0], \
-            "greyscale no longer opens at the same width as the tools beside it"
-        scroll = p._tool_scroll
-        assert scroll.minimumWidth() == nup._tool_scroll.minimumWidth(), \
-            "greyscale has taken a sidebar minimum of its own"
-        assert not scroll.horizontalScrollBar().isVisible(), \
+        assert p._tool_splitter.sizes()[0] == GrayscalePanel.OPTIONS_WIDTH == 296
+        assert not p._tool_scroll.horizontalScrollBar().isVisible(), \
             "the controls are clipped at this width"
-        # Widening the window must feed the preview, not the sidebar.
         p.resize(1800, 800); _app.processEvents()
-        assert p._tool_splitter.sizes()[0] == BasePanel.OPTIONS_WIDTH, \
-            "the sidebar grew with the window instead of the preview"
+        assert p._tool_splitter.sizes()[0] == 296, \
+            "the column grew with the window instead of the grid"
     finally:
-        _dispose(p, nup)
-    return f"opens at {BasePanel.OPTIONS_WIDTH} px like its siblings, and stays there"
+        _dispose(p)
 
 
 def test_greyscale_cards_match_page_manager_and_fit_a_narrow_pane():
@@ -1617,15 +1634,18 @@ def test_greyscale_cards_match_page_manager_and_fit_a_narrow_pane():
     grey = GrayscalePanel()
     grid = PageGrid(PageModel(5), FX["normal"])
     try:
-        assert grey._card_w == grid._card_w
-        assert grey._card_w >= 260
+        assert grey._grid.card_width() == grid.card_width()
+        assert grey._grid.card_width() >= 260
         grey.resize(750, 650)
         grey.show(); _app.processEvents()
         # Qt may keep the window wider than requested to honor the sidebar's
         # minimum. A zoomed card wider than the remaining viewport still has
         # to get its own row instead of forcing a clipped second column.
-        grey._card_w = grey._preview_scroll.viewport().width()
-        assert grey._preview_columns() == 1, \
+        grey._build_preview(5)
+        room = grey._preview_scroll.viewport().width()
+        grey._grid.set_card_width(room)
+        assert grey._grid._card_rect(0).right() <= room, "the card is clipped"
+        assert grey._grid.row_geometry()[0] == 1, \
             "wide cards must fall back to one column in a narrow tool pane"
     finally:
         _dispose(grey, grid)

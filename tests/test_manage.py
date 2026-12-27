@@ -926,7 +926,7 @@ def test_manage_panel_has_no_duplicate_actions():
 def test_page_actions_follow_selection_and_apply_undoable_edits():
     from PyQt6.QtCore import Qt
     from PyQt6.QtTest import QTest
-    from PyQt6.QtWidgets import QPushButton
+    from PyQt6.QtWidgets import QToolButton
     from tools.pagebox import displayed_size
     from tools.viewer.panel import PageViewerPanel
 
@@ -945,7 +945,7 @@ def test_page_actions_follow_selection_and_apply_undoable_edits():
         QTest.mouseClick(grid._cards[1], Qt.MouseButton.LeftButton)
         assert tab.model.selected == {second} and strip.isVisible()
         assert strip.x() > grid._cards[1].geometry().right()
-        left, right, blank, delete = strip.findChildren(QPushButton)
+        left, right, blank, delete = strip.findChildren(QToolButton)
         right.click()
         assert tab.model.get_rotation(second) == 90
         assert tab.model.get_rotation(first) == 0
@@ -955,11 +955,11 @@ def test_page_actions_follow_selection_and_apply_undoable_edits():
         path, pos = tab.model.page_source(uid, tab.pdf_path)
         assert tab.pdf_path == FX["mixed"] and path != tab.pdf_path
         assert displayed_size(PdfReader(path).pages[pos]) == (700, 500)
-        panel._undo_button.click()
+        panel._undo()
         assert uid not in tab.model.order
-        panel._undo_button.click()
+        panel._undo()
         assert tab.model.get_rotation(second) == 0
-        panel._redo_button.click()
+        panel._redo()
         assert tab.model.get_rotation(second) == 90
 
         panel.sel_edit.setText("1-2")
@@ -970,13 +970,13 @@ def test_page_actions_follow_selection_and_apply_undoable_edits():
         assert tab.model.get_rotation(second) == 0
         delete.click()
         assert len(tab.model.order) == 1 and not strip.isVisible()
-        panel._undo_button.click()
+        panel._undo()
         assert len(tab.model.order) == 3
 
         original = list(tab.model.order)
         grid.handle_drop(0, 3)
         assert tab.model.order == original[1:] + original[:1]
-        panel._undo_button.click()
+        panel._undo()
         assert tab.model.order == original
     finally:
         viewer.close()
@@ -990,11 +990,11 @@ def test_sidebar_rotation_applies_to_the_selection_in_one_undo_step():
     tab.show()
     tab._enter_manage()
     try:
-        left, half_turn, right = panel._rotate_buttons
+        left, right = panel._rotate_buttons
         assert all(button.isVisible() for button in panel._rotate_buttons)
         assert not any(button.isEnabled() for button in panel._rotate_buttons)
         panel.grid.rotate_selected(90)
-        assert not tab.model.rotations and not panel._undo_button.isEnabled()
+        assert not tab.model.rotations and not panel.history_state()[0]
 
         def rotations():
             return [tab.model.get_rotation(uid) for uid in tab.model.order]
@@ -1006,11 +1006,11 @@ def test_sidebar_rotation_applies_to_the_selection_in_one_undo_step():
         assert rotations() == [90, 0, 90, 0]
         left.click()
         assert rotations() == [0, 0, 0, 0]
-        half_turn.click()
+        panel.grid.rotate_selected(180)
         assert rotations() == [180, 0, 180, 0]
-        panel._undo_button.click()
+        panel._undo()
         assert rotations() == [0, 0, 0, 0]
-        panel._redo_button.click()
+        panel._redo()
         assert rotations() == [180, 0, 180, 0]
 
         panel.grid.select_all()
@@ -1101,7 +1101,7 @@ def test_manager_save_rebases_pages_and_clears_obsolete_history():
         panel._insert_blank()
         viewer._save_current()
         assert tab.pdf_path == path and not tab.model.foreign_src
-        assert not tab.model.rotations and not panel._undo_button.isEnabled()
+        assert not tab.model.rotations and not panel.history_state()[0]
         assert tab.model.page_source(uid, path) == (path, 0)
         viewer._save_current()
         pages = PdfReader(path).pages

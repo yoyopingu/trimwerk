@@ -236,7 +236,7 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
 - A tool that is only a form is a slim options column beside the single-page
   viewer (`BasePanel._setup`). It does not get its own preview pane.
   Crop/Scale (including N-Up) and Broschüre show their output sheets, and
-  Graustufen keeps its own grid. `BasePanel.setup_split_view` supplies the
+  Graustufen its grid. `BasePanel.setup_split_view` supplies the
   common options column and preview frame for those three. The
   document tabs lie in the title row (`TitleBar.set_documents`) and the toolbar
   below spans the window. Free space in the title row moves the window; a tab
@@ -261,6 +261,14 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
 - Files dropped from the file manager arrive at `PageViewerPanel._take_files`.
   A view that accepts drags of its own must ignore foreign ones, or they never
   get there.
+- Graustufen is the second side of "Seiten verwalten" and not in the tool list.
+  `PagesSwitch` stands at the same place on both sides, so both columns are 296
+  wide. The panel stays one per window; the page manager is one per tab.
+- `GreyGrid` (`tools/panels/_grey_grid.py`) paints its cards itself. The frame
+  says what a page becomes: neutral is grey, petrol is colour, thin was found by
+  Folio, thick was set by hand, dashed is grey in the file already. Shift takes
+  the first and the last page of a range. A page moved with one of the two
+  fields gets a mark by hand only where it differs from what Folio found.
 - Every view has a column at its right edge (`tools/viewer/navigation.py`): its
   own tools on top (`add_tool`), page and zoom below. `GridNavigation` serves
   the grids and needs only what `CardGrid` offers. A grid has no percentage and

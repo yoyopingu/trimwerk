@@ -4,9 +4,10 @@ Controls more than one view uses, so that they look and behave the same there.
 What they look like is in the stylesheet, under the object names set here.
 """
 from PyQt6.QtCore import QRectF, QSize, Qt
-from PyQt6.QtGui import QPainter
+from PyQt6.QtGui import QColor, QFont, QPainter
 from PyQt6.QtWidgets import QHBoxLayout, QPushButton, QSizePolicy, QToolButton, QWidget
 
+from tools.i18n import tr
 from tools.icons import icon, paint_icon
 from tools.theme import _TV
 
@@ -70,3 +71,59 @@ class IconButton(QToolButton):
                                                (self.height() - side) / 2, side, side),
                    self.sign_colour())
         painter.end()
+
+
+class CommandRow(QPushButton):
+    """A command in an options column: icon, name, and its keys at the right."""
+
+    def __init__(self, sign, label, slot, *, keys="", danger=False):
+        super().__init__(label)
+        self.setObjectName("commandRow")
+        self._sign, self._keys, self._danger = sign, keys, danger
+        self.setFixedHeight(30)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.clicked.connect(lambda: slot())
+
+    def sizeHint(self):
+        return QSize(120, 30)
+
+    def paintEvent(self, event):
+        hot = self.isEnabled() and self.underMouse()
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        frame = QRectF(self.rect()).adjusted(.5, .5, -.5, -.5)
+        painter.setPen(QColor(_TV["acc"]) if self.hasFocus() else Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(_TV["press" if self.isDown() else "hover"])
+                         if hot else Qt.BrushStyle.NoBrush)
+        painter.drawRoundedRect(frame, 6, 6)
+        off = None if self.isEnabled() else _TV["off"]
+        red = _TV["bad"] if hot and self._danger else None
+        paint_icon(painter, self._sign, QRectF(8, 6, 18, 18), off or red or _TV["mid"])
+        font = QFont(self.font())
+        font.setPixelSize(13)
+        painter.setFont(font)
+        painter.setPen(QColor(off or red or _TV["ink"]))
+        centre = int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft)
+        painter.drawText(QRectF(37, 0, self.width() - 45, 30), centre, self.text())
+        if self._keys:
+            font.setPixelSize(12)
+            painter.setFont(font)
+            painter.setPen(QColor(off or _TV["low"]))
+            painter.drawText(QRectF(0, 0, self.width() - 8, 30),
+                             int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight),
+                             self._keys)
+        painter.end()
+
+
+class PagesSwitch(Segments):
+    """At the top of "Seiten verwalten": the pages, or their greyscale side.
+    Both sides carry one, so it does not move when it is used."""
+
+    def __init__(self, grey):
+        self.pages = SegmentButton(tr("Seiten"))
+        self.grey = SegmentButton(tr("Graustufen"))
+        super().__init__(self.pages, self.grey, stretch=True)
+        for button, on in ((self.pages, not grey), (self.grey, grey)):
+            button.setChecked(on)
+            # It says where one is. Only the main window changes that.
+            button.clicked.connect(lambda _=False, b=button, on=on: b.setChecked(on))

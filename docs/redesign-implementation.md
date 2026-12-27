@@ -35,7 +35,7 @@ is built, and by which rules. Tick a stage when it is finished and committed.
        explanation. Column with header, sections and button. The message line
        replaces the Protokoll box. Greyed-out list when no document is open.
 4. [x] **Right column.** Own scrollbar and own tools for each view.
-5. [ ] **Seiten verwalten** with the switch Seiten | Graustufen.
+5. [x] **Seiten verwalten** with the switch Seiten | Graustufen.
 6. [ ] **Layout** with the switch Zuschneiden / Skalieren | Broschüre.
 7. [ ] **Editing column and check report.**
 8. [ ] **Dateien öffnen**, for sorting and merging.

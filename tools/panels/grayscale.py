@@ -4,35 +4,34 @@ time, and check each converted page against the original before shipping it.
 """
 import os, subprocess, logging, gc
 from tools.render.document_cache import PDFIUM_LOCK as _pdfium_lock
-from tools.render.caches import _ThumbnailCache
-from tools.render.queue import _render_queue, _ThumbSignals, _thumb_render_width
-from tools.render.placeholder import paint_page_number, source_page_index
-from tools.theme import STATUS, _TV
-from PyQt6.QtWidgets import QVBoxLayout, QHBoxLayout, QLabel, QGroupBox, QRadioButton, QScrollArea, QWidget, QSlider, QFrame, QGridLayout
-from PyQt6.QtCore import Qt, QTimer, QEvent
-from PyQt6.QtGui import QPixmap, QPainter, QColor
+from tools.render.queue import _render_queue
+from tools.render.placeholder import source_page_index
+from tools.theme import _TV
+from PyQt6.QtWidgets import (QFrame, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
+                             QPushButton, QRadioButton, QScrollArea, QSizePolicy, QSlider,
+                             QVBoxLayout, QWidget)
+from PyQt6.QtCore import QRectF, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QColor, QPainter, QPen
 from tools.app_state import AppState
-from tools._base import BasePanel, make_label, make_separator
+from tools._base import BasePanel, make_label
 from tools.colorspace import is_grey_only, page_colorspaces, scan_document
+from tools.controls import PagesSwitch
 from tools.ghostscript import (failed, ghostscript_binary, page_range_flags,
                                run_chunked, unlink)
 from tools.i18n import tr
 from tools.jobs import Cancelled
 from tools.publish import publish_staged
 from tools.panels._colour import _colour_histogram, _hist_stats
-from tools.leased_render import LeasedThumbTask as _LeasedThumbTask
+from tools.panels._grey_grid import GreyGrid
 from tools.panels._shared import compact_number
 from tools.pageverify import BLACKOUT_LIMIT, conversion_damage
 from tools.panels._verify import _page_luma, _verify_pages_intact
 from tools.render.document_cache import open_document as _open_pdf, _stat_key
-from tools.thumbnail_size import default_card_width, card_height
 from tools.preview_status import PreviewStatusBar
 from tools.scrollbar import use_slim_scrollbars
-from tools.viewer.navigation import DocumentNavigation
+from tools.viewer.model import _parse_positions, _positions_to_str
+from tools.viewer.navigation import GridNavigation
 
-
-# The grid and page manager share thumbnail geometry without importing viewer
-# from panels, which would reverse the dependency direction.
 
 # Scale for the colour-detection scan. Full size (1.0) used to be the only way
 # to catch a half-point colour mark — a 128-pixel squash averaged it away — but
@@ -60,18 +59,9 @@ _SETTLE_MS = 120
 # what it is. Shared and never written to.
 _NEUTRAL_HIST = [0] * 256
 
-# The preview grid. _CARD_PAD is what the status-border frame adds around the
-# thumbnail and _CARD_CAPTION what the page number takes below it. These were
-# written out separately in the three places that lay the grid out, and had to
-# agree for the columns to come out right.
-_CARD_PAD     = 12
-_CARD_CAPTION = 24
-_GRID_GAP     = 8
-_GRID_MARGIN  = 10
 
-
-def _card_height(card_w):
-    return card_height(card_w)
+def _pages(number):
+    return tr("1 Seite") if number == 1 else tr("{p0} Seiten").format(p0=number)
 
 
 def _ratio_percent(value):
@@ -84,23 +74,35 @@ def _ratio_percent(value):
     return f"{value / 200.0:.3f}".rstrip("0").rstrip(".") + "%"
 
 
-def _slider_row(low, slider, high, value_lbl):
-    """A slider between the two ends of its scale, with its value on the right.
+def _slider_row(low, slider, high):
+    """The slider between the names of its two ends."""
+    line = QHBoxLayout()
+    line.setSpacing(7)
+    for part in (low, slider, high):
+        if isinstance(part, str):
+            part = make_label(part, dim=True)
+            part.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+            part.setWordWrap(False)
+            line.addWidget(part)
+        else:
+            line.addWidget(part, 1)
+    return line
 
-    One shape for both sliders in this panel; they used to be spelled out
-    separately and had drifted apart in spacing and in label width.
-    """
-    def end(text):
-        lbl = QLabel(text)
-        lbl.setObjectName("dimLabel")
-        return lbl
 
-    h = QHBoxLayout(); h.setSpacing(6)
-    h.addWidget(end(low))
-    h.addWidget(slider, 1)
-    h.addWidget(end(high))
-    h.addWidget(value_lbl)
-    return h
+class _KeySquare(QWidget):
+    """The frame a page gets, beside the name of what it means."""
+
+    def __init__(self, colour):
+        super().__init__()
+        self._colour = colour
+        self.setFixedSize(12, 12)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QPen(QColor(_TV[self._colour]), 3))
+        painter.drawRoundedRect(QRectF(1.5, 1.5, 9, 9), 2, 2)
+        painter.end()
 
 
 def _grey_cmd(gs_bin, src, dest, first=None, last=None):
@@ -416,242 +418,55 @@ class GrayscalePanel(BasePanel):
     ICON, INK     = "gauge", "y"
     NEEDS_DOCUMENT = True
     SUBTITLE      = "Farbseiten umwandeln"
+    RUN_LABEL     = "In Graustufen umwandeln …"
+    # The page manager's column, whose other side this is.
+    OPTIONS_WIDTH = 296
+
+    pages_requested = pyqtSignal()
 
     def _setup(self):
         right_w = self.setup_split_view()
-        right_layout = right_w.layout()
-
-        zoom_bar = QWidget(); zoom_bar.setFixedHeight(38)
-        zoom_bar.setObjectName("greyPreviewHeader")
-        self._gs_zoombar = zoom_bar
-        zbl = QHBoxLayout(zoom_bar); zbl.setContentsMargins(12, 0, 12, 0); zbl.setSpacing(6)
-        title = QLabel(tr("Vorschau"))
-        title.setObjectName("dimLabel")
-        zbl.addWidget(title)
-        zbl.addSpacing(12)
-        self._gs_legend_lbls = []
-        for key, text in [("converted", tr("Grün = konvertiert")),
-                          ("forced",    tr("Blau = erzwungen")),
-                          ("skipped",   tr("Orange = übersprungen")),
-                          ("colour",    tr("Rot = Farbe"))]:
-            color = STATUS[key]
-            dot = QLabel("●"); dot.setStyleSheet(f"color:{color};font-size:13px;background:transparent;")
-            lbl = QLabel(text)
-            self._gs_legend_lbls.append(lbl)
-            zbl.addWidget(dot); zbl.addWidget(lbl); zbl.addSpacing(6)
-        zbl.addStretch()
-        self._card_w = default_card_width(self)
-        self._card_base_w = self._card_w
-        self._preview_cards = []
-        self._preview_cols = 0
-        # Re-flowing the grid moves every card, and a splitter drag is a stream
-        # of resize events, so the width is allowed to settle first.
-        self._relayout_timer = QTimer(self)
-        self._relayout_timer.setSingleShot(True)
-        self._relayout_timer.timeout.connect(self._relayout_preview)
-        # The zoom scales every card twice: once with a fast transform so the
-        # grid follows the wheel, and once smoothly when the wheel stops.
-        self._zoom_smooth_timer = QTimer(self)
-        self._zoom_smooth_timer.setSingleShot(True)
-        self._zoom_smooth_timer.timeout.connect(self._rezoom_smooth)
-        right_layout.addWidget(zoom_bar)
+        # The switch stands where a tool has its title.
+        self._title_label.hide()
+        self._switch = PagesSwitch(grey=True)
+        self._switch.pages.clicked.connect(self.pages_requested)
+        self._tool_header.layout().setContentsMargins(18, 12, 18, 4)
+        self._tool_header.layout().addWidget(self._switch)
+        self._count_label = make_label("", dim=True)
+        self._footer_rows.insertWidget(0, self._count_label)
 
         self._preview_scroll = QScrollArea()
         self._preview_scroll.setWidgetResizable(True)
         self._preview_scroll.setFrameShape(QFrame.Shape.NoFrame)
         use_slim_scrollbars(self._preview_scroll)
-        self._preview_scroll.wheelEvent = self._preview_wheel
-        self._preview_scroll.viewport().installEventFilter(self)
-        self._preview_scroll.verticalScrollBar().valueChanged.connect(
-            self._sync_grid_navigation)
-
-        self._show_empty_preview()
+        self._grid = GreyGrid()
+        self._grid.clicked.connect(self._toggle_manual)
+        self._preview_scroll.setWidget(self._grid)
+        self._grid_navigation = GridNavigation(self._preview_scroll, self._grid)
         preview_row = QHBoxLayout()
         preview_row.setContentsMargins(0, 0, 0, 0)
         preview_row.setSpacing(0)
         preview_row.addWidget(self._preview_scroll, 1)
-        self._grid_navigation = DocumentNavigation()
-        self._grid_navigation.rulers.hide()
-        self._grid_navigation.previous.clicked.connect(lambda: self._step_grid_page(-1))
-        self._grid_navigation.next.clicked.connect(lambda: self._step_grid_page(1))
-        self._grid_navigation.page.page_requested.connect(self._jump_grid_page)
-        self._grid_navigation.zoom_in.clicked.connect(self._zoom_in)
-        self._grid_navigation.zoom_out.clicked.connect(self._zoom_out)
-        self._grid_navigation.actual.clicked.connect(self._zoom_reset)
-        self._grid_nav_state = None
-        self._grid_navigation.set_document(0, 0)
         preview_row.addWidget(self._grid_navigation)
-        right_layout.addLayout(preview_row, 1)
+        right_w.layout().addLayout(preview_row, 1)
 
-        status_bar = PreviewStatusBar()
-        self._gs_statusbar = status_bar
-        self._status_sw    = QLabel(f"{tr('SW')}: —")
-        self._status_color = QLabel(f"{tr('Farbe')}: —")
-        self._status_total = QLabel(f"{tr('Gesamt')}: —")
-        for lbl in [self._status_sw, self._status_color, self._status_total]:
-            status_bar.add_widget(lbl)
-        right_layout.addWidget(status_bar)
-
+        self._gs_statusbar = PreviewStatusBar()
+        self._status = self._gs_statusbar.add_label()
+        right_w.layout().addWidget(self._gs_statusbar)
+        self._update_pages()
         self._apply_theme()
-
-    def _apply_theme(self):
-        t = _TV
-        super()._apply_theme()
-        self._gs_zoombar.setStyleSheet(
-            f"QWidget#greyPreviewHeader{{background:{t['panel_bg']};"
-            f"border-bottom:1px solid {t['vdim']};}}")
-        self._preview_scroll.setStyleSheet(
-            f"QScrollArea{{background:{t['viewer_bg']};border:none;}}")
-        self._style_ratio_box()
-        for lbl in (self._gs_legend_lbls +
-                    [self._status_sw, self._status_color, self._status_total]):
-            lbl.setStyleSheet(
-                f"color:{t['dim']};font-size:11px;background:transparent;")
-        ph = getattr(self, '_gs_placeholder', None)
-        if ph is not None:
-            try:
-                ph.setStyleSheet(
-                    f"color:{t['dim']};font-size:14px;background:{t['viewer_bg']};")
-            except RuntimeError:
-                self._gs_placeholder = None   # replaced by cards after a PDF loads
-        # The preview grid is built later (once a PDF is scanned), so it has to
-        # be re-styled here too — otherwise it keeps the colours that were live
-        # when it was built and stays dark after a switch to the light theme.
-        box = getattr(self, '_preview_box', None)
-        if box is not None:
-            try:
-                box.setStyleSheet(
-                    f"QWidget#greyPreviewBox{{background:{t['viewer_bg']};}}")
-                for _f, img_lbl, num_lbl in self._preview_cards:
-                    img_lbl.setStyleSheet(f"background:{t['card_bg']};border:none;")
-                    if img_lbl.property('src_pm') is None:
-                        self._set_pending_card_image(img_lbl)
-                    num_lbl.setStyleSheet(
-                        f"color:{t['dim']};font-size:10px;background:transparent;border:none;")
-                # force: the statuses have not changed, the palette has, so
-                # every card needs redrawing even though each says the same.
-                self._update_preview_borders(force=True)
-            except RuntimeError:
-                self._preview_box = None; self._preview_cards = []
-
-    def eventFilter(self, obj, e):
-        if (hasattr(self, '_preview_scroll') and
-                obj is self._preview_scroll.viewport()):
-            if e.type() == QEvent.Type.Wheel:
-                self._preview_wheel(e); return True
-            if e.type() == QEvent.Type.Resize:
-                # Widening the pane used to fit more cards across and nothing
-                # noticed: the grid kept the column count it was built with
-                # until a zoom happened to rebuild it, so the preview sat in a
-                # narrow strip with the rest of the pane empty beside it.
-                self._relayout_timer.start(60)
-        return super().eventFilter(obj, e)
-
-    def _zoom_in(self):
-        self._card_w = min(1400, self._card_w + 20); self._rezoom()
-    def _zoom_out(self):
-        self._card_w = max(50, self._card_w - 20); self._rezoom()
-    def _zoom_reset(self):
-        self._card_w = self._card_base_w; self._rezoom()
-
-    def _sync_grid_navigation(self, *_):
-        """Use the middle visible row as the grid's current page."""
-        if not hasattr(self, '_grid_navigation'):
-            return
-        total = len(self._preview_cards)
-        if not total:
-            if self._grid_nav_state != (0, 0):
-                self._grid_nav_state = (0, 0)
-                self._grid_navigation.set_document(0, 0)
-            return
-        row_h = _card_height(self._card_w) + _CARD_CAPTION + _GRID_GAP
-        middle = (self._preview_scroll.verticalScrollBar().value()
-                  + self._preview_scroll.viewport().height() / 2)
-        row = max(0, int((middle - _GRID_MARGIN) // max(1, row_h)))
-        page = min(total, row * max(1, self._preview_cols) + 1)
-        if self._grid_nav_state != (page, total):
-            self._grid_nav_state = (page, total)
-            self._grid_navigation.set_document(page, total)
-
-    def _jump_grid_page(self, page):
-        if 1 <= page <= len(self._preview_cards):
-            self._preview_scroll.ensureWidgetVisible(self._preview_cards[page - 1][0], 0, 0)
-            self._grid_nav_state = (page, len(self._preview_cards))
-            self._grid_navigation.set_document(page, len(self._preview_cards))
-
-    def _step_grid_page(self, direction):
-        self._jump_grid_page(self._grid_navigation.page._page + direction)
-
-    def _rezoom(self):
-        self._grid_navigation.zoom.setText(
-            f"{round(self._card_w / self._card_base_w * 100)}%")
-        if not self._preview_cards: return
-        card_h = _card_height(self._card_w)
-        for frame, img_lbl, num_lbl in self._preview_cards:
-            frame.setFixedSize(self._card_w + _CARD_PAD, card_h + _CARD_CAPTION)
-            img_lbl.setFixedSize(self._card_w, card_h)
-            pm = img_lbl.property("src_pm")
-            if pm:
-                img_lbl.setPixmap(pm.scaled(self._card_w, card_h,
-                    Qt.AspectRatioMode.KeepAspectRatio,
-                    Qt.TransformationMode.FastTransformation))
-            else:
-                self._set_pending_card_image(img_lbl)
-        self._update_grid_extent()
-        self._relayout_preview()
-        self._zoom_smooth_timer.start(180)
-
-    def _rezoom_smooth(self):
-        if not self._preview_cards:
-            return
-        card_h = _card_height(self._card_w)
-        for frame, img_lbl, num_lbl in self._preview_cards:
-            pm = img_lbl.property("src_pm")
-            if pm:
-                img_lbl.setPixmap(pm.scaled(self._card_w, card_h,
-                    Qt.AspectRatioMode.KeepAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation))
-        # Zoom settled: if the card is now wider than the cached render, the
-        # preview is an upscaled blur — re-load at a width that fits so it
-        # sharpens. _thumb_render_width snaps to 128 px steps, so this only
-        # re-renders when the zoom crossed a real ladder rung.
-        if self._preview_cards and self._scanned_path:
-            needed = _thumb_render_width(max(self._card_w * 2, 200))
-            if needed > self._grey_render_w:
-                self._load_preview_pixmaps_async(self._scanned_path)
-
-    def _preview_wheel(self, e):
-        if e.modifiers() & Qt.KeyboardModifier.ControlModifier:
-            if e.angleDelta().y() > 0: self._zoom_in()
-            elif e.angleDelta().y() < 0: self._zoom_out()
-            e.accept()
-        else:
-            QScrollArea.wheelEvent(self._preview_scroll, e)
 
     def build_ui(self, layout):
         self._page_data    = []
         self._grey_pages   = set()
         self._manual_sel   = set()
         self._manual_skip  = set()
-        self._last_click   = None
+        self._range_start  = None    # first page of a range being chosen
         self._already_grey = set()
         self._scanned_path = ""
+        self._scan_source  = ""      # the file the cards show
         self._scanned_revision = None
         self._scanning     = False
-        # Shared thumbnail pipeline — same cache as PageGrid, same render queue
-        self._grey_thumb_gen  = 0
-        self._grey_thumb_sigs = _ThumbSignals()
-        self._grey_thumb_sigs.ready.connect(self._on_grey_thumb_ready)
-        # render width the current preview thumbs are at (zoom-aware; see
-        # _load_preview_pixmaps_async). Tracked so a zoom-in that outgrows the
-        # cached render re-submits at the wider width instead of staying blurry.
-        self._grey_render_w   = 0
-        self._grey_thumb_tasks = []
-        # The colour each card's border is painted in right now, so that a
-        # re-classification can repaint the ones that changed and leave the
-        # rest alone. See _update_preview_borders.
-        self._card_colours = []
-
         # Dragging a slider re-classifies every page and repaints every card.
         # Measured on a 300-page document that is 132 ms of GUI thread per step
         # of the handle, and a handle emits one step per pixel of travel — so
@@ -668,120 +483,133 @@ class GrayscalePanel(BasePanel):
         self._rescan_timer.setSingleShot(True)
         self._rescan_timer.timeout.connect(self._rescan)
 
-        # One slider, but a value per mode. The number does a different job in
-        # each — "the page is colour if any pixel is this far from grey" versus
-        # "a pixel this far from grey counts towards the percentage" — so a
-        # position tuned for one mode was quietly re-deciding the other. On a
-        # page tinted over a fifth of its area, moving this alone flipped it
-        # between colour and grey with the percentage untouched.
-        self._thr_by_mode = {"single": _DEFAULT_THR, "ratio": _DEFAULT_THR}
-        self._thr_mode = "ratio"          # the mode checked below
+        for kind, colour, title in (("colour", "colour_hand", tr("Farbseiten")),
+                                    ("grey", "grey_hand", tr("Graustufenseiten"))):
+            head = QHBoxLayout()
+            head.setSpacing(7)
+            head.addWidget(_KeySquare(colour))
+            name = QLabel(title)
+            name.setObjectName("sectionLabel")
+            head.addWidget(name, 1)
+            count = make_label("", dim=True)
+            count.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
+            count.setWordWrap(False)
+            head.addWidget(count)
+            layout.addLayout(head)
+            field = QLineEdit()
+            field.setPlaceholderText(tr("keine"))
+            field.setAccessibleName(title)
+            field.editingFinished.connect(lambda kind=kind: self._pages_typed(kind))
+            layout.addWidget(field)
+            setattr(self, f"_{kind}_field", field)
+            setattr(self, f"_{kind}_count", count)
 
-        # One group, because it is one decision. These controls used to sit in
-        # three separate boxes — the two modes in one, and the slider that only
-        # exists for the second mode two boxes further down — which read as
-        # three unrelated settings. The threshold defines what counts as a
-        # coloured pixel and feeds both modes, so it comes first; the ratio
-        # hangs off the mode that uses it, indented and tied to it by a rule,
-        # and greys out with it.
-        grp = QGroupBox(tr("Farb-Erkennung"))
-        gl = QVBoxLayout(grp); gl.setSpacing(6); gl.setContentsMargins(8, 10, 8, 8)
-
-        self._thr_hint = make_label("", dim=True)
-        self._thr_hint.setWordWrap(True)
-        gl.addWidget(self._thr_hint)
-        self.thr = QSlider(Qt.Orientation.Horizontal)
-        self.thr.setRange(1, 80); self.thr.setValue(_DEFAULT_THR)
-        self.thr.setTickInterval(10); self.thr.setTickPosition(QSlider.TickPosition.TicksBelow)
-        self.thr_lbl = QLabel(str(_DEFAULT_THR)); self.thr_lbl.setFixedWidth(28)
-        self.thr.valueChanged.connect(self._on_slider_moved)
-        gl.addLayout(_slider_row(tr("Streng"), self.thr, tr("Tolerant"), self.thr_lbl))
-
-        gl.addSpacing(2)
-        gl.addWidget(make_separator())
-        gl.addSpacing(2)
-        gl.addWidget(make_label(tr("Wann gilt eine Seite als Farbseite?"), dim=True))
+        # Each mode carries its own sliders right below it. The threshold used
+        # to be one slider for both, and the number does a different job in
+        # each: "the page is colour if any pixel is this far from grey" versus
+        # "a pixel this far from grey counts towards the percentage". A
+        # position tuned for one mode was quietly re-deciding the other.
+        grp = QGroupBox(tr("Wann gilt eine Seite als Farbseite?"))
+        gl = QVBoxLayout(grp)
+        gl.setSpacing(5)
         self.mode_single = QRadioButton(tr("1 farbiger Pixel = Farbseite"))
         self.mode_ratio  = QRadioButton(tr("Nach Anteil farbiger Pixel"))
         self.mode_ratio.setChecked(True)
-        self.mode_single.toggled.connect(self._on_mode_changed)
+        self._thresholds = {}
         gl.addWidget(self.mode_single)
+        self._single_box = self._under(gl)
+        self._add_threshold("single", self._single_box)
+        gl.addSpacing(4)
         gl.addWidget(self.mode_ratio)
-
-        self._ratio_box = QFrame(); self._ratio_box.setObjectName("subOption")
-        rl = QVBoxLayout(self._ratio_box)
-        rl.setContentsMargins(14, 2, 0, 4); rl.setSpacing(4)
-        rl.addWidget(make_label(tr("Ab wieviel % gilt die Seite als Farbseite?"), dim=True))
+        self._ratio_box = self._under(gl)
         self.ratio = QSlider(Qt.Orientation.Horizontal)
-        self.ratio.setRange(1, 5000); self.ratio.setValue(300)
-        self.ratio.setTickInterval(500); self.ratio.setTickPosition(QSlider.TickPosition.TicksBelow)
-        self.ratio_lbl = QLabel(_ratio_percent(self.ratio.value()))
-        self.ratio_lbl.setFixedWidth(48)
+        self.ratio.setRange(1, 5000)
+        self.ratio.setValue(300)
+        self.ratio_lbl = self._slider_head(
+            self._ratio_box, tr("Farbseite ab einem Anteil von"), _ratio_percent(300))
         self.ratio.valueChanged.connect(self._on_slider_moved)
         # The ends of the scale are read off the slider rather than written out
         # again beside it, so they cannot drift from what it does. Written out,
         # the low end said 0.05 % where the slider bottoms out at 0.005 % — ten
         # times apart, on the control that decides how much colour a page may
         # carry before it costs a colour click.
-        rl.addLayout(_slider_row(_ratio_percent(self.ratio.minimum()), self.ratio,
-                                 _ratio_percent(self.ratio.maximum()), self.ratio_lbl))
-        gl.addWidget(self._ratio_box)
-        self._ratio_box.setEnabled(self.mode_ratio.isChecked())
+        self._ratio_box.layout().addLayout(_slider_row(
+            _ratio_percent(self.ratio.minimum()), self.ratio,
+            _ratio_percent(self.ratio.maximum())))
+        self._add_threshold("ratio", self._ratio_box)
+        self._single_box.setEnabled(False)
+        self.mode_single.toggled.connect(self._on_mode_changed)
         layout.addWidget(grp)
-        self._style_ratio_box()
 
-        self._sync_threshold_hint()
+        hand = QGroupBox(tr("Von Hand festlegen"))
+        hl = QVBoxLayout(hand)
+        hl.setSpacing(3)
+        how = QGridLayout()
+        how.setHorizontalSpacing(8)
+        how.setVerticalSpacing(3)
+        for line, (keys, result) in enumerate((
+                (tr("Klick"), tr("immer <b>grau</b>")),
+                (tr("Strg + Klick"), tr("immer <b>farbig</b>")),
+                (tr("Umschalt + 2 Klicks"), tr("Bereich <b>grau</b>")),
+                (tr("Strg + Umschalt + 2 Klicks"), tr("Bereich <b>farbig</b>")),
+                (tr("Noch ein Klick"), tr("automatisch")))):
+            how.addWidget(QLabel(keys), line, 0)
+            how.addWidget(make_label(result, dim=True), line, 1)
+        how.setColumnStretch(1, 1)
+        hl.addLayout(how)
+        self._reset_button = QPushButton(tr("Alles wieder automatisch"))
+        self._reset_button.setObjectName("secondaryBtn")
+        self._reset_button.clicked.connect(self._reset_by_hand)
+        hl.addSpacing(5)
+        hl.addWidget(self._reset_button)
+        layout.addWidget(hand)
         AppState.get().pdf_changed.connect(self._on_pdf_changed)
 
-    def _sync_threshold_hint(self):
-        """Say what the threshold does in the mode that is switched on.
+    @staticmethod
+    def _under(layout):
+        """What belongs to the mode above it, indented below its name."""
+        box = QWidget()
+        box.setObjectName("subOption")
+        inner = QVBoxLayout(box)
+        inner.setContentsMargins(25, 0, 0, 0)
+        inner.setSpacing(1)
+        layout.addWidget(box)
+        return box
 
-        The two readings are genuinely different questions, and naming the one
-        in force is what makes it obvious that the slider is per-mode rather
-        than a single setting that mysteriously moves on its own.
-        """
-        self._thr_hint.setText(
-            tr("Ab welchem Abstand ein Pixel als farbig zählt:")
-            if self.mode_ratio.isChecked() else
-            tr("Abstand vom Grau pro Pixel:"))
+    @staticmethod
+    def _slider_head(box, text, value):
+        head = QHBoxLayout()
+        head.addWidget(make_label(text, dim=True), 1)
+        label = QLabel(value)
+        head.addWidget(label)
+        box.layout().addLayout(head)
+        return label
+
+    def _add_threshold(self, mode, box):
+        slider = QSlider(Qt.Orientation.Horizontal)
+        slider.setRange(1, 80)
+        slider.setValue(_DEFAULT_THR)
+        label = self._slider_head(box, tr("Ab wann ein Pixel als farbig zählt"),
+                                  str(_DEFAULT_THR))
+        slider.valueChanged.connect(self._on_slider_moved)
+        box.layout().addLayout(_slider_row(tr("Streng"), slider, tr("Tolerant")))
+        self._thresholds[mode] = slider, label
+
+    @property
+    def thr(self):
+        """The threshold of the mode that is switched on."""
+        return self._thresholds["ratio" if self.mode_ratio.isChecked() else "single"][0]
+
+    @property
+    def thr_lbl(self):
+        return self._thresholds["ratio" if self.mode_ratio.isChecked() else "single"][1]
 
     def _on_mode_changed(self):
-        # Park the slider under the mode that was using it, then bring in the
-        # incoming mode's own value. Without this the two modes shared one
-        # number and each retuned the other behind the user's back.
-        self._thr_by_mode[self._thr_mode] = self.thr.value()
-        self._thr_mode = "ratio" if self.mode_ratio.isChecked() else "single"
-        self._ratio_box.setEnabled(self.mode_ratio.isChecked())
-        self._style_ratio_box()
-        blocked = self.thr.blockSignals(True)
-        self.thr.setValue(self._thr_by_mode[self._thr_mode])
-        self.thr.blockSignals(blocked)
-        self._sync_threshold_hint()
+        ratio = self.mode_ratio.isChecked()
+        self._ratio_box.setEnabled(ratio)
+        self._single_box.setEnabled(not ratio)
         # A radio is one click, so it applies straight away.
         self._on_setting_changed()
-
-    def _style_ratio_box(self):
-        """Draw the ratio slider as belonging to the radio above it.
-
-        A rule down its left edge, in the accent colour while that mode is
-        chosen and grey when it is not. Written out for both states rather than
-        left to a `:disabled` rule, because the application stylesheet gives
-        these labels and this slider explicit colours, and an explicit colour
-        is not something Qt's disabled palette can take back — setEnabled(False)
-        alone left the whole block looking exactly as live as the mode above it.
-        """
-        t = _TV
-        on = self.mode_ratio.isChecked()
-        edge = t['acc'] if on else t['vdim']
-        text = t['dim'] if on else t['vdim']
-        value = t['text'] if on else t['vdim']
-        self._ratio_box.setStyleSheet(
-            f"QFrame#subOption{{border:none;border-left:2px solid {edge};"
-            f"background:transparent;}}"
-            f"QFrame#subOption QLabel{{color:{text};background:transparent;}}"
-            f"QFrame#subOption QSlider::sub-page:horizontal{{background:{edge};}}"
-            f"QFrame#subOption QSlider::handle:horizontal{{background:{edge};}}")
-        self.ratio_lbl.setStyleSheet(f"color:{value};background:transparent;")
 
     def _on_slider_moved(self, _value=None):
         """The handle moved: show the number now, do the work when it stops."""
@@ -789,44 +617,35 @@ class GrayscalePanel(BasePanel):
         self._settle_timer.start(_SETTLE_MS)
 
     def _update_slider_labels(self):
-        self.thr_lbl.setText(str(self.thr.value()))
+        for slider, label in self._thresholds.values():
+            label.setText(str(slider.value()))
         self.ratio_lbl.setText(_ratio_percent(self.ratio.value()))
 
     def _on_setting_changed(self, _value=None):
         """Apply what the controls now say, whatever put them there."""
         self._settle_timer.stop()
         self._update_slider_labels()
-        self._thr_by_mode[self._thr_mode] = self.thr.value()
         if self._page_data:
             self._reclassify()
 
     def _on_pdf_changed(self, path):
         if not path:
             self._rescan_timer.stop()
-            self._page_data.clear()
+            self._forget_pages()
             self._scanned_path = ""
             self._scanned_revision = None
-            self._grey_thumb_gen += 1
-            for task in self._grey_thumb_tasks:
-                task.cancel()
-            self._grey_thumb_tasks.clear()
-            self._preview_box = None
-            self._preview_cards.clear()
-            self._show_empty_preview()
-            self._sync_grid_navigation()
-            for label, name in ((self._status_sw, "SW"), (self._status_color, "Farbe"),
-                                (self._status_total, "Gesamt")):
-                label.setText(f"{tr(name)}: —")
+            self._grid.set_pages("", ())
+            self._update_pages()
         elif self.isVisible():
             self._rescan_timer.start(300)
 
-    def _show_empty_preview(self):
-        placeholder = QLabel(tr("← PDF öffnen um Vorschau zu laden"))
-        placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        placeholder.setStyleSheet(
-            f"color:{_TV['dim']};font-size:14px;background:{_TV['viewer_bg']};")
-        self._gs_placeholder = placeholder
-        self._preview_scroll.setWidget(placeholder)
+    def _forget_pages(self):
+        self._page_data.clear()
+        self._grey_pages.clear()
+        self._manual_sel.clear()
+        self._manual_skip.clear()
+        self._already_grey = set()
+        self._range_start = None
 
     def showEvent(self, e):
         super().showEvent(e)
@@ -856,249 +675,123 @@ class GrayscalePanel(BasePanel):
             max_diff, colour_ratio = _hist_stats(hist, thr)
             is_colour = (colour_ratio >= min_ratio) if use_ratio else (max_diff > thr)
             if not is_colour: self._grey_pages.add(i)
-        self._update_preview_borders()
-        self.log.clear_log()
-        self.log.log(f"{len(self._grey_pages)} {tr('Seite(n) werden konvertiert')}, "
-                     f"{len(self._page_data)-len(self._grey_pages)} {tr('bleiben unverändert')}")
-
-    def _set_pending_card_image(self, label):
-        """Keep a cold card numbered when zoom or theme rebuilds its pixmap."""
-        pm = QPixmap(label.width(), label.height())
-        pm.fill(QColor(_TV['card_bg']))
-        painter = QPainter(pm)
-        paint_page_number(painter, pm.rect(), label.property('placeholder_index'))
-        painter.end()
-        label.setPixmap(pm)
+        self._update_pages()
 
     def _build_preview(self, n_pages):
-        container = QWidget()
-        container.setObjectName("greyPreviewBox")
-        self._preview_box = container
-        container.setStyleSheet(
-            f"QWidget#greyPreviewBox{{background:{_TV['viewer_bg']};}}")
-        self._gs_placeholder = None
-        self._preview_scroll.setWidget(container)
-        self._preview_cards = []
-        CARD_W = self._card_w; CARD_H = _card_height(CARD_W)
-        cols = self._preview_cols = self._preview_columns()
-        grid = QGridLayout(container)
-        grid.setContentsMargins(_GRID_MARGIN, _GRID_MARGIN, _GRID_MARGIN, _GRID_MARGIN)
-        grid.setSpacing(_GRID_GAP)
-        # Packed into the top-left corner at the spacing asked for. Without
-        # this the grid shares the leftover width and height out among its rows
-        # and columns, so a dozen cards in a large pane drifted apart into a
-        # sparse field with a hand's width of nothing between two rows.
-        grid.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-        for i in range(n_pages):
-            frame = QFrame()
-            frame.setFixedSize(CARD_W + _CARD_PAD, CARD_H + _CARD_CAPTION)
-            frame.setStyleSheet(
-                f"QFrame{{background:transparent;border:2px solid {_TV['border']};border-radius:5px;}}")
-            fl = QVBoxLayout(frame); fl.setContentsMargins(3,3,3,2); fl.setSpacing(2)
-            img_lbl = QLabel(); img_lbl.setFixedSize(CARD_W, CARD_H)
-            img_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            img_lbl.setStyleSheet(f"background:{_TV['card_bg']};border:none;")
-            # The grid is interactive before its thumbnails arrive. A numbered
-            # sheet makes each pending source page identifiable during a scan.
-            source = source_page_index(AppState.get().page_model, i,
-                                       self._scanned_path)
-            img_lbl.setProperty('placeholder_index', source)
-            self._set_pending_card_image(img_lbl)
-            fl.addWidget(img_lbl)
-            num_lbl = QLabel(str(i+1)); num_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            num_lbl.setStyleSheet(
-                f"color:{_TV['dim']};font-size:10px;background:transparent;border:none;")
-            fl.addWidget(num_lbl)
-            grid.addWidget(frame, i // cols, i % cols)
-            self._preview_cards.append((frame, img_lbl, num_lbl))
-            # Every card takes clicks; which of them may actually be chosen is
-            # not known until the scan has run, and _toggle_manual is where
-            # that is decided. The cards are built before the scan starts so
-            # there is something to look at while it works, so a test here
-            # against _already_grey — which is empty at this point, always —
-            # was a guard that could never fire.
-            frame.mousePressEvent = lambda e, n=i: self._toggle_manual(n, e)
-        self._card_colours = [None] * n_pages
-        self._set_card_cursors()
-        self._update_grid_extent()
-        self._sync_grid_navigation()
+        """The cards are there before the scan starts, numbered, so that there
+        is something to look at and to click on while it works."""
+        self._grid.set_pages(self._scan_source, [
+            source_page_index(AppState.get().page_model, pos, self._scan_source)
+            for pos in range(n_pages)])
 
-    def _update_grid_extent(self):
-        """Give the scroll area the rows' real height instead of compressing them."""
-        box = getattr(self, '_preview_box', None)
-        if box is None:
+    # ── What becomes of each page ─────────────────────────────────────────────
+
+    def _look(self, i):
+        """The order is the precedence: an already-grey page is left alone
+        whatever else is set, and an explicit choice beats the scan's."""
+        if i in self._already_grey: return "already"
+        if i in self._manual_skip:  return "colour_hand"
+        if i in self._manual_sel:   return "grey_hand"
+        if i in self._grey_pages:   return "grey"
+        return "colour"
+
+    def _to_convert(self):
+        return (self._grey_pages | self._manual_sel) - self._manual_skip - self._already_grey
+
+    def _update_pages(self):
+        """Show the present decision: frames, fields, numbers, button."""
+        total = len(self._page_data)
+        converted = self._to_convert()
+        grey = converted | self._already_grey
+        colour = set(range(total)) - grey
+        if total and total == self._grid.row_geometry()[1]:
+            self._grid.set_looks([self._look(i) for i in range(total)])
+        self._grid.set_range_start(self._range_start)
+        for kind, pages in (("colour", colour), ("grey", grey)):
+            field = getattr(self, f"_{kind}_field")
+            field.setText(_positions_to_str([i + 1 for i in sorted(pages)]))
+            field.setToolTip(field.text())
+            field.setCursorPosition(0)
+            field.setModified(False)
+            field.setEnabled(total > 0)
+            getattr(self, f"_{kind}_count").setText(_pages(len(pages)) if total else "")
+        self._reset_button.setEnabled(bool(self._manual_sel or self._manual_skip))
+        self._count_label.setText(
+            "" if not total else tr("1 Seite wird umgewandelt.") if len(converted) == 1
+            else tr("{p0} Seiten werden umgewandelt.").format(p0=len(converted)))
+        if not getattr(self, "_async_running", False):
+            self.run_btn.setEnabled(self._can_run())
+        if not total:
+            self._status.clear()
             return
-        rows = (len(self._preview_cards) + max(1, self._preview_cols) - 1) // max(1, self._preview_cols)
-        frame_h = _card_height(self._card_w) + _CARD_CAPTION
-        box.setMinimumHeight(2 * _GRID_MARGIN + rows * frame_h
-                             + max(0, rows - 1) * _GRID_GAP)
+        parts = [_pages(total), f"{tr('SW')}: {len(grey)}", f"{tr('Farbe')}: {len(colour)}"]
+        if self._range_start is not None:
+            parts.append(tr("Bereich ab Seite {p0}: jetzt die letzte Seite anklicken").format(
+                p0=self._range_start + 1))
+        self._status.setText("  ·  ".join(parts))
 
-    def _set_card_cursors(self):
-        """A pointing hand on the cards a click can do something to."""
-        for i, (frame, _, _) in enumerate(self._preview_cards):
-            frame.setCursor(Qt.CursorShape.ArrowCursor if i in self._already_grey
-                            else Qt.CursorShape.PointingHandCursor)
+    def _can_run(self):
+        # Before the scan nothing is known, and running does the scan.
+        return not self._page_data or bool(self._to_convert())
 
-    def _preview_columns(self):
-        """How many cards fit across the pane as it is now."""
-        vp_w = self._preview_scroll.viewport().width() or 600
-        per_card = self._card_w + _CARD_PAD + _GRID_GAP
-        # A single column keeps larger default cards usable in a narrow tool
-        # pane; forcing two columns clips their right edges on small screens.
-        return max(1, (vp_w - 2 * _GRID_MARGIN + _GRID_GAP) // per_card)
+    def _set_by_hand(self, pages, grey):
+        """`grey`: True, False, or None for what Folio finds by itself."""
+        for i in set(pages) - self._already_grey:
+            self._manual_sel.discard(i)
+            self._manual_skip.discard(i)
+            if grey is not None:
+                (self._manual_sel if grey else self._manual_skip).add(i)
 
-    def _relayout_preview(self):
-        """Re-flow the cards across the width there is now.
+    def _reset_by_hand(self):
+        self._manual_sel.clear()
+        self._manual_skip.clear()
+        self._range_start = None
+        self._update_pages()
 
-        Only when the column count actually changes: re-flowing moves every
-        card in the layout, and both the things that ask for it — a zoom step
-        and a drag of the splitter — arrive as a stream of events.
-        """
-        container = self._preview_scroll.widget()
-        if not container or not self._preview_cards: return
-        cols = self._preview_columns()
-        if cols == self._preview_cols:
-            return
-        self._preview_cols = cols
-        layout = container.layout()
-        if layout:
-            for i, (frame, _, _) in enumerate(self._preview_cards):
-                layout.addWidget(frame, i // cols, i % cols)
-            self._update_grid_extent()
-            self._sync_grid_navigation()
-
-    def _load_preview_pixmaps_async(self, pdf_path):
-        """Load thumbnails via the shared render queue + thumbnail cache.
-
-        Reuses any thumbnails already rendered by the page grid (same cache,
-        same render width) so opening Manage Pages first makes Grayscale
-        thumbnails appear instantly — and vice versa.
-
-        The render width tracks the current zoom: a thumbnail wide enough to
-        fill the card at 2x is asked for, snapped onto the queue's 128 px
-        ladder via _thumb_render_width. Zooming in past the cached width
-        re-runs this (from _rezoom) so the preview sharpens instead of staying
-        a blurry upscaled 220 px render forever.
-        """
-        self._grey_thumb_gen += 1
-        gen = self._grey_thumb_gen
-        # Drop any still-queued tasks from the previous width and cancel the
-        # in-flight ones so a fast zoom scroll does not stack 145 renders.
-        _render_queue.cancel_queued(1)
-        for t in self._grey_thumb_tasks:
-            t.cancel()
-        self._grey_thumb_tasks = []
-        RENDER_W = _thumb_render_width(max(self._card_w * 2, 200))
-        self._grey_render_w = RENDER_W
-        for i in range(len(self._preview_cards)):
-            cached = _ThumbnailCache.get((pdf_path, i, 0, RENDER_W))
-            if cached is None:
-                cached = _ThumbnailCache.get_at_least(pdf_path, i, 0, RENDER_W)
-            if cached is not None:
-                self._on_grey_thumb_ready(gen, i, cached)
-            else:
-                task = _LeasedThumbTask(gen, i, pdf_path, i, 0,
-                                        RENDER_W, self._grey_thumb_sigs)
-                self._grey_thumb_tasks.append(task)
-                try:
-                    _render_queue.submit(task, 1)
-                except Exception:
-                    task._queue_discard()
-                    raise
-
-    def _on_grey_thumb_ready(self, gen, cidx, image):
-        """GUI-thread callback: paint a newly arrived thumbnail into its card."""
-        if gen != self._grey_thumb_gen:
-            return   # stale — a newer scan has started
-        if cidx >= len(self._preview_cards):
-            return
-        frame, img_lbl, num_lbl = self._preview_cards[cidx]
-        CARD_W = self._card_w; CARD_H = _card_height(CARD_W)
-        pm = QPixmap.fromImage(image)
-        img_lbl.setProperty("src_pm", pm)
-        img_lbl.setPixmap(pm.scaled(CARD_W, CARD_H,
-            Qt.AspectRatioMode.KeepAspectRatio,
-            Qt.TransformationMode.SmoothTransformation))
-
-    def _toggle_manual(self, idx, event=None):
-        # A page that is already DeviceGray is dropped from the selection by
-        # _convert whatever the card says, so choosing it did nothing except
-        # write a number into the log that the conversion then disagreed with.
-        if idx in self._already_grey:
-            return
-        ctrl  = event is not None and bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier)
-        shift = event is not None and bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
-        if shift and self._last_click is not None:
-            lo = min(self._last_click, idx); hi = max(self._last_click, idx)
-            span = [i for i in range(lo, hi + 1) if i not in self._already_grey]
-            if ctrl:
-                target_add = self._last_click in self._manual_skip
-                for i in span:
-                    self._manual_sel.discard(i)
-                    if target_add: self._manual_skip.add(i)
-                    else:          self._manual_skip.discard(i)
-            else:
-                target_add = self._last_click in self._manual_sel
-                for i in span:
-                    self._manual_skip.discard(i)
-                    if target_add: self._manual_sel.add(i)
-                    else:          self._manual_sel.discard(i)
+    def _toggle_manual(self, idx, modifiers=Qt.KeyboardModifier.NoModifier):
+        """A click makes a page grey, with Ctrl colour, and the same click once
+        more leaves it to Folio again. Shift takes the first and then the last
+        page of a range."""
+        if not self._page_data:
+            return      # still being looked at; the answer would be thrown away
+        grey = not modifiers & Qt.KeyboardModifier.ControlModifier
+        if not modifiers & Qt.KeyboardModifier.ShiftModifier:
+            self._range_start = None
+            again = idx in (self._manual_sel if grey else self._manual_skip)
+            self._set_by_hand([idx], None if again else grey)
+        elif self._range_start is None:
+            self._range_start = idx
         else:
-            if ctrl:
-                self._manual_sel.discard(idx)
-                if idx in self._manual_skip: self._manual_skip.discard(idx)
-                else:                        self._manual_skip.add(idx)
-            else:
-                self._manual_skip.discard(idx)
-                if idx in self._manual_sel: self._manual_sel.discard(idx)
-                else:                       self._manual_sel.add(idx)
-            self._last_click = idx
-        self._update_preview_borders()
-        effective = (self._grey_pages | self._manual_sel) - self._manual_skip
-        self.log.clear_log()
-        self.log.log(f"{len(effective)} {tr('Seite(n) werden konvertiert')}  "
-                     f"(+{len(self._manual_sel)} {tr('erzwungen')}, -{len(self._manual_skip)} {tr('übersprungen')})")
+            first, last = sorted((self._range_start, idx))
+            self._set_by_hand(range(first, last + 1), grey)
+            self._range_start = None
+        self._update_pages()
 
-    def _card_colour(self, i):
-        """What page `i`'s border says will happen to it. The order is the
-        precedence: an already-grey page is left alone whatever else is set,
-        and an explicit choice beats the scan's."""
-        if i in self._already_grey: return "transparent"
-        if i in self._manual_skip:  return STATUS["skipped"]
-        if i in self._manual_sel:   return STATUS["forced"]
-        if i in self._grey_pages:   return STATUS["converted"]
-        return STATUS["colour"]
+    def _pages_typed(self, kind):
+        """Pages written into a field move there. What Folio finds by itself
+        needs no mark by hand."""
+        field = getattr(self, f"_{kind}_field")
+        if not field.isModified() or not self._page_data:
+            return
+        total = len(self._page_data)
+        text = field.text().strip()
+        listed = set(_parse_positions(text, total))
+        if text and not listed:
+            self._update_pages()        # not a list of pages: back to what it was
+            return
+        for i in range(total):
+            grey = (i in listed) == (kind == "grey")
+            self._set_by_hand([i], None if grey == (i in self._grey_pages) else grey)
+        self._range_start = None
+        self._update_pages()
 
-    def _update_preview_borders(self, force=False):
-        """Repaint the card borders whose colour changed, and only those.
-
-        setStyleSheet re-parses the sheet for the widget it is set on, and at
-        ~0.35 ms a card, setting all of them regardless was 108 ms of the
-        132 ms a slider step cost on a 300-page document — for a change that
-        typically moves two or three cards from red to green. Pass `force` when
-        the colours themselves have changed under the cards rather than the
-        classification: that is the theme switch, where every card has to be
-        redrawn to say the same thing in a different palette.
-        """
-        if len(self._card_colours) != len(self._preview_cards):
-            self._card_colours = [None] * len(self._preview_cards)
-        for i, (frame, _, _) in enumerate(self._preview_cards):
-            colour = self._card_colour(i)
-            if not force and self._card_colours[i] == colour:
-                continue
-            self._card_colours[i] = colour
-            frame.setStyleSheet(
-                f"QFrame{{background:transparent;border:2px solid {colour};border-radius:5px;}}")
-        self._update_status_bar()
-
-    def _update_status_bar(self):
-        if not hasattr(self, '_status_sw') or not self._page_data: return
-        n_total = len(self._page_data)
-        pages_to_convert = (self._grey_pages | self._manual_sel) - self._manual_skip - self._already_grey
-        n_sw = len(self._already_grey | pages_to_convert)
-        self._status_sw.setText(f"{tr('SW')}: {n_sw}")
-        self._status_color.setText(f"{tr('Farbe')}: {n_total - n_sw}")
-        self._status_total.setText(f"{tr('Gesamt')}: {n_total}")
+    def _enter_pressed(self):
+        # Enter in one of the fields means the pages in it, not the conversion.
+        for kind in ("colour", "grey"):
+            if getattr(self, f"_{kind}_field").hasFocus():
+                self._pages_typed(kind)
+                return
+        super()._enter_pressed()
 
     def _scan(self, then=None):
         """Analyse every page, off the GUI thread.
@@ -1117,10 +810,8 @@ class GrayscalePanel(BasePanel):
         except (ValueError, RuntimeError, OSError) as e:
             self.log.log(str(e), error=True); return
         self.log.clear_log()
-        self._page_data.clear(); self._grey_pages.clear()
-        self._manual_sel.clear(); self._manual_skip.clear(); self._last_click = None
-        self._already_grey = set()
-        self._grey_thumb_gen += 1   # invalidate any in-flight thumb callbacks
+        self._forget_pages()
+        self._scan_source = src
 
         # The page model already knows the displayed snapshot's count. Opening
         # pdfium here could queue behind a complex render and hold up the very
@@ -1139,7 +830,7 @@ class GrayscalePanel(BasePanel):
                 logging.exception("grayscale: could not open the document")
                 self.log.log(str(e), error=True); return
         self._build_preview(n)
-        self._load_preview_pixmaps_async(src)
+        self._update_pages()
 
         self._scanning = True
         thr = self.thr.value()
@@ -1178,8 +869,7 @@ class GrayscalePanel(BasePanel):
         hists, already_grey = result
         self._page_data[:] = hists
         self._already_grey = already_grey
-        self._set_card_cursors()        # now that it is known which are fixed
-        self._reclassify()              # which paints the borders itself
+        self._reclassify()
         self._scanned_path = src
         self._scanned_revision = revision
         if then is not None:
@@ -1232,7 +922,7 @@ class GrayscalePanel(BasePanel):
             raise ValueError(tr("Bitte zuerst eine PDF öffnen."))
         if not self._grey_pages and not self._manual_sel:
             self._reclassify()
-        pages_to_convert = (self._grey_pages | self._manual_sel) - self._manual_skip - self._already_grey
+        pages_to_convert = self._to_convert()
         if not pages_to_convert:
             raise ValueError(tr("Keine Seiten zum Konvertieren ausgewählt."))
         out = self.save_pdf(tr("Graustufen-PDF speichern als"))

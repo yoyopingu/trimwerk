@@ -169,6 +169,7 @@ class PageViewerPanel(QWidget):
     tab_opened = pyqtSignal()  # neuer Tab geöffnet
     tabs_changed = pyqtSignal()  # Tab hinzugefügt/entfernt
     layout_requested = pyqtSignal()
+    greyscale_requested = pyqtSignal()
     open_requested = pyqtSignal()
     files_dropped = pyqtSignal(list)    # paths, dropped from the file manager
 
@@ -263,11 +264,12 @@ class PageViewerPanel(QWidget):
 
     def _sync_workspace_buttons(self):
         self._history_timer.start()
-        managing = self._manage_tab is not None
+        managing = self._manage_tab is not None or self._greyscale
         self._manage_btn.setChecked(managing)
         self._preview_btn.setChecked(not managing and not self._layout_btn.isChecked())
 
-    def set_layout_active(self, active, tool_open=False):
+    def set_layout_active(self, active, tool_open=False, greyscale=False):
+        self._greyscale = greyscale     # the other side of "Seiten verwalten"
         self._layout_btn.setChecked(active)
         # A view has one filled button. Where a tool brings its own, Drucken
         # steps back to a tint.
@@ -387,6 +389,7 @@ class PageViewerPanel(QWidget):
         self.tabs.pages.addWidget(self._start_page)
 
         self._manage_tab = None
+        self._greyscale = False
         self._closed_tabs = []       # removed from the strip, not yet deleted
         self._dropped_card = None
         self._toggle_in_progress     = False # reentrancy guard for _toggle_manage
@@ -694,6 +697,7 @@ class PageViewerPanel(QWidget):
         # The small page in the tab is taken from what the view has drawn.
         tab.single.page_drawn.connect(self._history_timer.start)
         tab.changed.connect(self._history_timer.start)
+        tab.greyscale_requested.connect(self.greyscale_requested)
         self.tabs.setCurrentIndex(index)
         self.tab_opened.emit()
         self.tabs_changed.emit()

@@ -302,6 +302,16 @@ class CardGrid(QWidget):
         self._card_h = card_height(width)
         self._rebuild()
 
+    def _per_row(self):
+        # Before layout, width() returns 0; using a default prevents zero-column layouts
+        # but we also clamp to at least 1 column.
+        w = self.width() or 800
+        return max(1, (w - 2*MARGIN + GAP) //
+                   (card_size(self._card_w, self._card_h)[0] + self._action_gutter() + GAP))
+
+    def _row_left(self, columns, cell_w):
+        return max(MARGIN, (self.width() - columns * cell_w + GAP) // 2)
+
     def _action_gutter(self):
         return 0
 
@@ -383,13 +393,6 @@ class PageGrid(CardGrid):
 
     def _apply_theme(self):
         self._rebuild()
-
-    def _per_row(self):
-        # Before layout, width() returns 0; using a default prevents zero-column layouts
-        # but we also clamp to at least 1 column.
-        w = self.width() or 800
-        return max(1, (w - 2*MARGIN + GAP) //
-                   (card_size(self._card_w, self._card_h)[0] + self._action_gutter() + GAP))
 
     def set_page_actions(self, widget):
         self._page_actions = widget
@@ -624,9 +627,6 @@ class PageGrid(CardGrid):
         self._schedule_visible()
         self.update()
         self.view_changed.emit()
-
-    def _row_left(self, columns, cell_w):
-        return max(MARGIN, (self.width() - columns * cell_w + GAP) // 2)
 
     def resizeEvent(self, e):
         # In single-page mode the card width must track the widget width.

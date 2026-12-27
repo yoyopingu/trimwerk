@@ -11,9 +11,10 @@ from PyQt6 import sip
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QIntValidator
 from PyQt6.QtWidgets import (QApplication, QFileDialog, QFrame, QHBoxLayout, QLabel,
-                             QLineEdit, QMenu, QMessageBox, QProgressDialog, QPushButton, QScrollArea, QSizePolicy,
+                             QInputDialog, QLineEdit, QMenu, QMessageBox, QProgressDialog, QPushButton, QScrollArea, QSizePolicy,
                              QToolButton, QVBoxLayout, QWidget)
 from tools.app_state import AppState
+from tools.controls import CommandRow, IconButton, PagesSwitch
 from tools.export import export_pdf_parts
 from tools.i18n import tr
 from tools.jobs import Cancelled, Progress, submit
@@ -44,6 +45,7 @@ class _PageSnapshot(NamedTuple):
 
 class ManagePanel(QWidget):
     closed = pyqtSignal()
+    greyscale_requested = pyqtSignal()
 
     # Shared cross-tab clipboard: list of (pdf_path, orig_page_idx, rotation)
     _shared_clipboard: list = []
@@ -62,7 +64,7 @@ class ManagePanel(QWidget):
         self._orientation_job = None
         self.grid.order_changed.connect(self._cancel_orientation_selection)
         self.grid.selection_changed.connect(self._cancel_orientation_selection)
-        self.setFixedWidth(246)
+        self.setFixedWidth(296)
         self._setup()
         self._filter = ThumbGridShortcutFilter(
             self.isVisible, self.grid, self._delete, self._copy,
@@ -73,25 +75,28 @@ class ManagePanel(QWidget):
 
     def _setup(self):
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setContentsMargins(0, 0, 1, 0)      # the line at the right
         outer.setSpacing(0)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         use_slim_scrollbars(scroll)
+        # Unlike a grid, this column mostly fits, and then needs no bar.
+        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         body = QWidget()
         body.setObjectName("manageOptions")
         options = QVBoxLayout(body)
-        options.setContentsMargins(14, 14, 14, 14)
-        options.setSpacing(8)
+        options.setContentsMargins(18, 4, 18, 14)
+        options.setSpacing(6)
         scroll.setWidget(body)
+        self._switch = PagesSwitch(grey=False)
+        self._switch.grey.clicked.connect(self.greyscale_requested)
+        top = QHBoxLayout()
+        top.setContentsMargins(18, 12, 18, 4)
+        top.addWidget(self._switch)
+        outer.addLayout(top)
         outer.addWidget(scroll)
-
-        title = QLabel(tr("Seiten verwalten"))
-        title.setObjectName("manageHeading")
-        options.addWidget(title)
-        options.addSpacing(4)
 
         self._section(options, tr("Auswahl"))
         self.sel_edit = QLineEdit()
@@ -99,7 +104,14 @@ class ManagePanel(QWidget):
         self.sel_edit.setAccessibleName(tr("Seitenbereich"))
         self.sel_edit.setToolTip(tr("Seitenbereich eingeben und mit Enter bestätigen"))
         self.sel_edit.returnPressed.connect(self._apply_sel_edit)
+        self.sel_edit.setTextMargins(0, 0, 26, 0)
         options.addWidget(self.sel_edit)
+        self._clear_button = IconButton("x", tr("Auswahl aufheben  (Strg+D)"),
+                                        size=26, sign_size=14)
+        self._clear_button.clicked.connect(self.grid.deselect_all)
+        inside = QHBoxLayout(self.sel_edit)
+        inside.setContentsMargins(0, 0, 3, 0)
+        inside.addWidget(self._clear_button, 0, Qt.AlignmentFlag.AlignRight)
 
         selection = self._menu(tr("Auswählen"))
         menu = selection.menu()
@@ -120,13 +132,19 @@ class ManagePanel(QWidget):
         self._interval_row.setObjectName("manageInterval")
         interval_layout = QHBoxLayout(self._interval_row)
         interval_layout.setContentsMargins(0, 0, 0, 0)
-        interval_layout.setSpacing(6)
+        interval_layout.setSpacing(8)
         self._interval = QLineEdit("2")
         self._interval.setValidator(QIntValidator(1, 2_147_483_647, self._interval))
         self._interval.setAccessibleName(tr("Seitenabstand"))
         self._interval.returnPressed.connect(self._apply_interval)
-        interval_layout.addWidget(self._interval, 1)
-        apply = self._button(tr("Anwenden"), self._apply_interval)
+        self._interval.setFixedWidth(56)
+        interval_layout.addWidget(QLabel(tr("Jede")))
+        interval_layout.addWidget(self._interval)
+        interval_layout.addWidget(QLabel(tr(". Seite")))
+        interval_layout.addStretch()
+        apply = QPushButton(tr("Anwenden"))
+        apply.setObjectName("secondaryBtn")
+        apply.clicked.connect(self._apply_interval)
         self._interval.textChanged.connect(
             lambda: apply.setEnabled(self._interval.hasAcceptableInput()))
         interval_layout.addWidget(apply)
@@ -135,59 +153,44 @@ class ManagePanel(QWidget):
 
         self._section(options, tr("Bearbeiten"))
         rotation = QHBoxLayout()
+        rotation.setSpacing(6)
         self._rotate_buttons = []
-        for caption, description, degrees in (
-            ("↺ 90°", tr("Auswahl 90° gegen den Uhrzeigersinn drehen"), 270),
-            ("180°", tr("Auswahl um 180° drehen"), 180),
-            ("↻ 90°", tr("Auswahl 90° im Uhrzeigersinn drehen"), 90),
+        for sign, description, degrees in (
+            ("rl", tr("Auswahl 90° gegen den Uhrzeigersinn drehen"), 270),
+            ("rr", tr("Auswahl 90° im Uhrzeigersinn drehen"), 90),
         ):
-            button = self._button(
-                caption, lambda checked=False, deg=degrees: self.grid.rotate_selected(deg))
-            button.setToolTip(description)
-            button.setAccessibleName(description)
-            rotation.addWidget(button, 1)
+            button = IconButton(sign, description, size=36, sign_size=22)
+            button.setObjectName("framedIcon")
+            button.setFixedSize(48, 36)
+            button.clicked.connect(lambda _=False, deg=degrees: self.grid.rotate_selected(deg))
+            rotation.addWidget(button)
             self._rotate_buttons.append(button)
+        rotation.addStretch()
         options.addLayout(rotation)
+        copy = CommandRow("copy", tr("Kopieren"), self._copy, keys=tr("Strg+C"))
+        cut = CommandRow("cutt", tr("Ausschneiden"), self._cut, keys=tr("Strg+X"))
+        delete = CommandRow("bin", tr("Löschen"), self._delete, keys=tr("Entf"), danger=True)
+        self._command_rows(options, copy, cut, delete)
 
-        edit = self._menu(tr("Bearbeiten"))
-        menu = edit.menu()
-        menu.aboutToShow.connect(
-            lambda: self._paste_action.setEnabled(bool(ManagePanel._shared_clipboard)))
-        self._copy_action = menu.addAction(tr("Kopieren  (Strg+C)"), self._copy)
-        self._cut_action = menu.addAction(tr("Ausschneiden  (Strg+X)"), self._cut)
-        self._paste_action = menu.addAction(tr("Einfügen  (Strg+V)"), self._paste)
-        self._delete_action = menu.addAction(tr("Löschen  (Entf)"), self._delete)
-        menu.addSeparator()
-        menu.addAction(tr("Leere Seite einfügen"), self._insert_blank)
-        menu.addAction(tr("Aus Datei(en) einfügen..."), self._insert_from_file)
-        options.addWidget(edit)
+        self._insert_place = self._section(
+            options, tr("Einfügen ").strip(), note=True)   # "Insert"; the other key is "Paste"
+        self._paste_row = CommandRow("paste", tr("Kopierte Seiten"), self._paste,
+                                     keys=tr("Strg+V"))
+        self._command_rows(
+            options, CommandRow("page", tr("Leere Seite"), self._insert_blank),
+            CommandRow("folder", tr("Aus Datei(en) …"), self._insert_from_file),
+            self._paste_row)
 
-        history = QHBoxLayout()
-        self._undo_button = self._button(tr("Rückgängig"), self._undo)
-        self._undo_button.setToolTip(tr("Rückgängig  (Strg+Z)"))
-        self._redo_button = self._button(tr("Wiederholen"), self._redo)
-        self._redo_button.setToolTip(tr("Wiederholen (Strg+Y)"))
-        history.addWidget(self._undo_button, 1)
-        history.addWidget(self._redo_button, 1)
-        options.addLayout(history)
-
-        self._section(options, tr("Ausgabe"))
-        output = self._menu(tr("Exportieren und trennen"))
-        menu = output.menu()
-        # Extract and save selection write the same PDF. Keep one visible
-        # action with a name that makes both uses discoverable.
-        self._export_action = menu.addAction(tr("Auswahl als PDF extrahieren …"), self._extract)
-        self._open_tab_action = menu.addAction(tr("Als neuen Tab öffnen"), self._open_as_tab)
-        menu.addSeparator()
-        menu.addAction(tr("Jede Seite als Datei"), self._split_each)
-        menu.addAction(tr("Alle N Seiten..."), self._split_n)
-        options.addWidget(output)
-
+        self._output_what = self._section(options, tr("Ausgeben"), note=True)
+        extract = CommandRow("out", tr("Auswahl als PDF …"), self._extract)
+        open_tab = CommandRow("tabn", tr("Auswahl in neuem Tab"), self._open_as_tab)
+        self._command_rows(
+            options, CommandRow("each", tr("In einzelne Dateien …"), self._split),
+            extract, open_tab)
         options.addStretch()
-
-        back = self._button(tr("← Einzelansicht"), self.closed.emit)
-        back.setToolTip(tr("Zur Einzelansicht (Esc)"))
-        options.addWidget(back)
+        # What only works on picked pages. Grey without them, never gone.
+        self._need_selection = (self._clear_button, *self._rotate_buttons,
+                                copy, cut, delete, extract, open_tab)
 
         # One strip follows the active selection inside the viewport. Creating
         # controls for each page would defeat the grid's cheap tab switch.
@@ -197,24 +200,45 @@ class ManagePanel(QWidget):
         strip = QVBoxLayout(self._page_actions)
         strip.setContentsMargins(3, 3, 3, 3)
         strip.setSpacing(3)
-        for symbol, label, slot in (
-            ("↺", tr("Auswahl 90° gegen den Uhrzeigersinn drehen"),
+        for sign, label, slot in (
+            ("rl", tr("Auswahl 90° gegen den Uhrzeigersinn drehen"),
              lambda: self.grid.rotate_selected(270)),
-            ("↻", tr("Auswahl 90° im Uhrzeigersinn drehen"),
+            ("rr", tr("Auswahl 90° im Uhrzeigersinn drehen"),
              lambda: self.grid.rotate_selected(90)),
-            ("+", tr("Leere Seite nach der Auswahl einfügen"), self._insert_blank),
-            ("×", tr("Löschen  (Entf)"), self._delete),
+            ("plus", tr("Leere Seite nach der Auswahl einfügen"), self._insert_blank),
+            ("x", tr("Löschen  (Entf)"), self._delete),
         ):
-            strip.addWidget(self._button(symbol, slot, label))
+            button = IconButton(sign, label, size=28, sign_size=16)
+            button.clicked.connect(lambda _=False, slot=slot: slot())
+            strip.addWidget(button)
         self._page_actions.setFixedSize(self._page_actions.sizeHint())
         self.grid.set_page_actions(self._page_actions)
 
     @staticmethod
-    def _section(layout, text):
+    def _section(layout, text, note=False):
+        """A heading. With `note`, returns the label of the remark beside it."""
+        layout.addSpacing(10)
+        row = QHBoxLayout()
+        row.setSpacing(8)
         label = QLabel(text)
-        label.setObjectName("manageSection")
-        layout.addSpacing(5)
-        layout.addWidget(label)
+        label.setObjectName("sectionLabel")
+        row.addWidget(label)
+        remark = QLabel()
+        remark.setObjectName("dimLabel")
+        row.addWidget(remark, 1)
+        layout.addLayout(row)
+        return remark if note else None
+
+    @staticmethod
+    def _command_rows(layout, *rows):
+        # They reach a little beyond the headings, so that the icons line up
+        # with the text above them and the hovered row does not.
+        block = QVBoxLayout()
+        block.setContentsMargins(-8, 0, -8, 0)
+        block.setSpacing(0)
+        for row in rows:
+            block.addWidget(row)
+        layout.addLayout(block)
 
     def _menu(self, label):
         button = QToolButton(self)
@@ -224,17 +248,6 @@ class ManagePanel(QWidget):
         button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         menu = QMenu(button)
         button.setMenu(menu)
-        return button
-
-    @staticmethod
-    def _button(label, slot, description=None):
-        button = QPushButton(label)
-        button.setObjectName("manageButton")
-        button.clicked.connect(slot)
-        if description:
-            button.setFixedSize(30, 28)
-            button.setToolTip(description)
-            button.setAccessibleName(description)
         return button
 
     def showEvent(self, e):
@@ -249,42 +262,30 @@ class ManagePanel(QWidget):
 
     def _apply_theme(self):
         t = _TV
-        buttons = ("QPushButton#manageButton, QToolButton#manageMenuButton")
-        panel_style = (
+        self.setStyleSheet(
             f"QWidget#managePanel{{background:{t['panel_bg']};"
             f"border-right:1px solid {t['border']};}}"
             f"QScrollArea,QWidget#manageOptions,QWidget#manageInterval"
             f"{{background:{t['panel_bg']};}}"
-            f"QLabel#manageHeading{{font-size:15px;font-weight:600;}}"
-            "QLabel#manageSection{font-weight:600;}")
-        controls = (
-            f"{buttons}{{background:{t['btn_bg']};color:{t['text']};"
-            f"border:1px solid {t['border']};border-radius:6px;padding:4px 8px;}}"
-            f"QPushButton#manageButton:hover,QToolButton#manageMenuButton:hover"
-            f"{{background:{t['hover']};}}"
-            f"QPushButton#manageButton:focus,QToolButton#manageMenuButton:focus"
-            f"{{border-color:{t['acc']};}}"
-            f"QPushButton#manageButton:disabled{{color:{t['off']};background:transparent;}}")
-        self.setStyleSheet(panel_style + controls
-                           + "QToolButton#manageMenuButton{text-align:left;padding-right:24px;}")
+            f"QToolButton#manageMenuButton{{background:{t['raise']};color:{t['text']};"
+            f"border:1px solid {t['border']};border-radius:6px;padding:0 10px;"
+            f"min-height:30px;text-align:left;}}"
+            f"QToolButton#manageMenuButton:hover{{background:{t['hover']};}}"
+            f"QToolButton#manageMenuButton:focus{{border-color:{t['acc']};}}")
         self._page_actions.setStyleSheet(
             f"QWidget#managePageActions{{background:{t['panel_bg']};"
-            f"border:1px solid {t['border']};border-radius:6px;}}"
-            + controls + "QPushButton#manageButton{padding:0;font-size:16px;}")
+            f"border:1px solid {t['border']};border-radius:8px;}}")
 
     def update_info(self):
         selected = self.model.selected
         positions = [i + 1 for i, uid in enumerate(self.model.order)
                      if uid in selected] if selected else []
         self.sel_edit.setText(self._positions_to_str(positions))
-        for action in (self._clear_action, self._copy_action, self._cut_action, self._delete_action,
-                       self._export_action, self._open_tab_action):
-            action.setEnabled(bool(selected))
-        for button in self._rotate_buttons:
-            button.setEnabled(bool(selected))
-        self._paste_action.setEnabled(bool(ManagePanel._shared_clipboard))
-        self._undo_button.setEnabled(bool(self._history))
-        self._redo_button.setEnabled(bool(self._redo_stack))
+        for control in (self._clear_action, *self._need_selection):
+            control.setEnabled(bool(selected))
+        self._paste_row.setEnabled(bool(ManagePanel._shared_clipboard))
+        self._insert_place.setText(tr("nach der Auswahl") if selected else tr("am Ende"))
+        self._output_what.setText(tr("Auswahl") if selected else tr("ganzes Dokument"))
 
     _positions_to_str = staticmethod(_positions_to_str)
 
@@ -718,19 +719,13 @@ class ManagePanel(QWidget):
             logging.exception("manage: _split_selection failed")
             self.status.setText(tr('Fehler: {p0}').format(p0=e))
 
-    def _split_each(self):
-        out_dir = QFileDialog.getExistingDirectory(self, tr("Zielordner wählen"))
-        if not out_dir: return
-        self._split_to_files(out_dir, 1, "seite")
-
-    def _split_n(self):
-        from PyQt6.QtWidgets import QInputDialog
-        n, ok = QInputDialog.getInt(self, tr("Seiten pro Teil"),
+    def _split(self):
+        n, ok = QInputDialog.getInt(self, tr("In einzelne Dateien"),
                                     tr("Wie viele Seiten pro Datei?"), 1, 1, 9999)
         if not ok: return
         out_dir = QFileDialog.getExistingDirectory(self, tr("Zielordner wählen"))
         if not out_dir: return
-        self._split_to_files(out_dir, n, "teil")
+        self._split_to_files(out_dir, n, "seite" if n == 1 else "teil")
 
     def _split_to_files(self, out_dir, per_file, suffix):
         active = getattr(self.tab, '_export_job', None)

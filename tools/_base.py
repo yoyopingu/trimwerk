@@ -414,6 +414,7 @@ class BasePanel(QWidget):
         title = QLabel(tr(self.TITLE))
         title.setWordWrap(True)
         title.setObjectName("toolTitle")
+        self._title_label = title
         heading = QHBoxLayout()
         heading.setSpacing(9)
         heading.addWidget(self.back_btn)
@@ -483,7 +484,7 @@ class BasePanel(QWidget):
         # sidebar, they stay reachable via a scrollbar instead of being clipped.
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         scroll.setStyleSheet(f"QScrollArea{{background:{theme_color('PANEL')};border:none;}}")
-        scroll.setMinimumWidth(340); scroll.setMaximumWidth(480)
+        scroll.setMinimumWidth(min(340, self.OPTIONS_WIDTH)); scroll.setMaximumWidth(480)
         self._tool_scroll = scroll
 
         if not beside_viewer:

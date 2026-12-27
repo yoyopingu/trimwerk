@@ -27,6 +27,7 @@ from tools.preview_status import PreviewStatusBar
 
 class PdfTab(PdfTabBase):
     changed = pyqtSignal()
+    greyscale_requested = pyqtSignal()
 
     def __init__(self, pdf_path, parent=None):
         super().__init__(parent)
@@ -137,6 +138,7 @@ class PdfTab(PdfTabBase):
         layout.addWidget(grid_scroll, 1)
         layout.addWidget(GridNavigation(grid_scroll, grid))
         panel.closed.connect(self._exit_manage)
+        panel.greyscale_requested.connect(self.greyscale_requested)
         grid.order_about_to_change.connect(panel._save_history)
         grid.order_changed.connect(self.changed.emit)
         grid.order_changed.connect(panel.update_info)

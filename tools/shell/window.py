@@ -30,8 +30,8 @@ from tools.version import VERSION
 
 
 # Listed in the order a job runs through the shop: arrange the pages, fix what
-# is on them, check them for press, hand the file out. Crop/Scale comes first
-# here but is opened from the toolbar, not from the list.
+# is on them, check them for press, hand the file out. Crop/Scale is opened from
+# the toolbar and Graustufen from "Seiten verwalten", not from the list.
 TOOLS = [
     ("Zuschneiden / Skalieren",   CropResizePanel),
     ("Broschüre / Ausschießen",   ImposePanel),
@@ -242,7 +242,13 @@ class MainWindow(QMainWindow):
         # must not silently hide a different sidebar tool after a reorder.
         self._layout_index = len(self._by_nav)
         self._place_tool(CropResizePanel)
-        entries = [(tr(label), cls) for label, cls in TOOLS if cls is not CropResizePanel]
+        # Greyscale is the second side of "Seiten verwalten".
+        self._grey_index = len(self._by_nav)
+        grey = self._place_tool(GrayscalePanel)
+        grey.pages_requested.connect(self._show_pages)
+        self.viewer.greyscale_requested.connect(self._show_greyscale)
+        entries = [(tr(label), cls) for label, cls in TOOLS
+                   if cls not in (CropResizePanel, GrayscalePanel)]
         entries += [(label.strip() if hasattr(cls, "PLUGIN_ICON") else cls.PLUGIN_NAME, cls)
                     for label, cls in discover_plugins()]
         ink = entries[0][1].INK
@@ -326,6 +332,16 @@ class MainWindow(QMainWindow):
         self.viewer._leave_manage()
         self._switch(self._layout_index)
 
+    def _show_greyscale(self):
+        self.viewer._leave_manage()
+        self._switch(self._grey_index)
+
+    def _show_pages(self):
+        # Through the plain view, so that leaving the page manager later leads
+        # there and not back to the greyscale side.
+        self._switch(0)
+        self.viewer._manage_current()
+
     def _place_tool(self, PanelClass):
         """Build one tool and put it where its picture lives.
 
@@ -347,7 +363,8 @@ class MainWindow(QMainWindow):
             return
         self._nav_index = idx
         layout = idx == self._layout_index
-        self.viewer.set_layout_active(layout, tool_open=idx != 0)
+        self.viewer.set_layout_active(layout, tool_open=idx != 0,
+                                      greyscale=idx == self._grey_index)
         self.viewer._sync_sidebar()
         panel = self._by_nav[idx]
         split_view = getattr(panel, "_tool_splitter", None) is not None

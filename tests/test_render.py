@@ -128,7 +128,7 @@ def test_grayscale_thumbnail_snapshot_leases_follow_queue_lifetime():
     import threading
     from unittest.mock import patch
     import tools.source_lifetime as base
-    from tools.panels.grayscale import _LeasedThumbTask
+    from tools.panels._grey_grid import LeasedThumbTask
     from tools.render.queue import _RenderQueue, _ThumbTask
 
     started, release = threading.Event(), threading.Event()
@@ -150,10 +150,10 @@ def test_grayscale_thumbnail_snapshot_leases_follow_queue_lifetime():
 
         try:
             with patch.object(_ThumbTask, "run", render):
-                running = _LeasedThumbTask(0, 0, path, 0, 0, 128, None)
+                running = LeasedThumbTask(0, 0, path, 0, 0, 128, None)
                 queue.submit(running, 1)
                 assert started.wait(2)
-                dropped = _LeasedThumbTask(0, 1, path, 0, 0, 128, None)
+                dropped = LeasedThumbTask(0, 1, path, 0, 0, 128, None)
                 queue.submit(dropped, 1)
                 base._forget_snapshot(signature)
                 queue.cancel_queued(1)
@@ -172,7 +172,7 @@ def test_grayscale_thumbnail_snapshot_leases_follow_queue_lifetime():
 
 def test_stopped_render_queue_discards_new_thumbnail_lease():
     import tools.source_lifetime as base
-    from tools.panels.grayscale import _LeasedThumbTask
+    from tools.panels._grey_grid import LeasedThumbTask
     from tools.render.queue import _RenderQueue
 
     with tempfile.TemporaryDirectory() as folder:
@@ -183,7 +183,7 @@ def test_stopped_render_queue_discards_new_thumbnail_lease():
         base._remember_snapshot(signature, path)
         queue = _RenderQueue()
         queue.shutdown()
-        task = _LeasedThumbTask(0, 0, path, 0, 0, 128, None)
+        task = LeasedThumbTask(0, 0, path, 0, 0, 128, None)
         base._forget_snapshot(signature)
         queue.submit(task, 1)
         assert not os.path.exists(path)

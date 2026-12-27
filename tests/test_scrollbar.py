@@ -8,7 +8,7 @@ from PyQt6.QtTest import QTest
 from tests.support import FX, _app, _open_single_view, _settle
 from tools.viewer.scrollbar import SLIM_W, SlimScrollBar
 from tools.preview_status import PreviewStatusBar
-from tools.viewer.navigation import DocumentNavigation
+from tools.viewer.navigation import DocumentNavigation, GridNavigation
 
 
 def test_document_track_scales_when_pixel_range_exceeds_qt_integer_limit():
@@ -187,19 +187,20 @@ def test_tool_previews_share_the_document_scrollbar_and_status_strip():
         crop._pane.navigation.next.click()
         assert crop._page_bar.value() == 1
         assert isinstance(grey._gs_statusbar, PreviewStatusBar)
-        assert isinstance(grey._grid_navigation, DocumentNavigation)
+        assert isinstance(grey._grid_navigation, GridNavigation)
         assert isinstance(grey._preview_scroll.verticalScrollBar(), SlimScrollBar)
         grey.resize(1400, 800)
         grey.show()
         _app.processEvents()
-        grey._build_preview(5)
+        grey._build_preview(9)
         _app.processEvents()
+        width = grey._grid.card_width()
         grey._grid_navigation.zoom_in.click()
         _app.processEvents()
-        assert grey._card_w > grey._card_base_w
-        first = grey._preview_cards[0][0]
-        next_row = grey._preview_cards[grey._preview_cols][0]
-        assert next_row.y() >= first.y() + first.height(), \
+        assert grey._grid.card_width() > width
+        columns = grey._grid.row_geometry()[0]
+        first, below = grey._grid._card_rect(0), grey._grid._card_rect(columns)
+        assert below.top() >= first.bottom(), \
             "the grid compressed its cards into overlapping rows"
         assert grey._preview_scroll.verticalScrollBar().maximum() > 0
     finally:

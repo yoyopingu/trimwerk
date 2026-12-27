@@ -335,12 +335,12 @@ def test_light_theme_reaches_every_colour_source():
         g = GrayscalePanel(); g.resize(900, 600); g.show()
         g._build_preview(3)
         _app.processEvents()
-        light_css = g._preview_box.styleSheet()
-        assert light["canvas"] in light_css, light_css
+        def canvas():
+            return g._grid.grab().toImage().pixelColor(1, 1).name()
+        assert canvas() == light["canvas"], canvas()
         MAIN.apply_theme_globally("dark")
         _app.processEvents()
-        dark_css = g._preview_box.styleSheet()
-        assert dark_css != light_css and dark["canvas"] in dark_css, dark_css
+        assert canvas() == dark["canvas"], canvas()
         g.hide()
     finally:
         MAIN.apply_theme_globally("dark")
@@ -867,7 +867,7 @@ def test_a_form_tool_keeps_the_page_on_screen():
             btn.mapTo(column, btn.rect().bottomRight())), \
             "the run button is outside the column"
 
-        for cls in (CropResizePanel, ImposePanel, GrayscalePanel):
+        for cls in (CropResizePanel, ImposePanel):
             win._switch(at(cls))
             _app.processEvents()
             assert AppState.get().preview_overlay is None, \
@@ -1093,6 +1093,40 @@ def test_without_a_document_the_tools_are_grey_and_a_dropped_file_opens():
         _app.processEvents()
         assert win._nav_index == 0 and win._sidebar.isVisible()
         assert win.viewer._start_page.isVisible()
+    finally:
+        win.close(); win.deleteLater(); _app.processEvents()
+
+
+def test_greyscale_is_the_other_side_of_manage_pages():
+    win = MAIN.MainWindow()
+    try:
+        win.show()
+        win.viewer.open_file(FX["normal"])
+        _app.processEvents()
+        assert all(not isinstance(win._by_nav[i], GrayscalePanel) for i, _ in win._btns)
+        viewer, tab = win.viewer, win.viewer.tabs.currentWidget()
+        grey = win._by_nav[win._grey_index]
+        manage = viewer._manage_btn
+
+        manage.click()
+        column = tab._manage_panel
+        assert tab.in_manage_mode() and manage.isChecked()
+        place = column._switch.mapTo(win, column._switch.rect().topLeft())
+        column._switch.grey.click()
+        _app.processEvents()
+        assert grey.isVisible() and not tab.in_manage_mode()
+        assert manage.isChecked() and not viewer._preview_btn.isChecked()
+        assert column._switch.pages.isChecked() and grey._switch.grey.isChecked()
+        assert grey._switch.mapTo(win, grey._switch.rect().topLeft()) == place, \
+            "the switch moved when it was used"
+
+        grey._switch.pages.click()
+        _app.processEvents()
+        assert tab.in_manage_mode() and not grey.isVisible() and manage.isChecked()
+        manage.click()
+        _app.processEvents()
+        assert not tab.in_manage_mode() and win._nav_index == 0
+        assert viewer._preview_btn.isChecked()
     finally:
         win.close(); win.deleteLater(); _app.processEvents()
 
