@@ -215,8 +215,7 @@ def test_a_hidden_layer_stays_hidden():
 
 
 def test_transparent_groups_and_masks_need_black_ink_only():
-    """Ghostscript mixed a grey group of its own in all four inks, and left out the
-    grey of a mask, which some viewers then took for black: nothing was shown."""
+    """Ghostscript mixed a grey group of its own in all four inks."""
     if not _HAS_GS:
         return
     with pikepdf.new() as pdf:
@@ -230,6 +229,45 @@ def test_transparent_groups_and_masks_need_black_ink_only():
         source, out, _ = _convert(pdf, "groups", {0})
     assert _inks(out)[:3] == [0, 0, 0] and _inks(out)[3]
     assert _pictures(out)[0].getpixel((140, 160))[0] < 200, "what the mask belongs to is gone"
+
+
+def test_what_a_mask_shows_does_not_vanish():
+    """Ghostscript left out the grey of a mask, so that it was drawn in black."""
+    if not _HAS_GS:
+        return
+    from tools.pure_black import blacken
+    with pikepdf.new() as pdf:
+        whole = Array([0, 0, 300, 300])
+        page = _page(pdf, b"/Outer Do")
+        states = {f"M{number}": Dictionary(SMask=Dictionary(S=Name.Luminosity, G=_look(
+            pdf, b"1 g %d 100 40 80 re f" % (20 + 60 * number), BBox=whole,
+            Group=_group(CS=Name.DeviceGray)))) for number in range(4)}
+        page.Resources.XObject = Dictionary(Outer=_look(
+            pdf, b"0 0 0 0 k 0 0 9 9 re f " + b" ".join(
+                b"q /M%d gs 0 .4 0 rg %d 100 40 80 re f Q 0 0 0 0 k 0 0 9 9 re f"
+                % (number, 20 + 60 * number) for number in range(4)),
+            BBox=whole, Group=_group(), Resources=Dictionary(
+                ExtGState=Dictionary({f"/{key}": state for key, state in states.items()}))))
+        source, out, _ = _convert(pdf, "masks", {0})
+    picture = _pictures(out)[0]
+    shades = [picture.getpixel((40 + 60 * number, 160))[0] for number in range(4)]
+    assert max(shades) < 200, shades
+
+    # Whatever Ghostscript thinks is set, it has not met these greys before.
+    ready = source[:-4] + "_ready.pdf"
+    blacken(source, ready)
+    with pikepdf.open(ready) as pdf:
+        states = pdf.pages[0].Resources.XObject.Outer.Resources.ExtGState
+        greys = [state.SMask.G.read_bytes().split()[0] for state in states.values()]
+    assert len(set(greys)) == 4 and all(.999 < float(grey) < 1 for grey in greys), greys
+
+
+def test_a_small_image_with_a_grey_palette_is_no_colour():
+    with pikepdf.new() as pdf:
+        page = _page(pdf, b"q 9 0 0 9 0 0 cm BI /W 1 /H 1 /BPC 8 /CS /P ID \x01 EI Q")
+        page.Resources = Dictionary(ColorSpace=Dictionary(
+            P=Array([Name.Indexed, Name.DeviceGray, 1, String(b"\x00\x80")])))
+        assert prints_black_only(pdf.pages[0])
 
 
 def test_tone_curves_for_single_inks_do_not_tint_the_grey():

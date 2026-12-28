@@ -90,9 +90,9 @@ Part of the rules in `AGENTS.md`, which apply as well. Paths are from the reposi
   comments and fields stay on the page and are turned grey by `grey_marks()`. PDF/X and
   PDF/A are no longer claimed afterwards, and the tool says so, but the profile stays.
 - A transparent group in a grey page has no colour space of its own, or it is mixed in
-  all four inks; only a soft mask keeps it (`mix_in_ink()`). A mask names the grey it
-  is drawn with (`_colour_masks()`), because pdfium starts it in black and shows
-  nothing. Tone curves (`/TR`) are applied by Ghostscript and do not stay in the file.
+  all four inks; only a soft mask keeps it (`mix_in_ink()`). Before Ghostscript each
+  mask gets greys of its own (`_tell_masks_apart()`), or it leaves some out and parts of
+  the page vanish. They cannot be put in afterwards. Tone curves (`/TR`) are applied by Ghostscript and do not stay in the file.
 - Which layers are hidden stands in the catalogue. Everything that copies pages to a new
   PDF calls `carry_layers()` (pikepdf) or `pagebox.keep_layers()` (pypdf), or hidden
   layers are printed. Around Ghostscript the layers are numbered and joined again

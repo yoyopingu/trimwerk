@@ -34,8 +34,8 @@ import sys
 from pathlib import Path
 
 import pikepdf
-from pikepdf import (Array, ContentStreamInlineImage, Dictionary, Name, Operator, PdfImage,
-                     Stream, String)
+from pikepdf import (Array, ContentStreamInlineImage, ContentStreamInstruction, Dictionary,
+                     Name, Operator, PdfImage, Stream, String)
 
 from tools.colorspace import colour_operators
 from tools.pdf_function import callable_from
@@ -856,48 +856,51 @@ def _work(job, check=None):
     return (_text_work if job["rule"] == "text" else _grey_work)(job, check)
 
 
-def _colour_masks(page):
-    """Write into each soft mask the grey it is drawn with.
+def _tell_masks_apart(pdf):
+    """Give the greys in each soft mask a shade of their own, too small to be seen.
 
-    Ghostscript leaves it out where the grey around the mask is the same already.
-    A viewer that starts a mask in black then has an empty mask, and what it
-    belongs to is gone from the page.
+    Ghostscript leaves a grey out of a mask when it takes it for set already, and is
+    wrong about that: the mask was drawn in black, so it was empty, and what it belongs
+    to was gone from the page. A grey it has not met is always written, rounded back to
+    the right one. The missing grey cannot be put in afterwards: what is set around the
+    mask is not what Ghostscript thought.
     """
-    seen = set()
+    seen, number = set(), 0
 
-    def walk(owner, resources, fill, depth=0):
-        resources = resources if isinstance(resources, Dictionary) else Dictionary()
-        saved = []
-        for step in pikepdf.parse_content_stream(owner, "g rg k cs sc scn q Q gs Do"):
-            if isinstance(step, ContentStreamInlineImage):
-                continue
-            name = str(step.operator)
-            if name == "g":
-                fill = step.operands[0]
-            elif name == "q":
-                saved.append(fill)
-            elif name == "Q":
-                fill = saved.pop() if saved else fill
-            elif name not in ("gs", "Do"):
-                fill = None                 # not a plain grey: left alone
-            else:
-                kind = "/ExtGState" if name == "gs" else "/XObject"
-                found = (resources.get(kind) or Dictionary()).get(str(step.operands[0]))
-                if name == "gs" and found is not None:
-                    mask = found.get("/SMask")
-                    found = mask.get("/G") if isinstance(mask, Dictionary) else None
-                if (not isinstance(found, Stream) or found.objgen in seen or depth > _MAX_DEPTH
-                        or found.get("/Subtype") == Name.Image):
-                    continue
-                seen.add(found.objgen)
-                walk(found, found.get("/Resources"), fill, depth + 1)
-                if name == "gs" and fill is not None:
-                    found.write(b"%s g\n" % str(fill).encode() + found.read_bytes())
+    def nudge(form, step, depth=0):
+        if not isinstance(form, Stream) or form.objgen in seen or depth > _MAX_DEPTH \
+                or form.get("/Subtype") == Name.Image:
+            return
+        seen.add(form.objgen)
+        content = []
+        for part in pikepdf.parse_content_stream(form):
+            if not isinstance(part, ContentStreamInlineImage) and str(part.operator) in "gG":
+                grey = float(part.operands[0])
+                part = ContentStreamInstruction(
+                    [round(grey - step if grey > .5 else grey + step, 6)], part.operator)
+            content.append(part)
+        form.write(pikepdf.unparse_content_stream(content))
+        resources = form.get("/Resources")
+        inner = resources.get("/XObject") if isinstance(resources, Dictionary) else None
+        for part in (inner.values() if isinstance(inner, Dictionary) else ()):
+            nudge(part, step, depth + 1)
 
-    try:
-        walk(page, page.resources, 0)
-    except _DAMAGED:
-        logging.debug("pure_black: masks left as they are", exc_info=True)
+    def masks(thing, depth=0):
+        """Also in what is written inside another object, which is not listed itself."""
+        mask = thing.get("/SMask")
+        if isinstance(mask, Dictionary):
+            yield mask
+        for key, value in thing.items() if depth < 4 else ():
+            if isinstance(value, Dictionary) and not value.is_indirect and key != "/SMask":
+                yield from masks(value, depth + 1)
+
+    for thing in pdf.objects:
+        for mask in masks(thing) if isinstance(thing, (Dictionary, Stream)) else ():
+            number += 1
+            try:
+                nudge(mask.get("/G"), (1 + number % 90) * 1e-5)
+            except _DAMAGED:
+                logging.debug("pure_black: mask left as it is", exc_info=True)
 
 
 def _grey_work(job, check):
@@ -920,11 +923,10 @@ def _grey_work(job, check):
                     coloured.append(number)
                 if lost_its_black(reference.pages[number], page):
                     faded.append(number)
-        if job["rule"] == "spots":
+        if job["rule"] != "spots":
+            _tell_masks_apart(pdf)      # Ghostscript comes next
+        else:
             rewriter.mix_in_ink()
-            if rewriter.masks:
-                for page in pdf.pages:
-                    _colour_masks(page)
             if reference is not None:
                 carry_layers(reference, pdf)
                 join_layers(pdf)
@@ -1124,7 +1126,8 @@ def _look(obj, resources, seen, depth):
             if not image.image_mask:
                 shape = image.obj["/ColorSpace"]
                 found = named("/ColorSpace", shape) if isinstance(shape, Name) else None
-                if not _is_black(_Space(shape if found is None else found)):
+                space = _Space(shape if found is None else found)
+                if not _is_black(space.other if space.kind == "indexed" else space):
                     raise _Coloured
             continue
         name = str(step.operator)
