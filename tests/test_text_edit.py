@@ -1,5 +1,6 @@
 """Exercise the pen through a click and check that the change survives PDF save."""
 import os
+import time
 from pathlib import Path
 from threading import Event
 from unittest.mock import patch
@@ -32,6 +33,8 @@ def test_edited_page_provenance_expires_when_either_file_changes():
         register_content_source(edited, original, 3)
         assert _content_source(edited) == (original, 3)
         stat = os.stat(original)
+        if ON_WINDOWS:          # its clock ticks every 16 ms: two writes can get one time
+            time.sleep(.05)
         with open(original, 'wb') as stream:
             stream.write(b'other')
         if not ON_WINDOWS:      # no time of the last change that cannot be set back
