@@ -161,6 +161,10 @@ Trimwerk uses with it: Python, Ghostscript, Poppler, Tesseract (German and Engli
 OCRmyPDF and a LibreOffice of its own for Office files, which leaves an installed
 one alone. The setup is not signed, so Windows warns that the publisher is unknown.
 
+Trimwerk can be made the default program for every format it opens, not only PDF:
+right-click a file, *Öffnen mit* ▸ *Andere App auswählen*, or the Windows settings
+under *Standard-Apps* ▸ *Trimwerk*. The setup changes no default by itself.
+
 Two things it cannot bring: the printer's driver, and the ECI and Idealliance
 colour profiles (ISO Coated v2, PSO Coated v3, …). ECI does not allow passing its
 profiles on without written permission. Download them from

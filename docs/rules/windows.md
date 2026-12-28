@@ -39,6 +39,9 @@ Part of the rules in `AGENTS.md`, which apply as well. Paths are from the reposi
   only with a new setup there: run `build.py`, copy `dist/Trimwerk-Setup-<version>.exe`
   to `Trimwerk-Setup.exe` and upload it under exactly that name. Never publish a
   latest release without it. Build `install.exe` again only when `install.iss` changes.
+- The installer registers every format in `input_formats.ALL_EXTS` with Windows, so
+  that Trimwerk can be chosen as its default program. `build.formats()` asks the
+  finished app for the list; do not keep a second one in `trimwerk.iss`.
 - Ending a program on Windows leaves its children running, and LibreOffice works
   in one. `jobs._stop_process` ends them first (`system.stop_children()`).
   A new package goes into `packaging/windows/requirements.txt` and

@@ -290,10 +290,27 @@ def install_exe():
     return REPO / "install.exe"
 
 
+def formats():
+    """What the finished app opens, for the installer to register with Windows.
+
+    Asked there and not here: Pillow and LibreOffice decide, and this computer
+    may have others."""
+    code = ("import sys; sys.path.insert(0, sys.argv[1]); "
+            "from tools import system; system.prepare(); "
+            "import shutil; assert shutil.which('soffice'), 'LibreOffice was not found'; "
+            "from tools.input_formats import ALL_EXTS; print(*sorted(ALL_EXTS))")
+    answer = on_windows([TRIMWERK / "python" / "python.exe", "-B", "-E", "-s", "-c", code,
+                         windows_path(TRIMWERK / "app")], stdout=subprocess.PIPE, text=True)
+    path = WORK / "formats.txt"
+    path.write_text("\n".join(answer.stdout.split()) + "\n", encoding="ascii")
+    return path
+
+
 def installer(version):
     output = REPO / "dist"
     on_windows([inno_setup(), "/Qp", f"/DVersion={version}",
                 "/DSource=" + windows_path(TRIMWERK), "/DOutput=" + windows_path(output),
+                "/DFormats=" + windows_path(formats()),
                 windows_path(HERE / "trimwerk.iss")])
     return output / f"Trimwerk-Setup-{version}.exe"
 

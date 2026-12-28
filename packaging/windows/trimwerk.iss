@@ -1,4 +1,5 @@
-; The installer. Called by build.py, which passes Version, Source and Output.
+; The installer. Called by build.py, which passes Version, Source, Output
+; and Formats, a file with one extension per line.
 ;
 ; Per user, without administrator rights: a copy shop's computer often has
 ; none to give, and the plugins folder has to stay writable.
@@ -42,6 +43,8 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 [CustomMessages]
 de.PdfDocument=PDF-Dokument
 en.PdfDocument=PDF document
+de.OtherDocument=%1-Datei
+en.OtherDocument=%1 file
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"
@@ -72,23 +75,38 @@ Root: HKA; Subkey: "Software\Classes\Folio.pdf"; ValueType: none; Flags: deletek
 Root: HKA; Subkey: "Software\Classes\.pdf\OpenWithProgids"; ValueType: none; ValueName: "Folio.pdf"; Flags: deletevalue
 Root: HKA; Subkey: "Software\Folio\Capabilities"; ValueType: none; Flags: deletekey
 Root: HKA; Subkey: "Software\RegisteredApplications"; ValueType: none; ValueName: "Folio"; Flags: deletevalue
-; Offers Trimwerk under "Open with" and in the settings for default programs.
-; Which program opens a PDF stays the user's choice.
-Root: HKA; Subkey: "Software\Classes\Trimwerk.pdf"; ValueType: string; ValueData: "{cm:PdfDocument}"; Flags: uninsdeletekey
-Root: HKA; Subkey: "Software\Classes\Trimwerk.pdf\Application"; ValueType: string; ValueName: "ApplicationName"; ValueData: "Trimwerk"
-Root: HKA; Subkey: "Software\Classes\Trimwerk.pdf\Application"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\trimwerk.ico"
-Root: HKA; Subkey: "Software\Classes\Trimwerk.pdf\Application"; ValueType: string; ValueName: "AppUserModelID"; ValueData: "Trimwerk.Trimwerk"
-Root: HKA; Subkey: "Software\Classes\Trimwerk.pdf\DefaultIcon"; ValueType: string; ValueData: "{app}\trimwerk.ico"
-Root: HKA; Subkey: "Software\Classes\Trimwerk.pdf\shell\open"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "Trimwerk"
-; Without it the Explorer opens no more than 15 files at once. It still starts
-; Trimwerk once per file; tools/shell/launches.py puts the selection together.
-Root: HKA; Subkey: "Software\Classes\Trimwerk.pdf\shell\open"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"
-Root: HKA; Subkey: "Software\Classes\Trimwerk.pdf\shell\open\command"; ValueType: string; ValueData: """{#Run}"" {#Arguments} ""%1"""
-Root: HKA; Subkey: "Software\Classes\.pdf\OpenWithProgids"; ValueType: string; ValueName: "Trimwerk.pdf"; ValueData: ""; Flags: uninsdeletevalue
+; Offers Trimwerk under "Open with" and in the settings for default programs, for
+; every format it opens. Which program opens a file stays the user's choice. Each
+; format has a name of its own, or the Explorer would call them all the same.
 Root: HKA; Subkey: "Software\Trimwerk\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "Trimwerk"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Trimwerk\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Trimwerk"
-Root: HKA; Subkey: "Software\Trimwerk\Capabilities\FileAssociations"; ValueType: string; ValueName: ".pdf"; ValueData: "Trimwerk.pdf"
 Root: HKA; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "Trimwerk"; ValueData: "Software\Trimwerk\Capabilities"; Flags: uninsdeletevalue
+#define Ext
+#define Kind
+#define List
+#sub Format
+Root: HKA; Subkey: "Software\Classes\Trimwerk{#Ext}"; ValueType: string; ValueData: "{#Kind}"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Trimwerk{#Ext}\Application"; ValueType: string; ValueName: "ApplicationName"; ValueData: "Trimwerk"
+Root: HKA; Subkey: "Software\Classes\Trimwerk{#Ext}\Application"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\trimwerk.ico"
+Root: HKA; Subkey: "Software\Classes\Trimwerk{#Ext}\Application"; ValueType: string; ValueName: "AppUserModelID"; ValueData: "Trimwerk.Trimwerk"
+Root: HKA; Subkey: "Software\Classes\Trimwerk{#Ext}\DefaultIcon"; ValueType: string; ValueData: "{app}\trimwerk.ico"
+Root: HKA; Subkey: "Software\Classes\Trimwerk{#Ext}\shell\open"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "Trimwerk"
+; Without it the Explorer opens no more than 15 files at once. It still starts
+; Trimwerk once per file; tools/shell/launches.py puts the selection together.
+Root: HKA; Subkey: "Software\Classes\Trimwerk{#Ext}\shell\open"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"
+Root: HKA; Subkey: "Software\Classes\Trimwerk{#Ext}\shell\open\command"; ValueType: string; ValueData: """{#Run}"" {#Arguments} ""%1"""
+Root: HKA; Subkey: "Software\Classes\{#Ext}\OpenWithProgids"; ValueType: string; ValueName: "Trimwerk{#Ext}"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Trimwerk\Capabilities\FileAssociations"; ValueType: string; ValueName: "{#Ext}"; ValueData: "Trimwerk{#Ext}"
+#endsub
+#sub NextFormat
+  #define public Ext Trim(FileRead(List))
+  #if Ext != ""
+    #define public Kind Ext == ".pdf" ? "{cm:PdfDocument}" : "{cm:OtherDocument," + UpperCase(Copy(Ext, 2)) + "}"
+    #expr Format
+  #endif
+#endsub
+#for {List = FileOpen(Formats); !FileEof(List); 0} NextFormat
+#expr FileClose(List)
 
 [Run]
 Filename: "{#Run}"; Parameters: "{#Arguments}"; WorkingDir: "{userdocs}"; Description: "{cm:LaunchProgram,Trimwerk}"; Flags: nowait postinstall skipifsilent
