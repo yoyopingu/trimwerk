@@ -232,7 +232,13 @@ def libreoffice():
     source = WORK / "libreoffice"
     on_windows(["msiexec", "/a", windows_path(fetch("libreoffice.msi")), "/qn",
                 "TARGETDIR=" + windows_path(source)])
-    office = source / "LibreOffice"
+    # Windows itself puts it into another folder than Wine does.
+    office = next((path.parents[1] for path in source.rglob("soffice.exe")
+                   if (path.parents[1] / "share" / "gallery").is_dir()), None)
+    if office is None:
+        sys.exit("LibreOffice was not unpacked as expected:\n" + "\n".join(
+            sorted(str(path.relative_to(source)) for depth in ("*", "*/*", "*/*/*")
+                   for path in source.glob(depth))[:200]))
     program, share = office / "program", office / "share"
     # Its setup puts these two into the system. LibreOffice also looks for both
     # beside itself. Among the fonts are Carlito and Caladea, as wide as Calibri
