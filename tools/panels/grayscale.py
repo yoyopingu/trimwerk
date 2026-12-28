@@ -3,13 +3,14 @@ Graustufen — turn visually grey pages into real DeviceGray, one page at a
 time, and check each converted page against the original before shipping it.
 """
 import os, subprocess, logging, gc, tempfile
+from typing import NamedTuple
 from tools.render.document_cache import PDFIUM_LOCK as _pdfium_lock
 from tools.render.queue import _render_queue
 from tools.render.placeholder import source_page_index
 from tools.theme import _TV
-from PyQt6.QtWidgets import (QFrame, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
-                             QPushButton, QRadioButton, QScrollArea, QSizePolicy, QSlider,
-                             QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QGroupBox, QHBoxLayout,
+                             QLabel, QLineEdit, QPushButton, QRadioButton, QScrollArea,
+                             QSizePolicy, QSlider, QVBoxLayout, QWidget)
 from PyQt6.QtCore import QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QPen
 from tools.app_state import AppState
@@ -19,6 +20,7 @@ from tools.controls import PagesSwitch
 from tools.ghostscript import (failed, ghostscript_binary, page_range_flags,
                                run_chunked, unlink)
 from tools.i18n import tr
+from tools.icons import paint_icon
 from tools.jobs import Cancelled
 from tools.publish import publish_staged
 from tools.pure_black import blacken, flatten_spots, prints_black_only, recolour_text
@@ -27,12 +29,15 @@ from tools.panels._grey_grid import GreyGrid
 from tools.panels._grey_pages import (claims_pdfx, drop_what_is_no_longer_true, fits, grey_marks,
                                       is_signed, lay_bare, marks_need_colour,
                                       replace_drawing)
+from tools.panels._grey_scan import (only_text_may_be_coloured, pale_text, photo_places,
+                                     text_places, trimmed, with_grey_text)
 from tools.panels._shared import compact_number
 from tools.pageverify import BLACKOUT_LIMIT, conversion_damage
 from tools.panels._verify import _page_luma, _verify_pages_intact
 from tools.render.document_cache import open_document as _open_pdf, _stat_key
 from tools.preview_status import PreviewStatusBar
 from tools.scrollbar import use_slim_scrollbars
+from tools.source_lifetime import _forget_snapshot, _remember_snapshot
 from tools.viewer.model import _parse_positions, _positions_to_str
 from tools.viewer.bookmarks import BookmarkColumn
 from tools.viewer.navigation import GridNavigation
@@ -64,6 +69,36 @@ _SETTLE_MS = 120
 # what it is. Shared and never written to.
 _NEUTRAL_HIST = [0] * 256
 
+# What can become of the text on pages that stay in colour: the mode of
+# tools.pure_black.TEXT_MODES, its name, what it does.
+_TEXT_CHOICES = (
+    (None, "Unverändert",
+     "Schwarzer Text kann hier aus mehreren Farben gemischt sein."),
+    ("black", "Schwarzen Text rein schwarz",
+     "Schwarzer und fast schwarzer Text druckt nur mit Schwarz. Alles andere bleibt farbig."),
+    ("lines", "Auch schwarze Linien rein schwarz",
+     "Schwarzer Text und dünne schwarze Linien drucken nur mit Schwarz. "
+     "Alles andere bleibt farbig."),
+    ("grey", "Jeden Text in Graustufen",
+     "Auch farbiger Text wird grau. Bilder und Flächen bleiben farbig."))
+
+# Real colour that a page loses by turning grey: at least this far from grey, on
+# at least this share of the page. The tint of a scan stays below the first, dust
+# and the edges of letters below the second.
+_LOST_COLOUR, _LOST_SHARE = 60, .0002
+
+
+class _Scan(NamedTuple):
+    """What the scan finds out. Pages are counted as in the file."""
+    hists: list                 # colour histogram of each page
+    already: set                # pages that need no ink but black
+    pale: frozenset = frozenset()       # text would fade in grey
+    photos: dict = {}           # page -> where its images are
+    # page -> histogram as if its text were grey. After the scan only for pages
+    # with hardly any colour beside their text, see _find_texts().
+    text_hists: dict = {}
+    text_copy: str = None       # the document with grey text, for the preview
+
 
 def _pages(number):
     return tr("1 Seite") if number == 1 else tr("{p0} Seiten").format(p0=number)
@@ -76,7 +111,7 @@ def _ratio_percent(value):
     bottom end away to 0.01 %. Trailing zeros are dropped instead, which keeps
     1.5 % and 25 % short and still lets 0.005 % say what it is.
     """
-    return f"{value / 200.0:.3f}".rstrip("0").rstrip(".") + "%"
+    return tr("{p0} %").format(p0=compact_number(value / 200.0, 3))
 
 
 def _slider_row(low, slider, high):
@@ -92,6 +127,56 @@ def _slider_row(low, slider, high):
         else:
             line.addWidget(part, 1)
     return line
+
+
+def _share_text(share):
+    """0.224 as "22,4". What is less than a tenth of a percent keeps its digits."""
+    return compact_number(share * 100, 1 if share >= .001 else 3)
+
+
+class _Note(QWidget):
+    """A line above the button that says what to look at, and leads there."""
+
+    def __init__(self, show):
+        super().__init__()
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(8)
+        sign = _NoteSign()
+        row.addWidget(sign)
+        self._label = QLabel()
+        self._label.setObjectName("noteText")
+        self._label.setWordWrap(True)
+        row.addWidget(self._label, 1)
+        self.button = QPushButton(tr("Zeigen"))
+        self.button.setObjectName("linkBtn")
+        self.button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.button.clicked.connect(self._next)
+        row.addWidget(self.button)
+        self._show, self._pages, self._shown = show, [], -1
+        self.hide()
+
+    def say(self, text, pages):
+        self._pages = sorted(pages)
+        self._label.setText(text)
+        self.setToolTip(_positions_to_str([page + 1 for page in self._pages]))
+        self.setVisible(bool(pages))
+
+    def _next(self):
+        """The next of its pages, and after the last one the first again."""
+        self._shown = next((page for page in self._pages if page > self._shown), self._pages[0])
+        self._show(self._shown)
+
+
+class _NoteSign(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setFixedSize(17, 17)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        paint_icon(painter, "warn", QRectF(self.rect()), _TV["info"])
+        painter.end()
 
 
 class _KeySquare(QWidget):
@@ -499,7 +584,7 @@ class GrayscalePanel(BasePanel):
     ICON, INK     = "gauge", "y"
     NEEDS_DOCUMENT = True
     SUBTITLE      = "Farbseiten umwandeln"
-    RUN_LABEL     = "In Graustufen umwandeln …"
+    RUN_LABEL     = "Umwandeln …"
     # The page manager's column, whose other side this is.
     OPTIONS_WIDTH = 296
 
@@ -511,6 +596,10 @@ class GrayscalePanel(BasePanel):
         self._switch.pages.clicked.connect(self.pages_requested)
         self._count_label = make_label("", dim=True)
         self._footer_rows.insertWidget(0, self._count_label)
+        self._pale_note = _Note(self.show_place)
+        self._lost_note = _Note(self.show_place)
+        for note in (self._pale_note, self._lost_note):
+            self._footer_rows.insertWidget(0, note)
 
         self._preview_scroll = QScrollArea()
         self._preview_scroll.setWidgetResizable(True)
@@ -520,6 +609,9 @@ class GrayscalePanel(BasePanel):
         self._grid.clicked.connect(self._toggle_manual)
         self._preview_scroll.setWidget(self._grid)
         self._grid_navigation = GridNavigation(self._preview_scroll, self._grid)
+        self._original = self._grid_navigation.add_tool(
+            "eye", tr("Original zum Vergleich zeigen"))
+        self._original.toggled.connect(self._show_original)
         preview_row = QHBoxLayout()
         preview_row.setContentsMargins(0, 0, 0, 0)
         preview_row.setSpacing(0)
@@ -541,6 +633,15 @@ class GrayscalePanel(BasePanel):
         self._manual_skip  = set()
         self._range_start  = None    # first page of a range being chosen
         self._already_grey = set()
+        self._found        = _Scan([], set())
+        self._result_said  = None    # the last result and what was said about it
+        self._scanned_document = None       # the document in front when it was scanned
+        self._shares       = []      # how much of each page is coloured
+        self._only_text    = set()   # pages that are coloured by their text alone
+        self._lost         = set()   # pages that turn grey and lose real colour
+        # (mode, overprint) -> pages whose text would change, None while unknown.
+        self._texts        = {}
+        self._wants_texts  = False
         self._scanned_path = ""
         self._scan_source  = ""      # the file the cards show
         self._scanned_revision = None
@@ -560,6 +661,10 @@ class GrayscalePanel(BasePanel):
         self._rescan_timer = QTimer(self)
         self._rescan_timer.setSingleShot(True)
         self._rescan_timer.timeout.connect(self._rescan)
+
+        self._text_timer = QTimer(self)
+        self._text_timer.setSingleShot(True)
+        self._text_timer.timeout.connect(self._find_texts)
 
         for kind, colour, title in (("colour", "colour_hand", tr("Farbseiten")),
                                     ("grey", "grey_hand", tr("Graustufenseiten"))):
@@ -618,6 +723,38 @@ class GrayscalePanel(BasePanel):
         self._single_box.setEnabled(False)
         self.mode_single.toggled.connect(self._on_mode_changed)
         layout.addWidget(grp)
+
+        text = QGroupBox(tr("Text auf Farbseiten"))
+        tl = QVBoxLayout(text)
+        tl.setSpacing(6)
+        self.text_mode = QComboBox()
+        self.text_mode.setAccessibleName(tr("Text auf Farbseiten"))
+        for mode, name, _what in _TEXT_CHOICES:
+            self.text_mode.addItem(tr(name), mode)
+        tl.addWidget(self.text_mode)
+        self._text_what = make_label("", dim=True)
+        self._text_what.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        tl.addWidget(self._text_what)
+        self.overprint = QCheckBox(tr("Schwarz über Farbe drucken (Offset)"))
+        self.overprint.setToolTip(tr(
+            "Für Offsetdruck: So entstehen keine hellen Ränder um die Buchstaben, wenn die "
+            "Farben nicht genau übereinander liegen."))
+        tl.addWidget(self.overprint)
+        self._text_chosen()
+        self.text_mode.currentIndexChanged.connect(self._on_text_changed)
+        self.overprint.toggled.connect(self._on_text_changed)
+        layout.addWidget(text)
+
+        self._photo_group = QGroupBox(tr("Graustufenseiten"))
+        pl = QVBoxLayout(self._photo_group)
+        pl.setSpacing(1)
+        self.photos = QSlider(Qt.Orientation.Horizontal)
+        self.photos.setRange(-5, 5)
+        self.photos.setAccessibleName(tr("Helligkeit der Bilder"))
+        self._photos_label = self._slider_head(self._photo_group, tr("Helligkeit der Bilder"), "0")
+        pl.addLayout(_slider_row(tr("Dunkler"), self.photos, tr("Heller")))
+        self.photos.valueChanged.connect(self._on_photos_changed)
+        layout.addWidget(self._photo_group)
 
         hand = QGroupBox(tr("Von Hand festlegen"))
         hl = QVBoxLayout(hand)
@@ -689,6 +826,87 @@ class GrayscalePanel(BasePanel):
         # A radio is one click, so it applies straight away.
         self._on_setting_changed()
 
+    # ── Text on pages that stay in colour ─────────────────────────────────────
+
+    def _text_key(self):
+        mode = self.text_mode.currentData()
+        return mode, bool(mode) and self.overprint.isChecked()
+
+    def _text_pages(self, colour):
+        """Those of the `colour` pages whose text changes, None if not known."""
+        if self._text_key()[0] is None:
+            return set()
+        found = self._texts.get(self._text_key())
+        return None if found is None else colour & found
+
+    def _text_chosen(self):
+        self._text_what.setText(tr(_TEXT_CHOICES[self.text_mode.currentIndex()][2]))
+        self.overprint.setEnabled(self.text_mode.currentData() is not None)
+
+    def _on_text_changed(self, _value=None):
+        self._text_chosen()
+        self._on_setting_changed()
+        self._find_texts()
+
+    def _find_texts(self):
+        """Look on which pages the chosen text is, unless that is known."""
+        key = self._text_key()
+        if key[0] is None or key in self._texts or not self._page_data:
+            return
+        if self._scanning or getattr(self, "_async_running", False):
+            self._wants_texts = True        # see _busy_changed()
+            return
+        src, revision = self._scanned_path, self._scanned_revision
+        pages = set(range(len(self._page_data))) - self._already_grey
+        document = self._scanned_document
+        coloured = {i for i in pages if _hist_stats(self._page_data[i], 1)[0] > 1}
+        preview = key[0] == "grey" and not self._found.text_copy
+        # Also the answer if it is stopped: asked once, and not again and again.
+        self._texts[key] = None
+
+        def work(report):
+            changed, hists, copy = (with_grey_text(src, pages, coloured, _SCAN_SCALE, report)
+                                    if preview else (frozenset(), {}, None))
+            if copy:
+                # Known from here on, so that it goes with its tab, or at the end
+                # of the program, even if nobody takes this result any more.
+                _remember_snapshot((document, "grey text", copy), copy)
+            if key != ("grey", False):
+                changed = frozenset(recolour_text(src, None, pages, *key, report)[0])
+            return changed, hists, copy
+
+        def found(result):
+            changed, hists, copy = result
+            if (src, revision) != (self._scanned_path, self._scanned_revision):
+                if copy:
+                    _forget_snapshot((document, "grey text", copy))
+                return
+            self._texts[key] = changed
+            if copy:
+                self._found = self._found._replace(text_hists=hists, text_copy=copy)
+            self._reclassify()
+            self._repeat_result()
+
+        try:
+            self.run_async(
+                work, on_done=found, busy_label="Text wird gesucht …", source_paths=(src,))
+        except (ValueError, RuntimeError, OSError) as exc:
+            self.log.log(str(exc), error=True)
+
+    def _on_photos_changed(self, value):
+        self._photos_label.setText(f"{value:+d}".replace("-", "−") if value else "0")
+        self._grid.set_photos(value / self.photos.maximum())
+
+    def _show_original(self, original):
+        self._grid.set_original(original)
+        self._original.set_sign("eye", tr("Ergebnis zeigen") if original
+                                else tr("Original zum Vergleich zeigen"))
+        self._update_pages()
+
+    def hideEvent(self, event):
+        self._original.setChecked(False)
+        super().hideEvent(event)
+
     def _on_slider_moved(self, _value=None):
         """The handle moved: show the number now, do the work when it stops."""
         self._update_slider_labels()
@@ -724,6 +942,12 @@ class GrayscalePanel(BasePanel):
         self._manual_skip.clear()
         self._already_grey = set()
         self._range_start = None
+        self._grid.set_grey_text("", ())
+        if self._found.text_copy:
+            _forget_snapshot((self._scanned_document, "grey text", self._found.text_copy))
+        self._found = _Scan([], set())
+        self._shares, self._texts = [], {}
+        self._only_text, self._lost = set(), set()
 
     def showEvent(self, e):
         super().showEvent(e)
@@ -748,11 +972,28 @@ class GrayscalePanel(BasePanel):
     def _reclassify(self):
         thr = self.thr.value(); use_ratio = self.mode_ratio.isChecked()
         min_ratio = self.ratio.value() / 20000.0
-        self._grey_pages.clear()
-        for i, hist in enumerate(self._page_data):
+        all_text = self.text_mode.currentData() == "grey"
+
+        def look(hist):
             max_diff, colour_ratio = _hist_stats(hist, thr)
-            is_colour = (colour_ratio >= min_ratio) if use_ratio else (max_diff > thr)
-            if not is_colour: self._grey_pages.add(i)
+            return colour_ratio, (colour_ratio >= min_ratio) if use_ratio else (max_diff > thr)
+
+        self._grey_pages.clear()
+        self._only_text.clear(); self._lost.clear()
+        self._shares = []
+        for i, hist in enumerate(self._page_data):
+            share, is_colour = look(hist)
+            self._shares.append(share)
+            text_hist = self._found.text_hists.get(i)
+            if is_colour and text_hist is not None and not look(text_hist)[1]:
+                self._only_text.add(i)
+                is_colour = not all_text        # nothing else on it is coloured
+            if not is_colour:
+                self._grey_pages.add(i)
+                # Text that was meant to turn grey is no loss.
+                left = text_hist if all_text and text_hist is not None else hist
+                if _hist_stats(left, max(thr, _LOST_COLOUR))[1] >= _LOST_SHARE:
+                    self._lost.add(i)
         self._update_pages()
 
     def show_place(self, position, box=None):
@@ -779,6 +1020,37 @@ class GrayscalePanel(BasePanel):
         if i in self._grey_pages:   return "grey"
         return "colour"
 
+    def _caption(self, i, text_pages):
+        """What stands below a page: what becomes of it, and why."""
+        look = self._look(i)
+        if look == "already":
+            return tr("schon grau")
+        if look in ("grey", "grey_hand"):
+            hand = look == "grey_hand"
+            if i in self._found.pale:
+                return tr("immer grau, Text blass") if hand else tr("wird grau, Text blass")
+            if hand:
+                return tr("immer grau")
+            return (tr("wird grau, {p0} % Farbe").format(p0=_share_text(self._shares[i]))
+                    if i in self._lost else tr("wird grau"))
+        hand = look == "colour_hand"
+        if i in (text_pages or ()):
+            if self.text_mode.currentData() == "grey":
+                return tr("immer farbig, Text grau") if hand else tr("farbig, Text grau")
+            return tr("immer farbig, Text schwarz") if hand else tr("farbig, Text schwarz")
+        if hand:
+            return tr("immer farbig")
+        if i in self._only_text:
+            return tr("farbig, nur Text")
+        if i >= len(self._shares):
+            return tr("bleibt farbig")
+        return tr("bleibt farbig, {p0} %").format(p0=_share_text(self._shares[i]))
+
+    @staticmethod
+    def _note_text(pages, one, many):
+        return (one.format(p0=_positions_to_str([i + 1 for i in sorted(pages)]))
+                if len(pages) <= 3 else many.format(p0=len(pages)))
+
     def _to_convert(self):
         return (self._grey_pages | self._manual_sel) - self._manual_skip - self._already_grey
 
@@ -788,8 +1060,13 @@ class GrayscalePanel(BasePanel):
         converted = self._to_convert()
         grey = converted | self._already_grey
         colour = set(range(total)) - grey
+        text_pages = self._text_pages(colour)
         if total and total == self._grid.row_geometry()[1]:
-            self._grid.set_looks([self._look(i) for i in range(total)])
+            self._grid.set_looks([self._look(i) for i in range(total)],
+                                 [self._caption(i, text_pages) for i in range(total)])
+            self._grid.set_grey_text(
+                self._found.text_copy or "",
+                text_pages or () if self.text_mode.currentData() == "grey" else ())
         self._grid.set_range_start(self._range_start)
         for kind, pages in (("colour", colour), ("grey", grey)):
             field = getattr(self, f"_{kind}_field")
@@ -800,15 +1077,31 @@ class GrayscalePanel(BasePanel):
             field.setEnabled(total > 0)
             getattr(self, f"_{kind}_count").setText(_pages(len(pages)) if total else "")
         self._reset_button.setEnabled(bool(self._manual_sel or self._manual_skip))
-        self._count_label.setText(
-            "" if not total else tr("1 Seite wird umgewandelt.") if len(converted) == 1
-            else tr("{p0} Seiten werden umgewandelt.").format(p0=len(converted)))
+        says = [] if not total else [
+            tr("1 Seite wird grau.") if len(converted) == 1
+            else tr("{p0} Seiten werden grau.").format(p0=len(converted))]
+        if total and text_pages is not None and self.text_mode.currentData():
+            says.append(tr("Auf 1 Farbseite ändert sich nur der Text.") if len(text_pages) == 1
+                        else tr("Auf {p0} Farbseiten ändert sich nur der Text.").format(
+                            p0=len(text_pages)))
+        self._count_label.setText("\n".join(says))
+        self._photo_group.setEnabled(bool(converted))
+        lost = {i for i in converted & self._lost if self._look(i) == "grey"}
+        self._lost_note.say(self._note_text(
+            lost, tr("Auf Seite {p0} geht Farbe verloren."),
+            tr("Auf {p0} Seiten geht Farbe verloren.")), lost)
+        pale = converted & self._found.pale
+        self._pale_note.say(self._note_text(
+            pale, tr("Auf Seite {p0} wird Text sehr blass."),
+            tr("Auf {p0} Seiten wird Text sehr blass.")), pale)
         if not getattr(self, "_async_running", False):
             self.run_btn.setEnabled(self._can_run())
         if not total:
             self._status.clear()
             return
         parts = [_pages(total), f"{tr('SW')}: {len(grey)}", f"{tr('Farbe')}: {len(colour)}"]
+        if self._original.isChecked():
+            parts.append(tr("Original vor dem Umwandeln"))
         if self._range_start is not None:
             parts.append(tr("Bereich ab Seite {p0}: jetzt die letzte Seite anklicken").format(
                 p0=self._range_start + 1))
@@ -816,7 +1109,10 @@ class GrayscalePanel(BasePanel):
 
     def _can_run(self):
         # Before the scan nothing is known, and running does the scan.
-        return not self._page_data or bool(self._to_convert())
+        if not self._page_data or self._to_convert():
+            return True
+        pages = self._text_pages(set(range(len(self._page_data))) - self._already_grey)
+        return pages is None or bool(pages)
 
     def _set_by_hand(self, pages, grey):
         """`grey`: True, False, or None for what Trimwerk finds by itself."""
@@ -937,6 +1233,9 @@ class GrayscalePanel(BasePanel):
         # every completion, a stopped scan prevents all later scans from starting.
         if not busy:
             self._scanning = False
+            if self._wants_texts:
+                self._wants_texts = False
+                self._text_timer.start(0)
 
     def _scan_done(self, src, document, result, then=None, revision=None):
         self._scanning = False
@@ -950,12 +1249,18 @@ class GrayscalePanel(BasePanel):
                          error=True)
             self._rescan_timer.start(300)
             return
-        hists, already_grey = result
-        self._page_data[:] = hists
-        self._already_grey = already_grey
+        self._found = found = _Scan(*result)
+        self._scanned_document = document[0]
+        self._page_data[:] = found.hists
+        self._already_grey = found.already
+        self._texts = {}
+        self._grid.set_photos(self.photos.value() / self.photos.maximum(), found.photos)
         self._reclassify()
         self._scanned_path = src
         self._scanned_revision = revision
+        self._repeat_result()
+        if then is None:
+            self._text_timer.start(0)
         if then is not None:
             # Next event-loop turn, not straight away: the job's `finished`
             # signal is already queued behind us, and it re-enables the run
@@ -1007,7 +1312,7 @@ class GrayscalePanel(BasePanel):
         if not self._grey_pages and not self._manual_sel:
             self._reclassify()
         pages_to_convert = self._to_convert()
-        if not pages_to_convert:
+        if not self._can_run():
             raise ValueError(tr("Keine Seiten zum Konvertieren ausgewählt."))
         out = self.save_pdf(tr("Graustufen-PDF speichern als"))
         if not out: raise ValueError(tr("Kein Ausgabepfad."))
@@ -1028,24 +1333,35 @@ class GrayscalePanel(BasePanel):
                 _render_queue._running.cancel()
 
         gs = ghostscript_binary()
-        if not gs:
+        if not gs and pages_to_convert:
             raise RuntimeError(tr(
                 "Ghostscript (gs) nicht gefunden — für verlustfreie, vektorbasierte "
                 "Graustufen erforderlich. Bitte 'ghostscript' installieren."))
         n_pages = len(self._page_data)
         sel = set(pages_to_convert)
+        text, overprint = self._text_key()
+        photos = self.photos.value() / self.photos.maximum()
         # Vector-preserving conversion runs off the UI thread.
         self.run_async(
-            lambda report: _grey_vector(gs, src, out, sel, n_pages, report),
+            lambda report: _grey_vector(gs, src, out, sel, n_pages, report, text=text,
+                                        overprint=overprint, photos=photos),
             on_done=self._grey_done,
             busy_label="Graustufen …",
             source_paths=(src,),
         )
         return None
 
+    def _repeat_result(self):
+        """Say again what the conversion said, warnings included. Its result opens
+        in a tab and is looked at like any document, and each such job clears the
+        message line."""
+        if self._result_said and self._scanned_document == self._result_said[0]:
+            self.log.log(self._result_said[1])
+
     def _grey_done(self, result):
         out_path, msg = result
         self.log.log(msg)
+        self._result_said = out_path, msg
         self.open_result(out_path, "Graustufen")
 
 
@@ -1099,7 +1415,7 @@ def _scan_pages(src, thr, report):
 
     Plain data only; the panel classifies and draws back on the GUI thread.
     """
-    hists = []
+    hists, pale, photos, close_look = [], set(), {}, []
     # PIL images from to_pil() can end up in reference cycles; Python's cyclic
     # GC runs at allocation thresholds on whatever thread happens to allocate —
     # including the render worker, which is NOT under our lock. If it collects a
@@ -1143,6 +1459,14 @@ def _scan_pages(src, thr, report):
                     page = doc[i]
                     try:
                         pil = page.render(scale=_SCAN_SCALE).to_pil().convert("RGB")
+                        photos[i] = photo_places(page)
+                        hist = _colour_histogram(trimmed(page, pil, _SCAN_SCALE))
+                        if _hist_stats(hist, thr)[0] > thr:
+                            places = text_places(page, pil, _SCAN_SCALE)
+                            if pale_text(pil, places):
+                                pale.add(i)
+                            if only_text_may_be_coloured(page, pil, places, _SCAN_SCALE, thr):
+                                close_look.append(i)
                     finally:
                         # Closed here rather than left to fall out of scope: a
                         # loaded pdfium page is not small — hundreds of
@@ -1150,7 +1474,6 @@ def _scan_pages(src, thr, report):
                         # inside the lock, which is the same reason gc is off
                         # for the duration.
                         page.close()
-                hist = _colour_histogram(pil)
                 hists.append(hist)
                 max_diff, ratio = _hist_stats(hist, thr)
                 report(tr('Seite {p0}: max={p1}, farbig={p2}%').format(
@@ -1160,7 +1483,13 @@ def _scan_pages(src, thr, report):
             # handle) open for the life of the app.
             with _pdfium_lock:
                 doc.close()
+        text_hists = {}
+        if close_look:
+            _changed, text_hists, copy = with_grey_text(
+                src, close_look, close_look, _SCAN_SCALE, report)
+            if copy:
+                unlink(copy)
     finally:
         gc.collect()   # under no lock — safe: all pdfium objects are already closed
         gc.enable()
-    return hists, already_grey
+    return _Scan(hists, already_grey, frozenset(pale), photos, text_hists)

@@ -94,8 +94,18 @@ Part of the rules in `AGENTS.md`, which apply as well. Paths are from the reposi
   inside a transparency group that mixes in RGB, where K would be split into four
   colours. Text that needs only black ink already is not a change. Light text stays
   light. A pattern or an unreadable colour is left alone and reported.
-- The column does not offer `text`, `overprint` and `photos` of `_grey_vector()` or the
-  findings of `_grey_scan.py` until the design in the template is approved.
+- The caption of a page says why: how much is coloured, that only its text is, that a
+  grey page loses colour or that its text gets pale (`GrayscalePanel._caption`). Colour
+  is lost where at least 0.02 % of the page is clearly coloured (`_LOST_COLOUR`), which
+  the tint of a scan is not; a page made grey by hand is not warned about. Only what is
+  inside the trim box is measured. With "Jeden Text in Graustufen" a page of which only
+  the text is coloured counts as a grey page.
+- The grid shows grey text from a copy of the document (`with_grey_text()`), and
+  lighter images by where they are on the page. The copy is made when "Jeden Text in
+  Graustufen" is chosen, registered with `tools/source_lifetime.py`, and goes with its
+  tab. The scan itself must not write pages anew, except those with hardly any colour
+  beside their text (`only_text_may_be_coloured()`): doing it for all took 42 s more
+  for a map of 4 pages.
 - Every view has a column at its right edge (`tools/viewer/navigation.py`): its
   own tools on top (`add_tool`), page and zoom below. `GridNavigation` serves
   the grids and needs only what `CardGrid` offers. A grid has no percentage and

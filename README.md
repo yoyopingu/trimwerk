@@ -107,7 +107,7 @@ back). Three are reached elsewhere: Crop/Scale and Booklet are the two sides of
 | Formulare / Reduzieren | fill and flatten AcroForms |
 | Druckvorstufenprüfung | preflight: bleed, fonts, image resolution, colour, layers |
 | Farbprofil / CMYK | colour profile conversion |
-| Graustufen | greyscale conversion that keeps black fully black and refuses to damage a page |
+| Graustufen | greyscale conversion that keeps black fully black and refuses to damage a page; on pages that stay in colour, text alone in pure black or in grey; warns where colour is lost or text gets pale |
 | Datei exportieren | save a copy as PDF, press-ready PDF/X-4 (or X-3), image, vector, Office, or text |
 | Komprimieren | Ghostscript-based size reduction, output validated |
 | Plugin-Manager | install your own tool panels |

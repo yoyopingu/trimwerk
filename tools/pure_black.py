@@ -250,6 +250,11 @@ class _Colour:
 
 # ── Rewriting ────────────────────────────────────────────────────────────────
 
+def brightness_curve(photos):
+    """What becomes of each of 256 greys. Black and white stay what they are."""
+    return bytes(round(255 * (i / 255) ** 2 ** -photos) for i in range(256))
+
+
 class _Rewriter:
     """Applies one rule to pages and to everything they draw.
 
@@ -261,12 +266,12 @@ class _Rewriter:
     def __init__(self, pdf, rule, lines=False, overprint=False, photos=0):
         self.pdf, self.rule = pdf, rule
         self.lines, self.overprint = lines, overprint
-        self.curve = bytes(round(255 * (i / 255) ** 2 ** -photos) for i in range(256)) \
-            if photos else None
+        self.curve = brightness_curve(photos) if photos else None
         self.seen = set()
         self.found = {}             # form -> (changed, left), for the next page that draws it
         self.spaces = {}
         self.black_plate = False    # write K instead of grey, see _plate()
+        self.asking = False         # only whether something would change
         self.changed = self.left = False
 
     def space(self, obj):
@@ -444,6 +449,11 @@ class _Rewriter:
                     b"BT" in data or "/DeviceCMYK" in colour_operators(data))):
             return None
         if not self._replaced(pikepdf.parse_content_stream(obj, _LOOK), resources, True)[1]:
+            return None
+        if self.asking and not self.lines and not self.overprint:
+            # For text the first look is exact. A map took 36 s to write anew,
+            # only to throw the result away.
+            self.changed = True
             return None
         scale = 1.0
         if "/Matrix" in obj:
@@ -837,6 +847,7 @@ def _text_work(job, check):
     with pikepdf.open(job["source"]) as pdf:
         rewriter = _Rewriter(pdf, TEXT_MODES[mode], lines=mode == "lines",
                              overprint=job["overprint"])
+        rewriter.asking = not job.get("target")
         for number in job["pages"]:
             if check is not None:
                 check()
@@ -900,7 +911,7 @@ def recolour_text(source, target, pages, mode, overprint=False, report=None):
     as well, or all text becomes grey. Pages that need only black ink are left
     alone. Returns the positions of the pages that changed, and of those with
     text in a pattern or a colour that could not be read. Without a `target` it
-    only says which pages would change.
+    only says which pages would change, and the second list may be incomplete.
     """
     return _run(report, source, rule="text", target=target, pages=sorted(pages), mode=mode,
                 overprint=overprint)

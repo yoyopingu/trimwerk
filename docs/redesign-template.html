@@ -416,6 +416,9 @@ svg.p{display:block;background:#fff}
 .pagesf{display:block;width:100%;height:32px;min-height:32px;max-height:55px;box-sizing:border-box;padding:6px 11px;line-height:19px;resize:none;border:1px solid var(--edge);border-radius:var(--r);background:var(--field);color:var(--ink);font:inherit;line-height:19px;overflow:auto;margin-bottom:8px}
 .under{padding:0 0 3px 27px}.under.off{opacity:.38}.under label{display:flex;justify-content:space-between;color:var(--mid);font-size:12px;line-height:17px}.under output{color:var(--ink);font-variant-numeric:tabular-nums}.sl{display:flex;align-items:center;gap:7px;height:21px;font-size:12px;color:var(--low)}.sl input{flex:1;min-width:0}
 #side.mg .c{min-height:26px}#side.mg .scroll{overflow-x:hidden}.under label{white-space:nowrap}:is(#side.mg,#side.edit) h3 .reset{float:right;font-size:12px;font-weight:400;color:var(--acc)}:is(#side.mg,#side.edit) h3 .reset:hover:not(:disabled){text-decoration:underline}
+.c.dis{opacity:.38;cursor:default}.under.flat{padding-left:0}.palen{display:flex;gap:8px;align-items:center;color:var(--ink)!important}.palen svg.i{flex:none;width:17px;height:17px;color:var(--info)}.palen span{flex:1}.palen button{color:var(--acc)}.palen button:hover{text-decoration:underline}
+.why{margin:6px 0 4px;min-height:34px;font-size:12px;line-height:17px;color:var(--mid)}#side.mg .group>select.f{width:100%}
+.autoall{height:32px;margin:8px 0 4px}
 .how{display:grid;grid-template-columns:auto 1fr;gap:3px 8px;margin:0;align-items:baseline;white-space:nowrap;font-size:12px;color:var(--mid)}.how dt{color:var(--ink);font-weight:600}.how dd{margin:0}.how dd b{color:var(--ink);font-weight:600}
 #side.mg .foot{display:block;border-top:1px solid var(--line);padding:8px 18px 12px}#side.mg .foot p{margin:0 0 8px;color:var(--mid);font-size:12px}
 
@@ -473,9 +476,11 @@ const ic=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${I[
 /* sample document: a 12-page programme booklet */
 const WEB='www.stadtgarten.example';
 const C={g:'#1f4a3a',c:'#ef6a4a',y:'#f7cf76',b:'#bcdde2',l:'#7fae86'};
-const T=(x,y,s,t,f='#222',w=700)=>`<text x="${x}" y="${y}" font-size="${s}" fill="${f}" font-weight="${w}" font-family="Inter,Noto Sans,sans-serif" letter-spacing="${s>14?-.5:0}">${t}</text>`;
-const lines=(x,y,w,n,f='#a9a9a5')=>Array.from({length:n},(_,k)=>`<rect x="${x}" y="${y+k*5.4}" width="${k==n-1?w*.6:w-(k*7%5)}" height="1.500" fill="${f}"/>`).join('');
-const land=(y,h,s,sun)=>`<svg x="0" y="${y}" width="210" height="${h}" viewBox="0 0 210 160" preserveAspectRatio="xMidYMax slice"><path fill="${s}" d="M0-200h210v360H0z"/><circle cx="${sun}" cy="${s==C.c?88:62}" r="29" fill="${s==C.y?C.c:C.y}"/><path fill="${C.l}" d="M0 104c40-26 78-24 112-4s66 14 98-6v66H0z"/><path fill="${C.g}" d="M0 132c50-26 96-10 128 0s58 8 82-6v34H0z"/><path fill="#163629" d="M34 132c-9-6-10-24 0-38 10 14 9 32 0 38zM50 130c-6-4-7-17 0-27 7 10 6 23 0 27z"/></svg>`;
+/* TG: the text of the page is being drawn in grey, see TEXTS */
+let TG=false,PH=0;const tg=()=>TG?' style="filter:grayscale(1)"':'';
+const T=(x,y,s,t,f='#222',w=700)=>`<text${tg()} x="${x}" y="${y}" font-size="${s}" fill="${f}" font-weight="${w}" font-family="Inter,Noto Sans,sans-serif" letter-spacing="${s>14?-.5:0}">${t}</text>`;
+const lines=(x,y,w,n,f='#a9a9a5')=>Array.from({length:n},(_,k)=>`<rect x="${x}" y="${y+k*5.4}" width="${k==n-1?w*.6:w-(k*7%5)}" height="1.500" fill="${f}"${tg()}/>`).join('');
+const land=(y,h,s,sun)=>`<svg${PH?` style="filter:brightness(${1+PH*.09})"`:''} x="0" y="${y}" width="210" height="${h}" viewBox="0 0 210 160" preserveAspectRatio="xMidYMax slice"><path fill="${s}" d="M0-200h210v360H0z"/><circle cx="${sun}" cy="${s==C.c?88:62}" r="29" fill="${s==C.y?C.c:C.y}"/><path fill="${C.l}" d="M0 104c40-26 78-24 112-4s66 14 98-6v66H0z"/><path fill="${C.g}" d="M0 132c50-26 96-10 128 0s58 8 82-6v34H0z"/><path fill="#163629" d="M34 132c-9-6-10-24 0-38 10 14 9 32 0 38zM50 130c-6-4-7-17 0-27 7 10 6 23 0 27z"/></svg>`;
 const D=[
  ()=>land(0,297,C.c,146)+T(17,48,27,'Sommer im',"#fff")+T(17,77,27,'Stadtgarten','#fff')+T(17,96,9,'Programm Juni bis August','#fff',500),
  ()=>T(17,42,20,'Inhalt',C.g)+['Willkommen|3','Konzerte|4','Werkstatt|6','Kinder|8','Anfahrt|10'].map((s,k)=>T(17,80+k*24,9.500,s.split('|')[0],'#222',500)+T(180,80+k*24,9.500,s.split('|')[1],C.c)+`<path d="M17 ${87+k*24}h176" stroke="#ddd" stroke-width=".7"/>`).join('')+T(17,260,9,WEB,C.g,500),
@@ -486,19 +491,21 @@ const D=[
  ()=>lines(17,36,82,20)+lines(110,36,82,20)+land(164,133,C.y,150),
  ()=>`<path fill="${C.y}" d="M0 0h210v297H0z"/>`+T(17,48,24,'Für Kinder',C.g)+`<circle cx="66" cy="140" r="42" fill="${C.c}"/><circle cx="140" cy="176" r="50" fill="${C.g}"/><circle cx="150" cy="98" r="20" fill="#fff"/>`+lines(17,250,150,5,'#b18f3e'),
  ()=>T(17,42,20,'Mitmachen',C.g)+lines(17,62,176,14)+`<rect x="17" y="152" width="82" height="100" fill="${C.l}"/><rect x="110" y="152" width="82" height="100" fill="${C.c}"/>`+lines(17,264,82,3)+lines(110,264,82,3),
- ()=>T(17,42,20,'Anfahrt',C.g)+`<path fill="#ececea" d="M17 60h176v130H17z"/><path d="M17 150 90 100l103 22M70 60l34 130" stroke="#fff" stroke-width="9" fill="none"/><circle cx="85" cy="104" r="8" fill="${C.c}"/>`+lines(17,208,110,9),
+ ()=>T(17,42,20,'Anfahrt',C.g)+`<path fill="#ececea" d="M17 60h176v130H17z"/><path d="M17 150 90 100l103 22M70 60l34 130" stroke="#fff" stroke-width="9" fill="none"/><circle cx="85" cy="104" r="8" fill="${C.c}"/>`+T(17,276,12,'Haltestelle Stadtgarten','#f2d64b')+lines(17,208,110,9),
  ()=>T(17,42,20,'Notizen','#444')+Array.from({length:14},(_,k)=>`<path d="M17 ${70+k*14}h176" stroke="#ccc" stroke-width=".7"/>`).join(''),
  ()=>`<path fill="${C.c}" d="M0 0h210v297H0z"/>`+T(17,250,13,'Stadtgarten','#fff')+T(17,266,7.500,'Eintritt frei','#fff',500)+T(17,281,7.500,WEB,'#fff',500),
  ()=>land(78,140,C.b,130)];
-/* For greyscale: pages 2, 3 and 7 look grey but are saved in colour, 7 with a
-   slight tint like a scan, and 11 is really grey. SHARE: coloured pixels in %. */
-const LOOK=[1,2,6],SHARE=[90,0,0,60,95,22,0,88,12,1.1,0,99,60];
+/* For greyscale: page 7 looks grey but is saved in colour, with a slight tint like
+   a scan, and 11 is really grey. Pages 3 and 10 have so little colour that they turn
+   grey and lose it. On page 2 only the text is coloured, on page 10 a line is too
+   light for grey. SHARE: coloured pixels in %. */
+const LOOK=[6],ONLYTEXT=[1],PALE=[9],SHARE=[90,1.8,.9,60,95,22,0,88,12,1.1,0,99,60];
 const RT={0:'',90:'translate(297 0) rotate(90)',180:'translate(210 297) rotate(180)',270:'translate(0 210) rotate(270)'};
 /* A page that was cut keeps its drawing and only shows a part of it: p.crop,
    measured on the upright page. win() is that part as the page is turned now. */
 const win=p=>{const[x,y,w,h]=p.crop||[0,0,210,297];return{0:[x,y,w,h],90:[297-y-h,x,h,w],180:[210-x-w,297-y-h,w,h],270:[y,210-x-w,h,w]}[p.rot]};
 const unwin=(p,[x,y,w,h])=>({0:[x,y,w,h],90:[y,297-x-w,h,w],180:[210-x-w,297-y-h,w,h],270:[210-y-h,x,h,w]}[p.rot]);
-const pg=(p,at='',gray)=>{const fx=gray?'grayscale(1)':LOOK.includes(p.src)?'grayscale(1)'+(p.src==6?' sepia(.22)':''):'';const q=p.rot%180!=0;return `<svg class="p${q?' wide':''}" ${at} preserveAspectRatio="${at||p.crop?'xMidYMid':'none'}" viewBox="${win(p).join(' ')}" ${p.crop?`style="--cw:${Math.min(100,141.4*win(p)[2]/win(p)[3])}%"`:''}>${p.crop?(([x,y,w,h])=>`<svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="${x} ${y} ${w} ${h}">`)(win(p)):''}<g ${fx?`style="filter:${fx}"`:''}><g transform="${RT[p.rot]}"><path fill="#fff" d="M0 0h210v297H0z"/>${p.els?p.els.filter(e=>e.id!=S.ed?.id).map(paint).join(''):p.src<0?'':D[p.src]()}</g></g>${hitsOn(p)}${p.crop?'</svg>':''}</svg>`};
+const pg=(p,at='',gray,text)=>{TG=!!text;PH=gray?F.photo:0;const fx=gray?'grayscale(1)':LOOK.includes(p.src)?'grayscale(1)'+(p.src==6?' sepia(.22)':''):'';const q=p.rot%180!=0;return `<svg class="p${q?' wide':''}" ${at} preserveAspectRatio="${at||p.crop?'xMidYMid':'none'}" viewBox="${win(p).join(' ')}" ${p.crop?`style="--cw:${Math.min(100,141.4*win(p)[2]/win(p)[3])}%"`:''}>${p.crop?(([x,y,w,h])=>`<svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="${x} ${y} ${w} ${h}">`)(win(p)):''}<g ${fx?`style="filter:${fx}"`:''}><g transform="${RT[p.rot]}"><path fill="#fff" d="M0 0h210v297H0z"/>${p.els?p.els.filter(e=>e.id!=S.ed?.id).map(paint).join(''):p.src<0?'':D[p.src]()}</g></g>${hitsOn(p)}${p.crop?'</svg>':''}</svg>`};
 const blank={src:-1,rot:0};
 
 /* state */
@@ -506,7 +513,7 @@ let uid=0;const mk=(src,rot=0)=>({src,rot,id:++uid});
 const S={os:'linux',drv:false,silent:false,mode:'view',es:[],ed:null,ep:0,adding:null,crop:false,eclip:[],clip:[],nth:0,split:1,tool:null,marks:false,page:0,zoom:1,fit:false,grey:false,book:false,from:null,cuts:{},csame:false,cundo:[],credo:[],gpin:[],gpage:{},glay:[],lback:[],lfwd:[],bm:null,rulers:false,lrul:true,lv:'sheet',mem:{},w:220,theme:'light',acc:'blue',over:true,gm:'Datei',box:'media',print:false,sheet:0,rep:false,report:null,msg:null,on:'',
  pages:D.slice(0,12).map((_,i)=>mk(i)),sel:new Set(),undo:[],redo:[],tab:0,dirty:false,anchor:0,pp:0};
 const F={paper:'Wie Vorlage',scale:100,ml:0,mr:0,mt:0,mb:0,bfmt:'Unverändert',bw:210,bh:297,mir:0,tfmt:'Abstände zur BleedBox',tw:204,th:291,eq:false,marks:false,nup:false,cols:2,rows:2,gap:0,
- booknorm:true,bpaper:'Wie Quellseite × 2',bq:true,bsw:420,bsh:297,pos:'Unten Mitte',start:1,skip:0,size:10,dist:20,tolOne:20,tolShare:20,share:1.500,how:'share',
+ booknorm:true,bpaper:'Wie Quellseite × 2',bq:true,bsw:420,bsh:297,pos:'Unten Mitte',start:1,skip:0,size:10,dist:20,gtext:'Unverändert',gover:false,photo:0,tolOne:20,tolShare:20,share:1.500,how:'share',
  printer:'Farbdrucker Theke',color:'Drucker-Standard',tray:'Fach: Standard',edge:'Lange Seite (Buch)',cont:'Dokument',dpi:'300 dpi',dpap:'A4',staple:'Aus',copies:1,sort:'a',range:'all',rng:'1-4',rev:false,hand:'size',fit:'fit',pct:100,psize:'Wie im Drucker eingestellt',duplex:false,ori:'auto'};
 const TOOLS=[['hash','Seitenzahlen','m','Auf jede Seite stempeln'],['scan','OCR – Texterkennung','m','Scans durchsuchbar machen'],['form','Formulare / Reduzieren','m','Felder ausfüllen und einbetten'],0,['check','Druckvorstufenprüfung','y','Auf Drucktauglichkeit prüfen'],['drop','Farbprofil / CMYK','y','Profil prüfen und umwandeln'],0,['out','Datei exportieren','k','PDF/X, TIFF, Word und mehr'],['zip','Komprimieren','k','Dateigröße verringern'],['plug','Plugin-Manager','k','Eigene Werkzeuge verwalten']];
 const tile=t=>`<span class="tile t${t[2]}">${ic(t[0])}</span>`;
@@ -1205,10 +1212,27 @@ function side(){
    decided by hand (1 grey, 0 colour) and always wins. A page that is saved in
    grey already is left alone. */
 const isGrey=p=>p.src<0||p.src==10;
-const looksGrey=p=>{const t=F.how=='one'?F.tolOne:F.tolShare,v=p.src==6?(t<12?40:0):SHARE[p.src]*20/t;return F.how=='one'?v==0:v<F.share};
+const share=p=>p.src==6?(F.tolShare<12?40:0):SHARE[p.src]*20/F.tolShare;
+const looksGrey=p=>{if(textGrey()&&ONLYTEXT.includes(p.src))return true;const t=F.how=='one'?F.tolOne:F.tolShare,v=p.src==6?(t<12?40:0):SHARE[p.src]*20/t;return F.how=='one'?v==0:v<F.share};
 const byHand=p=>isGrey(p)?undefined:F['g'+p.id];
 const goesGrey=p=>!isGrey(p)&&(byHand(p)==null?looksGrey(p):byHand(p)==1);
 const greyTag=p=>isGrey(p)?['g-auto','schon grau','isgrey']:byHand(p)===1?['g-hand','immer grau','byhand']:byHand(p)===0?['c-hand','immer farbig','byhand']:looksGrey(p)?['g-auto','wird grau','']:['c-auto','bleibt farbig',''];
+/* Text on pages that stay in colour. Black there can be mixed from four colours;
+   then it prints with soft, coloured edges. Each choice says what it does. White
+   text always stays white. A page where only text is coloured becomes a grey page
+   with the last choice. The tag also says why a page counts as colour. */
+const TEXTS={'Unverändert':'Schwarzer Text kann hier aus mehreren Farben gemischt sein.',
+ 'Schwarzen Text rein schwarz':'Schwarzer und fast schwarzer Text druckt nur mit Schwarz. Alles andere bleibt farbig.',
+ 'Auch schwarze Linien rein schwarz':'Schwarzer Text und dünne schwarze Linien drucken nur mit Schwarz. Alles andere bleibt farbig.',
+ 'Jeden Text in Graustufen':'Auch farbiger Text wird grau. Bilder und Flächen bleiben farbig.'};
+const isPale=p=>goesGrey(p)&&PALE.includes(p.src);
+/* Real colour on a page that turns grey by itself. A tint like that of a scan is not. */
+const losesColour=p=>goesGrey(p)&&byHand(p)==null&&!(textGrey()&&ONLYTEXT.includes(p.src))&&p.src!=6&&SHARE[p.src]>0;
+const shareText=p=>`${String(+Math.min(100,share(p)).toFixed(1)).replace('.',',')} %`;
+const greySay=p=>{const t=greyTag(p)[1];if(isGrey(p))return t;if(goesGrey(p))return t+(isPale(p)?', Text blass':losesColour(p)?`, ${shareText(p)} Farbe`:'');if(textTurns(p))return t.replace('bleibt ','')+(textGrey()?', Text grau':', Text schwarz');return byHand(p)===0?t:ONLYTEXT.includes(p.src)?'farbig, nur Text':`bleibt farbig, ${shareText(p)}`};
+const HASBLACK=[1,2,3,5,6,8,9],HASTEXT=[...HASBLACK,4,7];
+const textGrey=()=>F.gtext=='Jeden Text in Graustufen';
+const textTurns=p=>!isGrey(p)&&!goesGrey(p)&&F.gtext!='Unverändert'&&(textGrey()?HASTEXT:HASBLACK).includes(p.src);
 const greyNums=()=>{const w=S.pages.filter(goesGrey).length,g=S.pages.filter(isGrey).length;return[w,g,S.pages.length-w-g]};
 const setGrey=(p,v)=>{if(isGrey(p))return;if(v==null)delete F['g'+p.id];else F['g'+p.id]=v};
 /* Typing pages into a field moves them there; what Trimwerk finds by itself needs
@@ -1217,12 +1241,14 @@ const setPages=(k,list)=>S.pages.forEach((p,i)=>{if(isGrey(p))return;const v=lis
 const pagesText=f=>{const o=[];S.pages.forEach((p,i)=>{if(!f(p))return;const l=o[o.length-1];if(l&&l[1]==i)l[1]=i+1;else o.push([i+1,i+1])});return o.map(([a,b])=>a==b?a:a+'-'+b).join(', ')};
 const slider=(k,t,min,max,st,u,on,l,m)=>`<label for="f-${k}">${t}<output>${String(F[k]).replace('.',',')}${u}</output></label><div class="sl">${l?`<span>${l}</span>`:''}<input type="range" id="f-${k}" data-f="${k}" data-n="1" min="${min}" max="${max}" step="${st}" value="${F[k]}" data-u="${u}" ${on?'':'disabled'}>${m?`<span>${m}</span>`:''}</div>`;
 function greyscale(){
- const[w]=greyNums(),one=F.how=='one',list=(k,t,c,f)=>{const n=S.pages.filter(f).length;return `<label class="gkey" for="f-${k}" style="--k:var(--${c})">${t}<small>${n} ${n==1?'Seite':'Seiten'}</small></label><textarea class="pagesf" id="f-${k}" data-pages="${k}" rows="1" placeholder="keine" spellcheck="false">${pagesText(f)}</textarea>`},gr=p=>isGrey(p)||goesGrey(p);
+ const[w]=greyNums(),x=S.pages.filter(textTurns).length,note=(f,t,k)=>S.pages.some(f)?`<p class="palen" title="Seite ${pagesText(f)}">${ic('warn')}<span>Auf ${S.pages.filter(f).length>3?S.pages.filter(f).length+' Seiten':'Seite '+pagesText(f)} ${t}.</span><button data-a="greynote:${k}">Zeigen</button></p>`:'',one=F.how=='one',list=(k,t,c,f)=>{const n=S.pages.filter(f).length;return `<label class="gkey" for="f-${k}" style="--k:var(--${c})">${t}<small>${n} ${n==1?'Seite':'Seiten'}</small></label><textarea class="pagesf" id="f-${k}" data-pages="${k}" rows="1" placeholder="keine" spellcheck="false">${pagesText(f)}</textarea>`},gr=p=>isGrey(p)||goesGrey(p);
  return `<div class="scroll">${grp('',list('colour','Farbseiten','c-hand',p=>!gr(p))+list('grey','Graustufenseiten','g-hand',gr))}${grp('Wann gilt eine Seite als Farbseite?',
   rad('how','one','1 farbiger Pixel = Farbseite')+`<div class="under${one?'':' off'}">${slider('tolOne','Ab wann ein Pixel als farbig zählt',1,60,1,'',one,'Streng','Tolerant')}</div>`+
-  rad('how','share','Nach Anteil farbiger Pixel')+`<div class="under${one?' off':''}">${slider('share','Farbseite ab einem Anteil von',.1,25,.1,' %',!one)}${slider('tolShare','Ab wann ein Pixel als farbig zählt',1,60,1,'',!one,'Streng','Tolerant')}</div>`)}
-  ${grp(`Von Hand festlegen<button class="reset" data-a="greyreset" title="Alle Seiten wieder automatisch" ${S.pages.some(p=>byHand(p)!=null)?'':'disabled'}>Zurücksetzen</button>`,`<dl class="how"><dt>Klick</dt><dd>immer <b>grau</b></dd><dt>Strg + Klick</dt><dd>immer <b>farbig</b></dd><dt>Umschalt + 2 Klicks</dt><dd>Bereich <b>grau</b></dd><dt>Strg + Umschalt + 2 Klicks</dt><dd>Bereich <b>farbig</b></dd><dt>Noch ein Klick</dt><dd>automatisch</dd></dl>`)}</div>
-  <div class="foot"><p>${w} ${w==1?'Seite wird':'Seiten werden'} umgewandelt.</p><button class="btn pri wide" data-a="convert" ${w?'':'disabled'}>In Graustufen umwandeln …</button></div>`;
+  rad('how','share','Nach Anteil farbiger Pixel')+`<div class="under${one?' off':''}">${slider('share','Farbseite ab einem Anteil von',.005,25,.005,' %',!one,'0,005 %','25 %')}${slider('tolShare','Ab wann ein Pixel als farbig zählt',1,60,1,'',!one,'Streng','Tolerant')}</div>`)}
+  ${grp('Text auf Farbseiten',sel('gtext',Object.keys(TEXTS))+`<p class="why">${TEXTS[F.gtext]}</p><label class="c${F.gtext=='Unverändert'?' dis':''}" title="Für Offsetdruck: So entstehen keine hellen Ränder um die Buchstaben, wenn die Farben nicht genau übereinander liegen."><input type="checkbox" id="f-gover" data-f="gover" ${F.gover?'checked':''} ${F.gtext=='Unverändert'?'disabled':''}>Schwarz über Farbe drucken (Offset)</label>`)}
+  ${grp('Graustufenseiten',`<div class="under flat${w?'':' off'}">${slider('photo','Helligkeit der Bilder',-5,5,1,'',w,'Dunkler','Heller')}</div>`)}
+  ${grp('Von Hand festlegen',`<dl class="how"><dt>Klick</dt><dd>immer <b>grau</b></dd><dt>Strg + Klick</dt><dd>immer <b>farbig</b></dd><dt>Umschalt + 2 Klicks</dt><dd>Bereich <b>grau</b></dd><dt>Strg + Umschalt + 2 Klicks</dt><dd>Bereich <b>farbig</b></dd><dt>Noch ein Klick</dt><dd>automatisch</dd></dl><button class="btn wide autoall" data-a="greyreset" ${S.pages.some(p=>byHand(p)!=null)?'':'disabled'}>Alles wieder automatisch</button>`)}</div>
+  <div class="foot">${note(losesColour,'geht Farbe verloren','lost')}${note(isPale,'wird Text sehr blass','pale')}<p>${w} ${w==1?'Seite wird':'Seiten werden'} grau.${F.gtext=='Unverändert'?'':`<br>Auf ${x} ${x==1?'Farbseite':'Farbseiten'} ändert sich nur der Text.`}</p><button class="btn pri wide" data-a="convert" ${w||x?'':'disabled'}>Umwandeln …</button></div>`;
 }
 /* The page manager's commands. Every one is always visible and keeps its place;
    what cannot be used right now is greyed out.
@@ -1260,7 +1286,7 @@ function stage(){
  if(isFiles()){v.innerHTML=S.files.length?filesGrid():'<div class="none"><p>Keine Dateien in der Liste.</p></div>';if(S.fit&&S.files.length){const el=v.firstChild;let w=S.w;while(w>MINW&&v.scrollHeight>v.clientHeight)el.style.setProperty('--w',(w-=4)+'px')}v.scrollTop=top;return}
  if(S.mode=='manage'){const g=S.grey;
   const first=g?null:S.pages.find(p=>S.sel.has(p.id))?.id;
-  v.innerHTML=`<div class="grid${g?' pickgrey':''}" style="--w:${S.w}px">${S.pages.map((p,i)=>{const[c,t,m]=greyTag(p);return `<div class="card${g?' '+m+(S.from==p.id?' from':''):S.sel.has(p.id)?' sel':''}" ${g?`style="--k:var(--${c})"`:'draggable="true"'} tabindex="0" role="button" aria-label="Seite ${i+1}${g?', '+t:''}" data-a="card:${p.id}"><div class="ph">${pg(p,'',g&&goesGrey(p))}</div>${g?`<span class="gs" title="${t}"><b>${i+1}</b>${S.w<130||S.fit?'':'&ensp;'+(S.from==p.id?'Bereich ab hier …':t)}</span>`:`<span>${i+1}</span>`}${p.id==first?`<div class="strip" data-a="nop">${btn('rot:270','rl','90° nach links drehen')}${btn('rot:90','rr','90° nach rechts drehen')}${btn('blank','plus','Leere Seite nach der Auswahl einfügen')}${btn('del','x','Löschen (Entf)')}</div>`:''}</div>`}).join('')}</div>`;
+  v.innerHTML=`<div class="grid${g?' pickgrey':''}" style="--w:${S.w}px">${S.pages.map((p,i)=>{const[c,,m]=greyTag(p),tt=g&&textTurns(p),t=greySay(p);return `<div class="card${g?' '+m+(S.from==p.id?' from':''):S.sel.has(p.id)?' sel':''}" ${g?`style="--k:var(--${c})"`:'draggable="true"'} tabindex="0" role="button" aria-label="Seite ${i+1}${g?', '+t:''}" data-a="card:${p.id}"><div class="ph">${pg(p,'',g&&!S.orig&&goesGrey(p),!S.orig&&tt&&textGrey())}</div>${g?`<span class="gs" title="${t}"><b>${i+1}</b>${S.w<130||S.fit?'':'&ensp;'+(S.from==p.id?'Bereich ab hier …':t)}</span>`:`<span>${i+1}</span>`}${p.id==first?`<div class="strip" data-a="nop">${btn('rot:270','rl','90° nach links drehen')}${btn('rot:90','rr','90° nach rechts drehen')}${btn('blank','plus','Leere Seite nach der Auswahl einfügen')}${btn('del','x','Löschen (Entf)')}</div>`:''}</div>`}).join('')}</div>`;
   /* all pages at once: smaller until they fit, but still recognisable */
   if(S.fit){const el=v.firstChild;let w=S.w;while(w>MINW&&v.scrollHeight>v.clientHeight)el.style.setProperty('--w',(w-=4)+'px')}
   v.scrollTop=top;return}
@@ -1337,14 +1363,14 @@ $('#view').addEventListener('pointermove',e=>{if(!geo||GR.drag||e.buttons)return
 function status(){
  const el=$('#status'),ra=$('#rail'),e=empty(),fm=isFiles(),g=isGrid();el.hidden=e;ra.hidden=false;
  const bk=isBook(),n=fm?S.files.length:bk?Math.ceil(S.pages.length/4)*2:S.pages.length,cur=bk?S.sheet:S.page;
- const info=fm?[`${n} ${n==1?'Datei':'Dateien'}`,`${S.fsel.size} ausgewählt`]:S.mode=='manage'?S.grey?[`${n} Seiten`,`SW: ${n-greyNums()[2]}`,`Farbe: ${greyNums()[2]}`,...(S.from!=null?[`Bereich ab Seite ${S.pages.findIndex(p=>p.id==S.from)+1}: jetzt die letzte Seite anklicken`]:[])]:[`${n} Seiten`,`${S.sel.size} ausgewählt`]:bk?[`Bogen ${(cur>>1)+1} / ${n/2}, ${cur%2?'Rückseite':'Vorderseite'}`,(({l,r})=>`Seiten ${[l,r].map(i=>i<S.pages.length?i+1:'leer').join(' und ')}`)(spread(cur)),mm(...bookSheet())]:S.mode=='layout'?[`Seite ${cur+1} / ${n}`,`MediaBox ${mm(...shown())}`,`BleedBox ${mm(F.bw+2*F.mir,F.bh+2*F.mir)}`,`TrimBox ${mm(F.tw,F.th)}`]:[mm(...pageSize(at(S.page))),'RGB',...(cutting()?[`Ausschnitt ${mm(...cutSize())}`]:[]),...(editing()&&chosen().length?(b=>[`Auswahl ${mm(b.w,b.h)}`,`links ${Math.round(b.x)} mm, oben ${Math.round(b.y)} mm`])(around(chosen())):[])];
+ const info=fm?[`${n} ${n==1?'Datei':'Dateien'}`,`${S.fsel.size} ausgewählt`]:S.mode=='manage'?S.grey?[`${n} Seiten`,`SW: ${n-greyNums()[2]}`,`Farbe: ${greyNums()[2]}`,...(S.orig?['Original vor dem Umwandeln']:[]),...(S.from!=null?[`Bereich ab Seite ${S.pages.findIndex(p=>p.id==S.from)+1}: jetzt die letzte Seite anklicken`]:[])]:[`${n} Seiten`,`${S.sel.size} ausgewählt`]:bk?[`Bogen ${(cur>>1)+1} / ${n/2}, ${cur%2?'Rückseite':'Vorderseite'}`,(({l,r})=>`Seiten ${[l,r].map(i=>i<S.pages.length?i+1:'leer').join(' und ')}`)(spread(cur)),mm(...bookSheet())]:S.mode=='layout'?[`Seite ${cur+1} / ${n}`,`MediaBox ${mm(...shown())}`,`BleedBox ${mm(F.bw+2*F.mir,F.bh+2*F.mir)}`,`TrimBox ${mm(F.tw,F.th)}`]:[mm(...pageSize(at(S.page))),'RGB',...(cutting()?[`Ausschnitt ${mm(...cutSize())}`]:[]),...(editing()&&chosen().length?(b=>[`Auswahl ${mm(b.w,b.h)}`,`links ${Math.round(b.x)} mm, oben ${Math.round(b.y)} mm`])(around(chosen())):[])];
  el.innerHTML=`<div>${info.map(t=>`<span>${t}</span>`).join('')}</div>${fm?'':`<span class="doc${info.length>3?' tightdoc':''}" title="${S.name}">${S.name}</span>`}`;
  /* Each view has tools of its own at the top. They stay there and are greyed out
     where they make no sense: without N-Up there is no sheet, and a booklet is
     nothing but sheets. Below, page and zoom are the same everywhere. */
  document.querySelectorAll('.pgs button').forEach(b=>b.classList.toggle('on',b.dataset.id==at(S.page).id));
  const mark=btn('marks','mark','Lesezeichen (F4)',S.marks&&hasMarks(),e||!hasMarks());
- const own=fm?'':g?mark:S.mode=='layout'?mark+btn('rulers','ruler','Lineale (Strg+R)',S.lrul)+'<hr>'+btn('lv:page','one',bk?'Einzelne Seite zeigen (hier nicht verfügbar)':'Einzelne Seite zeigen',!bk&&!onSheet(),bk)+btn('lv:sheet','grid',F.nup||bk?'Druckbogen zeigen':'Druckbogen zeigen (N-Up ist aus)',bk||onSheet(),!bk&&!F.nup)
+ const own=fm?'':g?mark+(S.grey?btn('orig','eye',S.orig?'Ergebnis zeigen':'Original zum Vergleich zeigen',S.orig):''):S.mode=='layout'?mark+btn('rulers','ruler','Lineale (Strg+R)',S.lrul)+'<hr>'+btn('lv:page','one',bk?'Einzelne Seite zeigen (hier nicht verfügbar)':'Einzelne Seite zeigen',!bk&&!onSheet(),bk)+btn('lv:sheet','grid',F.nup||bk?'Druckbogen zeigen':'Druckbogen zeigen (N-Up ist aus)',bk||onSheet(),!bk&&!F.nup)
   :btn(editing()?'back':'tool:edit','text','Text und Objekte bearbeiten',editing(),e)+mark+btn('rulers','ruler','Lineale (Strg+R)',S.rulers&&!e,e)+btn(cutting()?'back':'tool:cut','crop','Rand abschneiden',cutting(),e);
  ra.innerHTML=own+`<span class="grow"></span>${btn('go:-1','up',fm?'Vorherige Dateien':g?'Vorherige Seiten':'Vorherige Seite')}${g?'<output class="rng" id="pgno" aria-label="Angezeigte Seiten"></output>':`<input type="text" id="pgno" aria-label="Seite" ${e?'disabled':''}>`}<small>von ${e?0:n}</small>${btn('go:1','down',fm?'Nächste Dateien':g?'Nächste Seiten':'Nächste Seite')}<hr>`+(g?`<span>&nbsp;</span>${btn('thumb:30','plus','Vorschaubilder vergrößern')}${btn('thumb:-30','minus','Vorschaubilder verkleinern')}${btn('fit','fitall',S.fit?'Vorherige Größe':fm?'Alle Dateien zeigen':'Alle Seiten zeigen',S.fit)}`
   :`${btn('zoom:+','plus','Vergrößern',0,e)}<span id="pct"></span>${btn('zoom:-','minus','Verkleinern',0,e)}<button class="t" data-a="zoom:real" title="Originalgröße (Strg+1)" ${e?'disabled':''}>1:1</button>`);bmPanel();pct();pos();
@@ -1467,9 +1493,12 @@ const A={
  go:d=>{if(isGrid()){if(!document.querySelector('#view .ph'))return;const y=cards(),[a,b]=seen(),V=$('#view').clientHeight,half=document.querySelector('#view .ph').offsetHeight/2+36;
   return moveTo(+d>0?y[b+1]??1e9:a?y.find(t=>t+V>=y[a-1]+half):0)}if(isBook())S.sheet=Math.max(0,Math.min(Math.ceil(S.pages.length/4)*2-1,S.sheet+ +d));else S.page=Math.max(0,Math.min(S.pages.length-1,S.page+ +d));stage();status()},
  zoom:k=>{if(k=='real'){const s=$('#sh')||$('#view .sheet'),r=s.getBoundingClientRect().width/((S.mode=='layout'?shown()[0]:pageSize(at(S.page))[0])*96/25.4);S.zoom/=r}else S.zoom=k=='fit'?1:S.zoom*(k=='+'?1.200:1/1.200);S.zoom=Math.max(.5,Math.min(4,S.zoom));stage();status()},
- grey:k=>{S.grey=k=='1';S.from=null;side();$('#side .scroll').scrollTop=0;stage();status()},
+ grey:k=>{S.grey=k=='1';S.from=null;S.orig=false;side();$('#side .scroll').scrollTop=0;stage();status()},
+ orig:()=>{S.orig=!S.orig;stage();status()},
+ /* each further click goes to the next page of the note */
+ greynote:k=>{const l=S.pages.map((p,i)=>i).filter(i=>(k=='lost'?losesColour:isPale)(S.pages[i]));S.gn=l.find(i=>i>(S.gk==k?S.gn:-1))??l[0];S.gk=k;moveTo(cards()[S.gn])},
  greyreset:()=>{S.pages.forEach(p=>setGrey(p));S.from=null;side();stage();status()},
- convert:()=>{const n=greyNums()[0];toast(`${n} ${n==1?'Seite':'Seiten'} umgewandelt, Ergebnis in neuem Tab (Beispiel)`)},
+ convert:()=>{const n=S.pages.filter(p=>goesGrey(p)||textTurns(p)).length;toast(`${n} ${n==1?'Seite':'Seiten'} umgewandelt, Ergebnis in neuem Tab (Beispiel)`)},
  /* click: grey, Ctrl: colour, the same again: automatic. Shift: first and last page of a range */
  greyclick:(id,e)=>{const v=e.ctrlKey||e.metaKey?0:1,i=S.pages.findIndex(p=>p.id==id),p=S.pages[i];
   if(!e.shiftKey){S.from=null;if(isGrey(p))toast(`Seite ${i+1} ist schon grau`);setGrey(p,byHand(p)===v?null:v)}
@@ -1576,7 +1605,7 @@ addEventListener('dragend',()=>{drag=null;document.querySelectorAll('.drop').for
 $('#view').addEventListener('scroll',()=>{rule();pos()});
 addEventListener('resize',()=>{if(S.over)return fitOver();stage();status()});
 /* #dark,layout or #light,tool=check opens a given state directly */
-for(const h of location.hash.slice(1).split(',')){if(h=='links')setTimeout(()=>A.links());if(h=='guides'){S.rulers=S.lrul=true;S.gpin=[{a:'v',m:45},{a:'v',m:150},{a:'h',m:70},{a:'h',m:210}];S.glay=S.gpin.map(g=>({...g}))}if(['start','view','manage','layout'].includes(h))S.mode=h;if(h=='files')setTimeout(()=>A.jump('files'));if(h=='print')S.print=true;if(h=='linux'||h=='win')S.os=h;if(h=='pdf')F.printer='In PDF drucken';if(h=='driver'){S.os='win';S.print=S.drv=true}if(h.startsWith('set='))setTimeout(()=>{S.over=false;all();cfgOpen(h.slice(4))});if(h.startsWith('sit='))setTimeout(()=>{plain();SIT[h.slice(4)][1]()});if(['light','dark'].includes(h)){S.theme=h;S.over=false}if(['trimwerk','orange','green','mono'].includes(h))S.acc=h;if(h.startsWith('tool='))S.tool=h.slice(5);if(h=='grey')S.grey=true;if(h=='book')S.book=true;if(h=='edit')S.tool='edit';if(h=='cut')S.tool='cut';if(h.startsWith('cut=')){const[l,t,r,b]=h.slice(4).split('-').map(v=>v/100);S.tool='cut';putCut({l,t,r,b})}if(h=='report'){S.tool='check';S.rep=true;S.report=inspect()}if(/^p\d+$/.test(h))S.page=h.slice(1)-1;if(h=='none')S.sel=new Set();if(h=='sel')S.sel=new Set([2,3]);if(h=='nup')F.nup=true;if(h=='one')S.over=false;if(h.startsWith('find='))setTimeout(()=>{findOpen();findType(decodeURIComponent(h.slice(5)))});if(h=='main')setTimeout(()=>A.main());if(['bleed','trim'].includes(h))S.box=h}
+for(const h of location.hash.slice(1).split(',')){if(h=='links')setTimeout(()=>A.links());if(h=='guides'){S.rulers=S.lrul=true;S.gpin=[{a:'v',m:45},{a:'v',m:150},{a:'h',m:70},{a:'h',m:210}];S.glay=S.gpin.map(g=>({...g}))}if(['start','view','manage','layout'].includes(h))S.mode=h;if(h=='files')setTimeout(()=>A.jump('files'));if(h=='print')S.print=true;if(h=='linux'||h=='win')S.os=h;if(h=='pdf')F.printer='In PDF drucken';if(h=='driver'){S.os='win';S.print=S.drv=true}if(h.startsWith('set='))setTimeout(()=>{S.over=false;all();cfgOpen(h.slice(4))});if(h.startsWith('sit='))setTimeout(()=>{plain();SIT[h.slice(4)][1]()});if(['light','dark'].includes(h)){S.theme=h;S.over=false}if(['trimwerk','orange','green','mono'].includes(h))S.acc=h;if(h.startsWith('tool='))S.tool=h.slice(5);if(h=='grey')S.grey=true;if(h=='orig')S.orig=true;if(h=='photo')F.photo=3;if(h.startsWith('text='))F.gtext=Object.keys(TEXTS)[+h.slice(5)];if(h=='book')S.book=true;if(h=='edit')S.tool='edit';if(h=='cut')S.tool='cut';if(h.startsWith('cut=')){const[l,t,r,b]=h.slice(4).split('-').map(v=>v/100);S.tool='cut';putCut({l,t,r,b})}if(h=='report'){S.tool='check';S.rep=true;S.report=inspect()}if(/^p\d+$/.test(h))S.page=h.slice(1)-1;if(h=='none')S.sel=new Set();if(h=='sel')S.sel=new Set([2,3]);if(h=='nup')F.nup=true;if(h=='one')S.over=false;if(h.startsWith('find='))setTimeout(()=>{findOpen();findType(decodeURIComponent(h.slice(5)))});if(h=='main')setTimeout(()=>A.main());if(['bleed','trim'].includes(h))S.box=h}
 all();
 }
 </script>

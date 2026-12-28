@@ -527,7 +527,11 @@ def _picture_of(path, look, scale=.4):
 
 
 def test_text_that_fades_in_grey_is_found():
-    from tools.panels._grey_scan import pale_text
+    from tools.panels._grey_scan import pale_text, text_places
+
+    def pale_pieces(page, picture, scale):
+        return pale_text(picture, text_places(page, picture, scale))
+
     behind = "0 0 200 200 re f "
     for number, (content, pale) in enumerate((
             ("1 1 0 rg " + _TEXT, True), ("0 0 0 rg " + _TEXT, False),
@@ -536,7 +540,7 @@ def test_text_that_fades_in_grey_is_found():
             ("0 .51 0 rg " + behind + "1 0 0 rg " + _TEXT, True),
             (".97 .97 .97 rg " + _TEXT, False))):
         path = _file(f"pale{number}.pdf", content)
-        assert bool(_picture_of(path, pale_text)) == pale, content
+        assert bool(_picture_of(path, pale_pieces)) == pale, content
 
 
 def test_colour_outside_the_trim_box_is_cut_off():
@@ -552,11 +556,21 @@ def test_colour_outside_the_trim_box_is_cut_off():
         assert abs(part.width - (160 if not turn else 130)) <= 2
 
 
+def test_asking_which_text_changes_gives_the_same_pages_as_changing_it():
+    path = _file("ask.pdf", "1 0 0 rg " + _TEXT, _RED_BOX, ".1 .1 .1 rg " + _TEXT,
+                 "0 g " + _TEXT, _RED_BOX + " 0 0 0 rg " + _TEXT)
+    for mode in ("black", "lines", "grey"):
+        for overprint in (False, True):
+            asked = recolour_text(path, None, range(5), mode, overprint)[0]
+            done = recolour_text(path, path + ".done.pdf", range(5), mode, overprint)[0]
+            assert asked == done and asked, (mode, overprint, asked, done)
+
+
 def test_a_page_with_only_a_coloured_heading_is_told_apart():
     from tools.panels._colour import _hist_stats
     from tools.panels._grey_scan import with_grey_text
     path = _file("heading.pdf", "1 0 0 rg " + _TEXT, _RED_BOX + " 1 0 0 rg " + _TEXT,
                  _RED_BOX)
-    found = with_grey_text(path, [0, 1, 2], .4, null_progress())
-    assert sorted(found) == [0, 1]
+    changed, found, copy = with_grey_text(path, [0, 1, 2], [0, 1], .4, null_progress())
+    assert changed == {0, 1} == set(found) and os.path.exists(copy)
     assert _hist_stats(found[0], 20)[0] <= 20 < _hist_stats(found[1], 20)[0]

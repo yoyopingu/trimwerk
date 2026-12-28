@@ -158,6 +158,14 @@ QPushButton#quietBtn {{
 QPushButton#quietBtn:hover {{ background: {c["hover"]}; color: {c["ink"]}; }}
 QPushButton#quietBtn:focus {{ border-color: {c["acc"]}; }}
 QPushButton#quietBtn:disabled {{ color: {c["off"]}; }}
+QLabel#noteText {{ font-size: 12px; }}
+QPushButton#linkBtn {{
+    font-size: 12px; font-weight: 400;
+    background: transparent; color: {c["acc"]}; border: 1px solid transparent;
+    border-radius: 6px; padding: 0 2px; min-height: 20px;
+}}
+QPushButton#linkBtn:hover {{ text-decoration: underline; }}
+QPushButton#linkBtn:focus {{ border-color: {c["acc"]}; }}
 
 /* ── Column at the right edge of a view ─────────────────── */
 QWidget#documentNavigation {{

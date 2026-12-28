@@ -1321,7 +1321,7 @@ def test_greyscale_does_not_render_pages_it_has_already_read_as_grey():
     real = G._colour_histogram
     G._colour_histogram = lambda pil: (rendered.append(1), real(pil))[1]
     try:
-        hists, already_grey = G._scan_pages(src, 20, null_progress())
+        hists, already_grey, *_more = G._scan_pages(src, 20, null_progress())
     finally:
         G._colour_histogram = real
 
@@ -1353,10 +1353,11 @@ def test_the_ratio_slider_prints_the_value_it_is_actually_using():
         # What _reclassify will compare against, as a percentage.
         used = (p.ratio.value() / 20000.0) * 100
         assert shown == _ratio_percent(value), f"{shown} for slider {value}"
-        assert abs(float(shown.rstrip("%")) - used) < 1e-9, \
+        assert abs(float(shown.rstrip(" %").replace(",", ".")) - used) < 1e-9, \
             f"the label says {shown}, the classification uses {used}%"
-    assert _ratio_percent(1) == "0.005%", _ratio_percent(1)
-    assert _ratio_percent(5000) == "25%", _ratio_percent(5000)
+    # A comma or a point, as the computer it runs on writes it.
+    assert _ratio_percent(1).replace(",", ".") == "0.005 %", _ratio_percent(1)
+    assert _ratio_percent(5000) == "25 %", _ratio_percent(5000)
     return "0.005% – 25%, as printed"
 
 

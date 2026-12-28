@@ -5,6 +5,7 @@ The frame says it. Neutral stands for grey and petrol for colour; a thin frame
 is Trimwerk's own finding, a thick one was set by hand. A page that is grey in the
 file already has only a dashed outline, for nothing happens to it.
 """
+from PIL import Image
 from PyQt6.QtCore import QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QImage, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import QSizePolicy
@@ -12,6 +13,7 @@ from PyQt6.QtWidgets import QSizePolicy
 from tools.app_state import AppState
 from tools.i18n import tr
 from tools.leased_render import LeasedThumbTask
+from tools.pure_black import brightness_curve
 from tools.render.caches import _ThumbnailCache
 from tools.render.placeholder import paint_page_number
 from tools.render.queue import _render_queue, _thumb_render_width, _ThumbSignals
@@ -31,6 +33,22 @@ LOOKS = {
 _EDGE = 8          # between the frame of a card and the page in it
 
 
+def _brighter(image, photos, places):
+    """The picture of a grey page with lighter or darker images on it."""
+    image = image.convertToFormat(QImage.Format.Format_Grayscale8)
+    width, height = image.width(), image.height()
+    page = Image.frombytes("L", (width, height), image.constBits().asstring(image.sizeInBytes()),
+                           "raw", "L", image.bytesPerLine(), 1)
+    # Where two images overlap, each spot is changed once.
+    mask = Image.new("1", page.size)
+    for left, top, right, bottom in places:
+        mask.paste(1, (round(left * width), round(top * height),
+                       round(right * width), round(bottom * height)))
+    page.paste(page.point(brightness_curve(photos)), mask=mask)
+    return QImage(page.tobytes(), width, height, width,
+                  QImage.Format.Format_Grayscale8).copy()
+
+
 class GreyGrid(CardGrid):
     """One widget that paints its cards. A page here has no controls of its own,
     and a book of a thousand pages then costs no more than what is in sight."""
@@ -43,6 +61,10 @@ class GreyGrid(CardGrid):
         self._card_h = card_height(self._card_w)
         self._cards = []            # the page number each card shows while loading
         self._looks = []
+        self._captions = []         # what stands below each page
+        self._original = False      # show the pages as they are, to compare
+        self._text_path, self._text_pages = "", frozenset()
+        self._photos, self._photo_places = 0, {}
         self._start = None          # first page of a range that is being chosen
         self._path = ""
         self._images = {}
@@ -72,18 +94,60 @@ class GreyGrid(CardGrid):
         self._path = path
         self._cards = list(numbers)
         self._looks = [None] * len(self._cards)
+        self._captions = [""] * len(self._cards)
+        self._text_path, self._text_pages = "", frozenset()
+        self._photo_places = {}
         self._start, self._hover = None, -1
         self._images.clear()
         self._asked.clear()
         self._pictures.clear()
         self._rebuild()
 
-    def set_looks(self, looks):
+    def set_looks(self, looks, captions=None):
         """Say what becomes of every page. Repaints the ones that changed."""
-        for pos, look in enumerate(looks):
-            if self._looks[pos] != look:
-                self._looks[pos] = look
+        captions = captions or [tr(LOOKS[look][2]) for look in looks]
+        for pos, now in enumerate(zip(looks, captions)):
+            if (self._looks[pos], self._captions[pos]) != now:
+                self._looks[pos], self._captions[pos] = now
                 self.update(self._card_rect(pos).toAlignedRect())
+
+    def set_original(self, original):
+        """Show the pages as they are now instead of as they will be."""
+        if self._original != original:
+            self._original = original
+            self._other_source(self._text_pages)
+            self.update()
+
+    def set_grey_text(self, path, pages):
+        """`path` is a copy of the document in which the text of `pages` is grey."""
+        pages = frozenset(pages) if path else frozenset()
+        if (path, pages) != (self._text_path, self._text_pages):
+            other = pages | self._text_pages if path != self._text_path else \
+                pages ^ self._text_pages
+            self._text_path, self._text_pages = path, pages
+            self._other_source(other)
+
+    def _other_source(self, pages):
+        """These pages come from another file now. The old picture stays until the
+        new one is there."""
+        if not pages:
+            return
+        self.stop_thumbnail_work()
+        for pos in pages:
+            self._asked.pop(pos, None)
+        self._schedule_visible()
+
+    def _source(self, pos):
+        return self._text_path if pos in self._text_pages and not self._original else self._path
+
+    def set_photos(self, photos, places=None):
+        """How much lighter the images of grey pages get, -1 to 1, and where they
+        are on each page."""
+        if places is not None:
+            self._photo_places = places
+        if photos != self._photos or places is not None:
+            self._photos = photos
+            self.update()
 
     def set_range_start(self, pos):
         for place in {self._start, pos} - {None}:
@@ -168,12 +232,13 @@ class GreyGrid(CardGrid):
             if pos in under_way or (pos in self._images and self._asked.get(pos) == width):
                 continue
             self._asked[pos] = width
-            cached = (_ThumbnailCache.get((self._path, pos, 0, width))
-                      or _ThumbnailCache.get_at_least(self._path, pos, 0, width))
+            path = self._source(pos)
+            cached = (_ThumbnailCache.get((path, pos, 0, width))
+                      or _ThumbnailCache.get_at_least(path, pos, 0, width))
             if cached is not None:
                 self._take(pos, cached)
                 continue
-            task = LeasedThumbTask(self._generation, pos, self._path, pos, 0,
+            task = LeasedThumbTask(self._generation, pos, path, pos, 0,
                                    width, self._signals)
             self._tasks.append(task)
             try:
@@ -205,23 +270,25 @@ class GreyGrid(CardGrid):
         """The page as large as the card, in the colours it will have."""
         kept = self._pictures.get(pos)
         ratio = self.devicePixelRatioF()
-        if kept is not None and kept[0] == (size, grey, ratio):
+        photos = self._photos if grey and self._photo_places.get(pos) else 0
+        if kept is not None and kept[0] == (size, grey, ratio, photos):
             return kept[1]
         image = self._images[pos]
         if grey:
             image = image.convertToFormat(QImage.Format.Format_Grayscale8)
-        picture = QPixmap.fromImage(image.scaled(
-            (size * ratio).toSize(), Qt.AspectRatioMode.KeepAspectRatio,
-            Qt.TransformationMode.SmoothTransformation))
+        image = image.scaled((size * ratio).toSize(), Qt.AspectRatioMode.KeepAspectRatio,
+                             Qt.TransformationMode.SmoothTransformation)
+        if photos:
+            image = _brighter(image, photos, self._photo_places[pos])
+        picture = QPixmap.fromImage(image)
         picture.setDevicePixelRatio(ratio)
-        self._pictures[pos] = (size, grey, ratio), picture
+        self._pictures[pos] = (size, grey, ratio, photos), picture
         return picture
 
     def _caption(self, pos):
         if pos == self._start:
             return tr("Bereich ab hier …")
-        look = self._looks[pos]
-        return tr(LOOKS[look][2]) if look else ""
+        return self._captions[pos]
 
     def paintEvent(self, event):
         super().paintEvent(event)
@@ -257,7 +324,8 @@ class GreyGrid(CardGrid):
 
         well = rect.adjusted(_EDGE, _EDGE, -_EDGE, -CARD_CAPTION - 8)
         if pos in self._images:
-            picture = self._picture(pos, well.size(), look in ("grey", "grey_hand"))
+            picture = self._picture(pos, well.size(),
+                                    look in ("grey", "grey_hand") and not self._original)
             size = picture.deviceIndependentSize()
             place = QRectF(well.center().x() - size.width() / 2,
                            well.center().y() - size.height() / 2, size.width(), size.height())
