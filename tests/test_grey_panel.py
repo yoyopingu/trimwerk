@@ -1,4 +1,5 @@
 """The greyscale column: text on colour pages, the reasons and the warnings."""
+import itertools
 import os
 from contextlib import contextmanager
 from unittest.mock import patch
@@ -21,8 +22,12 @@ _PAGES = (
     "q 200 0 0 100 0 0 cm /I Do Q 0 g " + _TEXT.format(y=120))           # grey photo in RGB
 
 
+_NUMBERS = itertools.count()
+
+
 def _document():
-    path = os.path.join(_TMP, "grey_panel.pdf")
+    # A name of its own each time: Windows does not replace a file that is still open.
+    path = os.path.join(_TMP, f"grey_panel_{next(_NUMBERS)}.pdf")
     with pikepdf.new() as pdf:
         photo = Stream(pdf, bytes(v for x in range(64) for v in [x * 4] * 3) * 32)
         photo.Type, photo.Subtype, photo.ColorSpace = Name.XObject, Name.Image, Name.DeviceRGB

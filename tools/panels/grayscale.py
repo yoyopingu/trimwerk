@@ -835,6 +835,7 @@ class GrayscalePanel(BasePanel):
         hand = QGroupBox(tr("Von Hand festlegen"))
         hl = QVBoxLayout(hand)
         hl.setSpacing(3)
+        self._key_labels = []
         how = QGridLayout()
         how.setHorizontalSpacing(8)
         how.setVerticalSpacing(3)
@@ -844,7 +845,9 @@ class GrayscalePanel(BasePanel):
                 (tr("Umschalt + 2 Klicks"), tr("Bereich <b>grau</b>")),
                 (tr("Strg + Umschalt + 2 Klicks"), tr("Bereich <b>farbig</b>")),
                 (tr("Noch ein Klick"), tr("automatisch")))):
-            how.addWidget(QLabel(keys), line, 0)
+            key_label = QLabel(keys)
+            self._key_labels.append(key_label)
+            how.addWidget(key_label, line, 0)
             how.addWidget(make_label(result, dim=True), line, 1)
         how.setColumnStretch(1, 1)
         hl.addLayout(how)
@@ -855,6 +858,15 @@ class GrayscalePanel(BasePanel):
         hl.addWidget(self._reset_button)
         layout.addWidget(hand)
         AppState.get().pdf_changed.connect(self._on_pdf_changed)
+
+    def _wrap_what_is_too_long(self):
+        # The column keeps its width. With a wide system font its longest lines were
+        # cut off at the right; only then do they take a second line.
+        if self._tool_scroll.widget().minimumSizeHint().width() > \
+                self._tool_scroll.viewport().width():
+            self.overprint.setText(self.overprint.text().replace(" (", "\n("))
+            for label in self._key_labels:
+                label.setWordWrap(True)
 
     @staticmethod
     def _under(layout):
@@ -1027,6 +1039,7 @@ class GrayscalePanel(BasePanel):
 
     def showEvent(self, e):
         super().showEvent(e)
+        self._wrap_what_is_too_long()
         if AppState.get().current_pdf and (
                 self._scanned_path != self.current_pdf() or not self._page_data):
             self._rescan_timer.start(200)

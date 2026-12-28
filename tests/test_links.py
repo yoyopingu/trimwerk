@@ -1,5 +1,6 @@
 """Clicking the links of a page, and the bookmarks beside it."""
 import os
+import sys
 from unittest.mock import patch
 
 from tests.support import _TMP, _app, _spin, _wait_for
@@ -98,8 +99,8 @@ def test_alt_gr_and_the_number_pad_go_back_like_alt():
     try:
         keypad = Qt.KeyboardModifier.KeypadModifier
         # AltGr on Linux: no modifier Qt knows, only the keyboard's Mod5 bit.
-        for modifiers, native in ((keypad | Qt.KeyboardModifier.AltModifier, 0),
-                                  (Qt.KeyboardModifier.NoModifier, 0x80)):
+        linux_alt_gr = [(Qt.KeyboardModifier.NoModifier, 0x80)] if sys.platform != "win32" else []
+        for modifiers, native in ((keypad | Qt.KeyboardModifier.AltModifier, 0), *linux_alt_gr):
             QTest.mouseClick(single._view, Qt.MouseButton.LeftButton,
                              pos=_spot(single, 100, 420))
             assert single._current == 2
