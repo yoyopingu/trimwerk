@@ -16,7 +16,7 @@ def _install_plugin(src, dest):
     """Publish a complete plugin while keeping any old version on failure."""
     directory = os.path.dirname(os.path.abspath(dest))
     os.makedirs(directory, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='.folio-plugin-', dir=directory) as stage:
+    with tempfile.TemporaryDirectory(prefix='.trimwerk-plugin-', dir=directory) as stage:
         candidate = os.path.join(stage, 'plugin.py')
         shutil.copy2(src, candidate)
         os.replace(candidate, dest)

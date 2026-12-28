@@ -51,7 +51,7 @@ TOKENS = {
         "ok": "#2c7a43", "info": "#2176ae", "warn": "#9a5b00", "bad": "#b8322a",
         # The boxes on a sheet.
         "bleed": "#cc2f45", "trim": "#0a7d5a",
-        # Greyscale view: found by Folio, set by hand.
+        # Greyscale view: found by Trimwerk, set by hand.
         "grey_found": "#7d7d79", "grey_hand": "#262625",
         "colour_found": "#6db0aa", "colour_hand": "#00726a",
         # Tool tiles in the four inks: tile and icon.

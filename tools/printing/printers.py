@@ -17,7 +17,7 @@ from tools.printing.spool import (_run_capturing, custom_paper_key, paper_size_p
 
 # Not a CUPS queue. Acrobat's "Adobe PDF": it sits in the printer list, and
 # Drucken writes the job to a PDF file instead of sending it to lp.
-PDF_PRINTER = "folio"
+PDF_PRINTER = "folio"     # the name in saved settings, from when the program was called that
 
 # Whether printers are reached the Windows way: through their driver, which has
 # a settings window of its own, and not through CUPS.

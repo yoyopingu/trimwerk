@@ -56,7 +56,7 @@ _EXIT_SCRIPT = '''
 import sys, os, time
 sys.path.insert(0, {repo!r})
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
-sys.argv = ["folio", {src!r}]
+sys.argv = ["trimwerk", {src!r}]
 import tools.app as MAIN
 import tools.shell.instance as INSTANCE
 INSTANCE._IPC_KEY = {key!r}   # own socket, so a real running app is untouched
@@ -163,7 +163,7 @@ def test_forwarded_launch_does_not_sweep_live_instance_files():
              patch.object(MAIN, "load_language", side_effect=StopAfterSweep), \
              patch.object(base, "snapshot_dir", return_value=view_dir), \
              patch.object(access, "unlocked_dir", return_value=unlock_dir), \
-             patch.object(MAIN.sys, "argv", ["folio"]):
+             patch.object(MAIN.sys, "argv", ["trimwerk"]):
             with patch.object(MAIN, "_forward_to_running_instance", return_value=True):
                 MAIN.main()
             assert os.path.isfile(view) and os.path.isfile(unlocked)

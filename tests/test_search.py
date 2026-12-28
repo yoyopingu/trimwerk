@@ -193,7 +193,7 @@ def test_the_arrows_go_through_the_pages_with_a_match_only():
         _spin(3)
         assert field.count.width() >= field.count.sizeHint().width()
         assert field.edit.width() >= 30
-        field.grab().save(os.environ.get("FOLIO_SHOT", os.path.join(_TMP, "field.png")))
+        field.grab().save(os.environ.get("TRIMWERK_SHOT", os.path.join(_TMP, "field.png")))
     finally:
         _shut(win)
 

@@ -18,7 +18,7 @@ def stamp_labels(report, items, *, family, bold, italic, size, margin, position,
     request = {"items": items, "family": family, "bold": bold, "italic": italic,
                "size": size, "margin": margin, "position": position,
                "dest": str(dest)}
-    with tempfile.TemporaryDirectory(prefix="folio_stamp_") as directory:
+    with tempfile.TemporaryDirectory(prefix="trimwerk_stamp_") as directory:
         path = Path(directory) / "request.json"
         path.write_text(json.dumps(request), encoding="utf-8")
         run = getattr(report, "run", subprocess.run)
@@ -51,8 +51,8 @@ def _write(request):
                 width, height, size, request["margin"], request["position"])
             advance = font.text_length(label, fontsize=size)
             x -= {"left": 0, "center": advance / 2, "right": advance}[alignment]
-            page.insert_font(fontname="FolioStamp", fontbuffer=data)
-            page.insert_text((x, height - y), label, fontname="FolioStamp", fontsize=size)
+            page.insert_font(fontname="TrimwerkStamp", fontbuffer=data)
+            page.insert_text((x, height - y), label, fontname="TrimwerkStamp", fontsize=size)
         doc.subset_fonts()
         doc.save(request["dest"], garbage=3, deflate=True)
     return "ok"

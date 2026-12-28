@@ -104,7 +104,7 @@ def test_slug_outside_the_declared_bleed_is_never_mirrored_or_printed():
 
 
 def test_bleed_is_added_outside_a_declared_trimbox_too():
-    # Folio's own exports declare a TrimBox 3 mm inside the page.
+    # Trimwerk's own exports declare a TrimBox 3 mm inside the page.
     src = _quadrants("mirror_trimmed.pdf")
     with pikepdf.open(src, allow_overwriting_input=True) as pdf:
         pdf.pages[0].obj["/TrimBox"] = pikepdf.Array([3 * MM, 3 * MM, 97 * MM, 57 * MM])

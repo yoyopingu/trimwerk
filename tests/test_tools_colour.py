@@ -1468,7 +1468,7 @@ def test_greyscale_pages_are_set_by_click_and_by_number():
         p._pages_typed("grey")
         assert fields() == ("1-3", "4-5")
         assert p._manual_sel == {3, 4} and not p._manual_skip, \
-            "a page Folio finds coloured by itself needs no mark"
+            "a page Trimwerk finds coloured by itself needs no mark"
         # Not a list of pages: the field goes back to what is so.
         p._grey_field.setText("abc"); p._grey_field.setModified(True)
         p._pages_typed("grey")

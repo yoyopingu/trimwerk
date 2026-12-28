@@ -578,7 +578,7 @@ def _change_page_file(src_path, index, change):
         global _crop_sources
         with _crop_sources_lock:      # two tabs can be cropping at once
             if _crop_sources is None:
-                _crop_sources = tempfile.TemporaryDirectory(prefix="folio_quickcrop_")
+                _crop_sources = tempfile.TemporaryDirectory(prefix="trimwerk_quickcrop_")
         fd, dest = tempfile.mkstemp(prefix="page_", suffix=".pdf", dir=_crop_sources.name)
         try:
             with os.fdopen(fd, "wb") as file:

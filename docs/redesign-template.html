@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Folio design template</title>
+<title>Trimwerk design template</title>
 <style>
-/* FOLIO DESIGN TEMPLATE
+/* TRIMWERK DESIGN TEMPLATE
    All colours and radii are set in this block. Change them here, not below.
    Everything is meant to be reproducible in Qt: flat fills, 1px lines, radii.
    Greys are neutral so the interface never tints how a page's colour is judged.
@@ -45,8 +45,8 @@
   --shade:0 1px 2px #0006,0 8px 24px #0006; --pop:0 2px 6px #0006,0 18px 50px #000a;
   color-scheme:dark}
 /* other accents, only for comparing in this file */
-[data-acc=folio]{--acc:#1f6feb;--acc-h:#1a5fd0;--soft:#e0eafc;--soft-ink:#123f8a}
-[data-acc=folio][data-theme=dark]{--acc:#6ba1f8;--acc-h:#8db7fa;--on:#0a1f42;--soft:#233a62;--soft-ink:#cfe0fd}
+[data-acc=trimwerk]{--acc:#1f6feb;--acc-h:#1a5fd0;--soft:#e0eafc;--soft-ink:#123f8a}
+[data-acc=trimwerk][data-theme=dark]{--acc:#6ba1f8;--acc-h:#8db7fa;--on:#0a1f42;--soft:#233a62;--soft-ink:#cfe0fd}
 [data-acc=orange]{--acc:#b84a14;--acc-h:#9c3d0e;--soft:#fbe6da;--soft-ink:#7d300a}
 [data-acc=orange][data-theme=dark]{--acc:#f79a68;--acc-h:#ffb087;--on:#33150a;--soft:#50301f;--soft-ink:#ffd9c5}
 [data-acc=green]{--acc:#1f7350;--acc-h:#175c3f;--soft:#dcefe5;--soft-ink:#124a33}
@@ -143,7 +143,7 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 #side.form{width:384px}#side.mg{width:246px}
 /* the same place in every view: below the column, in line with the status bar */
 #brand{grid-area:brand;display:flex;align-items:center;gap:8px;padding:0 16px;background:var(--panel);border-top:1px solid var(--edge);border-right:1px solid var(--edge);font-weight:600;white-space:nowrap}
-#brand svg{width:14px;height:17px}#brand small{font-size:12px;font-weight:400;color:var(--low)}
+#brand svg{width:18px;height:18px}#brand small{font-size:12px;font-weight:400;color:var(--low)}
 .cutsz{display:flex;justify-content:space-between;margin:12px 0 10px;color:var(--mid)}.cutsz b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
 .cutr{display:flex;gap:8px}.cutr .f{flex:1;min-width:0}.cutl{display:block;margin:12px 0 5px;color:var(--mid)}.pgs>span{color:var(--mid);line-height:26px}#side.edit .two>.btn{padding:0 8px}.cutf{flex-wrap:wrap}.cutf p{flex:1 0 100%;color:var(--mid);font-size:12px;line-height:1.45;margin-bottom:4px}
 #ftip{position:absolute;z-index:6;width:320px;display:flex;gap:10px;padding:12px 14px;border-radius:var(--R);background:var(--panel);color:var(--ink);box-shadow:var(--pop)}#ftip[hidden]{display:none}#ftip>svg.i{flex:none;color:var(--info)}#ftip p{margin-bottom:10px;line-height:1.45}
@@ -365,7 +365,7 @@ svg.p{display:block;background:#fff}
 /* waiting and errors */
 #ask{position:absolute;inset:0;z-index:20;background:#0006;display:grid;place-items:center;padding:16px}#ask[hidden]{display:none}
 #dlg .dsheet{grid-column:2/4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* deliberately not Folio's look: it is not Folio's window */
+/* deliberately not Trimwerk's look: it is not Trimwerk's window */
 #drv{position:absolute;inset:0;z-index:5;background:#0004;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}#drv>p{padding:6px 12px;border-radius:6px;background:#1d1d1c;color:#fff;font-size:12px}
 .dw{width:430px;background:#f0f0f0;color:#111;border:1px solid #8a8a8a;box-shadow:0 14px 40px #0007;font:12px "Segoe UI",sans-serif}.dw header{display:flex;justify-content:space-between;align-items:center;background:#fff;padding:0 0 0 12px;height:30px}.dw header button{width:44px;height:30px;color:#111}.dw header button:hover{background:#c42b1c;color:#fff}
 .dw .tabs{padding:10px 10px 0}.dw .tabs span{display:inline-block;padding:4px 10px;background:#fff;border:1px solid #d0d0d0;border-bottom:0;position:relative;top:1px}.dw .page{margin:0 10px;padding:16px;background:#fff;border:1px solid #d0d0d0;display:grid;grid-template-columns:140px 1fr;gap:10px;align-items:center}
@@ -400,7 +400,7 @@ svg.p{display:block;background:#fff}
 
 /* page manager: greyscale side */
 /* The frame says what a page becomes. Two colours only: neutral for grey,
-   petrol for colour. Soft and thin is Folio's own finding, strong and thick
+   petrol for colour. Soft and thin is Trimwerk's own finding, strong and thick
    was set by hand. */
 :root{--g-auto:#7d7d79;--g-hand:#262625;--c-auto:#6db0aa;--c-hand:#00726a}
 [data-theme=dark]{--g-auto:#b5b5b1;--g-hand:#fff;--c-auto:#5fa8a1;--c-hand:#45e0cf}
@@ -441,7 +441,7 @@ svg.p{display:block;background:#fff}
 <main id="app">
   <header id="title"></header>
   <div id="bar"></div>
-  <div id="body"><aside id="side"></aside><div id="brand"><svg viewBox="0 0 22 26"><path d="M2 1h12l7 7v17H2z" fill="var(--acc)"/><path d="M14 1v7h7z" fill="var(--on)" opacity=".55"/><path d="M6 13h10M6 17h10M6 21h6" stroke="var(--on)" stroke-width="1.600"/></svg> Folio <small>v0</small></div><section id="stage"><div id="view"></div></section><div id="track" role="scrollbar" aria-orientation="vertical" aria-label="Dokument"><i></i><b hidden></b></div><aside id="bm" aria-label="Lesezeichen" hidden></aside><nav id="rail" aria-label="Werkzeuge, Seite und Zoom"></nav><footer id="status"></footer></div>
+  <div id="body"><aside id="side"></aside><div id="brand"><svg viewBox="0 0 64 64"><rect width="64" height="64" rx="13" fill="#e0357f"/><path d="M31 7C24 18 14 26 14 38L47.5 25C43 19 36 13 31 7z" fill="#fcfcfb"/><path d="M18 43.5L51.5 30.5C57 44 48 57 35.5 57C27 57 20 52 18 43.5z" fill="#1d1d1c"/></svg> Trimwerk <small>v0</small></div><section id="stage"><div id="view"></div></section><div id="track" role="scrollbar" aria-orientation="vertical" aria-label="Dokument"><i></i><b hidden></b></div><aside id="bm" aria-label="Lesezeichen" hidden></aside><nav id="rail" aria-label="Werkzeuge, Seite und Zoom"></nav><footer id="status"></footer></div>
   <div id="veil" hidden></div><div id="set" hidden></div><div id="ask" hidden></div><div id="pop" class="menu" hidden></div><div id="ftip" role="status" hidden></div><div id="toast" role="status" hidden></div>
 </main>
 <script>
@@ -606,7 +606,7 @@ const FORM={
  scan:()=>['Ausführen',lead('Gescannte PDFs durchsuchbar machen.')+`<div class="res"><span class="ok">${ic('tick')}</span><div>tesseract<small>Erzeugt durchsuchbare PDFs. Sprachpakete: afr, deu, eng</small></div></div><div class="res"><span class="warn">${ic('warn')}</span><div>ocrmypdf fehlt<small>Optional, bringt echtes Begradigen und PDF/A</small></div></div>`+grp('Einstellungen',row('Sprache',sel('lang',['Deutsch (deu)','Englisch (eng)','Afrikaans (afr)']))+chk('desk','Seiten begradigen',1)+chk('skipt','Seiten mit Text überspringen',1))],
  form:()=>['Ausführen',lead('Formularfelder ausfüllen und einbetten.')+'<button class="btn wide" data-a="demo">Felder laden</button>'+grp('Formularfelder','<p class="hint">Noch keine Felder geladen.</p><div style="height:120px"></div>')+chk('flat','Nach dem Speichern reduzieren (für Druck)',1)],
  check:()=>S.rep&&S.report?['Erneut prüfen',report()]:['Prüfung starten',grp('Prüfungen',row('Erwartetes Format',sel('exp',['Beliebige Größe','A4','A5','A3']))+CHECKS.slice(0,4).map((t,i)=>i||F.exp&&F.exp[0]=='A'?chk('ck'+i,t,1):(chk('ck0',t,1)).replace('<input','<input disabled')).join(''))+grp('Druckfähigkeit',CHECKS.slice(4).map((t,i)=>chk('ck'+(i+4),t,1)).join(''))],
- drop:()=>['Ausführen',lead('ICC-Profile prüfen und in CMYK umwandeln.')+'<button class="btn wide" data-a="demo">Farbprofil prüfen</button>'+`<div class="res" style="min-height:96px"><span class="warn">${ic('drop')}</span><div>DeviceRGB<small>Kein eingebettetes ICC-Profil</small></div></div>`+grp('In CMYK umwandeln',row('CMYK-Profil',sel('icc',['Standard (generisch)','ISO Coated v2','PSO Uncoated v3']))+'<p class="hint">Benannte Profile nutzen die passende .icc-Datei aus ~/.local/share/folio/icc/. Fehlt sie, wird generisch konvertiert.</p>'+`<div class="res"><span class="ok">${ic('tick')}</span><div>Ghostscript verfügbar</div></div>`)],
+ drop:()=>['Ausführen',lead('ICC-Profile prüfen und in CMYK umwandeln.')+'<button class="btn wide" data-a="demo">Farbprofil prüfen</button>'+`<div class="res" style="min-height:96px"><span class="warn">${ic('drop')}</span><div>DeviceRGB<small>Kein eingebettetes ICC-Profil</small></div></div>`+grp('In CMYK umwandeln',row('CMYK-Profil',sel('icc',['Standard (generisch)','ISO Coated v2','PSO Uncoated v3']))+'<p class="hint">Benannte Profile nutzen die passende .icc-Datei aus ~/.local/share/trimwerk/icc/. Fehlt sie, wird generisch konvertiert.</p>'+`<div class="res"><span class="ok">${ic('tick')}</span><div>Ghostscript verfügbar</div></div>`)],
 
  out:()=>['Exportieren …',grp('Ausgabeformat',sel('fmt',['PDF (.pdf)','PDF/X-4 (druckfertig)','PDF/X-3 (druckfertig)','TIFF (.tif)','PNG (.png)','SVG (.svg)','Word (.docx)','Text (.txt)']))],
  zip:()=>['Komprimieren',lead('PDF-Dateigröße reduzieren. Das Ergebnis wird als neuer Tab geöffnet.')+grp('Einstellungen',row('Qualitätsstufe',sel('q',['Drucker (300 dpi)','E-Book (150 dpi)','Bildschirm (72 dpi)']))+chk('gs','Ghostscript verwenden (empfohlen)',1))],
@@ -637,7 +637,7 @@ function findSync(){
  const i=f.querySelector('input'),o=f.querySelector('output');if(i.value!=Q.q)i.value=Q.q;
  o.textContent=!some?'':n?`${Q.i+1} von ${n}`:'Kein Treffer';o.className=some&&!n?'bad':'';
  f.querySelectorAll('[data-a^=hit]').forEach(b=>b.disabled=!n);findTip(on&&some&&!n)}
-/* "Kein Treffer" must not sound as if the word were not there, when Folio could
+/* "Kein Treffer" must not sound as if the word were not there, when Trimwerk could
    not read every page. A page without any text is probably a scan. */
 const mute=p=>p.src>=0&&!els(p).some(e=>e.k=='text');
 function findTip(on){const t=$('#ftip'),n=on?S.pages.filter(mute).length:0;t.hidden=!n;if(!n)return;
@@ -661,7 +661,7 @@ const DS={light:'Hell',dark:'Dunkel'};
 const EMBED=location.search.includes('embed');
 function strip(){
  const cur=S.print?'print':S.mode,b=(a,t,on,c='')=>`<button data-a="${a}" class="${c}${on?' on':''}">${t}</button>`;
- $('#strip').innerHTML='<b>Folio Vorlage</b>'+b('over','Beide',S.over)+b('theme:light','Hell',!S.over&&S.theme=='light')+b('theme:dark','Dunkel',!S.over&&S.theme=='dark')+(S.print?'<span class="gap"></span>'+b('os:linux','Linux',!S.over&&S.os=='linux')+b('os:win','Windows',!S.over&&S.os=='win'):'')+'<span class="gap"></span>'+[['start','Ohne Datei'],['files','Mehrere Dateien'],['view','Vorschau'],['manage','Seiten verwalten'],['layout','Layout'],['print','Drucken']].map(([k,t])=>b('jump:'+k,t,cur==k)).join('')+b('links','Verweise & Lesezeichen',!S.over&&S.marks)+`<select id="try" aria-label="Warten und Fehler ausprobieren"><option value="">Warten & Fehler …</option>${Object.entries(SIT).map(([k,[t]])=>`<option value="${k}">${t}</option>`).join('')}</select>`+'<span class="gap"></span>Akzent '+[['blue','#2a8fc7','Blau'],['folio','#1f6feb','Bisheriges Folio-Blau'],['orange','#e0713a','Orange'],['green','#3a9a70','Grün'],['mono','#b5b5b0','Neutral']].map(([k,c,t])=>`<button class="dot${S.acc==k?' on':''}" style="background:${c}" data-a="acc:${k}" aria-label="${t}" title="${t}"></button>`).join('');
+ $('#strip').innerHTML='<b>Trimwerk Vorlage</b>'+b('over','Beide',S.over)+b('theme:light','Hell',!S.over&&S.theme=='light')+b('theme:dark','Dunkel',!S.over&&S.theme=='dark')+(S.print?'<span class="gap"></span>'+b('os:linux','Linux',!S.over&&S.os=='linux')+b('os:win','Windows',!S.over&&S.os=='win'):'')+'<span class="gap"></span>'+[['start','Ohne Datei'],['files','Mehrere Dateien'],['view','Vorschau'],['manage','Seiten verwalten'],['layout','Layout'],['print','Drucken']].map(([k,t])=>b('jump:'+k,t,cur==k)).join('')+b('links','Verweise & Lesezeichen',!S.over&&S.marks)+`<select id="try" aria-label="Warten und Fehler ausprobieren"><option value="">Warten & Fehler …</option>${Object.entries(SIT).map(([k,[t]])=>`<option value="${k}">${t}</option>`).join('')}</select>`+'<span class="gap"></span>Akzent '+[['blue','#2a8fc7','Blau'],['trimwerk','#1f6feb','Bisheriges Trimwerk-Blau'],['orange','#e0713a','Orange'],['green','#3a9a70','Grün'],['mono','#b5b5b0','Neutral']].map(([k,c,t])=>`<button class="dot${S.acc==k?' on':''}" style="background:${c}" data-a="acc:${k}" aria-label="${t}" title="${t}"></button>`).join('');
 }
 /* The same screen light and dark. A click opens it full size. */
 function over(){
@@ -1001,7 +1001,7 @@ let fid=0;const SAMPLE=()=>[['Umschlag.pdf','PDF',240,[0,11]],['Anzeige_10.pdf',
 const MORE=()=>[['Sponsoren.pptx','PowerPoint',890,[1]],['Rückblick.pdf','PDF',720,[6,3]]].map(([name,kind,kb,src])=>({name,kind,kb,src,day:9,id:++fid}));
 const isFiles=()=>S.mode=='files',fpicked=()=>S.files.filter(f=>S.fsel.has(f.id)),kbs=k=>k>1000?(k/1000).toFixed(1).replace('.',',')+' MB':k+' KB',filesText=()=>{const o=[];S.files.forEach((f,i)=>{if(!S.fsel.has(f.id))return;const l=o.at(-1);if(l&&l[1]==i)l[1]=i+1;else o.push([i+1,i+1])});return o.map(([a,b])=>a==b?a:a+'-'+b).join(', ')};
 const pagesOf=f=>f.err?'nicht umgewandelt':f.kind=='PDF'||f.done?`${f.src.length} ${f.src.length==1?'Seite':'Seiten'}`:'wird umgewandelt';
-/* Images show themselves, Office files only what they are: Folio knows their
+/* Images show themselves, Office files only what they are: Trimwerk knows their
    pages once they are converted. */
 function face1(f){if(f.kind=='JPEG')return`<svg class="p wide" viewBox="0 0 210 140">${land(0,140,C.b,130)}</svg>`;
  if(['PDF','TIFF'].includes(f.kind))return pg({src:f.src[0],rot:0});const[c,t]={Word:['#2b6cb0','W'],Excel:['#2f855a','X'],PowerPoint:['#c05621','P']}[f.kind];
@@ -1062,7 +1062,7 @@ const details=(k,then)=>ask({k:'info',i:'note',title:'Technische Details',text:'
 const docAt=i=>i==S.tab?S:DOCS[i];
 /* asked in the tab it is about, so the pages in question are in view */
 const leave=(i,then)=>{if(i!=S.tab){park();front(i)}commit();if(!S.dirty)return then();ask({title:`Änderungen an „${S.name}“ speichern?`,text:'Ohne Speichern gehen sie beim Schließen verloren.',b:[['Nicht speichern',then,'left'],['Abbrechen'],['Speichern',()=>{A.save();if(!S.dirty)then()},'pri']]})};
-const bye=()=>{if(S.halt||S.job?.k=='busy')return;commit();const l=DOCS.map((_,i)=>docAt(i)).filter(d=>d.dirty),end=()=>{if(DOCS.length){quiet();DOCS.length=0;S.tab=-1;Object.assign(S,fresh({mode:'start'}));all()}toast('Hier endet Folio (Beispiel)')};
+const bye=()=>{if(S.halt||S.job?.k=='busy')return;commit();const l=DOCS.map((_,i)=>docAt(i)).filter(d=>d.dirty),end=()=>{if(DOCS.length){quiet();DOCS.length=0;S.tab=-1;Object.assign(S,fresh({mode:'start'}));all()}toast('Hier endet Trimwerk (Beispiel)')};
  if(!l.length)return end();if(l.length==1)return leave(DOCS.findIndex((_,i)=>docAt(i)==l[0]),end);
  ask({title:`${l.length} Dokumente sind nicht gespeichert`,html:`<ul>${l.map(d=>`<li>${d.name}</li>`).join('')}</ul><p>Ohne Speichern gehen die Änderungen verloren.</p>`,b:[['Nicht speichern',end,'left'],['Abbrechen'],['Alle speichern',()=>{l.forEach(d=>d.dirty=false);end()},'pri']]})};
 const addState=(name,st,pages)=>{addDocs([{name,st:{...st,pages}}]);if(st.k=='load')loading(S.st)};
@@ -1070,7 +1070,7 @@ const addState=(name,st,pages)=>{addDocs([{name,st:{...st,pages}}]);if(st.k=='lo
 function loading(st){const t=setInterval(()=>{const i=DOCS.findIndex((_,i)=>docAt(i).st===st);if(i<0)return clearInterval(t);st.p=Math.min(1,st.p+.04);const d=docAt(i);if(st.p<1){if(d==S){const u=$('.stw u');if(u)u.style.width=st.p*100+'%'}return}clearInterval(t);d.st=null;d.pages=st.pages.map(x=>mk(x));if(d==S)all();else chrome()},160)}
 const STATE={
  load:s=>['<i class="spin"></i>','Wird geöffnet …',`<div class="bar"><u style="width:${s.p*100}%"></u></div>`,[['Abbrechen','st:close']]],
- lock:s=>[ic('lock'),'Passwort erforderlich',`<p>Folio braucht es nur zum Öffnen und speichert es nicht.</p><input type="password" id="pw" class="f" placeholder="Passwort" aria-label="Passwort" ${s.no?'aria-invalid="true"':''}><p class="bad" role="alert">${s.no?'Das Passwort stimmt nicht.':'&nbsp;'}</p>`,[['Tab schließen','st:close'],['Öffnen','st:unlock',1]]],
+ lock:s=>[ic('lock'),'Passwort erforderlich',`<p>Trimwerk braucht es nur zum Öffnen und speichert es nicht.</p><input type="password" id="pw" class="f" placeholder="Passwort" aria-label="Passwort" ${s.no?'aria-invalid="true"':''}><p class="bad" role="alert">${s.no?'Das Passwort stimmt nicht.':'&nbsp;'}</p>`,[['Tab schließen','st:close'],['Öffnen','st:unlock',1]]],
  bad:()=>[ic('warn'),'Die Datei lässt sich nicht öffnen','<p>Sie ist beschädigt oder kein gültiges PDF. Am besten die Datei noch einmal schicken lassen.</p>',[['Details','more:file'],['Tab schließen','st:close',1]]],
  gone:s=>[ic('warn'),'Datei nicht gefunden',`<p>Sie wurde verschoben, umbenannt oder gelöscht, oder das Laufwerk ist nicht verbunden.</p><p class="bad" role="status">${s.no?'Immer noch nicht gefunden.':'&nbsp;'}</p>`,[['Tab schließen','st:close'],['Datei suchen …','demo'],['Erneut versuchen','st:again',1]]]};
 const stateView=()=>{const[i,t,h,b]=STATE[S.st.k](S.st);return`<div class="start mid"><div class="stw ${S.st.k}"><span class="sti">${i}</span><h2>${t}</h2><p class="nm">${S.name}</p>${h}<div class="pairs">${b.map(([t,a,p])=>`<button class="btn${p?' pri':''}" data-a="${a}">${t}</button>`).join('')}</div></div></div>`};
@@ -1091,7 +1091,7 @@ function sendJob(){const n=S.sides,pdf=F.printer=='In PDF drucken',bad=S.fail=='
 const plain=()=>{answer();S.cfg=null;cfg();clearInterval(press);S.job=null;S.fail=null;S.over=false;A.jump('view')};
 const SIT={
  close:['Tab mit Änderungen schließen',()=>{snap();S.pages[0].rot=(S.pages[0].rot+90)%360;all();A.close(S.tab)}],
- quit:['Folio beenden, zwei Dokumente geändert',()=>{while(DOCS.filter(d=>!d.files&&!d.st).length<2)addDocs([{name:'Visitenkarten_Bogen.pdf',pages:[7,8].map(i=>mk(i))}]);let n=0;DOCS.forEach((_,i)=>{const d=docAt(i);if(!d.files&&!d.st&&n++<2)d.dirty=true});all();bye()}],
+ quit:['Trimwerk beenden, zwei Dokumente geändert',()=>{while(DOCS.filter(d=>!d.files&&!d.st).length<2)addDocs([{name:'Visitenkarten_Bogen.pdf',pages:[7,8].map(i=>mk(i))}]);let n=0;DOCS.forEach((_,i)=>{const d=docAt(i);if(!d.files&&!d.st&&n++<2)d.dirty=true});all();bye()}],
  load:['Große Datei öffnen',()=>addState('Großplakat.pdf',{k:'load',p:0},[1])],
  lock:['Datei mit Passwort (1234)',()=>{addState('Vertrag_Druckerei.pdf',{k:'lock'},[9]);$('#pw').focus()}],
  bad:['Beschädigte Datei',()=>addState('Flyer_Sommerfest.pdf',{k:'bad'})],
@@ -1120,10 +1120,10 @@ const ramText=p=>{const gb=16*p/100,n=Math.round((gb-Math.min(.25,gb/4))*1024/2.
 const mini=(a,b,c,d)=>`<svg viewBox="0 0 160 96"><path fill="${a}" d="M0 0h160v96H0z"/><path fill="${b}" d="M10 5h46v11H10zM0 16h160v80H0z"/><path fill="${c}" d="M46 28h114v68H46z"/><path fill="#fff" d="M82 36h42v60H82z"/><path fill="#ef6b4a" d="M82 36h42v34H82z"/><path fill="#1f4b3a" d="M82 70h42v26H82z"/><rect x="130" y="19" width="24" height="6" rx="2" fill="${d}"/><path stroke="${d}" stroke-width="3" d="M8 36h7M8 48h7M8 60h7"/><path stroke="${c}" stroke-width="3" d="M20 36h18M20 48h14M20 60h18"/></svg>`;
 const CFG={
  look:d=>grp('Farbschema',`<div class="themes">${[['light','Hell',mini('#e5e5e1','#fcfcfa','#d5d5d2','#0b70ab')],['dark','Dunkel',mini('#30302e','#454543','#767674','#5bbcf0')]].map(([v,t,m])=>`<label class="theme"><input type="radio" name="g-theme" id="g-theme-${v}" data-g="theme" value="${v}" ${d.theme==v?'checked':''}>${m}<span>${t}</span></label>`).join('')}</div>`)+grp('Vorschau',gchk('frames','PDF-Seitenrahmen anzeigen','Zeichnet Endformat und Beschnitt als farbige Linien über die Seite. Gedruckt werden sie nicht.')),
- perf:d=>grp('Blättern',gchk('pre','Seiten im Hintergrund vorbereiten','Die nächsten Seiten sind dann schon fertig, wenn weitergeblättert wird.'))+grp('Seitenspeicher',row('Höchstens',`<div style="width:150px">${gnum('ram','% RAM',5)}</div>`)+`<p class="hint" id="ramh">${ramText(d.ram)}</p><p class="hint">Mehr Speicher hält mehr Seiten bereit. Bei großen Dokumenten muss Folio sie dann seltener neu zeichnen.</p>`),
- pre:d=>{const c=ICC[d.cond];return grp('PDF/X-Standard',grad('std','x4','PDF/X-4','Für moderne Druckmaschinen. Transparenz bleibt erhalten.')+grad('std','x3','PDF/X-3','Für ältere Systeme. Seiten mit Transparenz werden zu Bildern.'))+grp('Druckbedingung',`<select class="f" id="g-cond" data-g="cond" aria-label="Druckbedingung">${ICC.map((x,i)=>`<option value="${i}" ${i==d.cond?'selected':''}>${x[0]}, ${x[1]}</option>`).join('')}</select><div class="prof"><span class="${!c[2]||c[3]?'ok':'warn'}">${ic(!c[2]||c[3]?'tick':'warn')}</span><p>${!c[2]?'Kein ICC-Profil nötig.':c[3]?`Profil installiert: ${c[2]}`:'Profil fehlt. Bis es installiert ist, exportiert Folio mit generischem CMYK und vermerkt das im Bericht.'}</p><button class="btn" data-a="icc" ${c[2]?'':'disabled'}>Profil installieren …</button></div>`)+grp('Bildauflösung',row('Höchstens',`<div style="width:150px">${gnum('dpi','dpi',50)}</div>`)+'<p class="hint">Bilder darüber werden beim Export verkleinert, kleinere bleiben, wie sie sind. PDF/X-3 wandelt Seiten mit Transparenz in dieser Auflösung um. Höher heißt größere Dateien und längeres Warten.</p>')},
+ perf:d=>grp('Blättern',gchk('pre','Seiten im Hintergrund vorbereiten','Die nächsten Seiten sind dann schon fertig, wenn weitergeblättert wird.'))+grp('Seitenspeicher',row('Höchstens',`<div style="width:150px">${gnum('ram','% RAM',5)}</div>`)+`<p class="hint" id="ramh">${ramText(d.ram)}</p><p class="hint">Mehr Speicher hält mehr Seiten bereit. Bei großen Dokumenten muss Trimwerk sie dann seltener neu zeichnen.</p>`),
+ pre:d=>{const c=ICC[d.cond];return grp('PDF/X-Standard',grad('std','x4','PDF/X-4','Für moderne Druckmaschinen. Transparenz bleibt erhalten.')+grad('std','x3','PDF/X-3','Für ältere Systeme. Seiten mit Transparenz werden zu Bildern.'))+grp('Druckbedingung',`<select class="f" id="g-cond" data-g="cond" aria-label="Druckbedingung">${ICC.map((x,i)=>`<option value="${i}" ${i==d.cond?'selected':''}>${x[0]}, ${x[1]}</option>`).join('')}</select><div class="prof"><span class="${!c[2]||c[3]?'ok':'warn'}">${ic(!c[2]||c[3]?'tick':'warn')}</span><p>${!c[2]?'Kein ICC-Profil nötig.':c[3]?`Profil installiert: ${c[2]}`:'Profil fehlt. Bis es installiert ist, exportiert Trimwerk mit generischem CMYK und vermerkt das im Bericht.'}</p><button class="btn" data-a="icc" ${c[2]?'':'disabled'}>Profil installieren …</button></div>`)+grp('Bildauflösung',row('Höchstens',`<div style="width:150px">${gnum('dpi','dpi',50)}</div>`)+'<p class="hint">Bilder darüber werden beim Export verkleinert, kleinere bleiben, wie sie sind. PDF/X-3 wandelt Seiten mit Transparenz in dieser Auflösung um. Höher heißt größere Dateien und längeres Warten.</p>')},
  paper:d=>`<p class="lead0">Angehakte Formate stehen in allen Werkzeugen und beim Drucken zur Auswahl.</p>`+[['Eigene Formate',d.own.map(p=>[p.n,p.w,p.h,1])],...STOCK].map(([t,l],i)=>grp(t,(l.length?`<div class="stock">${l.map(([n,w,h,own])=>`<div><label class="c"><input type="checkbox" data-off="${n}" ${d.off.includes(n)?'':'checked'}><b>${n}</b><small>${w} × ${h} mm</small></label>${own?btn('cfgdel:'+l.findIndex(x=>x[0]==n),'bin',`${n} löschen`):''}</div>`).join('')}</div>`:'<p class="hint">Noch keine.</p>')+(i?'':`<div class="addp"><input class="f" id="g-nn" placeholder="Name" aria-label="Name des neuen Formats" value="${S.cfg.nn}">${gnum('nw','mm',10)}<span>×</span>${gnum('nh','mm',10)}<button class="btn" data-a="cfgadd" ${S.cfg.nn.trim()?'':'disabled'}>Hinzufügen</button></div><p class="hint err" id="adde" role="alert"></p>`))).join(''),
- gen:()=>grp('Programmstart',gchk('reopen','Letzte Datei automatisch öffnen'))+grp('Sprache',`<select class="f" id="g-lang" data-g="lang" aria-label="Sprache" style="width:240px">${['Deutsch','English'].map(x=>`<option ${x==S.cfg.d.lang?'selected':''}>${x}</option>`).join('')}</select><p class="hint">Eine neue Sprache gilt ab dem nächsten Start von Folio.</p>`)};
+ gen:()=>grp('Programmstart',gchk('reopen','Letzte Datei automatisch öffnen'))+grp('Sprache',`<select class="f" id="g-lang" data-g="lang" aria-label="Sprache" style="width:240px">${['Deutsch','English'].map(x=>`<option ${x==S.cfg.d.lang?'selected':''}>${x}</option>`).join('')}</select><p class="hint">Eine neue Sprache gilt ab dem nächsten Start von Trimwerk.</p>`)};
 function cfg(){const el=$('#set');el.hidden=!S.cfg||S.over;if(el.hidden){el.innerHTML='';return}
  el.innerHTML=`<div id="cfg" role="dialog" aria-modal="true" aria-label="Einstellungen"><div class="dt">Einstellungen${btn('cfgx','x','Schließen (Esc)')}</div><nav>${SEC.map(([k,i,t])=>`<button data-a="cfg:${k}">${ic(i)}${t}</button>`).join('')}</nav><div class="cb scroll"></div><div class="df"><p id="cfgn"></p><button class="btn" data-a="cfgx">Abbrechen</button><button class="btn pri" data-a="cfgok">Speichern</button></div></div>`;cfgBody()}
 /* only the section is drawn anew: the buttons below stay the same ones */
@@ -1144,7 +1144,7 @@ function cfgSave(){if(!S.cfg||!cfgDirty())return;const{theme,...d}=S.cfg.d,lang=
 function cfgAdd(){const c=S.cfg,n=c.nn.trim().replace(/[<>&"]/g,''),bad=t=>{$('#adde').textContent=t;$('#g-nn').focus()};if(!n)return;
  if(STOCK.some(g=>g[1].some(x=>x[0]==n)))return bad(`${n} gibt es schon als mitgeliefertes Format.`);if(n.startsWith('Custom.'))return bad('Der Name darf nicht mit „Custom.“ beginnen.');
  c.d.own=[...c.d.own.filter(p=>p.n!=n),{n,w:c.nw,h:c.nh}];c.d.off=c.d.off.filter(x=>x!=n);c.nn='';cfgBody(1);$('#g-nn').focus()}
-const iccAsk=()=>{const c=ICC[S.cfg.d.cond];ask({k:'plain',i:'note',title:'Profil installieren?',text:`„${c[2]}“ wird als Profil für ${c[0]} eingerichtet und gilt sofort. In Folio wird die Datei vorher ausgewählt und geprüft.`,b:[['Abbrechen'],['Installieren',()=>{c[3]=1;cfgBody(1);toast('Profil installiert')},'pri']]})};
+const iccAsk=()=>{const c=ICC[S.cfg.d.cond];ask({k:'plain',i:'note',title:'Profil installieren?',text:`„${c[2]}“ wird als Profil für ${c[0]} eingerichtet und gilt sofort. In Trimwerk wird die Datei vorher ausgewählt und geprüft.`,b:[['Abbrechen'],['Installieren',()=>{c[3]=1;cfgBody(1);toast('Profil installiert')},'pri']]})};
 
 const LIM={s:[.5,2000],lead:[.5,10],gap:[0,500],ls:[-50,200],lw:[10,500]},UNIT={s:PT,gap:PT,ls:PT,lead:1,lw:1};
 const setNum=(k,v)=>{v=Math.max(LIM[k][0],Math.min(LIM[k][1],v))/UNIT[k];k=='s'?style('s',v):change(()=>({[k]:v}))};
@@ -1201,7 +1201,7 @@ function side(){
   el.innerHTML=`<div class="head">${btn('back','back','Zur Werkzeugliste')}${tile(t)}<h2>${t[1]}</h2></div>${sw}<div class="scroll">${html}</div>${msg()}<div class="foot line1">${S.tool=='plug'?'<button class="btn" data-a="demo">Plugin installieren …</button><span class="grow"></span>':''}<button class="btn pri" data-a="run" ${able()?'':'disabled'} ${S.tool=='check'&&!active().length?'title="Mindestens eine Prüfung auswählen"':''}>${go}</button></div>`;el.querySelector('.scroll').scrollTop=old;return}
  el.innerHTML=`<div class="list">${TOOLS.map(t=>t?`<button class="tool" data-a="tool:${t[0]}" ${empty()?'disabled':''}>${tile(t)}<b>${t[1]}<small>${t[3]}</small></b>${ic('right').replace('"i"','"i go"')}</button>`:'<hr>').join('')}</div>`;
 }
-/* Greyscale. Folio finds the pages that look grey; F['g'+id] is what was
+/* Greyscale. Trimwerk finds the pages that look grey; F['g'+id] is what was
    decided by hand (1 grey, 0 colour) and always wins. A page that is saved in
    grey already is left alone. */
 const isGrey=p=>p.src<0||p.src==10;
@@ -1211,7 +1211,7 @@ const goesGrey=p=>!isGrey(p)&&(byHand(p)==null?looksGrey(p):byHand(p)==1);
 const greyTag=p=>isGrey(p)?['g-auto','schon grau','isgrey']:byHand(p)===1?['g-hand','immer grau','byhand']:byHand(p)===0?['c-hand','immer farbig','byhand']:looksGrey(p)?['g-auto','wird grau','']:['c-auto','bleibt farbig',''];
 const greyNums=()=>{const w=S.pages.filter(goesGrey).length,g=S.pages.filter(isGrey).length;return[w,g,S.pages.length-w-g]};
 const setGrey=(p,v)=>{if(isGrey(p))return;if(v==null)delete F['g'+p.id];else F['g'+p.id]=v};
-/* Typing pages into a field moves them there; what Folio finds by itself needs
+/* Typing pages into a field moves them there; what Trimwerk finds by itself needs
    no mark by hand. */
 const setPages=(k,list)=>S.pages.forEach((p,i)=>{if(isGrey(p))return;const v=list.includes(i)==(k=='grey');setGrey(p,v==looksGrey(p)?null:+v)});
 const pagesText=f=>{const o=[];S.pages.forEach((p,i)=>{if(!f(p))return;const l=o[o.length-1];if(l&&l[1]==i)l[1]=i+1;else o.push([i+1,i+1])});return o.map(([a,b])=>a==b?a:a+'-'+b).join(', ')};
@@ -1400,7 +1400,7 @@ function print(){
  if(S.drv&&drv)driverWin();else S.drv=false;
 }
 /* The window of the printer driver. It belongs to Windows and the maker of the
-   printer: Folio only opens it, and cannot change how it looks. It opens on what
+   printer: Trimwerk only opens it, and cannot change how it looks. It opens on what
    the print window shows, and what is changed in it is shown there afterwards. */
 const TRAYS=['Fach: Standard','Fach 1','Fach 2','Einzelblatt'],EDGES=['Lange Seite (Buch)','Kurze Seite (Notizblock)'],SIDES=['Aus','Lange Seite','Kurze Seite'];
 function driverWin(){const o=(id,t,l,v)=>`<label for="d-${id}">${t}</label><select id="d-${id}">${l.map(x=>`<option${x==v?' selected':''}>${x}</option>`).join('')}</select>`;
@@ -1420,7 +1420,7 @@ const swap=(a,b)=>{if(!a.length)return;b.push(S.pages);S.pages=a.pop();S.sel=new
 const MENU={Datei:[['Datei öffnen …','Strg+O'],['Mehrere Dateien öffnen …','','jump:files'],0,['Speichern','Strg+S','save'],['Speichern unter …','Strg+Umschalt+S'],0,['Beenden','Strg+Q','quit']],Einstellungen:[['Darstellung …','Strg+,','cfg:look'],['Leistung …','','cfg:perf'],['Druckvorstufe …','','cfg:pre'],['Papierformate …','','cfg:paper'],['Allgemein …','','cfg:gen'],0,['Sprache …','','cfg:gen']],
  Dateien:[['Alle auswählen','Strg+A','f:all'],['Auswahl aufheben','Strg+D','f:none'],['Auswahl umkehren','','f:inv'],0,['PDF-Dateien','','f:pdf'],['Dateien zum Umwandeln','','f:conv']],Sortieren:[['Nach Name (1, 2, 10)','','f:name'],['Nach Änderungsdatum','','f:day'],['Nach Art','','f:kind'],0,['Reihenfolge umkehren','','f:rev']],
  'Auswählen':[['Alle auswählen','Strg+A','pick:all'],['Auswahl aufheben','Strg+D','pick:none'],['Auswahl umkehren','','pick:inv'],0,['Hochformatseiten','','pick:port'],['Querformatseiten','','pick:land'],0,['Ungerade Seiten','','pick:odd'],['Gerade Seiten','','pick:even'],['Jede n-te Seite …','','asknth']],
- Hilfe:[['Fehlerprotokoll anzeigen','','logs'],0,['Über Folio','']]};
+ Hilfe:[['Fehlerprotokoll anzeigen','','logs'],0,['Über Trimwerk','']]};
 const items=m=>MENU[m].map(x=>x?`<button data-a="${x[2]||'demo'}" ${x[2]=='pick:none'&&!S.sel.size?'disabled':''}>${x[0]}<kbd>${x[1]}</kbd></button>`:'<hr>').join('');
 const shut=()=>{$('#pop').hidden=true;$('.mainmenu')?.classList.remove('on')};
 /* after the last picked page, or at the end */
@@ -1438,10 +1438,10 @@ const A={
  nop:()=>{},e:(k,v,ev)=>E[k](v,ev),book:k=>swapView(()=>{S.book=k=='1'}),bookreset:()=>{Object.assign(F,{bpaper:AUTO,bq:true,booknorm:true});all()},nup:()=>{F.nup=!F.nup;S.lv='sheet';all()},lv:k=>{S.lv=k;stage();status()},thumb:d=>{const w=parseInt($('#view .grid').style.getPropertyValue('--w')),n=seen()[0];S.fit=false;S.w=Math.max(MINW,Math.min(340,w+ +d));stage();$('#view').scrollTop=n?cards()[n]:0;status()},
  fit:()=>{const v=$('#view');if(S.fit=!S.fit)S.before=v.scrollTop;stage();v.scrollTop=S.fit?0:S.before;status()},
  cfg:k=>{if(!S.cfg)return cfgOpen(k);S.cfg.sec=k;cfgBody()},cfgx:()=>cfgClose(),cfgok:()=>cfgSave(),cfgadd:()=>cfgAdd(),icc:()=>iccAsk(),cfgs:(k,d)=>setG(k,(S.cfg.d[k]??S.cfg[k])+ +d),cfgdel:i=>{const n=S.cfg.d.own[i].n;S.cfg.d.own.splice(i,1);S.cfg.d.off=S.cfg.d.off.filter(x=>x!=n);cfgBody(1)},
- ans:i=>answer(S.ask.b[i][1]),more:k=>details(k),st:k=>ST[k](),quit:()=>bye(),logs:()=>toast('Hier öffnet Folio den Ordner mit dem Protokoll'),
- crash:()=>ask({k:'bad',title:'In Folio ist ein Fehler aufgetreten',text:'Die Dokumente sind noch offen. Zur Sicherheit jetzt speichern und Folio neu starten.',b:[['Details',()=>details('crash',A.crash),'left'],['Schließen',null,'pri']]}),
+ ans:i=>answer(S.ask.b[i][1]),more:k=>details(k),st:k=>ST[k](),quit:()=>bye(),logs:()=>toast('Hier öffnet Trimwerk den Ordner mit dem Protokoll'),
+ crash:()=>ask({k:'bad',title:'In Trimwerk ist ein Fehler aufgetreten',text:'Die Dokumente sind noch offen. Zur Sicherheit jetzt speichern und Trimwerk neu starten.',b:[['Details',()=>details('crash',A.crash),'left'],['Schließen',null,'pri']]}),
  demo:()=>toast('Im Konzept ohne Funktion'),
- lk:i=>{const t=LINKS[at(S.page).src][i][4];if(t===WEB)return toast('Folio öffnet hier '+linkName(t)+' im Browser');S.bm=null;follow(t)},
+ lk:i=>{const t=LINKS[at(S.page).src][i][4];if(t===WEB)return toast('Trimwerk öffnet hier '+linkName(t)+' im Browser');S.bm=null;follow(t)},
  bm:(i,_,e)=>toMark(+i,e),
  marks:()=>{S.marks=!S.marks;stage();status()},
  links:()=>{S.over=false;A.jump('view');if(!hasMarks()){park();front(Math.max(0,DOCS.findIndex(d=>d.name=='Stadtgarten_Programm.pdf')))}S.tool=null;S.marks=true;S.page=Math.max(0,placeOf(1));all()},
@@ -1458,7 +1458,7 @@ const A={
  reset:()=>{Object.assign(F,{paper:'Wie Vorlage',scale:100,ml:0,mr:0,mt:0,mb:0,eq:false,bfmt:'Unverändert',bw:210,bh:297,mir:0,tfmt:'Abstände zur BleedBox',tw:204,th:291,marks:false,nup:false});all()},
  run:()=>{const t=S.tool;if(S.mode=='layout')return A.demo();if(!able())return;
   if(t=='plug')return say({k:'info',t:'Keine Plugins installiert.'});
-  const f=S.fail;S.fail=null;if(f=='gs')return say({k:'bad',t:'Ghostscript wurde nicht gefunden. Folio braucht dieses Programm zum Komprimieren. Bitte installieren.',more:'gs'});
+  const f=S.fail;S.fail=null;if(f=='gs')return say({k:'bad',t:'Ghostscript wurde nicht gefunden. Trimwerk braucht dieses Programm zum Komprimieren. Bitte installieren.',more:'gs'});
   work(()=>{if(f=='disk')return say({k:'bad',t:'Auf dem Laufwerk ist kein Platz mehr. Es wurde keine Datei geschrieben.',more:'disk'});if(t!='check')return say({k:'ok',t:DONE[t]()});S.report=inspect();S.rep=true;side();$('#side .scroll').scrollTop=0})},
  stop:()=>{quiet();if(S.halt){S.halt();S.msg={k:'info',t:'Abgebrochen. Die Liste ist unverändert.'};return all()}say({k:'info',t:'Abgebrochen.'})},hush:()=>say(null),rep:k=>{S.rep=k=='1';side();$('#side .scroll').scrollTop=0},
  show:id=>{const i=S.pages.findIndex(p=>p.id==id);if(i<0)return;S.page=i;$('#view').scrollTop=0;stage();status()},
@@ -1576,7 +1576,7 @@ addEventListener('dragend',()=>{drag=null;document.querySelectorAll('.drop').for
 $('#view').addEventListener('scroll',()=>{rule();pos()});
 addEventListener('resize',()=>{if(S.over)return fitOver();stage();status()});
 /* #dark,layout or #light,tool=check opens a given state directly */
-for(const h of location.hash.slice(1).split(',')){if(h=='links')setTimeout(()=>A.links());if(h=='guides'){S.rulers=S.lrul=true;S.gpin=[{a:'v',m:45},{a:'v',m:150},{a:'h',m:70},{a:'h',m:210}];S.glay=S.gpin.map(g=>({...g}))}if(['start','view','manage','layout'].includes(h))S.mode=h;if(h=='files')setTimeout(()=>A.jump('files'));if(h=='print')S.print=true;if(h=='linux'||h=='win')S.os=h;if(h=='pdf')F.printer='In PDF drucken';if(h=='driver'){S.os='win';S.print=S.drv=true}if(h.startsWith('set='))setTimeout(()=>{S.over=false;all();cfgOpen(h.slice(4))});if(h.startsWith('sit='))setTimeout(()=>{plain();SIT[h.slice(4)][1]()});if(['light','dark'].includes(h)){S.theme=h;S.over=false}if(['folio','orange','green','mono'].includes(h))S.acc=h;if(h.startsWith('tool='))S.tool=h.slice(5);if(h=='grey')S.grey=true;if(h=='book')S.book=true;if(h=='edit')S.tool='edit';if(h=='cut')S.tool='cut';if(h.startsWith('cut=')){const[l,t,r,b]=h.slice(4).split('-').map(v=>v/100);S.tool='cut';putCut({l,t,r,b})}if(h=='report'){S.tool='check';S.rep=true;S.report=inspect()}if(/^p\d+$/.test(h))S.page=h.slice(1)-1;if(h=='none')S.sel=new Set();if(h=='sel')S.sel=new Set([2,3]);if(h=='nup')F.nup=true;if(h=='one')S.over=false;if(h.startsWith('find='))setTimeout(()=>{findOpen();findType(decodeURIComponent(h.slice(5)))});if(h=='main')setTimeout(()=>A.main());if(['bleed','trim'].includes(h))S.box=h}
+for(const h of location.hash.slice(1).split(',')){if(h=='links')setTimeout(()=>A.links());if(h=='guides'){S.rulers=S.lrul=true;S.gpin=[{a:'v',m:45},{a:'v',m:150},{a:'h',m:70},{a:'h',m:210}];S.glay=S.gpin.map(g=>({...g}))}if(['start','view','manage','layout'].includes(h))S.mode=h;if(h=='files')setTimeout(()=>A.jump('files'));if(h=='print')S.print=true;if(h=='linux'||h=='win')S.os=h;if(h=='pdf')F.printer='In PDF drucken';if(h=='driver'){S.os='win';S.print=S.drv=true}if(h.startsWith('set='))setTimeout(()=>{S.over=false;all();cfgOpen(h.slice(4))});if(h.startsWith('sit='))setTimeout(()=>{plain();SIT[h.slice(4)][1]()});if(['light','dark'].includes(h)){S.theme=h;S.over=false}if(['trimwerk','orange','green','mono'].includes(h))S.acc=h;if(h.startsWith('tool='))S.tool=h.slice(5);if(h=='grey')S.grey=true;if(h=='book')S.book=true;if(h=='edit')S.tool='edit';if(h=='cut')S.tool='cut';if(h.startsWith('cut=')){const[l,t,r,b]=h.slice(4).split('-').map(v=>v/100);S.tool='cut';putCut({l,t,r,b})}if(h=='report'){S.tool='check';S.rep=true;S.report=inspect()}if(/^p\d+$/.test(h))S.page=h.slice(1)-1;if(h=='none')S.sel=new Set();if(h=='sel')S.sel=new Set([2,3]);if(h=='nup')F.nup=true;if(h=='one')S.over=false;if(h.startsWith('find='))setTimeout(()=>{findOpen();findType(decodeURIComponent(h.slice(5)))});if(h=='main')setTimeout(()=>A.main());if(['bleed','trim'].includes(h))S.box=h}
 all();
 }
 </script>

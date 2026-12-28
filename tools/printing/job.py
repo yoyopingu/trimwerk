@@ -175,7 +175,7 @@ class PrintJob:
         try:
             # Gone before the sheets are, never the other way round: every
             # output path reads them until it returns.
-            with tempfile.TemporaryDirectory(prefix="folio-print-") as folder:
+            with tempfile.TemporaryDirectory(prefix="trimwerk-print-") as folder:
                 self.reporter.check()
                 source = self._impose(folder) if self.request.imposed else self._whole_file()
                 self.reporter.check()

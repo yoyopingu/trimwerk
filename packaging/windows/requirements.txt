@@ -1,5 +1,5 @@
 # The exact packages inside the Windows installer. ../../requirements.txt says
-# what Folio needs; this says what the installer was tested with.
+# what Trimwerk needs; this says what the installer was tested with.
 cffi==2.1.1
 charset-normalizer==3.5.3
 cryptography==51.0.1

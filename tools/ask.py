@@ -17,7 +17,7 @@ from tools.message_line import Sign, show_details
 class Question(QDialog):
     def __init__(self, parent, heading, text, answers, *, bad=False, details=""):
         super().__init__(parent)
-        self.setWindowTitle("Folio")
+        self.setWindowTitle("Trimwerk")
         self.setObjectName("question")
         self.answer = ""
         layout = QVBoxLayout(self)

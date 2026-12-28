@@ -146,7 +146,7 @@ def _chosen(request, abilities, *, landscape):
     """The DEVMODE for what the dialog shows.
 
     What the operator set in the driver's window is the starting point, and the
-    controls Folio has itself come on top.
+    controls Trimwerk has itself come on top.
     """
     start = request.driver_settings or winspool.default_settings(request.printer_name)
     size = _paper_mm(request)

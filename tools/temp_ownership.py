@@ -13,7 +13,7 @@ from tools.system import process_is_gone
 def private_temp_dir(kind):
     """Use separate stores for different users sharing the system temp area."""
     suffix = f"_{os.geteuid()}" if hasattr(os, "geteuid") else ""
-    return os.path.join(tempfile.gettempdir(), "folio_" + kind + suffix)
+    return os.path.join(tempfile.gettempdir(), "trimwerk_" + kind + suffix)
 
 
 def check_private_dir(path, *, create=False):
@@ -88,5 +88,5 @@ def is_temporary_document(path):
 
 def keep_copy(path):
     """A private copy of `path` as it is now, readable until the end."""
-    folder = delete_at_exit(tempfile.mkdtemp(prefix="folio_kept_"))
+    folder = delete_at_exit(tempfile.mkdtemp(prefix="trimwerk_kept_"))
     return shutil.copyfile(path, os.path.join(folder, os.path.basename(path)))

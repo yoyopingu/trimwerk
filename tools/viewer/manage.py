@@ -463,7 +463,7 @@ class ManagePanel(OptionsColumn):
                              document=(origin, homes))
             count = len(writer.pages)
             tmp = tempfile.NamedTemporaryFile(
-                suffix=".pdf", delete=False, prefix="folio_sel_")
+                suffix=".pdf", delete=False, prefix="trimwerk_sel_")
             delete_at_exit(tmp.name)
             try:
                 with tmp:
@@ -560,7 +560,7 @@ class ManagePanel(OptionsColumn):
             # Use a tiny foreign source, so inserting a blank never copies
             # the entire document or invalidates its rendered pages.
             if _blank_sources is None:
-                _blank_sources = tempfile.TemporaryDirectory(prefix="folio_blank_")
+                _blank_sources = tempfile.TemporaryDirectory(prefix="trimwerk_blank_")
             with closing(PdfWriter()) as writer:
                 writer.add_blank_page(pw, ph)
                 with tempfile.NamedTemporaryFile(dir=_blank_sources.name, suffix=".pdf",
@@ -590,7 +590,7 @@ class ManagePanel(OptionsColumn):
         try:
             from pypdf import PdfReader
             if _inserted_sources is None:
-                _inserted_sources = tempfile.TemporaryDirectory(prefix="folio_insert_")
+                _inserted_sources = tempfile.TemporaryDirectory(prefix="trimwerk_insert_")
             folder = tempfile.mkdtemp(dir=_inserted_sources.name)
             ins_sources = []
             copies = {}

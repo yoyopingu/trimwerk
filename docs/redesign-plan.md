@@ -39,13 +39,13 @@ is changed only once the template is agreed on. Tick a step when it is agreed.
 
 - Dragging page and file cards onto the tab strip to open them in a new tab,
   with Ctrl to copy pages.
-- Files that a second start of Folio sends are added to the list in front.
+- Files that a second start of Trimwerk sends are added to the list in front.
 
 ## New behaviour, to build along with the design
 
-- When a file cannot be converted, Folio asks before it merges the others. Today
+- When a file cannot be converted, Trimwerk asks before it merges the others. Today
   it merges them and says afterwards what is missing.
-- Closing Folio with several changed documents asks once for all of them.
+- Closing Trimwerk with several changed documents asks once for all of them.
 - A document that is loading, locked, damaged or missing gets a tab of its own.
 - While a job is sent, only a small progress window is shown. The print window
   steps aside and returns with its settings if the job is stopped or fails.

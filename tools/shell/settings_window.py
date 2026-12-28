@@ -277,7 +277,7 @@ class SettingsWindow(QDialog):
         self._ram_hint = _hint()
         layout.addWidget(self._ram_hint)
         layout.addWidget(_hint(tr(
-            "Mehr Speicher hält mehr Seiten bereit. Bei großen Dokumenten muss Folio sie "
+            "Mehr Speicher hält mehr Seiten bereit. Bei großen Dokumenten muss Trimwerk sie "
             "dann seltener neu zeichnen.")))
         self._update_ram_hint()
 
@@ -354,7 +354,7 @@ class SettingsWindow(QDialog):
         elif found:
             text = tr("Profil installiert: {p0}").format(p0=os.path.basename(found))
         else:
-            text = tr("Profil fehlt ({p0}). Bis es installiert ist, exportiert Folio mit "
+            text = tr("Profil fehlt ({p0}). Bis es installiert ist, exportiert Trimwerk mit "
                       "generischem CMYK und vermerkt das im Bericht.").format(p0=candidates[0])
         self._prof_hint.setText(text)
         self._profile_sign.setPixmap(icon("tick" if good else "warn",
@@ -513,7 +513,7 @@ class SettingsWindow(QDialog):
         self._language.currentIndexChanged.connect(self._sync)
         self._language.setFixedWidth(240)
         layout.addWidget(self._language)
-        layout.addWidget(_hint(tr("Eine neue Sprache gilt ab dem nächsten Start von Folio.")))
+        layout.addWidget(_hint(tr("Eine neue Sprache gilt ab dem nächsten Start von Trimwerk.")))
 
     # ── what is chosen, and writing it ───────────────────────────────────────
 

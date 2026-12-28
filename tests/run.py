@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Folio regression suite — runs without pytest.
+Trimwerk regression suite — runs without pytest.
 
     python3 tests/run.py               everything, one process per module
     python3 tests/run.py zoom render   modules matching either name
@@ -72,7 +72,7 @@ def _selection(patterns):
 def _run_child(args, **options):
     # The child exits with live native workers. Only after it has exited can
     # we safely remove its private fixtures, preview files and settings.
-    root = tempfile.mkdtemp(prefix="folio_")
+    root = tempfile.mkdtemp(prefix="trimwerk_")
     try:
         return subprocess.run(
             [sys.executable, "-u", __file__, "--worker", *args],

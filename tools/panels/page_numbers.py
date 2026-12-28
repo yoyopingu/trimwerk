@@ -181,7 +181,7 @@ def _number_pages(src, out, settings, report):
         if stamped:
             family, bold, italic = face
             # One file for all labels, so they share one embedded font subset.
-            with tempfile.TemporaryDirectory(prefix="folio_numbers_") as work:
+            with tempfile.TemporaryDirectory(prefix="trimwerk_numbers_") as work:
                 overlay = os.path.join(work, "labels.pdf")
                 stamp_labels(report,
                              [(*_visible_size(page), label) for _, page, label in stamped],
@@ -200,7 +200,7 @@ def _number_pages(src, out, settings, report):
 
         report.check()
         # A failed or cancelled write must not truncate an existing destination.
-        with tempfile.TemporaryDirectory(prefix=".folio-numbers-",
+        with tempfile.TemporaryDirectory(prefix=".trimwerk-numbers-",
                                          dir=os.path.dirname(os.path.abspath(out))) as stage:
             candidate = os.path.join(stage, "result.pdf")
             with open(candidate, "wb") as f:

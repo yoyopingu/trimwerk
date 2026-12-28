@@ -47,7 +47,7 @@ _ALIGNMENTS = {"left": Qt.AlignmentFlag.AlignLeft, "center": Qt.AlignmentFlag.Al
 _LIST_SIGN = re.compile(r"(?:•|\d+\.) {2}")
 NEW = -2                # the number of a field that is not on the page yet
 _NO_INK = -1            # no text to have a colour
-_FIELD_MIME = "application/x-folio-text-field"
+_FIELD_MIME = "application/x-trimwerk-text-field"
 
 
 class CopiedField(NamedTuple):
@@ -65,7 +65,7 @@ _copied = None
 
 def copy_field(path, art, text, page):
     global _copied
-    directory = tempfile.TemporaryDirectory(prefix="folio_text_copy_")
+    directory = tempfile.TemporaryDirectory(prefix="trimwerk_text_copy_")
     _copied = CopiedField(directory, shutil.copy(path, directory.name), art, page)
     data = QMimeData()
     data.setText(text)      # for a caret, or another program

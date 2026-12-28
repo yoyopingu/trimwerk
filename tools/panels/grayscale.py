@@ -741,7 +741,7 @@ class GrayscalePanel(BasePanel):
         return not self._page_data or bool(self._to_convert())
 
     def _set_by_hand(self, pages, grey):
-        """`grey`: True, False, or None for what Folio finds by itself."""
+        """`grey`: True, False, or None for what Trimwerk finds by itself."""
         for i in set(pages) - self._already_grey:
             self._manual_sel.discard(i)
             self._manual_skip.discard(i)
@@ -756,7 +756,7 @@ class GrayscalePanel(BasePanel):
 
     def _toggle_manual(self, idx, modifiers=Qt.KeyboardModifier.NoModifier):
         """A click makes a page grey, with Ctrl colour, and the same click once
-        more leaves it to Folio again. Shift takes the first and then the last
+        more leaves it to Trimwerk again. Shift takes the first and then the last
         page of a range."""
         if not self._page_data:
             return      # still being looked at; the answer would be thrown away
@@ -774,7 +774,7 @@ class GrayscalePanel(BasePanel):
         self._update_pages()
 
     def _pages_typed(self, kind):
-        """Pages written into a field move there. What Folio finds by itself
+        """Pages written into a field move there. What Trimwerk finds by itself
         needs no mark by hand."""
         field = getattr(self, f"_{kind}_field")
         if not field.isModified() or not self._page_data:

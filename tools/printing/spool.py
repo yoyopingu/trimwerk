@@ -948,7 +948,7 @@ def _scale_pages(src_path, dest_path, factor, orient_to=None, *, pages=(),
 def _staging_path(dest_path):
     """An empty file beside the destination, to be renamed over it."""
     fd, path = tempfile.mkstemp(
-        prefix=".folio-print-", suffix=".pdf",
+        prefix=".trimwerk-print-", suffix=".pdf",
         dir=os.path.dirname(os.path.abspath(dest_path)))
     os.close(fd)
     return path

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ================================================================
-#  Folio — Installer
+#  Trimwerk — Installer
 #  Unterstützte Distributionen:
 #    Arch / CachyOS / Manjaro / EndeavourOS
 #    Ubuntu / Debian / Mint / Pop!_OS
@@ -32,12 +32,14 @@ fail() { echo -e "${RED}  ✗  ${NC}$1"; exit 1; }
 step() { echo ""; echo -e "${BOLD}[$1] $2${NC}"; echo ""; }
 
 # ── Pfade ────────────────────────────────────────────────────────
-INSTALL_DIR="$HOME/.local/share/folio"
+INSTALL_DIR="$HOME/.local/share/trimwerk"
 VENV_DIR="$INSTALL_DIR/venv"
 BIN_DIR="$HOME/.local/bin"
-LAUNCHER="$BIN_DIR/folio"
+LAUNCHER="$BIN_DIR/trimwerk"
 DESKTOP_DIR="$HOME/.local/share/applications"
-DESKTOP_FILE="$DESKTOP_DIR/folio.desktop"
+DESKTOP_FILE="$DESKTOP_DIR/trimwerk.desktop"
+# Bis Dezember 2026 hieß das Programm Folio.
+OLD_DIR="$HOME/.local/share/folio"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_SRC="$SCRIPT_DIR"
 
@@ -51,13 +53,13 @@ VERSION="$(sed -n 's/^VERSION = "\(.*\)"$/\1/p' "$APP_SRC/tools/version.py")"
 # ── Banner ───────────────────────────────────────────────────────
 echo ""
 echo -e "${BOLD}╔══════════════════════════════════════════════════╗${NC}"
-printf "${BOLD}║%-50s║${NC}\n" "      Folio v$VERSION  -  Installer"
+printf "${BOLD}║%-50s║${NC}\n" "      Trimwerk v$VERSION  -  Installer"
 echo -e "${BOLD}╚══════════════════════════════════════════════════╝${NC}"
 echo ""
 
 # ── Update-Erkennung ─────────────────────────────────────────────
 if [ -f "$INSTALL_DIR/main.py" ]; then
-    echo -e "  ${YELLOW}Folio ist bereits installiert.${NC}"
+    echo -e "  ${YELLOW}Trimwerk ist bereits installiert.${NC}"
     # "|| REPLY=J": ohne interaktives Terminal (z. B. aus dem Dateimanager
     # gestartet) liefert read EOF und würde unter 'set -e' sonst still abbrechen.
     read -rp "  Jetzt aktualisieren / neu installieren? [J/n] " REPLY || REPLY="J"
@@ -190,8 +192,8 @@ case "$DISTRO" in
 esac
 
 # ── Optionale Schriften ──────────────────────────────────────────
-# Folio liest installierte Schriften über Fontconfig. Die Microsoft-Schriften
-# dürfen nicht mit Folio ausgeliefert werden; hier lädt sie jeder Rechner
+# Trimwerk liest installierte Schriften über Fontconfig. Die Microsoft-Schriften
+# dürfen nicht mit Trimwerk ausgeliefert werden; hier lädt sie jeder Rechner
 # selbst. Deshalb ist die Vorgabe "nein", und ohne Terminal passiert nichts.
 # Ein Fehlschlag bricht die Installation nicht ab.
 install_fonts() {
@@ -323,13 +325,17 @@ step "3/5" "App-Dateien installieren"
 
 info "Kopiere nach $INSTALL_DIR ..."
 
-# Prefer rsync (preserves permissions, skips unchanged files on update)
+# Prefer rsync (preserves permissions, skips unchanged files on update).
+# --delete must not reach what the user added: plugins, colour profiles, logs.
 if command -v rsync &>/dev/null; then
     rsync -a --delete \
         --exclude '__pycache__/' \
         --exclude '*.pyc' \
         --exclude '.git/' \
         --exclude 'venv/' \
+        --exclude '/plugins/' \
+        --exclude '/icc/' \
+        --exclude '/*.log*' \
         "$APP_SRC/" "$INSTALL_DIR/"
 else
     cp -r "$APP_SRC/." "$INSTALL_DIR/"
@@ -341,6 +347,19 @@ fi
 mkdir -p "$INSTALL_DIR/plugins"
 ok "App-Dateien kopiert"
 
+# Eigene Plugins und Farbprofile aus der Zeit als Folio übernehmen. Die
+# Einstellungen übernimmt das Programm selbst beim ersten Start.
+if [ -f "$OLD_DIR/main.py" ]; then
+    for sub in plugins icc; do
+        if [ -d "$OLD_DIR/$sub" ]; then
+            mkdir -p "$INSTALL_DIR/$sub"
+            cp -ru "$OLD_DIR/$sub/." "$INSTALL_DIR/$sub/" || \
+                fail "Konnte $OLD_DIR/$sub nicht übernehmen."
+        fi
+    done
+    ok "Plugins und Farbprofile von Folio übernommen"
+fi
+
 # ================================================================
 #  [4/5]  Launcher, Icon & Desktop-Integration
 # ================================================================
@@ -350,7 +369,7 @@ step "4/5" "Starter und Desktop-Symbol einrichten"
 mkdir -p "$BIN_DIR"
 cat > "$LAUNCHER" << LAUNCHER_SCRIPT
 #!/usr/bin/env bash
-# Folio — Launcher (generiert von install.sh)
+# Trimwerk — Launcher (generiert von install.sh)
 exec "$VENV_DIR/bin/python" "$INSTALL_DIR/main.py" "\$@"
 LAUNCHER_SCRIPT
 chmod +x "$LAUNCHER"
@@ -361,14 +380,14 @@ if [[ ":${PATH}:" != *":$BIN_DIR:"* ]]; then
     for rcfile in "$HOME/.bashrc" "$HOME/.zshrc" "$HOME/.profile"; do
         if [ -f "$rcfile" ]; then
             echo '' >> "$rcfile"
-            echo '# Folio: add ~/.local/bin to PATH' >> "$rcfile"
+            echo '# Trimwerk: add ~/.local/bin to PATH' >> "$rcfile"
             echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$rcfile"
         fi
     done
     warn "~/.local/bin zum PATH hinzugefügt. Terminal neu starten oder: source ~/.bashrc"
 fi
 
-# Das Icon zeichnet Folio selbst (app_icon), damit Schreibtisch, Taskleiste und
+# Das Icon zeichnet Trimwerk selbst (app_icon), damit Schreibtisch, Taskleiste und
 # Programmfenster dasselbe zeigen.
 info "Erstelle App-Icon..."
 ICON_PATH="$INSTALL_DIR/icon.png"
@@ -394,7 +413,7 @@ cat > "$DESKTOP_FILE" << DESKTOP_ENTRY
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=Folio
+Name=Trimwerk
 GenericName=PDF-Editor
 Comment=Professionelles PDF-Werkzeug für Druckereien und Druckvorstufe
 Exec=$LAUNCHER %F
@@ -403,8 +422,8 @@ Terminal=false
 Categories=Office;Graphics;
 MimeType=application/pdf;
 StartupNotify=true
-StartupWMClass=Folio
-Keywords=PDF;Drucken;Folio;Druckvorstufe;CMYK;
+StartupWMClass=Trimwerk
+Keywords=PDF;Drucken;Trimwerk;Druckvorstufe;CMYK;
 DESKTOP_ENTRY
 chmod +x "$DESKTOP_FILE"
 ok "App-Menü-Eintrag erstellt"
@@ -412,15 +431,28 @@ ok "App-Menü-Eintrag erstellt"
 # Desktop shortcut (tries German and English folder names)
 for DESK in "$HOME/Desktop" "$HOME/Schreibtisch"; do
     if [ -d "$DESK" ]; then
-        cp "$DESKTOP_FILE" "$DESK/folio.desktop"
-        chmod +x "$DESK/folio.desktop"
+        cp "$DESKTOP_FILE" "$DESK/trimwerk.desktop"
+        chmod +x "$DESK/trimwerk.desktop"
         # Mark as trusted on KDE/GNOME so the icon is clickable immediately
-        gio set "$DESK/folio.desktop" \
+        gio set "$DESK/trimwerk.desktop" \
             metadata::trusted true 2>/dev/null || true
         ok "Desktop-Symbol erstellt: $DESK/"
         break
     fi
 done
+
+# Die alte Installation entfernen. Andere Programme heißen auch folio: gelöscht
+# wird nur, was auf unseren alten Ordner zeigt.
+if [ -f "$OLD_DIR/main.py" ]; then
+    for old in "$BIN_DIR/folio" "$DESKTOP_DIR/folio.desktop" \
+               "$HOME/Desktop/folio.desktop" "$HOME/Schreibtisch/folio.desktop"; do
+        if [ -f "$old" ] && grep -qE "$OLD_DIR|$BIN_DIR/folio" "$old"; then
+            rm -f "$old"
+        fi
+    done
+    rm -rf "$OLD_DIR"
+    ok "Alte Installation (Folio) entfernt"
+fi
 
 # Refresh desktop database so the app appears in the app menu immediately
 update-desktop-database "$DESKTOP_DIR" 2>/dev/null || true
@@ -478,17 +510,17 @@ echo -e "${BOLD}╔════════════════════�
 echo -e "${BOLD}║  ${GREEN}  Installation abgeschlossen!${NC}${BOLD}                 ║${NC}"
 echo -e "${BOLD}╚══════════════════════════════════════════════════╝${NC}"
 echo ""
-echo -e "  Terminal:     ${BOLD}folio${NC}"
-echo -e "  App-Menü:     Office → Folio"
+echo -e "  Terminal:     ${BOLD}trimwerk${NC}"
+echo -e "  App-Menü:     Office → Trimwerk"
 echo -e "  Desktop:      Doppelklick auf das Icon"
-echo -e "  Datei öffnen: ${BOLD}folio datei.pdf${NC}"
+echo -e "  Datei öffnen: ${BOLD}trimwerk datei.pdf${NC}"
 echo -e "  Entfernen:    ${BOLD}bash uninstall.sh${NC}"
 echo ""
 
 read -rp "  Jetzt starten? [J/n] " REPLY || REPLY="J"
 REPLY="${REPLY:-J}"
 if [[ "$REPLY" =~ ^[JjYy]$ ]]; then
-    info "Starte Folio..."
+    info "Starte Trimwerk..."
     nohup "$LAUNCHER" &>/dev/null &
     ok "Gestartet!"
 fi

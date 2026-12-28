@@ -51,7 +51,7 @@ TOOLS = [
 class MainWindow(QMainWindow):
     def __init__(self, open_file=None, open_files=None):
         super().__init__()
-        self.setWindowTitle(tr("Folio"))
+        self.setWindowTitle(tr("Trimwerk"))
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint)
         # A small or strongly scaled screen has less room than the usual
         # minimum, and a window larger than the screen cannot be got at.
@@ -100,7 +100,7 @@ class MainWindow(QMainWindow):
         """The file in front in the title, for the task bar and Alt+Tab."""
         tabs = self.viewer.tabs
         name = tabs.tabText(tabs.currentIndex()).strip() if tabs.count() else ""
-        self.setWindowTitle(f"{name} — Folio" if name else tr("Folio"))
+        self.setWindowTitle(f"{name} — Trimwerk" if name else tr("Trimwerk"))
 
     def open_paths(self, paths, activation_token=""):
         """Open files in THIS window — one file becomes a tab, several go through
@@ -451,8 +451,8 @@ class MainWindow(QMainWindow):
     def _show_about(self):
         QMessageBox.about(
             self,
-            tr("Über Folio"),
-            "<b>Folio</b><br><br>"
+            tr("Über Trimwerk"),
+            "<b>Trimwerk</b><br><br>"
             + tr("Professionelles PDF-Werkzeug für Druckereien und Druckvorstufe.") + "<br><br>"
             + tr("Entwickelt mit Python · PyQt6 · pypdfium2 · pikepdf · pypdf") + "<br><br>"
             "<i>" + tr("open source") + "</i>"

@@ -146,7 +146,7 @@ class TitleBar(QWidget):
         act_log.triggered.connect(self._win._show_log_folder)
         menu_help.addAction(act_log)
         menu_help.addSeparator()
-        act_about = QAction(tr("Über Folio"), self)
+        act_about = QAction(tr("Über Trimwerk"), self)
         act_about.triggered.connect(self._win._show_about)
         menu_help.addAction(act_about)
 

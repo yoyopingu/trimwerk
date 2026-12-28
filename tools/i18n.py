@@ -1,5 +1,5 @@
 """
-Folio — Internationalization
+Trimwerk — Internationalization
 Supported: de (Deutsch), en (English)
 
 Usage:
@@ -19,7 +19,7 @@ def load_language() -> None:
     global _CURRENT_LANG
     if QSettings is None:
         return
-    lang = QSettings("Folio", "Folio").value("locale/language", "de")
+    lang = QSettings("Trimwerk", "Trimwerk").value("locale/language", "de")
     _CURRENT_LANG = lang if lang in ("de", "en") else "de"
 
 
@@ -29,7 +29,7 @@ def get_language() -> str:
 
 def saved_language() -> str:
     """The language of the next launch, which may differ from this session's."""
-    lang = QSettings("Folio", "Folio").value("locale/language", "de") if QSettings else "de"
+    lang = QSettings("Trimwerk", "Trimwerk").value("locale/language", "de") if QSettings else "de"
     return lang if lang in ("de", "en") else "de"
 
 
@@ -38,7 +38,7 @@ def set_language(lang: str) -> None:
     lang = lang if lang in ("de", "en") else "de"
     if QSettings is None:
         return
-    s = QSettings("Folio", "Folio")
+    s = QSettings("Trimwerk", "Trimwerk")
     s.setValue("locale/language", lang)
     s.sync()
 
@@ -81,7 +81,7 @@ _EN: dict[str, str] = {
     "Keine Dateien": "No files",
     "Vollbild": "Full Screen",
     "Wiederherstellen": "Restore",
-    "Aufruf: folio [--help] [--version] [DATEI …]": "Usage: folio [--help] [--version] [FILE …]",
+    "Aufruf: trimwerk [--help] [--version] [DATEI …]": "Usage: trimwerk [--help] [--version] [FILE …]",
     "Mehrere Dateien öffnen die Vorschau zum Sortieren und Zusammenführen.": "Several files open the preview for sorting and merging.",
     "Datei nicht gefunden: {p0}": "File not found: {p0}",
     "Ghostscript: {p0} Seitenbereiche parallel …": "Ghostscript: processing {p0} page ranges in parallel …",
@@ -285,13 +285,13 @@ _EN: dict[str, str] = {
     "Allgemein": "General",
     "Sprache": "Language",
     "Hilfe": "Help",
-    "Über Folio": "About Folio",
+    "Über Trimwerk": "About Trimwerk",
     "Fehlerprotokoll anzeigen": "Show error log",
 
     # ── Absturzbericht ────────────────────────────────────────────────────────
-    "Fehler in Folio": "Error in Folio",
-    "Folio wurde unerwartet beendet":
-        "Folio closed unexpectedly",
+    "Fehler in Trimwerk": "Error in Trimwerk",
+    "Trimwerk wurde unerwartet beendet":
+        "Trimwerk closed unexpectedly",
     "Es ist ein unerwarteter Fehler {p0} aufgetreten.":
         "An unexpected error occurred {p0}.",
     "in der Anwendung": "in the application",
@@ -661,7 +661,7 @@ _EN: dict[str, str] = {
         "Margins too large — nothing left of the page.",
 
     # ── Static UI strings: menus, buttons, dialogs, merge/plugin panels ─────────
-    "Folio": "Folio",
+    "Trimwerk": "Trimwerk",
     "Deutsch": "Deutsch",
     "English": "English",
     "PDF (*.pdf)": "PDF (*.pdf)",
@@ -738,7 +738,7 @@ _EN: dict[str, str] = {
     "Die Datei existiert nicht mehr:\n{p0}": "The file no longer exists:\n{p0}",
     "Passwort": "Password",
     "Wird umgewandelt …": "Converting …",
-    "Folio braucht es nur zum Öffnen und speichert es nicht.": "Folio only needs it to open the file and does not store it.",
+    "Trimwerk braucht es nur zum Öffnen und speichert es nicht.": "Trimwerk only needs it to open the file and does not store it.",
     "Die Datei lässt sich nicht öffnen": "The file cannot be opened",
     "Sie ist beschädigt oder kein gültiges PDF. Am besten die Datei noch einmal schicken lassen.": "It is damaged or not a valid PDF. It is best to have the file sent again.",
     "Die Datei ließ sich nicht umwandeln": "The file could not be converted",
@@ -769,16 +769,16 @@ _EN: dict[str, str] = {
     "Gespeichert. Die Sprache wechselt beim nächsten Start.": "Saved. The language changes at the next start.",
     "Zeichnet Endformat und Beschnitt als farbige Linien über die Seite. Gedruckt werden sie nicht.": "Draws trim size and bleed as coloured lines over the page. They are not printed.",
     "Die nächsten Seiten sind dann schon fertig, wenn weitergeblättert wird.": "The next pages are then ready by the time you turn to them.",
-    "Mehr Speicher hält mehr Seiten bereit. Bei großen Dokumenten muss Folio sie dann seltener neu zeichnen.": "More memory keeps more pages ready. Folio then has to redraw large documents less often.",
+    "Mehr Speicher hält mehr Seiten bereit. Bei großen Dokumenten muss Trimwerk sie dann seltener neu zeichnen.": "More memory keeps more pages ready. Trimwerk then has to redraw large documents less often.",
     "Bilder darüber werden beim Export verkleinert, kleinere bleiben, wie sie sind. PDF/X-3 wandelt Seiten mit Transparenz in dieser Auflösung um. Höher heißt größere Dateien und längeres Warten.": "Images above this are reduced on export, smaller ones stay as they are. PDF/X-3 converts pages with transparency at this resolution. Higher means larger files and longer waiting.",
     "Profil installieren?": "Install the profile?",
     "Angehakte Formate stehen in allen Werkzeugen und beim Drucken zur Auswahl.": "Ticked sizes are offered in every tool and when printing.",
-    "Eine neue Sprache gilt ab dem nächsten Start von Folio.": "A new language applies from the next start of Folio.",
+    "Eine neue Sprache gilt ab dem nächsten Start von Trimwerk.": "A new language applies from the next start of Trimwerk.",
     "Geändert, noch nicht gespeichert": "Changed, not saved yet",
     "≈ {p0} GB — etwa {p1} Seiten üblicher Größe": "≈ {p0} GB — about {p1} pages of usual size",
     "Noch keine.": "None yet.",
     "Profil installiert: {p0}": "Profile installed: {p0}",
-    "Profil fehlt ({p0}). Bis es installiert ist, exportiert Folio mit generischem CMYK und vermerkt das im Bericht.": "Profile missing ({p0}). Until it is installed, Folio exports with generic CMYK and notes that in the report.",
+    "Profil fehlt ({p0}). Bis es installiert ist, exportiert Trimwerk mit generischem CMYK und vermerkt das im Bericht.": "Profile missing ({p0}). Until it is installed, Trimwerk exports with generic CMYK and notes that in the report.",
     "„{p0}“ wird als Profil für {p1} eingerichtet und gilt sofort.": "“{p0}” is set up as the profile for {p1} and applies at once.",
     "Installieren": "Install",
     "{p0} löschen": "Delete {p0}",
@@ -797,7 +797,7 @@ _EN: dict[str, str] = {
     "Alle Dateien": "All files",
     "Datei nicht gefunden": "File not found",
     "Format nicht unterstützt": "Format not supported",
-    'Folio kann "{p0}" nicht öffnen.': 'Folio cannot open "{p0}".',
+    'Trimwerk kann "{p0}" nicht öffnen.': 'Trimwerk cannot open "{p0}".',
     "Ergebnis konnte nicht geöffnet werden": "Could not open result",
     "{p0}\n\n{p1}": "{p0}\n\n{p1}",
     # ── Plugin manager ────────────────────────────────────────────────────────

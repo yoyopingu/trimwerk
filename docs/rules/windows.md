@@ -12,10 +12,10 @@ Part of the rules in `AGENTS.md`, which apply as well. Paths are from the reposi
 - It cannot draw transparency: half-transparent red came out solid and dark.
   Pages that use it go out as an image. A mere page `/Group` does not count
   (`transparent_pages(groups=False)`), or nearly every page would be one.
-- The driver's settings are the DEVMODE, bytes with a private part Folio cannot
+- The driver's settings are the DEVMODE, bytes with a private part Trimwerk cannot
   read (stapling, paper type). Change it with `winspool.changed()` only, which
   keeps that part. "Eigenschaften" opens the driver's window; its answer holds
-  for the open dialog and that printer. Folio's own controls are applied on top,
+  for the open dialog and that printer. Trimwerk's own controls are applied on top,
   and what is changed in the window is shown in them.
 - Paper size and tray are set in the driver's window only, as in every Windows
   program. The dialog says which sheet that is (`SheetOptions.driver_sheet`) and
@@ -28,7 +28,7 @@ Part of the rules in `AGENTS.md`, which apply as well. Paths are from the reposi
   being drawn, so it cannot be cancelled safely after that.
 - `packaging/windows/build.py` makes the installer. It installs the source with
   its own Python, not a packed .exe: helpers run as `sys.executable -m tools.…`.
-  It brings every program Folio calls, so that nothing has to be installed
+  It brings every program Trimwerk calls, so that nothing has to be installed
   besides. A new one goes into `build.py` and `system._shipped_programs()`; a
   Python program such as ocrmypdf runs through `system.shipped_package_command()`.
   Of LibreOffice only what the interface needs is left out. Its fonts and

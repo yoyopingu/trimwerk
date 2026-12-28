@@ -52,7 +52,7 @@ def run_text_edit(job, source, region=None, replacement=None, expected=None, siz
     path, index, rotation = source
     if isinstance(region, int):
         region, expected = [region], [expected]
-    with tempfile.TemporaryDirectory(prefix="folio_text_work_") as directory:
+    with tempfile.TemporaryDirectory(prefix="trimwerk_text_work_") as directory:
         work = Path(directory)
         (work / "request.json").write_text(json.dumps({
             "source": (os.path.abspath(path), index, rotation),
@@ -71,7 +71,7 @@ def run_text_edit(job, source, region=None, replacement=None, expected=None, siz
         response = json.loads(result.stdout)
         if response["status"] in ("edited", "lifted"):
             # Keep ownership with the result until the GUI accepts the edit.
-            pending = tempfile.TemporaryDirectory(prefix="folio_text_pending_")
+            pending = tempfile.TemporaryDirectory(prefix="trimwerk_text_pending_")
             for name in response.pop("files"):
                 os.replace(work / name, Path(pending.name) / name)
             response["pending"] = pending
@@ -82,7 +82,7 @@ def keep_edited_page(pending, source):
     # A page can be copied to another tab, which can outlive the editing tab.
     global _sources
     if _sources is None:
-        _sources = tempfile.TemporaryDirectory(prefix="folio_text_pages_")
+        _sources = tempfile.TemporaryDirectory(prefix="trimwerk_text_pages_")
     path = os.path.join(_sources.name, f"{uuid4().hex}.pdf")
     os.replace(os.path.join(pending.name, "page.pdf"), path)
     register_content_source(path, *source[:2])

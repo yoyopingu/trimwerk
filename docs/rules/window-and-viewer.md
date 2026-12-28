@@ -12,7 +12,7 @@ Part of the rules in `AGENTS.md`, which apply as well. Paths are from the reposi
   and resized by the grips of `tools/shell/resize_grips.py`: on Wayland a program
   cannot place or size itself from the mouse.
 - Ctrl+C in the terminal closes the window like Ctrl+Q
-  (`tools/shell/interrupt.py`); a second one ends Folio at once.
+  (`tools/shell/interrupt.py`); a second one ends Trimwerk at once.
 - `MainWindow` clamps its minimum size to the screen, restores its geometry, and
   names the document in front in its title. Closing while `running_work()` or a
   tool job is under way asks first. A file named but not there reaches
@@ -72,16 +72,16 @@ Part of the rules in `AGENTS.md`, which apply as well. Paths are from the reposi
   so when the document was changed after the check.
 - `GreyGrid` (`tools/panels/_grey_grid.py`) paints its cards itself. The frame
   says what a page becomes: neutral is grey, petrol is colour, thin was found by
-  Folio, thick was set by hand, dashed is grey in the file already. Shift takes
+  Trimwerk, thick was set by hand, dashed is grey in the file already. Shift takes
   the first and the last page of a range. A page moved with one of the two
-  fields gets a mark by hand only where it differs from what Folio found.
+  fields gets a mark by hand only where it differs from what Trimwerk found.
 - Every view has a column at its right edge (`tools/viewer/navigation.py`): its
   own tools on top (`add_tool`), page and zoom below. `GridNavigation` serves
   the grids and needs only what `CardGrid` offers. A grid has no percentage and
   no 1:1; it says which pages are in sight and can show all of them.
   Its cards change size only through `CardGrid.set_card_width()`, which keeps the
   pages in sight: the scroll bar counts pixels, not pages.
-- There is one icon, `app_icon()`: window, sidebar, `install.sh` and the Windows
+- There is one icon, `app_icon()` (`docs/logo.svg` is its copy for the web): window, sidebar, `install.sh` and the Windows
   setup all draw it with that. `setDesktopFileName` has to name the shortcut
   `install.sh` writes, or a Linux task bar shows a generic icon.
 - Thumbnail-grid shortcuts live in `tools/viewer/shortcuts.py`. All other view

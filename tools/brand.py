@@ -27,7 +27,7 @@ class AppBrand(QWidget):
         logo.setObjectName("appLogo")
         logo.setPixmap(app_icon().pixmap(18, 18))
         row.addWidget(logo)
-        name = QLabel(tr("Folio"))
+        name = QLabel(tr("Trimwerk"))
         name.setObjectName("appName")
         row.addWidget(name)
         # Tight against the name, so that it reads as belonging to it.

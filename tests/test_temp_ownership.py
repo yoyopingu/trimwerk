@@ -19,7 +19,7 @@ def test_suite_uses_private_temp_store_for_app_and_subprocesses():
 
     root = os.path.realpath(support._suite_temp.name)
     assert os.path.realpath(tempfile.gettempdir()) == root
-    assert os.path.commonpath((root, os.path.realpath(os.environ['FOLIO_LOG_DIR']))) == root
+    assert os.path.commonpath((root, os.path.realpath(os.environ['TRIMWERK_LOG_DIR']))) == root
     assert os.path.commonpath((root, os.path.realpath(base.snapshot_dir()))) == root
     assert os.path.commonpath((root, os.path.realpath(access.unlocked_dir()))) == root
     child_temp = subprocess.check_output(

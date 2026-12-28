@@ -116,7 +116,7 @@ class WaitingTab(QWidget):
 
     def locked(self, wrong=False):
         self._show("locked", "lock", "mid", tr("Passwort erforderlich"),
-                   tr("Folio braucht es nur zum Öffnen und speichert es nicht."),
+                   tr("Trimwerk braucht es nur zum Öffnen und speichert es nicht."),
                    ("close", "unlock"), tr("Das Passwort stimmt nicht.") if wrong else "")
         self.password.setFocus()
         self.password.selectAll()

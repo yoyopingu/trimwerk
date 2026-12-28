@@ -12,13 +12,13 @@ wrong, and it has to survive the two failures that matter most:
     about exactly such a crash. Python logging cannot report those at all,
     because there is no exception and no interpreter left to run a handler;
     faulthandler, which writes from a signal handler using a fd it opened in
-    advance, can. That is what folio-crash.log is for.
+    advance, can. That is what trimwerk-crash.log is for.
 
 Third-party libraries are held at WARNING. At DEBUG, PIL narrates every PNG
 chunk it decodes and img2pdf every image it converts — together most of the
 file, which is how a real traceback becomes impossible to find.
 
-Set FOLIO_LOG_DIR to redirect all of it; the test suite does, so that
+Set TRIMWERK_LOG_DIR to redirect all of it; the test suite does, so that
 running the tests cannot bury the user's real log under fixture noise.
 """
 
@@ -36,8 +36,8 @@ import traceback
 from tools.system import WINDOWS, data_dir
 from tools.version import VERSION
 
-_LOG_NAME   = "folio.log"
-_CRASH_NAME = "folio-crash.log"
+_LOG_NAME   = "trimwerk.log"
+_CRASH_NAME = "trimwerk-crash.log"
 
 # One day of ordinary use came to roughly a megabyte, so this keeps about a
 # week without the file ever being one an editor struggles to open.
@@ -98,9 +98,9 @@ def _notify(kind, exc_type, exc_value, text):
 
 
 def log_dir():
-    """The directory the log files live in — FOLIO_LOG_DIR when set, else
-    Folio's data directory, else the temp directory if neither can be made."""
-    override = os.environ.get("FOLIO_LOG_DIR")
+    """The directory the log files live in — TRIMWERK_LOG_DIR when set, else
+    Trimwerk's data directory, else the temp directory if neither can be made."""
+    override = os.environ.get("TRIMWERK_LOG_DIR")
     if override:
         try:
             os.makedirs(override, exist_ok=True)
@@ -258,13 +258,13 @@ def install():
     _install_crash_handler()
     atexit.register(_close_crash_file)
 
-    logging.info("--- Folio %s starting (pid %s, python %s) ---",
+    logging.info("--- Trimwerk %s starting (pid %s, python %s) ---",
                  VERSION, os.getpid(), sys.version.split()[0])
     # A session with a start line and no exit line is one that died without
     # getting the chance to write anything — which is the thing worth knowing
     # when someone reports that the app "just closed".
     atexit.register(lambda: logging.info(
-        "--- Folio exiting cleanly (pid %s) ---", os.getpid()))
+        "--- Trimwerk exiting cleanly (pid %s) ---", os.getpid()))
 
 
 def install_qt_message_handler():

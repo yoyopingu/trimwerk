@@ -28,7 +28,7 @@ Part of the rules in `AGENTS.md`, which apply as well. Paths are from the reposi
   not fit (`_bring_text_back`, `TextFrame._has_room`).
 - A replacement image goes into the place of the old one, but which side is up
   comes from the frame: a scan often lies sideways on a page that is turned.
-- A field that Folio wrote carries `/FolioStyle`: alignment, spacing, lists,
+- A field that Trimwerk wrote carries `/FolioStyle`: alignment, spacing, lists,
   column width and the text as it was typed, none of which a PDF records. It is
   trusted only while the letters on the page are still the same
   (`_restore_style`). For other text the alignment is guessed from its lines.

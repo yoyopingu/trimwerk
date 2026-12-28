@@ -2,17 +2,17 @@
 """
 Builds the Windows installer: python3 packaging/windows/build.py
 
-The result is dist/Folio-Setup-<version>.exe. Works on Windows, and on Linux
+The result is dist/Trimwerk-Setup-<version>.exe. Works on Windows, and on Linux
 with Wine. Needs an internet connection the first time, 7-Zip (`7z`) and pip.
 
-What it installs is Folio's source with a Python of its own beside it, not one
-packed .exe. Folio starts its helpers as `python -m tools.…`, which a packed
+What it installs is Trimwerk's source with a Python of its own beside it, not one
+packed .exe. Trimwerk starts its helpers as `python -m tools.…`, which a packed
 program cannot do, and virus scanners often take packed Python programs for
 malware.
 
-    Folio/app        main.py, tools, plugins
-    Folio/python     Python with the packages of requirements.txt
-    Folio/programs   Ghostscript, Poppler, Tesseract, LibreOffice
+    Trimwerk/app        main.py, tools, plugins
+    Trimwerk/python     Python with the packages of requirements.txt
+    Trimwerk/programs   Ghostscript, Poppler, Tesseract, LibreOffice
 
 tools/system.py finds the programs by this layout.
 """
@@ -29,7 +29,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 WORK = REPO / "build" / "windows"
 DOWNLOADS = WORK / "downloads"
-FOLIO = WORK / "Folio"
+TRIMWERK = WORK / "Trimwerk"
 WINDOWS = sys.platform == "win32"
 
 _GITHUB = "https://github.com/"
@@ -123,14 +123,14 @@ def windows_path(path):
 
 
 def app():
-    target = FOLIO / "app"
+    target = TRIMWERK / "app"
     unwanted = shutil.ignore_patterns("__pycache__", "*.pyc")
     for name in ("tools", "plugins"):
         shutil.copytree(REPO / name, target / name, ignore=unwanted)
     for name in ("main.py", "LICENSE", "README.md"):
         shutil.copy2(REPO / name, target)
-    shutil.copy2(HERE / "THIRD-PARTY.txt", FOLIO)
-    icon(FOLIO / "folio.ico")
+    shutil.copy2(HERE / "THIRD-PARTY.txt", TRIMWERK)
+    icon(TRIMWERK / "trimwerk.ico")
 
 
 def icon(path):
@@ -149,7 +149,7 @@ def icon(path):
 
 
 def python():
-    target = FOLIO / "python"
+    target = TRIMWERK / "python"
     shutil.move(unpack("python.zip", WORK / "python") / "tools", target)
     for name in ("include", "libs", "Scripts", "Tools"):
         shutil.rmtree(target / name, ignore_errors=True)
@@ -170,7 +170,7 @@ def python():
     # content: the installer does not keep the time of a file exactly.
     on_windows([target / "python.exe", "-E", "-s", "-m", "compileall", "-q", "-j", "0",
                 "--invalidation-mode", "unchecked-hash",
-                windows_path(library), windows_path(FOLIO / "app" / "tools")])
+                windows_path(library), windows_path(TRIMWERK / "app" / "tools")])
 
 
 def qt(folder):
@@ -193,7 +193,7 @@ def qt(folder):
 
 
 def programs():
-    target = FOLIO / "programs"
+    target = TRIMWERK / "programs"
     target.mkdir()
 
     poppler = next(unpack("poppler.zip", WORK / "poppler").iterdir())
@@ -235,7 +235,7 @@ def libreoffice():
     for path in (source / "System64").glob("*.dll"):
         shutil.copy2(path, program)
 
-    # Folio only converts files with it, without a window. What goes is help,
+    # Trimwerk only converts files with it, without a window. What goes is help,
     # languages of the menus, pictures and helpers nobody can start from there.
     # Its Python stays: without it not even a letter is converted.
     for folder in (share / "gallery", program / "shlxthdl",
@@ -263,7 +263,7 @@ def libreoffice():
                  or path.suffix == ".dic" and not path.name.startswith("hyph")]
     for path in unwanted:
         path.unlink()
-    shutil.move(office, FOLIO / "programs" / "libreoffice")
+    shutil.move(office, TRIMWERK / "programs" / "libreoffice")
 
 
 def installer(version):
@@ -273,9 +273,9 @@ def installer(version):
                     "/PORTABLE=1", "/CURRENTUSER", "/DIR=" + windows_path(compiler)])
     output = REPO / "dist"
     on_windows([compiler / "ISCC.exe", "/Qp", f"/DVersion={version}",
-                "/DSource=" + windows_path(FOLIO), "/DOutput=" + windows_path(output),
-                windows_path(HERE / "folio.iss")])
-    return output / f"Folio-Setup-{version}.exe"
+                "/DSource=" + windows_path(TRIMWERK), "/DOutput=" + windows_path(output),
+                windows_path(HERE / "trimwerk.iss")])
+    return output / f"Trimwerk-Setup-{version}.exe"
 
 
 def main():
@@ -284,10 +284,10 @@ def main():
     sys.path.insert(0, str(REPO))
     from tools.version import VERSION
 
-    for name in ("Folio", "icon", "python", "poppler", "ghostscript", "tesseract",
+    for name in ("Trimwerk", "icon", "python", "poppler", "ghostscript", "tesseract",
                  "libreoffice"):
         shutil.rmtree(WORK / name, ignore_errors=True)
-    FOLIO.mkdir(parents=True)
+    TRIMWERK.mkdir(parents=True)
     for step in (app, programs, libreoffice, python):
         print(step.__name__, flush=True)
         step()

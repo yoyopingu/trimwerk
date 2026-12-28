@@ -188,7 +188,7 @@ def _show(title, headline, cause, detail, parent=None):
     _open = True
     try:
         # A copied report is of little use without knowing what it is about.
-        detail = f"Folio {VERSION}\n\n{detail}"
+        detail = f"Trimwerk {VERSION}\n\n{detail}"
         # Built once, in full. Setting the cause and then overwriting it with
         # the "no more of these" note dropped the "cause unknown" line on the
         # floor, and left an empty paragraph where it had been.
@@ -267,7 +267,7 @@ def _on_report(kind, exc_type, exc_value, text, parent=None):
 
     where = tr("in einem Hintergrund-Prozess") if kind.startswith("thread:") \
         else tr("in der Anwendung")
-    _show(tr("Fehler in Folio"),
+    _show(tr("Fehler in Trimwerk"),
           tr("Es ist ein unerwarteter Fehler {p0} aufgetreten.").format(p0=where),
           _guess(exc_type, exc_value, text), text, parent)
 
@@ -281,6 +281,6 @@ def report_previous_crash(parent=None):
     text = previous_crash()
     if not text or QApplication.instance() is None:
         return
-    _show(tr("Folio wurde unerwartet beendet"),
+    _show(tr("Trimwerk wurde unerwartet beendet"),
           tr("Beim letzten Mal wurde das Programm unerwartet beendet."),
           _guess_native(text), text, parent)

@@ -27,12 +27,12 @@ def _shut(window):
 def test_the_title_names_the_document_in_front():
     window = MainWindow()
     try:
-        assert window.windowTitle() == "Folio"
+        assert window.windowTitle() == "Trimwerk"
         window.viewer.open_file(_pdf("eins.pdf"))
         window.viewer.open_file(_pdf("zwei.pdf"))
-        assert window.windowTitle() == "zwei.pdf — Folio"
+        assert window.windowTitle() == "zwei.pdf — Trimwerk"
         window.viewer.tabs.setCurrentIndex(0)
-        assert window.windowTitle() == "eins.pdf — Folio"
+        assert window.windowTitle() == "eins.pdf — Trimwerk"
     finally:
         _shut(window)
 

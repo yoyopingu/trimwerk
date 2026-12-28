@@ -2,7 +2,7 @@
 The pages as the greyscale view shows them: what becomes of each one.
 
 The frame says it. Neutral stands for grey and petrol for colour; a thin frame
-is Folio's own finding, a thick one was set by hand. A page that is grey in the
+is Trimwerk's own finding, a thick one was set by hand. A page that is grey in the
 file already has only a dashed outline, for nothing happens to it.
 """
 from PyQt6.QtCore import QRectF, Qt, pyqtSignal

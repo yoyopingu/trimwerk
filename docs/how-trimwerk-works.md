@@ -1,6 +1,6 @@
-# How Folio works
+# How Trimwerk works
 
-One page for anyone who wants to change Folio, or to understand what happens
+One page for anyone who wants to change Trimwerk, or to understand what happens
 between opening a file and the sheet coming out of the printer. The full map is
 in the [README](../README.md#architecture), the rules for changes are in
 [AGENTS.md](../AGENTS.md).
@@ -25,7 +25,7 @@ modules depend on each other in a circle.
 ## A file from opening to saving
 
 1. **Opening.** Anything that is not a PDF is converted to one first.
-2. **The page list.** Folio does not change your file while you work. Each tab
+2. **The page list.** Trimwerk does not change your file while you work. Each tab
    keeps a list: which page of which file, in which order, turned how far
    (`PageModel`). Moving or turning a page changes only this list.
 3. **On screen.** One background worker turns pages into pictures. The page you
@@ -69,14 +69,14 @@ is right on the other.
 ## Words that come up
 
 - **Driver**: the printer maker's program inside Windows. Only the driver knows
-  about stapling or paper types. Folio keeps its settings as one closed parcel:
+  about stapling or paper types. Trimwerk keeps its settings as one closed parcel:
   it changes the labels it can read (paper, orientation, sides, colour, copies)
   and passes the rest on untouched. The tray is chosen in the driver's window.
 
 - **Refactoring**: changing how the code is arranged without changing what it
   does. It is done before a larger addition, so that the addition has a clear
   place to go.
-- **Test**: a small program that uses a piece of Folio and checks the result.
+- **Test**: a small program that uses a piece of Trimwerk and checks the result.
   A test that fails after a change says that something which used to work no
   longer does.
 - **Regression**: exactly that, something that worked and stopped working. Every

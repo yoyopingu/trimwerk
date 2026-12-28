@@ -21,7 +21,7 @@ os.umask(_UMASK)
 
 
 def let_go(path):
-    """Close `path` where Folio has it open itself, so that it can be deleted.
+    """Close `path` where Trimwerk has it open itself, so that it can be deleted.
 
     Only Windows minds. Call it without holding a lock of your own: closing
     waits for the page that is being drawn.
@@ -48,7 +48,7 @@ def publish_staged(staged, destination):
 
 
 def replace_file(staged, destination):
-    """os.replace, also over a document that is open in Folio.
+    """os.replace, also over a document that is open in Trimwerk.
 
     Windows refuses to replace a file anybody has open, and the viewer keeps
     the documents it shows open for speed. Ours are closed first; a page being

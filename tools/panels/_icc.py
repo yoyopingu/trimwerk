@@ -8,7 +8,7 @@ and neither can drift into naming a profile the other does not know.
 
 The .icc files themselves are not shipped: ISO Coated v2, PSO Coated v3 and
 the rest are ECI and IDEAlliance downloads with their own licences. Drop them
-in ~/.local/share/folio/icc/ and the matching entry starts using
+in ~/.local/share/trimwerk/icc/ and the matching entry starts using
 the real profile; without the file the entry still converts, generically.
 
 The identifier on each row is what PDF/X writes into the output intent as

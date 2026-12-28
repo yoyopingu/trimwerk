@@ -1,7 +1,7 @@
 """
-Folio — the entry point.
+Trimwerk — the entry point.
 
-Starten:  folio                 (installed)
+Starten:  trimwerk                 (installed)
           python3 main.py           (from the repository)
           python3 -m tools.app
           … any of them, with a file:  … datei.pdf
@@ -43,7 +43,7 @@ from tools.shell.interrupt import close_on_interrupt
 from tools.shell.instance import (_forward_to_running_instance,
                                   _listen_for_open_requests)
 from tools.shell.settings import (AppSettings, _full_page_cache_bytes,
-                                  _thumb_cache_bytes)
+                                  _thumb_cache_bytes, adopt_old_settings)
 from tools.shell.style    import AppStyle, apply_theme_globally, app_icon
 from tools.shell.window   import MainWindow
 
@@ -63,11 +63,11 @@ def close_idle_documents():
 def _answer_and_leave(arguments) -> bool:
     """--help and --version answer in the terminal and open nothing."""
     if "--version" in arguments:
-        print(f"Folio {VERSION}")
+        print(f"Trimwerk {VERSION}")
         return True
     if "--help" in arguments or "-h" in arguments:
         load_language()
-        print(tr("Aufruf: folio [--help] [--version] [DATEI …]") + "\n" +
+        print(tr("Aufruf: trimwerk [--help] [--version] [DATEI …]") + "\n" +
               tr("Mehrere Dateien öffnen die Vorschau zum Sortieren und Zusammenführen."))
         return True
     return False
@@ -81,11 +81,11 @@ def main():
     # Needs the QApplication to exist before Qt will route messages to it.
     install_qt_message_handler()
 
-    app.setApplicationName("Folio")
-    # The name of the shortcut, folio.desktop. By it a Linux desktop finds the
+    app.setApplicationName("Trimwerk")
+    # The name of the shortcut, trimwerk.desktop. By it a Linux desktop finds the
     # icon for the task bar. Without it the window called itself "python3", and
     # GNOME showed its gear for unknown programs.
-    app.setDesktopFileName("folio")
+    app.setDesktopFileName("trimwerk")
     app.setStyle(AppStyle.create())
 
     # Click a number field and its value is selected, ready to be typed over.
@@ -125,6 +125,10 @@ def main():
                                   sweep_orphan_unlocked_copies)
     sweep_orphan_unlocked_copies()
     app.aboutToQuit.connect(discard_all_unlocked_copies)
+
+    # Before anything reads a setting.
+    adopt_old_settings()
+    system.adopt_old_profiles()
 
     load_language()   # must be after QApplication — QSettings needs it
 

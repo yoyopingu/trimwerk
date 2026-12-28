@@ -8,6 +8,7 @@ tools/printing/printers.py and the modules it names.
 Imported before anything else, by the logging: standard library only.
 """
 import importlib.util
+import logging
 import os
 import shutil
 import subprocess
@@ -18,13 +19,32 @@ from pathlib import Path
 WINDOWS = sys.platform == "win32"
 
 
-def data_dir():
-    """Where Folio keeps its own files: log, colour profiles."""
+def data_dir(name="Trimwerk"):
+    """Where Trimwerk keeps its own files: log, colour profiles."""
     if WINDOWS:
         base = os.environ.get("LOCALAPPDATA") or os.path.expanduser(r"~\AppData\Local")
-        return os.path.join(base, "Folio")
+        return os.path.join(base, name)
     return os.path.join(
-        os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "folio")
+        os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), name.lower())
+
+
+def adopt_old_profiles():
+    """Copy the colour profiles installed while the program was called Folio.
+
+    Without them the PDF/X export would fall back to generic CMYK after the
+    update. Copied under another name first: a copy cut short must not pass
+    for a complete folder at the next start.
+    """
+    old, new = (os.path.join(data_dir(name), "icc") for name in ("Folio", "Trimwerk"))
+    if not os.path.isdir(old) or os.path.exists(new):
+        return
+    part = new + ".part"
+    try:
+        shutil.rmtree(part, ignore_errors=True)
+        shutil.copytree(old, part)
+        os.replace(part, new)
+    except OSError as error:
+        logging.warning("Could not take over the colour profiles: %s", error)
 
 
 def plain_temp_dir():
@@ -125,7 +145,7 @@ def prepare():
     # crashes or never ends. For converting one file there is nothing to gain.
     os.environ.setdefault("SAL_DISABLE_OPENCL", "1")
     if _installation() is not None:
-        # The helpers Folio starts run on the Python that came with it. They
+        # The helpers Trimwerk starts run on the Python that came with it. They
         # must not pick up packages of another Python on the same computer.
         os.environ["PYTHONNOUSERSITE"] = "1"
         for name in ("PYTHONHOME", "PYTHONPATH"):
@@ -150,14 +170,14 @@ def _hide_consoles():
 
 
 def _own_taskbar_button():
-    """A button of Folio's own: without a name for it Windows files the window
-    under Python. packaging/windows/folio.iss gives the shortcut the same name."""
+    """A button of Trimwerk's own: without a name for it Windows files the window
+    under Python. packaging/windows/trimwerk.iss gives the shortcut the same name."""
     import ctypes
-    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Folio.Folio")
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Trimwerk.Trimwerk")
 
 
 def _installation():
-    """The folder the installer made, or None when Folio runs from a checkout.
+    """The folder the installer made, or None when Trimwerk runs from a checkout.
 
     It holds `app` (this code), `python` and `programs` side by side, see
     packaging/windows/build.py.

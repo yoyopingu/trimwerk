@@ -152,7 +152,7 @@ def _to_cmyk(src, out, icc, report):
 
     # Conversion, damaged-page recovery and verification can all fail after
     # writing bytes. Publish only the verified result, on the same filesystem.
-    with tempfile.TemporaryDirectory(prefix=".folio-cmyk-",
+    with tempfile.TemporaryDirectory(prefix=".trimwerk-cmyk-",
                                      dir=os.path.dirname(os.path.abspath(out))) as stage:
         candidate = os.path.join(stage, "result.pdf")
         _, damaged, found_rgb, verified = _to_cmyk_staged(src, candidate, icc, report)

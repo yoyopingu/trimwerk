@@ -27,7 +27,7 @@ def _user() -> str:
 
 # Per user: two people signed in on one computer each have a window of their own,
 # and neither's files go to the other's.
-_IPC_KEY = "folio_single_instance-" + "".join(c for c in _user() if c.isalnum())
+_IPC_KEY = "trimwerk_single_instance-" + "".join(c for c in _user() if c.isalnum())
 _IPC_TOKEN_PREFIX = "\x01token="
 
 
@@ -163,10 +163,10 @@ def _listen_for_open_requests(win):
         # Only a refused connection is evidence of a stale socket. A timeout,
         # access error or resource shortage says nothing about listener liveness.
         if probe.error() != QLocalSocket.LocalSocketError.ConnectionRefusedError:
-            logging.warning("Could not check the existing Folio listener: %s", probe.errorString())
+            logging.warning("Could not check the existing Trimwerk listener: %s", probe.errorString())
             return None
         if not QLocalServer.removeServer(_IPC_KEY) or not server.listen(_IPC_KEY):
-            logging.warning("Could not start the Folio listener: %s", server.errorString())
+            logging.warning("Could not start the Trimwerk listener: %s", server.errorString())
             return None
     win._ipc_server = server          # keep it alive with the window
     return server

@@ -222,7 +222,7 @@ class PageCard(QFrame):
         mime = QMimeData()
         # The card owns the page identity. The operator can change Ctrl
         # while dragging, so decide between moving and copying at drop time.
-        mime.setData("application/x-folio-page", b"1")
+        mime.setData("application/x-trimwerk-page", b"1")
         drag.setMimeData(mime)
 
         if is_multi and grid:

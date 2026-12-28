@@ -4,9 +4,8 @@ the theme switch, and the window icon.
 """
 import pathlib
 from PyQt6.QtWidgets import QApplication
-from PyQt6.QtCore import Qt, QPoint
-from PyQt6.QtGui import (QPixmap, QPainter, QColor, QPen, QBrush,
-                         QIcon, QPolygon)
+from PyQt6.QtCore import Qt, QPointF
+from PyQt6.QtGui import (QPixmap, QPainter, QPainterPath, QColor, QPen, QIcon)
 from tools.theme import SHELL_KEYS, set_viewer_theme, shell_colours, tokens
 
 # The signs a stylesheet can only take from a file: which drawing of
@@ -578,12 +577,10 @@ def apply_theme_globally(theme: str):
 
 # The icon's own colours. Fixed, not from the palette: this is a brand mark that
 # ends up in a task bar and a launcher, where the application's light or dark
-# setting means nothing. The blue is the one it has always been drawn in, which
-# is a slightly deeper accent than the interface uses.
-_ICON_INK   = "#1a1a2e"
-_ICON_PAPER = "#eaeaea"
-_ICON_FOLD  = "#cccccc"
-_ICON_ACC   = "#3d82f0"
+# setting means nothing. docs/logo.svg is the same drawing for the web.
+_ICON_GROUND = "#e0357f"
+_ICON_UPPER  = "#fcfcfb"
+_ICON_LOWER  = "#1d1d1c"
 
 # The tab's close cross, and the red it turns under the pointer. Fixed for a
 # duller reason: AppStyle is installed once at startup and Qt caches what
@@ -596,30 +593,27 @@ _ICON_CROSS_ACTIVE = "#e05260"
 def app_icon(size=64):
     """The window icon, drawn rather than shipped as a file.
 
-    A sheet of paper with a folded corner, three lines of text and the accent
-    dot. It was twenty-five lines in the middle of main(), between forwarding
-    the command line and opening the window.
+    A drop of ink, cut by the blade; the lower part has slipped. The drawing
+    has a field of 64 x 64, as docs/logo.svg does.
     """
+    upper = QPainterPath(QPointF(31, 7))
+    upper.cubicTo(24, 18, 14, 26, 14, 38)
+    upper.lineTo(47.5, 25)
+    upper.cubicTo(43, 19, 36, 13, 31, 7)
+    lower = QPainterPath(QPointF(18, 43.5))
+    lower.lineTo(51.5, 30.5)
+    lower.cubicTo(57, 44, 48, 57, 35.5, 57)
+    lower.cubicTo(27, 57, 20, 52, 18, 43.5)
+
     icon_pm = QPixmap(size, size)
     icon_pm.fill(Qt.GlobalColor.transparent)
     p = QPainter(icon_pm)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.scale(size / 64, size / 64)
-    p.setBrush(QBrush(QColor(_ICON_INK)))
     p.setPen(Qt.PenStyle.NoPen)
-    p.drawRoundedRect(0, 0, 64, 64, 10, 10)
-    p.setBrush(QBrush(QColor(_ICON_PAPER)))
-    p.drawRoundedRect(12, 8, 32, 42, 3, 3)
-    p.setBrush(QBrush(QColor(_ICON_INK)))
-    p.drawPolygon(QPolygon([QPoint(36,8), QPoint(44,8), QPoint(44,16)]))
-    p.setBrush(QBrush(QColor(_ICON_FOLD)))
-    p.drawPolygon(QPolygon([QPoint(36,8), QPoint(44,16), QPoint(36,16)]))
-    p.setPen(QPen(QColor(_ICON_ACC), 2))
-    p.drawLine(18, 24, 38, 24)
-    p.drawLine(18, 30, 38, 30)
-    p.drawLine(18, 36, 30, 36)
-    p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QBrush(QColor(_ICON_ACC)))
-    p.drawEllipse(38, 42, 14, 14)
+    p.setBrush(QColor(_ICON_GROUND))
+    p.drawRoundedRect(0, 0, 64, 64, 13, 13)
+    p.fillPath(upper, QColor(_ICON_UPPER))
+    p.fillPath(lower, QColor(_ICON_LOWER))
     p.end()
     return QIcon(icon_pm)

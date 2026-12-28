@@ -1,5 +1,5 @@
 """
-Ctrl+C in the terminal Folio was started from.
+Ctrl+C in the terminal Trimwerk was started from.
 
 Python runs a signal handler between two of its own instructions. While Qt's
 event loop waits there are none, so the key did nothing. The signal is now also
@@ -14,7 +14,7 @@ from PyQt6.QtWidgets import QApplication
 
 
 def close_on_interrupt(window):
-    """Ctrl+C closes `window` as Ctrl+Q does; a second one ends Folio at once."""
+    """Ctrl+C closes `window` as Ctrl+Q does; a second one ends Trimwerk at once."""
     # Started so that it ignores Ctrl+C (a background job of a script): leave it.
     if signal.getsignal(signal.SIGINT) == signal.SIG_IGN:
         return
@@ -38,7 +38,7 @@ def close_on_interrupt(window):
         # A dialog may be in the middle of a print job: it is not closed from
         # here. The handler stays off, so the next Ctrl+C ends everything.
         if QApplication.activeModalWidget() is not None:
-            print("Folio: a dialog is open. Press Ctrl+C again to quit anyway.",
+            print("Trimwerk: a dialog is open. Press Ctrl+C again to quit anyway.",
                   file=sys.stderr)
             return
         # Asks about unsaved changes. Ctrl+C during that question quits too.

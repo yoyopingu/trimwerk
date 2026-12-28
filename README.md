@@ -1,4 +1,6 @@
-# Folio
+<img src="docs/logo.svg" alt="" width="96" height="96">
+
+# Trimwerk
 
 A desktop PDF viewer, page manager and prepress toolkit built for print shops —
 the jobs you do before something goes on paper: reorder and rotate pages, merge
@@ -8,23 +10,36 @@ printer.
 Written in Python with PyQt6. The interface ships in German and English
 (☰ ▸ Einstellungen ▸ Sprache).
 
-![The Layout view with a flyer, its bleed and cut marks](docs/screenshot.png)
+![The Layout view with a flyer, its bleed and cut marks](docs/screenshots/layout.png)
 
-The version is **0**: Folio is used for real work, but it is not declared
-finished yet.
+The version is **0**: Trimwerk is used for real work, but it is not declared
+finished yet. It was called Folio until December 2026; an update takes the old
+settings, plugins and colour profiles along.
+
+## Screenshots
+
+<table>
+<tr><td width="50%" valign="top"><img src="docs/screenshots/preview.png" alt="Preview, with the tools at the left and the bookmarks at the right"><br>Preview, with the tools at the left and the bookmarks at the right</td><td width="50%" valign="top"><img src="docs/screenshots/manage-pages.png" alt="Manage Pages: sort, turn, insert and remove"><br>Manage Pages: sort, turn, insert and remove</td></tr>
+<tr><td width="50%" valign="top"><img src="docs/screenshots/booklet.png" alt="Booklet: the sheets as they will be printed"><br>Booklet: the sheets as they will be printed</td><td width="50%" valign="top"><img src="docs/screenshots/press-check.png" alt="Preflight check with its report"><br>Preflight check with its report</td></tr>
+<tr><td width="50%" valign="top"><img src="docs/screenshots/edit-text.png" alt="Editing text, images and drawings on a page"><br>Editing text, images and drawings on a page</td><td width="50%" valign="top"><img src="docs/screenshots/greyscale.png" alt="Greyscale: which pages stay in colour"><br>Greyscale: which pages stay in colour</td></tr>
+<tr><td width="50%" valign="top"><img src="docs/screenshots/print.png" alt="The print window"><br>The print window</td><td width="50%" valign="top"><img src="docs/screenshots/settings.png" alt="Settings"><br>Settings</td></tr>
+<tr><td width="50%" valign="top"><img src="docs/screenshots/dark-theme.png" alt="The dark theme"><br>The dark theme</td></tr>
+</table>
+
+The interface is shown in English here; it starts in German.
 
 ## Quick start (Linux)
 
 On Arch, Debian/Ubuntu, Fedora or openSUSE:
 
 ```bash
-git clone https://github.com/yoyopingu/folio-pdf.git folio
-cd folio
+git clone https://github.com/yoyopingu/trimwerk.git
+cd trimwerk
 ./install.sh
 ```
 
-The script asks for your password to install system programs, then adds Folio
-to the application menu and a `folio` command. LibreOffice, needed for Office
+The script asks for your password to install system programs, then adds Trimwerk
+to the application menu and a `trimwerk` command. LibreOffice, needed for Office
 files, is not installed by it. Other ways, and Windows, are under
 [Install](#install).
 
@@ -129,9 +144,9 @@ Pillow 11.3+ provides PFM reading and QOI encoding.
 ### Windows
 
 Windows 10 (1809) or newer, 64 bit. There is no ready-made download yet: build
-the setup as described below, then run `Folio-Setup-<version>.exe`. It needs
+the setup as described below, then run `Trimwerk-Setup-<version>.exe`. It needs
 no administrator rights, installs for the current user, and brings every program
-Folio uses with it: Python, Ghostscript, Poppler, Tesseract (German and English),
+Trimwerk uses with it: Python, Ghostscript, Poppler, Tesseract (German and English),
 OCRmyPDF and a LibreOffice of its own for Office files, which leaves an installed
 one alone. The setup is not signed, so Windows warns that the publisher is unknown.
 
@@ -197,7 +212,7 @@ pip install ocrmypdf
 ### As a package
 
 ```bash
-pip install .            # provides a `folio` command
+pip install .            # provides a `trimwerk` command
 pip install '.[ocr]'     # …with the optional OCR back end
 ```
 
@@ -216,8 +231,8 @@ Non-PDF arguments (images, Office documents, vector drawings and PostScript) are
 Saving keeps the bookmarks, title and author, attachments, page numbering and
 links of the file you opened, and follows pages you moved or removed.
 
-**Ctrl+C** in that terminal closes Folio like **Ctrl+Q**: it asks about unsaved
-changes first. Pressed a second time it ends Folio at once.
+**Ctrl+C** in that terminal closes Trimwerk like **Ctrl+Q**: it asks about unsaved
+changes first. Pressed a second time it ends Trimwerk at once.
 
 The window comes back with the size it was closed with (on Wayland the desktop
 chooses the place). **F11** is full screen, **Datei ▸ Zuletzt geöffnet** lists
@@ -236,7 +251,7 @@ resize it.
 The app is single-instance: launching it again while a window is open hands the
 files to that window instead of starting a second copy.
 
-`install.sh` / `uninstall.sh` install and remove a copy of Folio for the current
+`install.sh` / `uninstall.sh` install and remove a copy of Trimwerk for the current
 user (see [Quick start](#quick-start-linux)); neither is needed to run from the
 repo.
 
@@ -258,15 +273,15 @@ these are the only record:
 
 | File | What it holds |
 |---|---|
-| `folio.log` | Everything Python-level: errors, warnings, Qt's own diagnostics, and an unhandled exception from any thread. Rotates at 2 MB, three kept. |
-| `folio-crash.log` | Native crashes — a segfault takes the interpreter out with no exception to report, so this is written by `faulthandler` from the signal handler itself. |
+| `trimwerk.log` | Everything Python-level: errors, warnings, Qt's own diagnostics, and an unhandled exception from any thread. Rotates at 2 MB, three kept. |
+| `trimwerk-crash.log` | Native crashes — a segfault takes the interpreter out with no exception to report, so this is written by `faulthandler` from the signal handler itself. |
 
-Both live in `${XDG_DATA_HOME:-~/.local/share}/folio/`, on Windows in
-`%LOCALAPPDATA%\Folio\`. Set
-`FOLIO_LOG_DIR` to put them somewhere else.
+Both live in `${XDG_DATA_HOME:-~/.local/share}/trimwerk/`, on Windows in
+`%LOCALAPPDATA%\Trimwerk\`. Set
+`TRIMWERK_LOG_DIR` to put them somewhere else.
 
 A session that logged `starting` and never logged `exiting cleanly` is one that
-died rather than quit — check `folio-crash.log` for the same timestamp.
+died rather than quit — check `trimwerk-crash.log` for the same timestamp.
 
 ---
 
@@ -318,7 +333,7 @@ missing.
 
 ## Architecture
 
-[How Folio works](docs/how-folio-works.md) is the one-page introduction.
+[How Trimwerk works](docs/how-trimwerk-works.md) is the one-page introduction.
 
 Four layers, and imports only ever point downwards.
 
@@ -410,7 +425,7 @@ the GPL v3, so a distributable combined work has to be GPL-compatible. If you
 would rather allow later versions of the GPL, change the `license` field in
 `pyproject.toml` to `GPL-3.0-or-later`; the licence text is the same either way.
 
-Folio's source does not contain these components, except for the fonts. `pip`
+Trimwerk's source does not contain these components, except for the fonts. `pip`
 or your distribution installs them. The Windows setup does contain them; it
 installs `THIRD-PARTY.txt` with the versions, the licences and where to get the
 source code:
@@ -584,7 +599,7 @@ The arrows in the field, or **↓** and **↑** on the keyboard, go through the 
 that have a match and skip the others. **Enter** and **F3** do the same, with
 **Shift** backwards. The field shows how many pages there are; hold the pointer
 over that number to read which. A
-scanned page has no text to search; Folio says so and leads to OCR.
+scanned page has no text to search; Trimwerk says so and leads to OCR.
 
 ### Edit existing text
 
@@ -641,7 +656,7 @@ copying keep the letters exactly as they are in the PDF.
 The text editor and **Page Numbers** share one searchable font list, with
 each name drawn in its own face. It holds the standard Helvetica, Times and
 Courier families, the Liberation Sans, Serif and Mono families shipped with
-Folio (the same on every computer), and the installed fonts found by
+Trimwerk (the same on every computer), and the installed fonts found by
 Fontconfig (`fc-list`), including collections (`.ttc`) and weights such as
 Light or Condensed. Fonts that do not permit embedding are left out. The text
 editor also lists the fonts used on the page. Some families lack a bold or
@@ -654,7 +669,7 @@ The Liberation fonts are licensed under the SIL Open Font License 1.1; see
 `install.sh` offers to install the Microsoft core fonts (Arial, Times New
 Roman and others, under Microsoft's licence) plus Carlito and Caladea, as far
 as your distribution packages them. They are downloaded to your computer and
-are not part of Folio.
+are not part of Trimwerk.
 
 Changed text is shaped for its script and can wrap within the available
 area. The editor uses the original font when the embedded or installed

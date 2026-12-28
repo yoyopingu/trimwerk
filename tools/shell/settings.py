@@ -53,6 +53,22 @@ def _bounded_setting(settings, key, default, minimum, maximum):
     return value if minimum <= value <= maximum else default
 
 
+def adopt_old_settings():
+    """Take over what was saved while the program was called Folio.
+
+    Once, and only into an empty store. The old one stays as it is, so that an
+    older version still finds its settings.
+    """
+    old, new = QSettings("Folio", "Folio"), QSettings("Trimwerk", "Trimwerk")
+    for store in (old, new):
+        store.setFallbacksEnabled(False)
+    if new.allKeys():
+        return
+    for key in old.allKeys():
+        new.setValue(key, old.value(key))
+    new.sync()
+
+
 class AppSettings:
     """Singleton wrapper around QSettings — persists across restarts."""
     _inst = None
@@ -64,7 +80,7 @@ class AppSettings:
         return cls._inst
 
     def __init__(self):
-        self._qs = QSettings("Folio", "Folio")
+        self._qs = QSettings("Trimwerk", "Trimwerk")
 
     # Appearance
     def theme(self) -> str:

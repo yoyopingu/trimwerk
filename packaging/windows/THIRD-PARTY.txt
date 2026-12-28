@@ -1,7 +1,7 @@
-Folio is free software under the GNU General Public License, version 3.
+Trimwerk is free software under the GNU General Public License, version 3.
 Its source code: see README.md in the folder "app". The licence: app\LICENSE.
 
-The installer also contains these programs, unchanged; parts that Folio does
+The installer also contains these programs, unchanged; parts that Trimwerk does
 not use were left out. Each stays under its own licence, and its source code is
 available at the address given.
 

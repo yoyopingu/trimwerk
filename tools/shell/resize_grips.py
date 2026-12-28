@@ -1,7 +1,7 @@
 """
 The edges and corners a frameless window is stretched by.
 
-Folio draws its own title row, so the desktop puts no frame around the window
+Trimwerk draws its own title row, so the desktop puts no frame around the window
 and nothing was left to take hold of. Thin widgets along the border hand the
 drag to the window system, the only one allowed to resize a window on Wayland.
 """

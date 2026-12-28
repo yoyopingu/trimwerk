@@ -60,12 +60,12 @@ class AppState(QObject):
                 self.preview_overlay_changed.emit(None)
 
     def show_page_boxes(self):
-        return QSettings("Folio", "Folio").value(
+        return QSettings("Trimwerk", "Trimwerk").value(
             "appearance/page_boxes", False, type=bool)
 
     def set_show_page_boxes(self, enabled):
         if enabled != self.show_page_boxes():
-            QSettings("Folio", "Folio").setValue("appearance/page_boxes", enabled)
+            QSettings("Trimwerk", "Trimwerk").setValue("appearance/page_boxes", enabled)
             self.page_boxes_changed.emit(enabled)
 
     @classmethod

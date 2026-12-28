@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ================================================================
-#  Folio — Deinstallation
+#  Trimwerk — Deinstallation
 #  Entfernt alle vom Installer (install.sh) angelegten Dateien.
 #
 #  System-Pakete (ghostscript, cups, tesseract, poppler, python)
@@ -22,20 +22,22 @@ info() { echo -e "${BLUE}  →  ${NC}$1"; }
 warn() { echo -e "${YELLOW}  !  ${NC}$1"; }
 
 # ── Pfade (müssen mit install.sh übereinstimmen) ─────────────────
-INSTALL_DIR="$HOME/.local/share/folio"
+INSTALL_DIR="$HOME/.local/share/trimwerk"
 BIN_DIR="$HOME/.local/bin"
-LAUNCHER="$BIN_DIR/folio"
+LAUNCHER="$BIN_DIR/trimwerk"
 DESKTOP_DIR="$HOME/.local/share/applications"
-DESKTOP_FILE="$DESKTOP_DIR/folio.desktop"
-CONFIG_DIR="$HOME/.config/Folio"
+DESKTOP_FILE="$DESKTOP_DIR/trimwerk.desktop"
+CONFIG_DIR="$HOME/.config/Trimwerk"
+OLD_CONFIG_DIR="$HOME/.config/Folio"  # als das Programm noch Folio hieß
 LEGACY_LOG="$HOME/folio_crash.log"   # alter Log-Ort (vor der Umstellung)
 
 DESKTOP_ICONS=(
-    "$HOME/Desktop/folio.desktop"
-    "$HOME/Schreibtisch/folio.desktop"
+    "$HOME/Desktop/trimwerk.desktop"
+    "$HOME/Schreibtisch/trimwerk.desktop"
 )
 RC_FILES=("$HOME/.bashrc" "$HOME/.zshrc" "$HOME/.profile")
-PATH_MARKER="# Folio: add ~/.local/bin to PATH"
+# Die Zeile kann noch vom alten Namen stammen.
+PATH_MARKERS=("# Trimwerk: add ~/.local/bin to PATH" "# Folio: add ~/.local/bin to PATH")
 
 # Die Versionsnummer steht nur in tools/version.py. Fehlt die Datei, geht es ohne.
 VERSION="$(sed -n 's/^VERSION = "\(.*\)"$/\1/p' \
@@ -44,7 +46,7 @@ VERSION="$(sed -n 's/^VERSION = "\(.*\)"$/\1/p' \
 # ── Banner ───────────────────────────────────────────────────────
 echo ""
 echo -e "${BOLD}╔══════════════════════════════════════════════════╗${NC}"
-printf "${BOLD}║%-50s║${NC}\n" "      Folio${VERSION:+ v$VERSION}  -  Deinstallation"
+printf "${BOLD}║%-50s║${NC}\n" "      Trimwerk${VERSION:+ v$VERSION}  -  Deinstallation"
 echo -e "${BOLD}╚══════════════════════════════════════════════════╝${NC}"
 echo ""
 
@@ -52,22 +54,24 @@ echo ""
 found_any=0
 echo "  Folgendes wird entfernt:"
 for p in "$INSTALL_DIR" "$LAUNCHER" "$DESKTOP_FILE" "${DESKTOP_ICONS[@]}" \
-         "$CONFIG_DIR" "$LEGACY_LOG"; do
+         "$CONFIG_DIR" "$OLD_CONFIG_DIR" "$LEGACY_LOG"; do
     if [ -e "$p" ] || [ -L "$p" ]; then
         echo -e "    ${RED}✗${NC} $p"
         found_any=1
     fi
 done
 for rc in "${RC_FILES[@]}"; do
-    if [ -f "$rc" ] && grep -qF "$PATH_MARKER" "$rc"; then
-        echo -e "    ${RED}✗${NC} PATH-Eintrag in $rc"
-        found_any=1
-    fi
+    for marker in "${PATH_MARKERS[@]}"; do
+        if [ -f "$rc" ] && grep -qF "$marker" "$rc"; then
+            echo -e "    ${RED}✗${NC} PATH-Eintrag in $rc"
+            found_any=1
+        fi
+    done
 done
 
 if [ "$found_any" -eq 0 ]; then
     echo ""
-    ok "Nichts gefunden — Folio scheint bereits deinstalliert zu sein."
+    ok "Nichts gefunden — Trimwerk scheint bereits deinstalliert zu sein."
     exit 0
 fi
 
@@ -86,7 +90,7 @@ fi
 echo ""
 
 # ── Laufende Instanz beenden ─────────────────────────────────────
-if pkill -f "folio/main.py" 2>/dev/null; then
+if pkill -f "trimwerk/main.py" 2>/dev/null; then
     info "Laufende Instanz beendet."
     sleep 1
 fi
@@ -108,6 +112,7 @@ remove_path "$LAUNCHER"
 remove_path "$DESKTOP_FILE"
 for icon in "${DESKTOP_ICONS[@]}"; do remove_path "$icon"; done
 remove_path "$CONFIG_DIR"
+remove_path "$OLD_CONFIG_DIR"
 remove_path "$LEGACY_LOG"
 
 # ── PATH-Einträge aus den Shell-RC-Dateien entfernen ─────────────
@@ -115,13 +120,15 @@ remove_path "$LEGACY_LOG"
 # Custom sed-Trenner '|', damit die Slashes im Marker nicht escaped
 # werden müssen.
 for rc in "${RC_FILES[@]}"; do
-    if [ -f "$rc" ] && grep -qF "$PATH_MARKER" "$rc"; then
-        if sed -i "\|$PATH_MARKER|{N;d;}" "$rc"; then
-            ok "PATH-Eintrag entfernt aus: $rc"
-        else
-            warn "PATH-Eintrag in $rc bitte manuell entfernen."
+    for marker in "${PATH_MARKERS[@]}"; do
+        if [ -f "$rc" ] && grep -qF "$marker" "$rc"; then
+            if sed -i "\|$marker|{N;d;}" "$rc"; then
+                ok "PATH-Eintrag entfernt aus: $rc"
+            else
+                warn "PATH-Eintrag in $rc bitte manuell entfernen."
+            fi
         fi
-    fi
+    done
 done
 
 # ── Desktop-Datenbank aktualisieren ──────────────────────────────
@@ -133,6 +140,6 @@ echo -e "${BOLD}╔════════════════════�
 echo -e "${BOLD}║  ${GREEN}Deinstallation abgeschlossen.${NC}${BOLD}                   ║${NC}"
 echo -e "${BOLD}╚══════════════════════════════════════════════════╝${NC}"
 echo ""
-echo -e "  Falls ${BOLD}~/.local/bin${NC} nur wegen Folio im PATH war, wirkt die"
+echo -e "  Falls ${BOLD}~/.local/bin${NC} nur wegen Trimwerk im PATH war, wirkt die"
 echo -e "  Änderung nach einem Terminal-Neustart."
 echo ""

@@ -12,7 +12,7 @@ from tools import fonts
 from tools.font_picker import FontPicker
 from tools.panels.page_numbers import PageNumbersPanel, _number_pages
 
-_TMP = tempfile.mkdtemp(prefix="folio_test_fonts_")
+_TMP = tempfile.mkdtemp(prefix="trimwerk_test_fonts_")
 
 
 def test_shipped_families_are_listed_with_all_four_styles():

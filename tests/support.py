@@ -16,7 +16,7 @@ ON_WINDOWS = sys.platform == "win32"
 # Application startup and shutdown sweep their own temporary document stores.
 # Give tests and their subprocesses a private store before importing the app,
 # so those sweeps can never touch a real user's snapshots or decrypted files.
-_suite_temp = tempfile.TemporaryDirectory(prefix="folio_test_run_")
+_suite_temp = tempfile.TemporaryDirectory(prefix="trimwerk_test_run_")
 os.environ["TMPDIR"] = _suite_temp.name
 tempfile.tempdir = _suite_temp.name
 
@@ -25,7 +25,7 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 # logging. Left unset, every test run appended its fixture chatter to the log
 # the user's real installation writes to — a day of runs buried the actual
 # tracebacks under a megabyte of /tmp paths.
-os.environ["FOLIO_LOG_DIR"] = os.path.join(_suite_temp.name, "logs")
+os.environ["TRIMWERK_LOG_DIR"] = os.path.join(_suite_temp.name, "logs")
 # The settings store, for the same reason as the log dir above — and forced,
 # not defaulted, so a real XDG_CONFIG_HOME in the environment cannot leak the
 # user's store back into the run. The print dialog remembers its last printer
@@ -34,7 +34,7 @@ os.environ["FOLIO_LOG_DIR"] = os.path.join(_suite_temp.name, "logs")
 # tab, which is how one module's print broke another's booklet test. A
 # per-process config dir keeps every module hermetic and the real store
 # untouched. Set before any QSettings exists: i18n reads the locale at import.
-os.environ["XDG_CONFIG_HOME"] = tempfile.mkdtemp(prefix="folio_test_config_")
+os.environ["XDG_CONFIG_HOME"] = tempfile.mkdtemp(prefix="trimwerk_test_config_")
 if ON_WINDOWS:
     # The same there, where the store would be the registry: a file instead.
     # Before the application is imported, whose modules take the name over.
@@ -42,8 +42,8 @@ if ON_WINDOWS:
 
     class _FileSettings(QtCore.QSettings):
         def __init__(self, *arguments):
-            if arguments == ("Folio", "Folio"):
-                arguments = (os.path.join(os.environ["XDG_CONFIG_HOME"], "Folio.ini"),
+            if arguments in (("Trimwerk", "Trimwerk"), ("Folio", "Folio")):
+                arguments = (os.path.join(os.environ["XDG_CONFIG_HOME"], arguments[0] + ".ini"),
                              QtCore.QSettings.Format.IniFormat)
             super().__init__(*arguments)
     QtCore.QSettings = _FileSettings
@@ -134,7 +134,7 @@ if ON_WINDOWS:
     tempfile.TemporaryDirectory = _TestFolder
 
 
-_TMP = tempfile.mkdtemp(prefix="folio_tests_")
+_TMP = tempfile.mkdtemp(prefix="trimwerk_tests_")
 
 
 def _make_fixtures():

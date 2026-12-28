@@ -43,7 +43,7 @@ is built, and by which rules. Tick a stage when it is finished and committed.
        so it comes after the places it appears in.
 10. [x] **Settings** in one window.
 11. [x] **Clean-up.** Remove styles and names nobody uses any more, bring
-        AGENTS.md, README.md and `how-folio-works.md` up to date, run every test.
+        AGENTS.md, README.md and `how-trimwerk-works.md` up to date, run every test.
 
 Added to the template afterwards:
 

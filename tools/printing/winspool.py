@@ -5,7 +5,7 @@ What CUPS answers through lpstat and lpoptions, Windows answers through
 winspool.drv, and there it is the printer's driver that answers. Everything the
 driver can be told travels in one block of memory, the DEVMODE: a public part
 with paper, tray, sides and colour, and behind it a private part that only the
-driver understands (stapling, paper type, tone curves). Folio keeps the block as
+driver understands (stapling, paper type, tone curves). Trimwerk keeps the block as
 bytes, changes the public fields it has controls for and hands the rest back
 untouched. That is how a choice made in the driver's own window reaches the job.
 
@@ -80,7 +80,7 @@ def _view(block):
 
 
 def describe(settings):
-    """The public part of a DEVMODE: what Folio has controls for."""
+    """The public part of a DEVMODE: what Trimwerk has controls for."""
     mode = _view(bytearray(settings))
     used = mode.dmFields
     size = None

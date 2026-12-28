@@ -767,7 +767,7 @@ class PageViewerPanel(QWidget):
         ext = os.path.splitext(path)[1].lower()
         if ext not in ALL_EXTS:
             ask(self, tr("Format nicht unterstützt"),
-                tr('Folio kann "{p0}" nicht öffnen.').format(p0=ext or "?"),
+                tr('Trimwerk kann "{p0}" nicht öffnen.').format(p0=ext or "?"),
                 [("", tr("Schließen"))], bad=True)
             return None
         again = waiting is not None
@@ -856,7 +856,7 @@ class PageViewerPanel(QWidget):
         self.tabs.set_tab_sign(waiting, "files")
         waiting.loading()
         # A copied page can outlive its tab, so retain its source until exit.
-        folder = delete_at_exit(tempfile.mkdtemp(prefix="folio_"))
+        folder = delete_at_exit(tempfile.mkdtemp(prefix="trimwerk_"))
 
         def work(job):
             try:
@@ -992,7 +992,7 @@ class PageViewerPanel(QWidget):
             return
         try:
             from PyQt6.QtCore import QSettings
-            QSettings("Folio", "Folio").setValue("general/last_file", path)
+            QSettings("Trimwerk", "Trimwerk").setValue("general/last_file", path)
             AppSettings.get().add_recent_file(path)
         except Exception:
             logging.debug("could not record the last opened file", exc_info=True)
@@ -1230,7 +1230,7 @@ class PageViewerPanel(QWidget):
         # One conversion directory per tab. A single panel-wide one was wiped by
         # whichever merge tab was cancelled first, taking the output another tab
         # was still using with it.
-        widget.tmp_dir = delete_at_exit(tempfile.mkdtemp(prefix="folio_"))
+        widget.tmp_dir = delete_at_exit(tempfile.mkdtemp(prefix="trimwerk_"))
         idx = self.tabs.addTab(widget, tr("Dateien öffnen"), index=index)
         self.tabs.set_tab_sign(widget, "files")
         self.tabs.setCurrentIndex(idx)

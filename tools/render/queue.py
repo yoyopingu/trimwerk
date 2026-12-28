@@ -140,7 +140,7 @@ class _RenderQueue:
         self._running = None
         self._stop    = False
         self._thread  = threading.Thread(target=self._loop, daemon=True,
-                                         name="Folio-Render")
+                                         name="Trimwerk-Render")
         self._thread.start()
 
     def submit(self, task, priority: int = 1):

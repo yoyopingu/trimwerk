@@ -39,7 +39,7 @@ def _run_ocr(src, out, lang, deskew, skip, report):
         report.check()
         # Both backends write to a fresh file on the destination filesystem.
         # A failed or cancelled OCR must not destroy an existing output.
-        with tempfile.TemporaryDirectory(prefix='.folio-ocr-',
+        with tempfile.TemporaryDirectory(prefix='.trimwerk-ocr-',
                                          dir=os.path.dirname(os.path.abspath(out))) as stage:
             candidate = os.path.join(stage, 'result.pdf')
             _, summary = _run_ocr_on(src, candidate, lang, deskew, skip, report)
@@ -75,7 +75,7 @@ def _run_ocr_on(src, out, lang, deskew, skip, report):
         if deskew: cmd.append("--deskew")
         if skip:   cmd.append("--skip-text")
         cmd += [src, out]
-        with tempfile.TemporaryDirectory(prefix="folio_ocr_", dir=plain_temp_dir()) as tmp:
+        with tempfile.TemporaryDirectory(prefix="trimwerk_ocr_", dir=plain_temp_dir()) as tmp:
             folders = dict.fromkeys(("TMPDIR", "TEMP", "TMP"), tmp)
             r = report.run(cmd, text=True, errors="replace", timeout=600,
                            env={**os.environ, **folders})
@@ -178,7 +178,7 @@ def _ocr_with_tesseract(src, out, lang, deskew, skip, report):
         raise RuntimeError(tr('Benötigtes Programm nicht gefunden: {p0}').format(p0='pdftoppm'))
     done = skipped = 0
     with open(src, 'rb') as stream, \
-            tempfile.TemporaryDirectory(prefix="folio_ocr_", dir=plain_temp_dir()) as tmp, \
+            tempfile.TemporaryDirectory(prefix="trimwerk_ocr_", dir=plain_temp_dir()) as tmp, \
             closing(PdfWriter()) as writer:
         reader = PdfReader(stream, strict=False)
         count = len(reader.pages)

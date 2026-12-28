@@ -1,4 +1,4 @@
-# AGENTS.md — Folio
+# AGENTS.md — Trimwerk
 
 A desktop PDF viewer, page manager and prepress toolkit for print shops, on
 Linux and Windows. Python 3.9+ (PyQt6), shells out to Ghostscript, poppler,
@@ -6,7 +6,7 @@ tesseract, LibreOffice and CUPS. German is the source language; English is a tra
 layer. License is GPL-3.0-only (PyQt6 requires it) — do not weaken it.
 
 `README.md` has the full architecture and install notes,
-`docs/how-folio-works.md` a one-page introduction in plain words. This file is the
+`docs/how-trimwerk-works.md` a one-page introduction in plain words. This file is the
 short version plus the rules that keep an edit from undoing a previous fix.
 More rules for single areas are in `docs/rules/`, see "Read before you touch".
 Read the comment above the function you are about to change: the reasons are
@@ -87,6 +87,12 @@ Imports only point downwards.
 | `tools/page_numbering.py` | Page-number text and placement, shared by preview and export. |
 | `tools/pdf_text.py`, `tools/text_stamp.py` | MuPDF work, always in a child process. |
 | `tools/pageverify.py` | Worker process comparing a converted page with its original. Imports nothing from the app. |
+
+The program was called Folio until December 2026. The old name stays where saved
+work depends on it: the marks `/FolioStyle`, `/FolioField`, `/FolioObject` and
+`/FolioLogicalText` in PDFs, `PDF_PRINTER`, the code that takes over old settings
+and files (`adopt_old_settings()`, `adopt_old_profiles()`, both installers) and the
+paper size of that name. Do not rename those.
 
 ## GUI changes: design first, approval, then the app
 
@@ -411,7 +417,7 @@ some PASS lines and before its summary. Rules:
   it separately from assertion failures and rerun that module to see whether
   it repeats. PASS lines before a crash do not make the run green. Investigate
   a repeatable crash or FAIL rather than attributing it to the old heap fault.
-- `tests/support.py` sets `FOLIO_LOG_DIR` to a temp dir before importing
+- `tests/support.py` sets `TRIMWERK_LOG_DIR` to a temp dir before importing
   the app. Do not point test logs at the user's real log.
 
 ## Project layout
@@ -427,6 +433,6 @@ tools/shell/             window, style, settings, single-instance
 plugins/                 dropped-in BasePanel subclasses
 tests/                   tests/run.py is the pytest-free runner
 packaging/windows/       builds the Windows installer
-docs/                    how-folio-works, print-dialog concept, i18n notes
+docs/                    how-trimwerk-works, print-dialog concept, i18n notes
 .github/workflows/       the automatic test run
 ```

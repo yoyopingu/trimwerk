@@ -499,7 +499,7 @@ class SheetOptions(_Pane):
             paper_row.addWidget(w)
         self.paper_combo.currentIndexChanged.connect(self.sync_custom_paper)
         # On Windows paper and tray are set in the driver's window, as in every
-        # program there. Folio only says which sheet that is.
+        # program there. Trimwerk only says which sheet that is.
         self.driver_sheet = QLabel()
         self.driver_sheet.setVisible(False)
         paper_row.addWidget(self.driver_sheet, 1)

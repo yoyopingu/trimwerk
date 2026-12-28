@@ -528,7 +528,7 @@ def _export_pdfx(src, out, icc, oci, condition, dpi, standard, report):
 
     # Preserve the destination through conversion, verification and Stop.
     # Staging beside it makes the final replacement an atomic rename.
-    with tempfile.TemporaryDirectory(prefix=".folio-pdfx-",
+    with tempfile.TemporaryDirectory(prefix=".trimwerk-pdfx-",
                                      dir=os.path.dirname(os.path.abspath(out))) as stage:
         candidate = os.path.join(stage, "result.pdf")
         _, off, capped, version = _export_pdfx_staged(

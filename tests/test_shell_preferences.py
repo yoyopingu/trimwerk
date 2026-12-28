@@ -218,3 +218,49 @@ def test_language_is_saved_for_next_launch_and_keeps_session_open():
         window.close()
         window.deleteLater()
         _app.processEvents()
+
+
+def test_settings_and_profiles_from_the_old_name_are_taken_over_once():
+    """The program was called Folio. An update must not look like a new program."""
+    import os
+    import tempfile
+    from unittest.mock import patch
+    from PyQt6.QtCore import QSettings
+    from tools import system
+    from tools.shell.settings import adopt_old_settings
+
+    old, new = QSettings("Folio", "Folio"), QSettings("Trimwerk", "Trimwerk")
+    before = {key: new.value(key) for key in new.allKeys()}
+    try:
+        new.clear()
+        old.setValue("performance/ram_percent", 40)
+        old.setValue("paper/sizes", ["a", "b"])
+        old.sync()
+        new.sync()
+        adopt_old_settings()
+        new.sync()
+        assert int(new.value("performance/ram_percent")) == 40
+        assert new.value("paper/sizes") == ["a", "b"]
+        new.setValue("performance/ram_percent", 10)
+        new.sync()
+        adopt_old_settings()
+        assert int(new.value("performance/ram_percent")) == 10, "own settings were overwritten"
+        assert int(old.value("performance/ram_percent")) == 40
+    finally:
+        old.clear()
+        new.clear()
+        for key, value in before.items():
+            new.setValue(key, value)
+        old.sync()
+        new.sync()
+
+    with tempfile.TemporaryDirectory() as home, \
+            patch.dict(os.environ, {"XDG_DATA_HOME": home, "LOCALAPPDATA": home}):
+        profiles = os.path.join(system.data_dir("Folio"), "icc")
+        os.makedirs(profiles)
+        with open(os.path.join(profiles, "press.icc"), "w") as file:
+            file.write("profile")
+        os.makedirs(system.data_dir())
+        system.adopt_old_profiles()
+        system.adopt_old_profiles()
+        assert os.listdir(os.path.join(system.data_dir(), "icc")) == ["press.icc"]

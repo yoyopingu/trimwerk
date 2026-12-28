@@ -29,7 +29,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.txt
       - name: Install system programs
-        # What Folio calls, what Qt needs to start without a screen, and fonts.
+        # What Trimwerk calls, what Qt needs to start without a screen, and fonts.
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends \

@@ -126,7 +126,7 @@ def test_worker_failure_does_not_start_queued_commands():
     if os.path.exists(marker):
         os.unlink(marker)
     try:
-        report.run_many([['/nonexistent/folio-command'],
+        report.run_many([['/nonexistent/trimwerk-command'],
                          ['touch', marker]], max_workers=1)
     except FileNotFoundError:
         pass

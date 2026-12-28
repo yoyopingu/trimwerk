@@ -911,7 +911,7 @@ def test_what_cannot_be_opened_says_so_in_a_tab_of_its_own():
     from tools.viewer.tab import PdfTab
     tmp = tempfile.mkdtemp(dir=_TMP)
     vp = PageViewerPanel(); vp.resize(800, 600); vp.show()
-    s = QSettings("Folio", "Folio")
+    s = QSettings("Trimwerk", "Trimwerk")
     s.setValue("general/last_file", "SENTINEL")
     try:
         odd = os.path.join(tmp, "notes.xyz")
@@ -1357,7 +1357,7 @@ def test_closing_a_merge_tab_deletes_its_conversion_directory():
     vp = PageViewerPanel(); vp.resize(900, 700); vp.show()
     try:
         w = MergeOrderWidget([FX["normal"], FX["single"]])
-        w.tmp_dir = tempfile.mkdtemp(prefix="folio_test_")
+        w.tmp_dir = tempfile.mkdtemp(prefix="trimwerk_test_")
         with open(os.path.join(w.tmp_dir, "converted.pdf"), "w") as fh:
             fh.write("x")
         idx = vp.tabs.addTab(w, "merge")

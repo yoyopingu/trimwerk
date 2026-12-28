@@ -144,7 +144,7 @@ def _poppler(report, command, *files):
     """Run a Poppler program in the folder of `files`, told their names only.
 
     On Windows pdftocairo and pdftohtml cannot write to a path with an umlaut,
-    such as C:\\Users\\Müller. The names are Folio's own and have none.
+    such as C:\\Users\\Müller. The names are Trimwerk's own and have none.
     """
     folder, = {os.path.dirname(file) for file in files}
     _run(report, [*command, *map(os.path.basename, files)], cwd=folder)
@@ -403,14 +403,14 @@ def _epub(src, target, stage, report):
             navigation.append(f'<li><a href="page-{i}.xhtml">{label}</a></li>')
         book.writestr('OEBPS/nav.xhtml',
                       '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">'
-                      '<head><title>Folio</title></head><body><nav epub:type="toc"><ol>'
+                      '<head><title>Trimwerk</title></head><body><nav epub:type="toc"><ol>'
                       + ''.join(navigation) + '</ol></nav></body></html>')
         modified = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
         book.writestr('OEBPS/content.opf',
                       '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id">'
                       '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
                       f'<dc:identifier id="book-id">urn:uuid:{uuid.uuid4()}</dc:identifier>'
-                      '<dc:title>Folio</dc:title><dc:language>und</dc:language>'
+                      '<dc:title>Trimwerk</dc:title><dc:language>und</dc:language>'
                       f'<meta property="dcterms:modified">{modified}</meta>'
                       '<meta property="rendition:layout">pre-paginated</meta>'
                       '<meta property="rendition:spread">none</meta></metadata><manifest>'
@@ -436,7 +436,7 @@ def _publish(staged, destinations, report):
             if os.path.lexists(destination):
                 if backup_dir is None:
                     backup_dir = tempfile.mkdtemp(
-                        prefix='.folio-export-backup-',
+                        prefix='.trimwerk-export-backup-',
                         dir=os.path.dirname(os.path.abspath(destination)))
                 backup = os.path.join(backup_dir, f'{i:05d}-{os.path.basename(destination)}')
                 try:
@@ -486,7 +486,7 @@ def export_pdf_parts(parts, destinations, protected_sources, report, document=No
     protected = {os.path.realpath(path) for path in protected_sources}
     if any(os.path.realpath(path) in protected for path in destinations):
         raise ValueError(tr('Wählen Sie für den Export einen anderen Dateinamen.'))
-    with tempfile.TemporaryDirectory(prefix='.folio-export-',
+    with tempfile.TemporaryDirectory(prefix='.trimwerk-export-',
                                      dir=os.path.dirname(os.path.abspath(destinations[0]))) as stage:
         staged = []
         done = 0
@@ -531,7 +531,7 @@ def export_document(sources, path, fmt, report, dpi=300, *, quality=95, compress
     inputs = {os.path.realpath(source) for source, _, _ in sources}
     if any(os.path.realpath(destination) in inputs for destination in destinations):
         raise ValueError(tr('Wählen Sie für den Export einen anderen Dateinamen.'))
-    with tempfile.TemporaryDirectory(prefix='.folio-export-', dir=os.path.dirname(os.path.abspath(path))) as stage:
+    with tempfile.TemporaryDirectory(prefix='.trimwerk-export-', dir=os.path.dirname(os.path.abspath(path))) as stage:
         src = os.path.join(stage, 'document.pdf')
         report.check()
         _snapshot(sources, src, report, crop_to_visible=fmt.key != 'pdf',
