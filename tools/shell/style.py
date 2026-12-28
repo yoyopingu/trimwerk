@@ -151,6 +151,10 @@ QWidget#messageLine {{
     border-top: 1px solid {c["line"]}; border-right: 1px solid {c["line"]};
 }}
 QLabel#messageText {{ font-size: 12px; }}
+QScrollArea#resultStrip {{
+    background: {c["panel"]}; border: none; border-bottom: 1px solid {c["edge"]};
+}}
+QWidget#resultRows {{ background: {c["panel"]}; }}
 QPushButton#quietBtn {{
     background: transparent; color: {c["mid"]}; border: 1px solid transparent;
     border-radius: 6px; padding: 0 8px; min-height: 22px;

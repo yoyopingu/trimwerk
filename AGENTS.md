@@ -52,7 +52,7 @@ Imports only point downwards.
    `manage` (in-memory page-manager edits), `merge`, `tab`, `tab_base`,
    `search`, `search_marks`, `links`, `bookmarks`, `bookmark_presenter`, `cutting`, `cut_column`, `cut_frame`,
    `panel`, `rulers`, `shortcuts`, `navigation`, `options_column`, `document_tabs`,
-   `start_page`, `waiting`, `box_overlay`, `text_frame`, `text_group`,
+   `start_page`, `waiting`, `result_strip`, `box_overlay`, `text_frame`, `text_group`,
    `text_editor`.
 3. **`tools/printing/`** — `dialog` (what / on what / how), `panes` (its groups
    of controls; each knows only its own), `printers` (which queues exist and

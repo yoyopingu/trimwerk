@@ -151,6 +151,7 @@ No past work has been promoted to a complete review without evidence.
 - [ ] `tools/viewer/page_editing.py` — moved out of single_page.py unchanged on 2026-12-26.
 - [x] `tools/viewer/page_grid.py` — 2026-12-25, print preview, window and manager pass.
 - [x] `tools/viewer/panel.py` — 2026-12-25; see viewer host and single-page pass in progress record.
+- [ ] `tools/viewer/result_strip.py` — new on 2026-12-28, what a tool says about its result.
 - [x] `tools/viewer/rulers.py` — 2026-12-25; see page boxes, guides and theme pass in progress record.
 - [x] `tools/viewer/scrollbar.py` — 2026-12-25; see viewer controls pass in progress record.
 - [x] `tools/viewer/shortcuts.py` — 2026-12-25; see viewer controls pass in progress record.

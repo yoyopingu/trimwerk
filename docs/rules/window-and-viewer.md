@@ -94,6 +94,9 @@ Part of the rules in `AGENTS.md`, which apply as well. Paths are from the reposi
   inside a transparency group that mixes in RGB, where K would be split into four
   colours. Text that needs only black ink already is not a change. Light text stays
   light. A pattern or an unreadable colour is left alone and reported.
+- A tool that has something to say about its result hands it to `open_result()` as
+  `notes`: the tool's column is out of sight once the result is open. `ResultStrip`
+  shows them above the pages of that tab. With a warning it stays until closed.
 - The caption of a page says why: how much is coloured, that only its text is, that a
   grey page loses colour or that its text gets pale (`GrayscalePanel._caption`). Colour
   is lost where at least 0.02 % of the page is clearly coloured (`_LOST_COLOUR`), which

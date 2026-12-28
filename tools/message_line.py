@@ -20,7 +20,7 @@ from tools.theme import _TV
 MAX_CHARS, MAX_LINES = 260, 5
 
 _SIGNS = {"ok": ("tick", "ok"), "bad": ("warn", "bad"), "info": ("note", "info"),
-          "ask": ("note", "acc")}
+          "ask": ("note", "acc"), "warn": ("warn", "info")}
 
 
 def show_details(parent, text, title=None):

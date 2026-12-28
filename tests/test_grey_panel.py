@@ -123,13 +123,13 @@ def test_text_alone_can_be_converted_and_the_settings_are_handed_on():
         panel.photos.setValue(5)
         panel.save_pdf = lambda *a, **k: os.path.join(_TMP, "grey_panel_out.pdf")
         opened, given = [], []
-        panel.open_result = lambda path, title="": opened.append(path)
+        panel.open_result = lambda path, *_: opened.append(path)
         with patch("tools.panels.grayscale._grey_vector",
                    side_effect=lambda *a, **k: (given.append((a[3], k)), ("x.pdf", "done"))[1]), \
                 patch("tools.panels.grayscale.ghostscript_binary", return_value=None):
             panel._run_action()
         assert opened == ["x.pdf"]
-        assert given == [(set(), dict(text="black", overprint=True, photos=1.0))], given
+        assert given == [(set(), dict(text="black", overprint=True, photos=1.0, notes=[]))], given
 
 
 def test_the_preview_shows_the_result_and_the_original():
@@ -178,6 +178,65 @@ def test_what_the_conversion_said_outlives_the_look_at_its_result():
         said.clear()
         _choose(panel, "black")         # looks for the text in a job of its own
         assert said[-1] == "done, but look at page 2", said
+
+
+def _strip_of(notes):
+    from tools.viewer.tab import PdfTab
+    tab = PdfTab(_document())
+    tab.resize(1000, 800)
+    tab.show()
+    tab.say_about_result(notes)
+    _spin(3)
+    return tab, tab._result_strip
+
+
+def test_the_result_says_in_its_tab_what_to_look_at():
+    from PyQt6.QtWidgets import QPushButton
+    from tools.controls import IconButton
+    tab, strip = _strip_of([("done", ()), ("look at these", [1, 3])])
+    try:
+        assert strip.isVisible() and not strip._timer.isActive()
+        for width in (1000, 500, 1200):     # nothing is cut off, however it wraps
+            tab.resize(width, 800)
+            _spin(3)
+            assert strip.viewport().height() >= strip.widget().height() >= 60, width
+            assert strip.widget().width() == strip.width()
+        show = strip.findChild(QPushButton, "linkBtn")
+        show.click()
+        assert tab.single._current == 1
+        tab.model.order.remove(3)           # deleted since: the button passes over it
+        show.click()
+        assert tab.single._current == 1
+        tab._enter_manage()
+        _spin(3)
+        assert strip.isVisible() and tab._manage_view.isAncestorOf(strip)
+        show.click()
+        tab._leave_manage_view()
+        assert strip.isVisible() and tab.single.isAncestorOf(strip)
+        strip.findChild(IconButton).click()
+        assert not strip.isVisible()
+        tab._enter_manage()
+        assert not strip.isVisible(), "closed, and back in the other view"
+    finally:
+        _dispose(tab)
+
+
+def test_a_result_without_warnings_stops_talking_by_itself():
+    tab, strip = _strip_of([("done", ())])
+    try:
+        assert strip.isVisible() and strip._timer.isActive()
+        strip._timer.timeout.emit()
+        assert not strip.isVisible()
+    finally:
+        _dispose(tab)
+
+
+def test_many_warnings_leave_room_for_the_page():
+    tab, strip = _strip_of([("done", ())] + [("a long warning " * 30, [2])] * 9)
+    try:
+        assert strip.height() <= tab.height() * .4
+    finally:
+        _dispose(tab)
 
 
 def test_the_copy_with_grey_text_goes_with_its_document():

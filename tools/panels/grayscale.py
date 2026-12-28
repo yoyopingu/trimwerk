@@ -272,7 +272,7 @@ def _grey_retry_page(gs_bin, src, index, report, photos=0):
 
 
 def _grey_vector(gs_bin, src, out, selected, n_pages, report, *, text=None, overprint=False,
-                 photos=0):
+                 photos=0, notes=None):
     """Convert the `selected` page indices to greyscale LOSSLESSLY and
     VECTOR-BASED with Ghostscript (pdfwrite + ColorConversionStrategy=Gray):
     text stays text, vectors stay vectors, every colour space (RGB/CMYK/ICC/
@@ -290,7 +290,8 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report, *, text=None, over
 
     `text`, a key of tools.pure_black.TEXT_MODES, changes the text on the pages
     that stay in colour, and `overprint` prints its black over what is below.
-    `photos` makes the images of the grey pages darker or lighter, -1 to 1."""
+    `photos` makes the images of the grey pages darker or lighter, -1 to 1.
+    `notes`, a list, is filled with what tools/viewer/result_strip.py shows."""
     import contextlib, pikepdf
     report(tr("Ghostscript: Graustufen-Konvertierung …"))
     # Bound before the try: the finally cleans all of them up, and batch_grey
@@ -539,13 +540,29 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report, *, text=None, over
                 raise
         msg = (f"{n_conv} {tr('Seite(n) konvertiert (vektorbasiert)')}, "
                f"{n - n_conv - len(text_changed)} {tr('unverändert')}")
+        done = [] if not n_conv else [
+            tr("1 Seite ist jetzt grau.") if n_conv == 1
+            else tr("{p0} Seiten sind jetzt grau.").format(p0=n_conv)]
+        if text_changed:
+            done.append(tr("Auf 1 Farbseite wurde nur der Text geändert.")
+                        if len(text_changed) == 1
+                        else tr("Auf {p0} Farbseiten wurde nur der Text geändert.").format(
+                            p0=len(text_changed)))
+        notes = [] if notes is None else notes
+        notes.append((" ".join(done) or tr("Keine Seite wurde geändert."), ()))
+
+        def warn(text, pages=()):
+            nonlocal msg
+            msg += "\n⚠  " + text
+            notes.append((text, sorted(pages)))
+
         if text_changed:
             msg += "\n" + tr("Auf Seite {p0} wurde nur der Text geändert.").format(
                 p0=_positions_to_str([i + 1 for i in text_changed]))
         if text_left:
-            msg += "\n⚠  " + tr("Auf Seite {p0} blieb Text, wie er war: Er hat ein Muster oder "
-                                "eine Farbe, die sich nicht sicher ändern lässt.").format(
-                                    p0=_positions_to_str([i + 1 for i in text_left]))
+            warn(tr("Auf Seite {p0} blieb Text, wie er war: Er hat ein Muster oder "
+                    "eine Farbe, die sich nicht sicher ändern lässt.").format(
+                        p0=_positions_to_str([i + 1 for i in text_left])), text_left)
         if batch_repaired or repaired:
             total_retry = len(batch_repaired) + len(repaired)
             msg += "  — " + tr(
@@ -558,21 +575,26 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report, *, text=None, over
                 'ACHTUNG: {p0} Seite(n) wurden bei der Konvertierung beschädigt '
                 'und blieben deshalb unverändert farbig: {p1}').format(
                     p0=len(damaged), p1=detail))
-        coloured, faded = (sorted(i + 1 for i in pages - set(damaged))
-                           for pages in (coloured, faded))
+            notes.append((
+                tr("Seite {p0} blieb farbig: Beim Umwandeln wäre sie beschädigt worden.").format(
+                    p0=min(damaged) + 1) if len(damaged) == 1
+                else tr("Seiten {p0} blieben farbig: Beim Umwandeln wären sie beschädigt "
+                        "worden.").format(p0=_positions_to_str([i + 1 for i in sorted(damaged)])),
+                sorted(damaged)))
+        coloured, faded = (sorted(pages - set(damaged)) for pages in (coloured, faded))
         if signed and (n_conv or text_changed):
-            msg += "\n⚠  " + tr("Die digitale Unterschrift gilt für die neue Datei nicht mehr.")
+            warn(tr("Die digitale Unterschrift gilt für die neue Datei nicht mehr."))
         if pdfx and (n_conv or text_changed):
-            msg += "\n⚠  " + tr("Die Datei war PDF/X. Das Druckprofil ist noch darin, aber bitte "
-                                "neu als PDF/X exportieren, bevor sie in die Druckerei geht.")
+            warn(tr("Die Datei war PDF/X. Das Druckprofil ist noch darin, aber bitte "
+                    "neu als PDF/X exportieren, bevor sie in die Druckerei geht."))
         if coloured:
-            msg += "\n⚠  " + tr("Nicht nur Schwarz auf Seite {p0}: Dort ist noch eine Farbe "
-                                "übrig, die nicht umgewandelt werden konnte.").format(
-                                    p0=_positions_to_str(coloured))
+            warn(tr("Nicht nur Schwarz auf Seite {p0}: Dort ist noch eine Farbe "
+                    "übrig, die nicht umgewandelt werden konnte.").format(
+                        p0=_positions_to_str([i + 1 for i in coloured])), coloured)
         if faded:
-            msg += "\n⚠  " + tr("Schwarzer Text auf Seite {p0} ist nicht mehr ganz schwarz. "
-                                "Bitte vor dem Druck ansehen.").format(
-                                    p0=_positions_to_str(faded))
+            warn(tr("Schwarzer Text auf Seite {p0} ist nicht mehr ganz schwarz. "
+                    "Bitte vor dem Druck ansehen.").format(
+                        p0=_positions_to_str([i + 1 for i in faded])), faded)
         return out, msg
     finally:
         unlink(*repaired.values(), text_tmp, grey_tmp, sub_tmp, black_tmp, made_tmp,
@@ -1341,10 +1363,11 @@ class GrayscalePanel(BasePanel):
         sel = set(pages_to_convert)
         text, overprint = self._text_key()
         photos = self.photos.value() / self.photos.maximum()
+        notes = []
         # Vector-preserving conversion runs off the UI thread.
         self.run_async(
-            lambda report: _grey_vector(gs, src, out, sel, n_pages, report, text=text,
-                                        overprint=overprint, photos=photos),
+            lambda report: (*_grey_vector(gs, src, out, sel, n_pages, report, text=text,
+                                          overprint=overprint, photos=photos, notes=notes), notes),
             on_done=self._grey_done,
             busy_label="Graustufen …",
             source_paths=(src,),
@@ -1359,10 +1382,10 @@ class GrayscalePanel(BasePanel):
             self.log.log(self._result_said[1])
 
     def _grey_done(self, result):
-        out_path, msg = result
+        out_path, msg, *notes = result
         self.log.log(msg)
         self._result_said = out_path, msg
-        self.open_result(out_path, "Graustufen")
+        self.open_result(out_path, "Graustufen", *notes)
 
 
 def _already_grey_pages(src, n, report):

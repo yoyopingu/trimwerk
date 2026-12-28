@@ -240,7 +240,11 @@ class SinglePageView(GuideHost, QWidget):
         page_wrap.addWidget(self._hbar, 1, 0)
         page_wrap.setRowStretch(0, 1)
         page_wrap.setColumnStretch(0, 1)
-        main.addLayout(page_wrap, 1)
+        # The tab puts what is to be said about its document above the page.
+        self.above_page = QVBoxLayout()
+        self.above_page.setSpacing(0)
+        self.above_page.addLayout(page_wrap, 1)
+        main.addLayout(self.above_page, 1)
         main.addWidget(BookmarkColumn())
         main.addWidget(self._navigation)
         self._num_lbl = self._navigation.page

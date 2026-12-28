@@ -997,9 +997,12 @@ class PageViewerPanel(QWidget):
         except Exception:
             logging.debug("could not record the last opened file", exc_info=True)
 
-    def _open_tool_result(self, path, title):
+    def _open_tool_result(self, path, title, notes=None):
         # A request is not an opened result until PdfTab has accepted it.
-        if self._open_result_tab(path, title) is not None:
+        tab = self._open_result_tab(path, title)
+        if tab is not None:
+            if notes:
+                tab.say_about_result(notes)
             AppState.get().status_message.emit(
                 tr('Ergebnis geöffnet: {p0}').format(p0=title))
 

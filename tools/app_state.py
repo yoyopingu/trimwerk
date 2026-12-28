@@ -29,7 +29,8 @@ def theme_color(key: str) -> str:
 class AppState(QObject):
     # Signals
     pdf_changed         = pyqtSignal(str)          # neue PDF geöffnet
-    result_ready        = pyqtSignal(str, str)      # (pfad, tab_titel) — öffne in neuem Tab
+    # (pfad, tab_titel, notes) — öffne in neuem Tab. `notes` or None: ResultStrip
+    result_ready        = pyqtSignal(str, str, object)
     status_message      = pyqtSignal(str)           # Statuszeile aktualisieren
     current_page_changed = pyqtSignal(int)          # aktuell angezeigte Seite gewechselt (0-basiert)
     preview_overlay_changed = pyqtSignal(object)    # tool preview drawn over the current page
@@ -99,12 +100,12 @@ class AppState(QObject):
     def open_pdf(self, path: str):
         self.current_pdf = path
 
-    def open_result(self, path: str, title: str = ""):
+    def open_result(self, path: str, title: str = "", notes=None):
         """Signal an den Viewer: öffne dieses Ergebnis in einem neuen Tab."""
         if not title:
             import os
             title = os.path.basename(path)
-        self.result_ready.emit(path, title)
+        self.result_ready.emit(path, title, notes)
 
     def has_pdf(self) -> bool:
         import os

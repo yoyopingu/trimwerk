@@ -1206,6 +1206,20 @@ _EN: dict[str, str] = {
     "Graustufenseiten": "Grayscale pages",
     "keine": "none",
     "schon grau": "already grey",
+    "Seiten {p0} blieben farbig: Beim Umwandeln wären sie beschädigt worden.":
+        "Pages {p0} stayed in colour: converting would have damaged them.",
+    "Seite {p0} blieb farbig: Beim Umwandeln wäre sie beschädigt worden.":
+        "Page {p0} stayed in colour: converting would have damaged it.",
+    "Keine Seite wurde geändert.":
+        "No page was changed.",
+    "Auf {p0} Farbseiten wurde nur der Text geändert.":
+        "On {p0} colour pages only the text was changed.",
+    "Auf 1 Farbseite wurde nur der Text geändert.":
+        "On 1 colour page only the text was changed.",
+    "{p0} Seiten sind jetzt grau.":
+        "{p0} pages are grey now.",
+    "1 Seite ist jetzt grau.":
+        "1 page is grey now.",
     "{p0} %": "{p0}%",
     "Schwarzer Text kann hier aus mehreren Farben gemischt sein.":
         "Black text may be mixed from several colours here.",

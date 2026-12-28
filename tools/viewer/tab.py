@@ -21,6 +21,7 @@ from tools.viewer.bookmarks import BookmarkColumn
 from tools.viewer.navigation import GridNavigation
 from tools.viewer.page_grid import PageGrid
 from tools.viewer.scrollbar import use_slim_scrollbars
+from tools.viewer.result_strip import ResultStrip
 from tools.viewer.single_page import SinglePageView
 from tools.viewer.tab_base import PdfTabBase
 from tools.preview_status import PreviewStatusBar
@@ -61,6 +62,8 @@ class PdfTab(PdfTabBase):
         self.single = SinglePageView()
         self.single.page_changed.connect(self._on_page_changed)
         self._stack.addWidget(self.single)
+        self._result_strip = ResultStrip(self._show_uid)
+        self.single.above_page.insertWidget(0, self._result_strip)
         self._manage_widget = None
         self._manage_panel  = None
         self._manage_view   = None
@@ -121,6 +124,22 @@ class PdfTab(PdfTabBase):
             # Slide the pre-render window to keep pages ahead warm
             QTimer.singleShot(200, self.single._prerender_all)
 
+    def say_about_result(self, notes):
+        """`notes` are (text, positions of pages). Positions become the pages
+        themselves, which may be moved before anybody clicks."""
+        self._result_strip.say([(text, [self.model.order[i] for i in pages])
+                                for text, pages in notes])
+
+    def _show_uid(self, uid):
+        if uid not in self.model.order:
+            return False
+        position = self.model.order.index(uid)
+        if self.in_manage_mode():
+            self._manage_panel.grid.scroll_to(position)
+        else:
+            self.single.show_place(position)
+        return True
+
     def _build_manage_once(self):
         """Create PageGrid + ManagePanel once and cache them for the lifetime of the tab."""
         if self._manage_panel is not None:
@@ -143,7 +162,10 @@ class PdfTab(PdfTabBase):
         beside = QGridLayout()
         beside.setContentsMargins(0, 0, 0, 0)
         beside.setSpacing(0)
-        beside.addWidget(grid_scroll, 0, 0)
+        self._above_grid = QVBoxLayout()
+        self._above_grid.setSpacing(0)
+        self._above_grid.addWidget(grid_scroll, 1)
+        beside.addLayout(self._above_grid, 0, 0)
         self._manage_navigation = GridNavigation(grid_scroll, grid)
         beside.addWidget(BookmarkColumn(), 0, 1)
         beside.addWidget(self._manage_navigation, 0, 2)
@@ -176,6 +198,7 @@ class PdfTab(PdfTabBase):
         self._build_manage_once()
         self._on_manage_exit = on_exit
         self.single.set_manager_active(True)
+        self._above_grid.insertWidget(0, self._result_strip)
         self._stack.setCurrentWidget(self._manage_view)
         AppState.get().history_changed.emit()
         self._update_manage_status()
@@ -204,6 +227,7 @@ class PdfTab(PdfTabBase):
 
     def _leave_manage_view(self):
         self.single.set_manager_active(False)
+        self.single.above_page.insertWidget(0, self._result_strip)
         self._stack.setCurrentWidget(self.single)
         AppState.get().history_changed.emit()
         self._manage_status.hide()

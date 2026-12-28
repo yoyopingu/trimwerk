@@ -746,7 +746,7 @@ def test_greyscale_vector():
         p._page_data = [(0.0, 0.0)]*3; p._manual_sel = set(sel)
         p._grey_pages = set(); p._manual_skip = set(); p._already_grey = set()
         out = os.path.join(_TMP, "grey.pdf"); p.save_pdf = lambda *a, **k: out
-        cap = {}; p.open_result = lambda path, t="": cap.update(p=path); _sync_async(p)
+        cap = {}; p.open_result = lambda path, *_: cap.update(p=path); _sync_async(p)
         p._run_action(); return cap["p"]
     out = convert({0, 1, 2})
     r = PdfReader(out)
@@ -1219,7 +1219,7 @@ def test_running_greyscale_without_scanning_first_still_works():
     out = os.path.join(_TMP, "grey_unscanned.pdf")
     p.save_pdf = lambda *a, **k: out
     opened = []
-    p.open_result = lambda path, t="": opened.append(path)
+    p.open_result = lambda path, *_: opened.append(path)
 
     assert not p._page_data, "the fixture is meant to start unscanned"
     p._run_action()

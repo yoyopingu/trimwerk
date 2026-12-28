@@ -371,8 +371,9 @@ Four layers, and imports only ever point downwards.
 `tab`, `panel`, `options_column` (shared by the page manager and the sort view),
 `navigation` (the column at the right edge), `search`, `links`, `bookmarks` (with
 `bookmark_presenter`), `rulers`, `shortcuts`, `text_frame` and `text_group` (the
-pen mode's text), `cutting` (with `cut_column` and `cut_frame`: trimming edges)
-and `waiting` (the tab of a document that cannot be shown yet, or not at all).
+pen mode's text), `cutting` (with `cut_column` and `cut_frame`: trimming edges),
+`waiting` (the tab of a document that cannot be shown yet, or not at all)
+and `result_strip` (what a tool has to say about its result, above the pages).
 
 **`tools/printing/` — putting it on paper.** `dialog` decides what to print, on
 what, and how; `panes` holds its controls; `printers` asks the system which

@@ -239,6 +239,10 @@ input[type=range]{width:100%;accent-color:var(--acc);margin:0}
 
 #stage{grid-area:stage;display:flex;flex-direction:column;position:relative;background:var(--canvas)}
 #view{flex:1;min-height:0;overflow:auto hidden;position:relative}
+/* what a conversion has to say about its result, above the pages of its tab */
+#said{flex:none;max-height:40%;overflow:auto;padding:6px 10px 6px 18px;background:var(--panel);border-bottom:1px solid var(--edge);color:var(--ink);line-height:1.4}#said[hidden]{display:none}
+#said div{display:flex;align-items:center;gap:10px;min-height:30px}#said svg.i{flex:none;width:17px;height:17px;color:var(--info)}#said .ok{color:inherit}#said .ok>svg.i{color:var(--ok)}#said .ib{width:28px;height:28px;margin-left:auto}#said .ib svg.i{width:14px;height:14px;color:inherit}
+#said button:not(.ib){flex:none;height:24px;padding:0 4px;color:var(--acc)}#said button:not(.ib):hover{text-decoration:underline}
 /* one scrollbar for the whole document, in the same place in every view */
 #track{grid-area:track;width:14px;position:relative;background:var(--panel);border-left:1px solid var(--edge);touch-action:none}
 #track i{position:absolute;left:3px;width:7px;border-radius:4px;background:var(--low);opacity:.65}#track b{position:absolute;right:20px;transform:translateY(-50%);padding:5px 10px;border-radius:var(--r);background:var(--panel);border:1px solid var(--edge);box-shadow:var(--pop);font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums;z-index:5;pointer-events:none}
@@ -444,7 +448,7 @@ svg.p{display:block;background:#fff}
 <main id="app">
   <header id="title"></header>
   <div id="bar"></div>
-  <div id="body"><aside id="side"></aside><div id="brand"><svg viewBox="0 0 64 64"><rect width="64" height="64" rx="13" fill="#e0357f"/><path d="M31 7C24 18 14 26 14 38L47.5 25C43 19 36 13 31 7z" fill="#fcfcfb"/><path d="M18 43.5L51.5 30.5C57 44 48 57 35.5 57C27 57 20 52 18 43.5z" fill="#1d1d1c"/></svg> Trimwerk <small>v0</small></div><section id="stage"><div id="view"></div></section><div id="track" role="scrollbar" aria-orientation="vertical" aria-label="Dokument"><i></i><b hidden></b></div><aside id="bm" aria-label="Lesezeichen" hidden></aside><nav id="rail" aria-label="Werkzeuge, Seite und Zoom"></nav><footer id="status"></footer></div>
+  <div id="body"><aside id="side"></aside><div id="brand"><svg viewBox="0 0 64 64"><rect width="64" height="64" rx="13" fill="#e0357f"/><path d="M31 7C24 18 14 26 14 38L47.5 25C43 19 36 13 31 7z" fill="#fcfcfb"/><path d="M18 43.5L51.5 30.5C57 44 48 57 35.5 57C27 57 20 52 18 43.5z" fill="#1d1d1c"/></svg> Trimwerk <small>v0</small></div><section id="stage"><div id="said" role="status" hidden></div><div id="view"></div></section><div id="track" role="scrollbar" aria-orientation="vertical" aria-label="Dokument"><i></i><b hidden></b></div><aside id="bm" aria-label="Lesezeichen" hidden></aside><nav id="rail" aria-label="Werkzeuge, Seite und Zoom"></nav><footer id="status"></footer></div>
   <div id="veil" hidden></div><div id="set" hidden></div><div id="ask" hidden></div><div id="pop" class="menu" hidden></div><div id="ftip" role="status" hidden></div><div id="toast" role="status" hidden></div>
 </main>
 <script>
@@ -505,7 +509,7 @@ const RT={0:'',90:'translate(297 0) rotate(90)',180:'translate(210 297) rotate(1
    measured on the upright page. win() is that part as the page is turned now. */
 const win=p=>{const[x,y,w,h]=p.crop||[0,0,210,297];return{0:[x,y,w,h],90:[297-y-h,x,h,w],180:[210-x-w,297-y-h,w,h],270:[y,210-x-w,h,w]}[p.rot]};
 const unwin=(p,[x,y,w,h])=>({0:[x,y,w,h],90:[y,297-x-w,h,w],180:[210-x-w,297-y-h,w,h],270:[210-y-h,x,h,w]}[p.rot]);
-const pg=(p,at='',gray,text)=>{TG=!!text;PH=gray?F.photo:0;const fx=gray?'grayscale(1)':LOOK.includes(p.src)?'grayscale(1)'+(p.src==6?' sepia(.22)':''):'';const q=p.rot%180!=0;return `<svg class="p${q?' wide':''}" ${at} preserveAspectRatio="${at||p.crop?'xMidYMid':'none'}" viewBox="${win(p).join(' ')}" ${p.crop?`style="--cw:${Math.min(100,141.4*win(p)[2]/win(p)[3])}%"`:''}>${p.crop?(([x,y,w,h])=>`<svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="${x} ${y} ${w} ${h}">`)(win(p)):''}<g ${fx?`style="filter:${fx}"`:''}><g transform="${RT[p.rot]}"><path fill="#fff" d="M0 0h210v297H0z"/>${p.els?p.els.filter(e=>e.id!=S.ed?.id).map(paint).join(''):p.src<0?'':D[p.src]()}</g></g>${hitsOn(p)}${p.crop?'</svg>':''}</svg>`};
+const pg=(p,at='',gray,text)=>{TG=!!(text||p.tg);PH=p.g?p.ph:gray?F.photo:0;const fx=gray||p.g?'grayscale(1)':LOOK.includes(p.src)?'grayscale(1)'+(p.src==6?' sepia(.22)':''):'';const q=p.rot%180!=0;return `<svg class="p${q?' wide':''}" ${at} preserveAspectRatio="${at||p.crop?'xMidYMid':'none'}" viewBox="${win(p).join(' ')}" ${p.crop?`style="--cw:${Math.min(100,141.4*win(p)[2]/win(p)[3])}%"`:''}>${p.crop?(([x,y,w,h])=>`<svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="${x} ${y} ${w} ${h}">`)(win(p)):''}<g ${fx?`style="filter:${fx}"`:''}><g transform="${RT[p.rot]}"><path fill="#fff" d="M0 0h210v297H0z"/>${p.els?p.els.filter(e=>e.id!=S.ed?.id).map(paint).join(''):p.src<0?'':D[p.src]()}</g></g>${hitsOn(p)}${p.crop?'</svg>':''}</svg>`};
 const blank={src:-1,rot:0};
 
 /* state */
@@ -993,9 +997,9 @@ let shots=0;
 /* Every tab is a document with its own pages, history and place. The one in
    front lives in S, the others wait in DOCS. A tab with S.files is not a
    document but a list of files to sort, then merge or open one by one. */
-const OWN=['name','mode','tool','pages','sel','undo','redo','page','sheet','dirty','report','rep','mem','grey','from','cuts','csame','cundo','credo','gpin','gpage','glay','lback','lfwd','bm','book','zoom','fit','w','files','fsel','flast','st'];
-const fresh=o=>({name:'',mode:'view',tool:null,pages:[],sel:new Set(),undo:[],redo:[],page:0,sheet:0,dirty:false,report:null,rep:false,mem:{},grey:false,from:null,cuts:{},csame:false,cundo:[],credo:[],gpin:[],gpage:{},glay:[],lback:[],lfwd:[],bm:null,book:false,zoom:1,fit:false,w:220,files:null,fsel:new Set(),flast:null,st:null,...o});
-S.name='Stadtgarten_Programm.pdf';S.files=null;S.st=null;S.ask=null;S.job=null;S.fsel=new Set();S.flast=null;
+const OWN=['name','mode','tool','pages','sel','undo','redo','page','sheet','dirty','report','rep','mem','grey','from','cuts','csame','cundo','credo','gpin','gpage','glay','lback','lfwd','bm','book','zoom','fit','w','files','fsel','flast','st','said'];
+const fresh=o=>({name:'',mode:'view',tool:null,pages:[],sel:new Set(),undo:[],redo:[],page:0,sheet:0,dirty:false,report:null,rep:false,mem:{},grey:false,from:null,cuts:{},csame:false,cundo:[],credo:[],gpin:[],gpage:{},glay:[],lback:[],lfwd:[],bm:null,book:false,zoom:1,fit:false,w:220,files:null,fsel:new Set(),flast:null,st:null,said:null,...o});
+S.name='Stadtgarten_Programm.pdf';S.files=null;S.st=null;S.said=null;S.ask=null;S.job=null;S.fsel=new Set();S.flast=null;
 const DOCS=[{},fresh({name:'Visitenkarten_Bogen.pdf',pages:[7,8].map(i=>mk(i))})];
 const park=()=>{commit();if(S.halt){S.halt();toast('Umwandeln abgebrochen')}quiet();if(S.mode=='start')return;S.mem[key()]={zoom:S.zoom,w:S.w,fit:S.fit,top:$('#view').scrollTop,left:$('#view').scrollLeft};if(DOCS[S.tab])DOCS[S.tab]=Object.fromEntries(OWN.map(k=>[k,S[k]]))};
 const front=i=>{S.tab=i;Object.assign(S,DOCS[i]);S.es=[];S.ep=-1;S.on='';all();const m=S.mem[key()];$('#view').scrollTo(m?.left||0,m?.top||0);pos()};
@@ -1104,6 +1108,8 @@ const SIT={
  bad:['Beschädigte Datei',()=>addState('Flyer_Sommerfest.pdf',{k:'bad'})],
  gone:['Datei nicht mehr da',()=>addState('Speisekarte.pdf',{k:'gone'})],
  conv:['Umwandeln schlägt bei einer Datei fehl',()=>{openFiles();const f={name:'Flyer_alt.docx',kind:'Word',kb:12,src:[1],day:0,id:++fid,broken:1};S.files=[...S.files.filter(f=>!f.broken).slice(0,2),f,...S.files.filter(f=>!f.broken).slice(2)];S.fsel=new Set();all();FA.merge()}],
+ grey:['In Graustufen umgewandelt, mit Hinweisen',()=>{S.mode='manage';S.grey=true;F.gtext='Schwarzen Text rein schwarz';greyResult([2],[['Seite 3 blieb farbig: Beim Umwandeln wäre sie beschädigt worden.',2],['Die digitale Unterschrift gilt für die neue Datei nicht mehr.']])}],
+ greyok:['In Graustufen umgewandelt, ohne Hinweise',()=>{S.mode='manage';S.grey=true;greyResult()}],
  print:['Drucken',()=>{A.print();F.printer='Farbdrucker Theke';print();sendJob()}],
  nodrv:['Druckertreiber antwortet nicht (Windows)',()=>{S.os='win';F.printer='Großformat Keller';S.silent=true;A.print()}],
  noprint:['Drucker antwortet nicht',()=>{A.print();F.printer='Farbdrucker Theke';print();S.fail='print';sendJob()}],
@@ -1211,7 +1217,7 @@ function side(){
 /* Greyscale. Trimwerk finds the pages that look grey; F['g'+id] is what was
    decided by hand (1 grey, 0 colour) and always wins. A page that is saved in
    grey already is left alone. */
-const isGrey=p=>p.src<0||p.src==10;
+const isGrey=p=>p.src<0||p.src==10||!!p.g;
 const share=p=>p.src==6?(F.tolShare<12?40:0):SHARE[p.src]*20/F.tolShare;
 const looksGrey=p=>{if(textGrey()&&ONLYTEXT.includes(p.src))return true;const t=F.how=='one'?F.tolOne:F.tolShare,v=p.src==6?(t<12?40:0):SHARE[p.src]*20/t;return F.how=='one'?v==0:v<F.share};
 const byHand=p=>isGrey(p)?undefined:F['g'+p.id];
@@ -1273,7 +1279,18 @@ const fitW=()=>$('#view').clientWidth-52-(ruled()?20:0);
 const two=(l,r,at0='')=>`<svg class="sheet" ${at0} viewBox="0 0 420 297">${pg({...at(l),rot:0},'x="0" y="0" width="210" height="297"')}${pg({...at(r),rot:0},'x="210" y="0" width="210" height="297"')}<path d="M210 0v297" stroke="#888" stroke-width=".6" stroke-dasharray="4 3"/></svg>`;
 let geo=null;
 const MINW=84;
+/* The result opens in a tab of its own, and the column that converted it is gone
+   from sight. So what it has to say stands above the pages of the result. With a
+   warning it stays until it is closed; without one it goes by itself. */
+const said=()=>{const d=$('#said'),m=!empty()&&!S.st&&['view','manage'].includes(S.mode)?S.said:null;d.hidden=!m;
+ d.innerHTML=m?`<div class="ok">${ic('tick')}<span>${m.t}</span>${btn('unsay','x','Meldung schließen')}</div>`+m.warn.map(([t,n])=>`<div>${ic('warn')}<span>${t}</span>${n==null?'':`<button data-a="saidgo:${n}">Zeigen</button>`}</div>`).join(''):''};
+const greyResult=(stay=[],warn=[])=>{const turn=(p,i)=>!stay.includes(i),n=S.pages.filter((p,i)=>goesGrey(p)&&turn(p,i)).length,x=S.pages.filter(textTurns).length;
+ const t=[n?`${n} ${n==1?'Seite ist':'Seiten sind'} jetzt grau.`:'',x?`Auf ${x} ${x==1?'Farbseite':'Farbseiten'} wurde nur der Text geändert.`:''].filter(Boolean).join(' ');
+ const m={t,warn},pages=S.pages.map((p,i)=>({...p,id:++uid,...(goesGrey(p)&&turn(p,i)?{g:1,ph:F.photo}:textTurns(p)&&textGrey()?{tg:1}:{})}));
+ S.orig=false;addDocs([{name:'Graustufen',pages,said:m}]);
+ if(!warn.length)setTimeout(()=>{DOCS.forEach((_,i)=>{const d=docAt(i);if(d.said==m)d.said=null});stage()},8000)};
 function stage(){
+ said();
  /* another page or another tool: an open text is applied, nothing stays picked */
  const here=editing()&&!empty()?at(S.page).id:0;if(here!=S.ep){const c=commit();S.ep=here;S.es=[];S.adding=null;S.crop=false;if(c)chrome();if(here)side()}
  if(!here&&!cutting())$('#view').style.cursor='';
@@ -1498,7 +1515,7 @@ const A={
  /* each further click goes to the next page of the note */
  greynote:k=>{const l=S.pages.map((p,i)=>i).filter(i=>(k=='lost'?losesColour:isPale)(S.pages[i]));S.gn=l.find(i=>i>(S.gk==k?S.gn:-1))??l[0];S.gk=k;moveTo(cards()[S.gn])},
  greyreset:()=>{S.pages.forEach(p=>setGrey(p));S.from=null;side();stage();status()},
- convert:()=>{const n=S.pages.filter(p=>goesGrey(p)||textTurns(p)).length;toast(`${n} ${n==1?'Seite':'Seiten'} umgewandelt, Ergebnis in neuem Tab (Beispiel)`)},
+ convert:()=>greyResult(),unsay:()=>{S.said=null;stage()},saidgo:i=>{if(S.mode=='view')goPage(+i);else moveTo(cards()[i])},
  /* click: grey, Ctrl: colour, the same again: automatic. Shift: first and last page of a range */
  greyclick:(id,e)=>{const v=e.ctrlKey||e.metaKey?0:1,i=S.pages.findIndex(p=>p.id==id),p=S.pages[i];
   if(!e.shiftKey){S.from=null;if(isGrey(p))toast(`Seite ${i+1} ist schon grau`);setGrey(p,byHand(p)===v?null:v)}

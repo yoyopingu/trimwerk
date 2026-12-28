@@ -718,9 +718,10 @@ class BasePanel(QWidget):
         # on the real file (an encrypted one can't be copied page by page).
         return ensure_view_snapshot(path)
 
-    def open_result(self, path: str, title: str = ""):
-        """Öffnet ein Ergebnis in einem neuen Tab."""
-        AppState.get().open_result(path, title)
+    def open_result(self, path: str, title: str = "", notes=None):
+        """Öffnet ein Ergebnis in einem neuen Tab. `notes` stehen dort über den
+        Seiten, see tools/viewer/result_strip.py."""
+        AppState.get().open_result(path, title, notes)
 
     def _safe_run(self):
         self.log.clear_log()

@@ -471,9 +471,12 @@ def test_a_document_with_grey_and_colour_pages_is_put_together():
     page = _RED_BOX + " .1 .1 .1 rg " + _TEXT
     source = _file("mixed.pdf", page, page, page)
     out = source[:-4] + "_done.pdf"
-    _path, message = _grey_vector(_ghostscript(), source, out, {1}, 3, null_progress(),
+    notes = []
+    _path, message = _grey_vector(_ghostscript(), source, out, {1}, 3, null_progress(), notes=notes,
                                   text="black")
     assert "1-3" not in message and "1, 3" in message, message
+    assert notes == [("1 Seite ist jetzt grau. Auf 2 Farbseiten wurde nur der Text geändert.",
+                      ())], notes
     with pikepdf.open(out) as pdf:
         assert [prints_black_only(page) for page in pdf.pages] == [False, True, False]
     assert b"0 0 0 1 k" in _content(out, 0) and b"0 0 0 1 k" in _content(out, 2)
