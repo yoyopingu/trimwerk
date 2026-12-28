@@ -8,7 +8,7 @@ import pikepdf
 
 from tools.i18n import tr
 from tools.pagebox import _display_matrix, _mat_mul, _visible_size, transform_rect
-from tools.pdf_layers import carry_layers
+from tools.pdf_layers import carry_colour, carry_layers
 from tools.panels._cropmarks import (DEFAULT_TRIM_MARK_PATTERN, _crop_mark_segments,
                                    _crop_mark_stream, _mark_clear, _trim_mark_segments)
 from tools.panels._imposition import (_slot_placement, _flatten_annots,
@@ -144,6 +144,14 @@ class NUpLayout:
     mode: str
     page_marks: bool
     mark_pattern: str
+
+    def back(self):
+        """The same sheet seen from behind, turned over its long edge: what is
+        20 mm from the left on the front is 20 mm from the right here."""
+        width, height, top, bottom, left, right, *rest = self.params
+        return replace(self, params=(width, height, top, bottom, right, left, *rest),
+                       sheet_marks=tuple((width - x0, y0, width - x1, y1)
+                                         for x0, y0, x1, y1 in self.sheet_marks))
 
     @property
     def slots(self):
@@ -319,7 +327,8 @@ def write_nup(src, out, pages, representative, settings, report):
                                      dir=os.path.dirname(os.path.abspath(out))) as temp:
         staged = os.path.join(temp, "layout.pdf")
         _, summary = _build_nup(src, staged, positions, layout.params, cells, report,
-                                layout=layout, sources=sources)
+                                layout=layout, sources=sources,
+                                duplex=settings.order == 3)
         report.check()
         # Measurement and imposition open the file separately. A replacement
         # between them could apply one document's boxes to another's artwork.
@@ -331,7 +340,7 @@ def write_nup(src, out, pages, representative, settings, report):
 
 def _build_nup(src, out, src_pages, params, n_slot, report, crop_marks=False,
                fixed_scale=None, border=False, layout=None, sources=None,
-               sheet_progress=None):
+               sheet_progress=None, duplex=False):
     """Build the N-Up PDF on a worker thread (via BasePanel.run_async).
 
     Each source page becomes a Form XObject that is scaled to fit its slot,
@@ -346,8 +355,9 @@ def _build_nup(src, out, src_pages, params, n_slot, report, crop_marks=False,
     with pikepdf.open(src) as src_doc, pikepdf.new() as out_doc:
         summary = _write_nup_sheets(src_doc, out_doc, src_pages, params, n_slot, report,
                                     crop_marks, fixed_scale, border, layout, sources,
-                                    sheet_progress)
+                                    sheet_progress, duplex)
         carry_layers(src_doc, out_doc)
+        carry_colour(src_doc, out_doc)
         report(tr("Schreibe Datei …"))
         report.check()
         out_doc.save(out)
@@ -356,11 +366,12 @@ def _build_nup(src, out, src_pages, params, n_slot, report, crop_marks=False,
 
 def _write_nup_sheets(src_doc, out_doc, src_pages, params, n_slot, report,
                       crop_marks, fixed_scale, border, layout, sources,
-                      sheet_progress=None):
+                      sheet_progress=None, duplex=False):
     (out_w, out_h, mt, mb, ml, mr, gh, gv, slot_w, slot_h, cols, rows) = params
     report.check()
     _flatten_annots(src_doc)
     rects = _nup_slot_rects(params, n_slot)
+    faces = ((layout, rects), (layout.back(), layout.back().slots)) if duplex else ()
 
     # One Form XObject per used source page, built once and reused across
     # slots and sheets — see form_factory's docstring for what it pins down.
@@ -371,6 +382,8 @@ def _write_nup_sheets(src_doc, out_doc, src_pages, params, n_slot, report,
     n_sheets = math.ceil(len(src_pages) / n_slot)
     placed   = 0
     for sheet_i in range(n_sheets):
+        if faces:
+            layout, rects = faces[sheet_i % 2]
         report.check()
         report(f"{tr('Blatt')} {sheet_i+1} / {n_sheets} …")
         if sheet_progress is not None:
@@ -420,7 +433,7 @@ def _write_nup_sheets(src_doc, out_doc, src_pages, params, n_slot, report,
             if border:
                 x0, y0, x1, y1 = rects[slot_i]
                 sheet.contents_add(out_doc.make_stream(
-                    (f"q 0 0 0 RG 0.4 w {x0:.2f} {y0:.2f} "
+                    (f"q 0 0 0 1 K 0.4 w {x0:.2f} {y0:.2f} "
                      f"{x1 - x0:.2f} {y1 - y0:.2f} re S Q\n").encode("latin-1")))
             placed += 1
         marks = layout.marks(pieces) if layout is not None else _crop_mark_segments(mark_rects)

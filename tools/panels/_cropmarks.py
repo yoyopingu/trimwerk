@@ -171,7 +171,9 @@ def _crop_marks_content_stream(rects, length=7.0, gap=2.0):
 
 
 def _crop_mark_stream(segments):
-    ops = ["q", "0 0 0 RG", "0.5 w"]
+    # Pure black ink. RGB black can come out of a printer as a mix of all four
+    # toners, and then a black-and-white sheet is counted as a colour one.
+    ops = ["q", "0 0 0 1 K", "0.5 w"]
     for (a, b, c, d) in segments:
         ops.append(f"{a:.2f} {b:.2f} m {c:.2f} {d:.2f} l S")
     ops.append("Q")

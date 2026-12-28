@@ -38,6 +38,15 @@ def carry_layers(source, target):
         known if known.is_indirect else source.make_indirect(known))
 
 
+def carry_colour(source, target):
+    """Bring along for which printing condition the colours of `source` were made."""
+    intents = source.Root.get("/OutputIntents")
+    if isinstance(intents, Array) and len(intents):
+        target.Root.OutputIntents = Array([
+            target.copy_foreign(item if item.is_indirect else source.make_indirect(item))
+            for item in intents if isinstance(item, Dictionary)])
+
+
 def join_layers(document):
     """Let the numbered layers in `document` be its own again."""
     own = _layers(document)

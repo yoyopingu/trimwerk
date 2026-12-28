@@ -252,7 +252,7 @@ def _build_impose_staged(src, out, sheets, sheet_w, sheet_h, fit, report, summar
                          sheet_progress=None):
     from pikepdf import Pdf, Page, Stream, Name
     from tools.i18n import tr
-    from tools.pdf_layers import carry_layers
+    from tools.pdf_layers import carry_colour, carry_layers
     src_doc = Pdf.open(src)
     out_doc = None
     try:
@@ -293,6 +293,7 @@ def _build_impose_staged(src, out, sheets, sheet_w, sheet_h, fit, report, summar
         if check is not None:
             check()
         carry_layers(src_doc, out_doc)
+        carry_colour(src_doc, out_doc)
         out_doc.save(out)
         return out, summary(placed, len(sheets))
     finally:

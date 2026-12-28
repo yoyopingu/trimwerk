@@ -86,7 +86,7 @@ def _inward_cut_marks(paper_w, paper_h, length=10.0, inset=6.0):
     poster tile is the paper edge — those strokes would land off the sheet.
     Acrobat draws the ticks on the tile so they survive the cut.
     """
-    ops = ["q", "0 0 0 RG", "0.5 w"]
+    ops = ["q", "0 0 0 1 K", "0.5 w"]
     for x, y, dx, dy, lx, ly in cut_mark_geometry(
             paper_w, paper_h, length=length, inset=inset):
         pdf_y = paper_h - y

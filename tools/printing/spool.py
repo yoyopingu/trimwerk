@@ -866,6 +866,7 @@ def _transform_pages(src_path, dest_path, place, *, pages, page_progress, progre
         if not pdf.pages:
             raise RuntimeError(tr("Re-centre: keine Seiten."))
         stage = "Seitenlayout wird angewendet…"
+        moved = {}
         for i, page in enumerate(pdf.pages):
             _check_progress(progress)
             page_update(page_progress, "layout", pages, i, stage)
@@ -873,7 +874,7 @@ def _transform_pages(src_path, dest_path, place, *, pages, page_progress, progre
             matrix, sheet_w, sheet_h = place(*_visible_size(page))
             display = _display_matrix(box, _inherited_rotate(page))
             apply_visible_transform(page, pdf, _mat_mul(display, matrix), box,
-                                    sheet_w, sheet_h)
+                                    sheet_w, sheet_h, moved)
             page_update(page_progress, "layout", pages, i, stage, 1)
         _check_progress(progress)
         pdf.save(dest_path)

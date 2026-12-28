@@ -1222,6 +1222,8 @@ class CropResizePanel(BasePanel):
                 return self._pending_nup_grid(avail_w, avail_h, settings, sources)
             self.nup.set_size(*stock)
             layout = settings.layout(*stock, problems)
+            if settings.order == 3 and self._sheet_index % 2:
+                layout = layout.back()
             pieces = []
             for source, slot in zip(sources, layout.slots):
                 if source is None:

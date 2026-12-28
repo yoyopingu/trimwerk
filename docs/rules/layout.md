@@ -93,6 +93,15 @@ scroll track and keys in `window-and-viewer.md`.
   The whole-sheet option marks the grid's perimeter in the stock margins.
   Blank slots have no piece marks. Corner ticks shorten in narrow gutters.
   Marks stay clear of neighbouring artwork and remain inside the physical sheet.
+- Never put a `cm` in front of a page's content without moving its patterns too:
+  gradients and tiles are placed on the page, not by the `cm`
+  (`pagebox.apply_visible_transform()` does both). Links and empty fields stay on
+  the page and follow it (`_move_annotations()`); only what would leave a mark on
+  paper and has no appearance is refused (`_draws_something()`).
+- The back of a double-sided sheet has its left and right margins swapped
+  (`NUpLayout.back()`), or unequal margins put it beside its front.
+- Marks are pure black ink (`0 0 0 1 K`), never RGB black, which a printer may
+  count as a colour page. N-Up and booklets keep the output intent (`carry_colour()`).
 - N-Up's single-sided cut-and-stack source mode puts consecutive page runs
   into slot piles in reading order (left to right, then top to bottom).
   Double-sided mode emits front/back sheet sides, pairs consecutive source

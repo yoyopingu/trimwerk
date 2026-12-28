@@ -477,6 +477,68 @@ class PagePreparation:
         return (width, height), edges, press
 
 
+def _draws_something(annot):
+    """Whether an annotation without an appearance leaves a mark on paper.
+
+    Links and empty form fields do not. Refusing a page for them turned away
+    ordinary letters: many programs give every link the print flag.
+    """
+    kind = str(annot.get("/Subtype", ""))
+    if kind in ("/Popup", "/Link"):
+        return False
+    try:
+        left, bottom, right, top = _box_rect(annot["/Rect"])
+        if left == right or bottom == top:
+            return False        # an invisible signature
+    except (IndexError, KeyError, TypeError, ValueError):
+        pass
+    if kind != "/Widget":
+        return True
+    looks = annot.get("/MK", {})
+    if any(key in looks for key in ("/BC", "/BG", "/CA")):
+        return True
+    field = annot
+    for _ in range(32):
+        if "/V" in field:
+            return str(field["/V"]) not in ("", "/Off")
+        if "/Parent" not in field:
+            break
+        field = field["/Parent"]
+    return False
+
+
+def _move_annotations(pdf, page, matrix, limit, seen):
+    """What stays clickable follows the drawing: links, empty fields, notes."""
+    kept = []
+    for annot in page.obj.get("/Annots", []):
+        try:
+            rect = _box_rect(annot["/Rect"])
+        except (IndexError, KeyError, TypeError, ValueError):
+            kept.append(annot)
+            continue
+        corners = annot.get("/QuadPoints")
+        key = annot.objgen if annot.is_indirect else None
+        if key in seen:
+            # Copies of a page share their annotations. Each has its own placement.
+            rect, corners = seen[key]
+            annot = pdf.make_indirect(pikepdf.Dictionary(dict(annot.items())))
+        elif key is not None:
+            seen[key] = rect, corners
+        rect = transform_rect(rect, matrix)
+        if annot.get("/Subtype") == "/Link" and _intersection(rect, limit) is None:
+            continue            # its text was cut off
+        annot["/Rect"] = pikepdf.Array(rect)
+        if corners is not None:
+            a, b, c, d, e, f = matrix
+            values = [float(v) for v in corners]
+            annot["/QuadPoints"] = pikepdf.Array(
+                [v for x, y in zip(values[::2], values[1::2])
+                 for v in (a * x + c * y + e, b * x + d * y + f)])
+        kept.append(annot)
+    if "/Annots" in page.obj:
+        page.obj["/Annots"] = pikepdf.Array(kept)
+
+
 def _bake_print_appearances(pdf, selected):
     """Put printable stamps/form values through the same transform as ink.
 
@@ -509,8 +571,7 @@ def _bake_print_appearances(pdf, selected):
             continue
         for annot in page.obj.get("/Annots", []):
             flags = int(annot.get("/F", 0))
-            if (flags & 4 and not flags & (1 | 2)
-                    and annot.get("/Subtype") != pikepdf.Name.Popup):
+            if flags & 4 and not flags & (1 | 2) and _draws_something(annot):
                 raise RuntimeError(tr(
                     "Ausgewählte Stempel oder Markierungen konnten nicht "
                     "für den Druck übernommen werden."))
@@ -537,9 +598,10 @@ def _bake_print_appearances(pdf, selected):
 
 def _mirror_under(pdf, page, form, passes):
     """Draw the reflections of `form` below what is already on the page."""
-    # The form was given the page's own resources. Adding the form to that
-    # same dictionary would make it contain itself, so the page gets a copy.
-    resources = copy(form.get("/Resources", pikepdf.Dictionary()))
+    # The form may share the page's resources. Adding the form to that same
+    # dictionary would make it contain itself, so the page gets a copy. Of its
+    # own, not the form's: the page's patterns have been moved, the form's not.
+    resources = copy(page.obj.get("/Resources") or form.get("/Resources", pikepdf.Dictionary()))
     xobjects = copy(resources.get("/XObject", pikepdf.Dictionary()))
     number = 0
     while f"/Mirror{number}" in xobjects:
@@ -594,6 +656,7 @@ def write_press_boxes(src, out, positions, margins, media_target, crop_target, s
             return 0
         with pikepdf.open(src) as pdf:
             report.check()
+            moved, seen = {}, {}
             if not default_trim_only:
                 _bake_print_appearances(pdf, positions)
             for index, page in enumerate(pdf.pages):
@@ -620,7 +683,8 @@ def write_press_boxes(src, out, positions, margins, media_target, crop_target, s
                 clip = (max(visible[0], source_bleed[0]), max(visible[1], source_bleed[1]),
                         min(visible[2], source_bleed[2]), min(visible[3], source_bleed[3]))
                 clip = (clip[0], clip[1], max(clip[0], clip[2]), max(clip[1], clip[3]))
-                apply_visible_transform(page, pdf, matrix, clip, width, height)
+                apply_visible_transform(page, pdf, matrix, clip, width, height, moved)
+                _move_annotations(pdf, page, matrix, bleed, seen)
                 if mirrors:
                     _mirror_under(pdf, page, form, [
                         (_mat_mul(display, reflected), area) for reflected, area in mirrors])

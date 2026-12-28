@@ -532,15 +532,70 @@ def _crop_hides_content(page) -> bool:
     return x0 > mx0 or y0 > my0 or x1 < mx1 or y1 < my1
 
 
-def apply_visible_transform(page, pdf, matrix, clip, width, height):
+def _move_patterns(page, pdf, matrix, moved):
+    """Let gradients and tiles follow the page's drawing through `matrix`.
+
+    A pattern is placed on the page itself, not by the `cm` in front of the text
+    and lines: a scaled page kept its gradients where they had been, beside the
+    shapes they fill. Drawings inside a form carry their patterns with them.
+    `moved` keeps one copy for all pages that share a pattern and a placement.
+    """
+    import pikepdf
+    node = _page_node(page)
+    for _ in range(32):         # the page tree may hand the resources down
+        if "/Resources" in node or "/Parent" not in node:
+            break
+        node = node["/Parent"]
+    resources = node.get("/Resources")
+    patterns = resources.get("/Pattern") if isinstance(resources, pikepdf.Dictionary) else None
+    if not isinstance(patterns, pikepdf.Dictionary) or not len(patterns):
+        return
+    own = pikepdf.Dictionary()
+    for name, pattern in patterns.items():
+        if not isinstance(pattern, (pikepdf.Dictionary, pikepdf.Stream)):
+            own[name] = pattern
+            continue
+        key = (pattern.objgen, *(round(v, 6) for v in matrix)) if pattern.is_indirect else None
+        copied = moved.get(key) if key else None
+        if copied is None:
+            if isinstance(pattern, pikepdf.Stream):
+                copied = pikepdf.Stream(pdf, pattern.read_raw_bytes())
+                for entry, value in pattern.items():
+                    if entry != "/Length":
+                        copied[entry] = value
+            else:
+                copied = pdf.make_indirect(pikepdf.Dictionary(dict(pattern.items())))
+            placed = [float(v) for v in pattern.get("/Matrix", (1, 0, 0, 1, 0, 0))]
+            copied["/Matrix"] = pikepdf.Array(_mat_mul(placed, matrix))
+            if key:
+                moved[key] = copied
+        own[name] = copied
+    # A form without resources of its own uses the page's, but it moves with the
+    # drawing already. It gets the patterns as they were.
+    forms = resources.get("/XObject", {})
+    for name, form in forms.items():
+        if (isinstance(form, pikepdf.Stream) and form.get("/Subtype") == "/Form"
+                and "/Resources" not in form):
+            before = pikepdf.Dictionary(dict(resources.items()))
+            before["/XObject"] = pikepdf.Dictionary(
+                {other: value for other, value in forms.items() if other != name})
+            form["/Resources"] = before
+    changed = pikepdf.Dictionary(dict(resources.items()))
+    changed["/Pattern"] = own
+    page["/Resources"] = changed
+
+
+def apply_visible_transform(page, pdf, matrix, clip, width, height, moved=None):
     """Draw only `clip`, through `matrix`, on a new upright page.
 
     The clip rectangle is in the content's own user space and inside the same
     q/Q as the matrix, so it travels with the drawing. Content Acrobat hid
     outside the CropBox is dropped instead of sliding back onto the new page.
-    /Rotate is cleared because the matrix already applied it.
+    /Rotate is cleared because the matrix already applied it. Pass one dict as
+    `moved` for all pages of a file, see _move_patterns().
     """
     import pikepdf
+    _move_patterns(page, pdf, matrix, {} if moved is None else moved)
     contents = page.get("/Contents")
     if contents is not None:
         if isinstance(contents, pikepdf.Array):
@@ -669,7 +724,7 @@ def materialize_visible(src, dest) -> bool:
     """
     import pikepdf
     with pikepdf.open(src) as pdf:
-        changed = False
+        changed, moved = False, {}
         for page in pdf.pages:
             if not _crop_hides_content(page):
                 continue
@@ -686,7 +741,7 @@ def materialize_visible(src, dest) -> bool:
             box = _visible_box(page)
             apply_visible_transform(
                 page, pdf, _display_matrix(box, _inherited_rotate(page)),
-                box, *_visible_size(page))
+                box, *_visible_size(page), moved)
         if not changed:
             return False
         pdf.save(dest)
