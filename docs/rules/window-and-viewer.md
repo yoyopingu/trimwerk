@@ -72,9 +72,17 @@ Part of the rules in `AGENTS.md`, which apply as well. Paths are from the reposi
   so when the document was changed after the check.
 - `GreyGrid` (`tools/panels/_grey_grid.py`) paints its cards itself. The frame
   says what a page becomes: neutral is grey, petrol is colour, thin was found by
-  Trimwerk, thick was set by hand, dashed is grey in the file already. Shift takes
+  Trimwerk, thick was set by hand, dashed needs no ink but black in the file already
+  (grey, or black ink alone: `prints_black_only()`). Shift takes
   the first and the last page of a range. A page moved with one of the two
   fields gets a mark by hand only where it differs from what Trimwerk found.
+- Ghostscript alone does not make a page grey: it turns K 100 % into 87.5 % grey and
+  keeps spot plates. Every conversion to grey runs `blacken()` before it and
+  `flatten_spots()` after it (`tools/pure_black.py`), Print to PDF as well. Only text
+  is pulled up to full black, from 85 %; a box or an image keeps its shade. Black
+  that faded and colour that stayed do not show when pictures are compared, so
+  `flatten_spots()` reads them from the file and the tool names the pages. An image
+  that mixes black with other inks still goes through the profiles.
 - Every view has a column at its right edge (`tools/viewer/navigation.py`): its
   own tools on top (`add_tool`), page and zoom below. `GridNavigation` serves
   the grids and needs only what `CardGrid` offers. A grid has no percentage and

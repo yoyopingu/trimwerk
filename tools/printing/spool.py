@@ -24,6 +24,7 @@ from tools.printing.content import DOCUMENT, prepare_print_pdf
 from tools.printing.handling import FIT, FIXED, SHRINK, size_orientation, size_scale
 from tools.printing.progress import page_update
 from tools.publish import publish_staged
+from tools.pure_black import blacken, flatten_spots
 
 # The printer's own reader, not CUPS, draws the job: these queues pass the PDF
 # through untouched, so the rewrite Ghostscript produces below is the only file
@@ -984,9 +985,20 @@ def build_print_pdf(pdf_path, model, pages, dest_path, *,
             if gs_bin:
                 report(tr("PDF wird geschrieben…"))
                 normalized = temp("_pdfnorm.pdf")
+                if gray:
+                    # Ghostscript alone would print black as dark grey.
+                    ready = temp("_pdfblack.pdf")
+                    blacken(src, ready, report)
+                    src = ready
                 if _rewrite(gs_bin, src, normalized, kept, page_progress, report,
                             gray=gray):
                     src = normalized
+                    if gray:
+                        src = temp("_pdfgrey.pdf")
+                        coloured, faded = flatten_spots(normalized, src, ready, report)
+                        if coloured or faded:
+                            logging.warning("grey PDF: colour left on pages %s, black faded on %s",
+                                            [kept[i] + 1 for i in coloured], [kept[i] + 1 for i in faded])
                 elif gray:
                     raise RuntimeError(tr(
                         "Ghostscript (gs) konnte das Graustufen-PDF nicht erstellen."))

@@ -58,6 +58,8 @@ No past work has been promoted to a complete review without evidence.
 - [x] `tools/pdf_text.py` — 2026-12-25; see text editing, plugins and preflight pass in progress record.
 - [x] `tools/plugin_manager.py` — 2026-12-25; see text editing, plugins and preflight pass in progress record.
 - [x] `tools/preview_status.py` — 2026-12-24; see shared preview and numbering pass in progress record.
+- [ ] `tools/pdf_function.py` — new on 2026-12-28, for the greyscale conversion.
+- [ ] `tools/pure_black.py` — new on 2026-12-28, for the greyscale conversion.
 - [x] `tools/publish.py` — 2026-12-25, new; see print dialog and spooler pass in progress record.
 - [x] `tools/scrollbar.py` — 2026-12-25; see viewer controls pass in progress record.
 - [x] `tools/source_lifetime.py` — 2026-12-25; see colour and ownership pass in progress record.

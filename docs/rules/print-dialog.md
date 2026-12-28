@@ -27,7 +27,8 @@ The live dialog has moved on purpose. Do not revert these to match the HTML:
 - No Farbraum dropdown. Kommentare & Formulare sits in the sheet-options
   footer. Graustufen on a real printer is a CUPS option; the spooled file
   keeps its colour so the job can be re-routed. Print to PDF is the
-  exception: gray is baked into the file, because the file is the output.
+  exception: gray is baked into the file, because the file is the output, with
+  `blacken()` and `flatten_spots()` around Ghostscript (`tools/pure_black.py`).
 - **Feste Größe** percent is not in `prefs.REMEMBERED`. `PrintDialog.done`
   sets it back to 100. Do not restore it from saved settings.
 - **In PDF drucken** (`PDF_PRINTER` in `printers.py`) is not a queue. It is

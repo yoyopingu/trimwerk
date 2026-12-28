@@ -1056,6 +1056,10 @@ _EN: dict[str, str] = {
     "{p0} Seite(n) einzeln nachkonvertiert.": "{p0} page(s) re-converted individually.",
     "ACHTUNG: {p0} Seite(n) wurden bei der Konvertierung beschädigt und blieben deshalb unverändert farbig: {p1}":
         "WARNING: {p0} page(s) were damaged by the conversion and were therefore left unchanged, in colour: {p1}",
+    "Nicht nur Schwarz auf Seite {p0}: Dort ist noch eine Farbe übrig, die nicht umgewandelt werden konnte.":
+        "Not only black on page {p0}: a colour is left there that could not be converted.",
+    "Schwarzer Text auf Seite {p0} ist nicht mehr ganz schwarz. Bitte vor dem Druck ansehen.":
+        "Black text on page {p0} is no longer fully black. Please check it before printing.",
     "Ghostscript hat nach 15 Minuten nicht geantwortet und wurde abgebrochen. Die PDF ist vermutlich beschädigt oder sehr groß.":
         "Ghostscript did not respond within 15 minutes and was aborted. The PDF is probably damaged or very large.",
     "OCR hat keine Ausgabedatei erzeugt.": "OCR produced no output file.",

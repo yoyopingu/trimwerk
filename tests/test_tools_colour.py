@@ -330,6 +330,7 @@ def test_greyscale_cancelled_retry_cleans_temporary_files():
     from tools.panels.grayscale import _grey_retry_page
 
     class Report:
+        def check(self): pass
         def run(self, *args, **kwargs): raise Cancelled()
 
     with tempfile.TemporaryDirectory(dir=_TMP) as folder:

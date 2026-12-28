@@ -2,7 +2,7 @@
 Graustufen — turn visually grey pages into real DeviceGray, one page at a
 time, and check each converted page against the original before shipping it.
 """
-import os, subprocess, logging, gc
+import os, subprocess, logging, gc, tempfile
 from tools.document_data import carry_over
 from tools.render.document_cache import PDFIUM_LOCK as _pdfium_lock
 from tools.render.queue import _render_queue
@@ -22,6 +22,7 @@ from tools.ghostscript import (failed, ghostscript_binary, page_range_flags,
 from tools.i18n import tr
 from tools.jobs import Cancelled
 from tools.publish import publish_staged
+from tools.pure_black import blacken, flatten_spots, prints_black_only
 from tools.panels._colour import _colour_histogram, _hist_stats
 from tools.panels._grey_grid import GreyGrid
 from tools.panels._shared import compact_number
@@ -124,13 +125,34 @@ def _grey_cmd(gs_bin, src, dest, first=None, last=None):
             "-o", dest, src]
 
 
+def _grey_file(gs_bin, src, dest, report, timeout):
+    """Convert a small file in one run, with its black kept (tools/pure_black.py).
+
+    Returns what flatten_spots() found, or None when Ghostscript failed. The long
+    run over the whole selection does the same steps itself, because it spreads
+    the middle one over several cores."""
+    ready = made = None
+    try:
+        fd, ready = tempfile.mkstemp(suffix=".pdf"); os.close(fd)
+        fd, made = tempfile.mkstemp(suffix=".pdf"); os.close(fd)
+        blacken(src, ready, report)
+        result = report.run(_grey_cmd(gs_bin, ready, made),
+                            text=True, errors="replace", timeout=timeout)
+        if result.returncode != 0 or not os.path.exists(made) or not os.path.getsize(made):
+            return None
+        return flatten_spots(made, dest, ready, report)
+    finally:
+        unlink(ready, made)
+
+
 def _grey_retry_page(gs_bin, src, index, report):
     """Convert a single page on its own, for pages the full-document run damaged.
 
     Isolating the page drops the surrounding transparency groups and shared
     resources that trip Ghostscript up, so this often succeeds where the whole
-    document did not. Returns a one-page PDF path, or None."""
-    import tempfile, pikepdf
+    document did not. Returns a one-page PDF path and what
+    flatten_spots() found on it, or None."""
+    import pikepdf
     one = grey = None
     keep_grey = False
     try:
@@ -139,9 +161,8 @@ def _grey_retry_page(gs_bin, src, index, report):
         with pikepdf.open(src) as pdf, pikepdf.Pdf.new() as single:
             single.pages.append(pdf.pages[index])
             single.save(one)
-        r = report.run(_grey_cmd(gs_bin, one, grey),
-                       text=True, errors="replace", timeout=300)
-        if r.returncode != 0 or not os.path.getsize(grey):
+        found = _grey_file(gs_bin, one, grey, report, 300)
+        if found is None:
             return None
         with pikepdf.open(grey) as result:
             if len(result.pages) != 1:
@@ -151,7 +172,7 @@ def _grey_retry_page(gs_bin, src, index, report):
         if blacked > BLACKOUT_LIMIT or vanished > BLACKOUT_LIMIT:
             return None
         keep_grey = True
-        return grey
+        return grey, found
     except Cancelled:
         raise
     except Exception:
@@ -168,7 +189,9 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report):
     VECTOR-BASED with Ghostscript (pdfwrite + ColorConversionStrategy=Gray):
     text stays text, vectors stay vectors, every colour space (RGB/CMYK/ICC/
     spot) is mapped to DeviceGray, and images keep full resolution (no
-    downsampling). Pages NOT selected are copied through unchanged. Runs on a
+    downsampling). Black keeps its strength and spot plates go too, which takes
+    a step before and one after Ghostscript: tools/pure_black.py. Pages NOT
+    selected are copied through unchanged. Runs on a
     worker thread (only paths/ints cross the boundary). Returns (out, summary).
 
     Only the *selected* pages are handed to Ghostscript, not the whole
@@ -176,19 +199,21 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report):
     used to spend 15 s in Ghostscript processing all 145; the subset takes
     under 3 s. The unselected pages are copied through unchanged by pikepdf in
     the assembly step — they never go near Ghostscript."""
-    import tempfile, contextlib, pikepdf
+    import contextlib, pikepdf
     report(tr("Ghostscript: Graustufen-Konvertierung …"))
     # Bound before the try: the finally cleans all of them up, and batch_grey
     # used to be left unbound on the paths that never reached the batch retry
     # — which the cleanup covered by catching NameError.
     repaired = {}
-    grey_tmp = sub_tmp = batch_tmp = batch_grey = None
+    grey_tmp = sub_tmp = black_tmp = made_tmp = batch_tmp = batch_grey = None
     try:
         revision = _stat_key(src)
         if revision is None:
             raise ValueError(tr("Eine Quelldatei wurde während der Vorbereitung geändert."))
         fd, grey_tmp = tempfile.mkstemp(suffix=".pdf"); os.close(fd)
         fd, sub_tmp = tempfile.mkstemp(suffix=".pdf"); os.close(fd)
+        fd, black_tmp = tempfile.mkstemp(suffix=".pdf"); os.close(fd)
+        fd, made_tmp = tempfile.mkstemp(suffix=".pdf"); os.close(fd)
         sel = sorted(selected)
         # Extract only the pages that need conversion. On a heavy 150-page
         # document where half the pages are colour (and stay colour), this
@@ -222,11 +247,12 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report):
                     raise ValueError(tr("Eine Quelldatei wurde während der Vorbereitung geändert."))
                 sub.pages.append(pdf.pages[i])
             sub.save(sub_tmp)
+        blacken(sub_tmp, black_tmp, report)
 
         # The subset goes through in several concurrent runs where it is long
         # enough to be worth it. Ghostscript is single-threaded per document,
         # so the pages of one book were converted one core at a time no matter
-        # how many the machine had; the ranges here are of sub_tmp, which is
+        # how many the machine had; the ranges here are of black_tmp, which is
         # already only the pages that need converting.
         try:
             # errors="replace": Ghostscript writes its diagnostics in the system
@@ -234,16 +260,20 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report):
             # here — burying the actual failure under a decoding error.
             r = failed(run_chunked(
                 report,
-                lambda dest, first, last: _grey_cmd(gs_bin, sub_tmp, dest, first, last),
-                grey_tmp, len(sel), timeout=900))
+                lambda dest, first, last: _grey_cmd(gs_bin, black_tmp, dest, first, last),
+                made_tmp, len(sel), timeout=900))
         except subprocess.TimeoutExpired:
             raise RuntimeError(tr(
                 "Ghostscript hat nach 15 Minuten nicht geantwortet und wurde "
                 "abgebrochen. Die PDF ist vermutlich beschädigt oder sehr groß."))
         if r is not None:
             raise RuntimeError((r.stderr or r.stdout or tr("Ghostscript-Fehler")).strip()[:400])
-        if not os.path.exists(grey_tmp) or os.path.getsize(grey_tmp) == 0:
+        if not os.path.exists(made_tmp) or os.path.getsize(made_tmp) == 0:
             raise RuntimeError(tr("Ghostscript hat keine Ausgabedatei erzeugt."))
+        # Pages with a colour left and pages with faded text, by their number in
+        # the document. A page that is converted again below gets a new verdict.
+        coloured, faded = ({sel[pos] for pos in found} for found in
+                           flatten_spots(made_tmp, grey_tmp, black_tmp, report))
 
         # orig_to_sub maps an original page index to its position in the
         # subset, so verify and assembly can index the Ghostscript output
@@ -312,9 +342,8 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report):
                             for i in damaged_sorted:
                                 batch.pages.append(pdf.pages[i])
                             batch.save(batch_tmp)
-                        r = report.run(_grey_cmd(gs_bin, batch_tmp, batch_grey),
-                                       text=True, errors="replace", timeout=900)
-                        if r.returncode == 0 and os.path.exists(batch_grey) and os.path.getsize(batch_grey) > 0:
+                        found = _grey_file(gs_bin, batch_tmp, batch_grey, report, 900)
+                        if found is not None:
                             with pikepdf.open(batch_grey) as batch_result:
                                 if len(batch_result.pages) != len(damaged_sorted):
                                     raise ValueError("unexpected batch retry page count")
@@ -330,6 +359,10 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report):
                                     batch_repaired[orig] = pos
                             for i in batch_repaired:
                                 damaged.pop(i, None)
+                                for pages, now in zip((coloured, faded), found):
+                                    pages.discard(i)
+                                    if batch_repaired[i] in now:
+                                        pages.add(i)
                     except Cancelled:
                         raise
                     except Exception:
@@ -342,7 +375,11 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report):
                     report(tr('Seite {p0} erneut versuchen …').format(p0=i + 1))
                     fixed = _grey_retry_page(gs_bin, src, i, report)
                     if fixed:
-                        repaired[i] = fixed
+                        repaired[i], found = fixed
+                        for pages, now in zip((coloured, faded), found):
+                            pages.discard(i)
+                            if now:
+                                pages.add(i)
                 for i in repaired:
                     damaged.pop(i, None)
             finally:
@@ -369,19 +406,18 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report):
             n_conv = 0
             for i in range(n):
                 report.check()
-                if i in selected:
-                    if i in fixed_pdfs:
-                        out_pdf.pages.append(fixed_pdfs[i].pages[0]); n_conv += 1
-                        continue
-                    if i in batch_repaired and batch_grey_pdf is not None:
-                        out_pdf.pages.append(batch_grey_pdf.pages[batch_repaired[i]]); n_conv += 1
-                        continue
-                    if i in convertible and i not in damaged:
-                        out_pdf.pages.append(grey_pdf.pages[orig_to_sub[i]]); n_conv += 1
-                        continue
-                # Anything damaged or unselected keeps the original
-                # exactly — a colour page is a nuisance, a black one is a reprint.
-                out_pdf.pages.append(src_pdf.pages[i])
+                if i in fixed_pdfs:
+                    page = fixed_pdfs[i].pages[0]
+                elif i in batch_repaired and batch_grey_pdf is not None:
+                    page = batch_grey_pdf.pages[batch_repaired[i]]
+                elif i in convertible and i not in damaged:
+                    page = grey_pdf.pages[orig_to_sub[i]]
+                else:
+                    # Anything damaged or unselected keeps the original
+                    # exactly — a colour page is a nuisance, a black one is a reprint.
+                    out_pdf.pages.append(src_pdf.pages[i])
+                    continue
+                out_pdf.pages.append(page); n_conv += 1
             # Save beside the target and rename over it, so a failure part way
             # through cannot leave a half-written PDF for the app to open.
             tmp_fd, out_tmp = tempfile.mkstemp(
@@ -411,9 +447,19 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report):
                 'ACHTUNG: {p0} Seite(n) wurden bei der Konvertierung beschädigt '
                 'und blieben deshalb unverändert farbig: {p1}').format(
                     p0=len(damaged), p1=detail))
+        coloured, faded = (sorted(i + 1 for i in pages - set(damaged))
+                           for pages in (coloured, faded))
+        if coloured:
+            msg += "\n⚠  " + tr("Nicht nur Schwarz auf Seite {p0}: Dort ist noch eine Farbe "
+                                "übrig, die nicht umgewandelt werden konnte.").format(
+                                    p0=_positions_to_str(coloured))
+        if faded:
+            msg += "\n⚠  " + tr("Schwarzer Text auf Seite {p0} ist nicht mehr ganz schwarz. "
+                                "Bitte vor dem Druck ansehen.").format(
+                                    p0=_positions_to_str(faded))
         return out, msg
     finally:
-        unlink(*repaired.values(), grey_tmp, sub_tmp, batch_tmp, batch_grey)
+        unlink(*repaired.values(), grey_tmp, sub_tmp, black_tmp, made_tmp, batch_tmp, batch_grey)
 
 
 class GrayscalePanel(BasePanel):
@@ -972,7 +1018,12 @@ class GrayscalePanel(BasePanel):
 
 
 def _already_grey_pages(src, n, report):
-    """Which of the first `n` pages declare nothing but grey.
+    """Which of the first `n` pages need no ink but black as they are.
+
+    That is every page that declares nothing but grey, and every page whose
+    colours are black ink alone, K in CMYK or the ink called Black. The second
+    kind is the normal page of a book from a layout program. It prints in black
+    already, so converting it could only do harm.
 
     The scan is tools/colorspace.py — this used not to look inside Form
     XObjects, so a page produced by N-Up, imposition or merge showed no colour
@@ -989,7 +1040,18 @@ def _already_grey_pages(src, n, report):
     """
     try:
         scan_document(src, should_stop=lambda: report.cancelled)
-        return {i for i in range(n) if is_grey_only(page_colorspaces(src, i))}
+        import pikepdf
+        found = set()
+        with pikepdf.open(src) as pdf:
+            for i in range(n):
+                report.check()
+                names = page_colorspaces(src, i)
+                if is_grey_only(names) or (
+                        names and "/DeviceRGB" not in names and prints_black_only(pdf.pages[i])):
+                    found.add(i)
+        return found
+    except Cancelled:
+        raise
     except Exception:
         logging.exception("grayscale: colour-space probe failed")
         return set()

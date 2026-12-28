@@ -107,7 +107,7 @@ back). Three are reached elsewhere: Crop/Scale and Booklet are the two sides of
 | Formulare / Reduzieren | fill and flatten AcroForms |
 | Druckvorstufenprüfung | preflight: bleed, fonts, image resolution, colour, layers |
 | Farbprofil / CMYK | colour profile conversion |
-| Graustufen | greyscale conversion that refuses to damage a page |
+| Graustufen | greyscale conversion that keeps black fully black and refuses to damage a page |
 | Datei exportieren | save a copy as PDF, press-ready PDF/X-4 (or X-3), image, vector, Office, or text |
 | Komprimieren | Ghostscript-based size reduction, output validated |
 | Plugin-Manager | install your own tool panels |
@@ -421,6 +421,7 @@ And the rest of `tools/`:
 | `ghostscript.py` | Finding and running Ghostscript, one conversion on several cores. |
 | `pdf_access.py` | Opening PDFs that have a password. |
 | `pagebox.py` | Page boxes, and the one place that writes the page manager's pages. |
+| `pure_black.py`, `pdf_function.py` | Black that stays black when a page turns grey, and grey without leftover spot plates. Works before and after Ghostscript, for the greyscale tool and Print to PDF. |
 | `publish.py` | Putting a finished file in its place without damaging the old one. |
 | `source_lifetime.py`, `leased_render.py`, `temp_ownership.py` | Who owns temporary PDFs, and when they are deleted. |
 | `pdf_text.py`, `pdf_objects.py`, `text_stamp.py`, `fonts.py` | Editing and stamping what is on a page. |

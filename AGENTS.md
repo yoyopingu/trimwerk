@@ -86,6 +86,7 @@ Imports only point downwards.
 | `tools/source_lifetime.py`, `tools/leased_render.py` | Who owns temporary PDFs that background readers still use. |
 | `tools/page_numbering.py` | Page-number text and placement, shared by preview and export. |
 | `tools/pdf_text.py`, `tools/text_stamp.py` | MuPDF work, always in a child process. |
+| `tools/pure_black.py` | Black before and spot plates after a grey conversion by Ghostscript. `tools/pdf_function.py` works out the colour of a spot. |
 | `tools/pageverify.py` | Worker process comparing a converted page with its original. Imports nothing from the app. |
 
 The program was called Folio until December 2026. The old name stays where saved
