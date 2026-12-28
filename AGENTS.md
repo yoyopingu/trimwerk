@@ -32,9 +32,12 @@ Run from the repository root. Tests are headless (`QT_QPA_PLATFORM=offscreen`),
 build their own PDFs, and import the source tree in place. After a change, run
 the module you touched — not the whole suite, unless the change is
 cross-cutting. `tests/test_hygiene.py` is the one to run when you move imports.
-GitHub runs the suite after every push (`.github/workflows/tests.yml`); Linux
-has to pass, Windows may fail while its support is new. A new system program or
-library that the tests need goes into that file too.
+GitHub runs the suite after every push (`.github/workflows/tests.yml`), on Linux and
+Windows; both have to pass. A new system program or library that the tests need goes
+into that file too.
+Work goes on the branch `testing`. `main` is what everybody gets: a push to it that
+passes the tests is published as the latest release (`docs/rules/windows.md`). Only
+the user decides what goes there.
 The version is stated in `tools/version.py` only.
 After verification, commit completed work before reporting it done. Keep any
 unrelated changes out of that commit.

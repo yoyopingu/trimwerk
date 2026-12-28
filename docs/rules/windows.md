@@ -35,10 +35,15 @@ Part of the rules in `AGENTS.md`, which apply as well. Paths are from the reposi
   hyphenation stay: they decide where lines break. ECI's colour profiles stay out,
   their licence forbids passing them on.
 - `install.exe` at the top of the repository (`packaging/windows/install.iss`) downloads
-  `Trimwerk-Setup.exe` from the latest GitHub release. A change reaches Windows users
-  only with a new setup there: run `build.py`, copy `dist/Trimwerk-Setup-<version>.exe`
-  to `Trimwerk-Setup.exe` and upload it under exactly that name. Never publish a
-  latest release without it. Build `install.exe` again only when `install.iss` changes.
+  `Trimwerk-Setup.exe` from the latest GitHub release. Build `install.exe` again only
+  when `install.iss` changes.
+- `main` and the latest release are kept the same by `.github/workflows/tests.yml`: a
+  push to `main` that changes the app and passes all tests builds the setup, installs
+  and tries it (`packaging/windows/try_setup.py`) and publishes it as `v<version>-<n>`.
+  **A push to `main` therefore goes out to everybody**; unproven work stays on
+  `testing`, where the setup is built and tried but not published. If a release is made
+  by hand, its file has exactly the name `Trimwerk-Setup.exe`, and no latest release
+  is without it.
 - The installer registers every format in `input_formats.ALL_EXTS` with Windows, so
   that Trimwerk can be chosen as its default program. `build.formats()` asks the
   finished app for the list; do not keep a second one in `trimwerk.iss`.
