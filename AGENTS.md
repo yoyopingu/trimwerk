@@ -64,7 +64,8 @@ Imports only point downwards.
    the output), `winspool` and `gdi_output` (the way out on Windows), `prefs`.
 4. **`tools/panels/`** — one module per sidebar tool, over `_shared.py`,
    `_verify.py`, `_colour.py`, `_cropmarks.py`, `_icc.py`, `_prepress.py`,
-   `_imposition.py`, `_grey_scan.py` (what the greyscale tool finds out about a page).
+   `_imposition.py`, `_grey_scan.py` (what the greyscale tool finds out about a page), `_grey_pages.py` (puts
+   grey pages back into their document).
 
 **`tools/shell/`** — `style`, `settings`, `settings_window`, `titlebar`, `tool_list`, `shortcut_list`,
 `resize_grips`, `interrupt`, `window`, `instance`, `launches`, `inputs`, `crash_report`.

@@ -60,6 +60,7 @@ No past work has been promoted to a complete review without evidence.
 - [x] `tools/preview_status.py` — 2026-12-24; see shared preview and numbering pass in progress record.
 - [ ] `tools/pdf_function.py` — new on 2026-12-28, for the greyscale conversion.
 - [ ] `tools/pure_black.py` — new on 2026-12-28, for the greyscale conversion.
+- [ ] `tools/panels/_grey_pages.py` — new on 2026-12-28, puts grey pages back into their document.
 - [ ] `tools/panels/_grey_scan.py` — new on 2026-12-28, what the greyscale tool finds out about a page.
 - [x] `tools/publish.py` — 2026-12-25, new; see print dialog and spooler pass in progress record.
 - [x] `tools/scrollbar.py` — 2026-12-25; see viewer controls pass in progress record.

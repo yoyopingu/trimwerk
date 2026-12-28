@@ -83,7 +83,13 @@ Part of the rules in `AGENTS.md`, which apply as well. Paths are from the reposi
   that faded and colour that stayed do not show when pictures are compared, so
   `flatten_spots()` reads them from the file and the tool names the pages. An image
   that mixes black with other inks still goes through the profiles.
-- `recolour_text()` in the same module changes only the text (or thin lines) of pages
+- The greyscale tool keeps the document and replaces only the drawing of a page
+  (`tools/panels/_grey_pages.py`). Do not put the output together from single pages:
+  that loses form fields and the print profile. Ghostscript gets the bare sheet
+  (`lay_bare()`), because it loses parts of a page that is turned and cropped. Links,
+  comments and fields stay on the page and are turned grey by `grey_marks()`. PDF/X and
+  PDF/A are no longer claimed afterwards, and the tool says so, but the profile stays.
+- `recolour_text()` in `tools/pure_black.py` changes only the text (or thin lines) of pages
   that stay in colour, without Ghostscript. Black is written as K there, but as grey
   inside a transparency group that mixes in RGB, where K would be split into four
   colours. Text that needs only black ink already is not a change. Light text stays

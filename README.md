@@ -387,7 +387,7 @@ is the part that has to be right when the shop is billing for the output.
 booklet, compress, crop/scale (with N-Up), page numbers, export, greyscale,
 forms, OCR, preflight, PDF/X (a format of export), colour profile — over shared helpers in `_shared.py`,
 `_verify.py`, `_colour.py`, `_cropmarks.py`, `_icc.py`, `_prepress.py` and
-`_imposition.py`, `_grey_scan.py`.
+`_imposition.py`, `_grey_scan.py`, `_grey_pages.py`.
 
 **`tools/shell/` — everything around the documents.** `style` (palette,
 stylesheets, window icon), `settings` (persisted preferences),

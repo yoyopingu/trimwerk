@@ -1059,6 +1059,13 @@ _EN: dict[str, str] = {
     "Nicht nur Schwarz auf Seite {p0}: Dort ist noch eine Farbe übrig, die nicht umgewandelt werden konnte.":
         "Not only black on page {p0}: a colour is left there that could not be converted.",
     "Text auf Farbseiten …": "Text on colour pages …",
+    "Dieses Formular (XFA) lässt sich nicht umwandeln. Bitte zuerst als normale PDF drucken.":
+        "This form (XFA) cannot be converted. Please print it to an ordinary PDF first.",
+    "andere Größe": "different size",
+    "Die digitale Unterschrift gilt für die neue Datei nicht mehr.":
+        "The digital signature is not valid for the new file.",
+    "Die Datei war PDF/X. Das Druckprofil ist noch darin, aber bitte neu als PDF/X exportieren, bevor sie in die Druckerei geht.":
+        "The file was PDF/X. The print profile is still in it, but please export it as PDF/X again before it goes to the printer.",
     "Auf Seite {p0} wurde nur der Text geändert.": "On page {p0} only the text was changed.",
     "Auf Seite {p0} blieb Text, wie er war: Er hat ein Muster oder eine Farbe, die sich nicht sicher ändern lässt.":
         "On page {p0} some text stayed as it was: it has a pattern or a colour that cannot be changed safely.",
@@ -1113,8 +1120,6 @@ _EN: dict[str, str] = {
     "Ghostscript fehlt — {p0}": "Ghostscript is missing — {p0}",
     "Komprimiert": "Compressed",
     "Anmerkungen auf Seite {p0} konnten nicht geprüft werden.": "Annotations on page {p0} could not be checked.",
-    "Graustufen kann interaktive Formularfelder nicht erhalten. Bitte diese vor der Konvertierung einbetten oder entfernen.": "Grayscale conversion cannot preserve interactive form fields. Please flatten or remove them before conversion.",
-    "Seite {p0} enthält Anmerkungen, die bei der Graustufen-Konvertierung verloren gehen könnten. Bitte diese vorher einbetten oder entfernen.": "Page {p0} contains annotations that grayscale conversion could lose. Please flatten or remove them first.",
     "Seite {p0} enthält Anmerkungen oder Formularfelder. Die Tesseract-Ersatzmethode würde diese entfernen; bitte ocrmypdf verwenden oder sie vorher reduzieren oder entfernen.": "Page {p0} contains annotations or form fields. The Tesseract fallback would remove them; use ocrmypdf or flatten or remove them first.",
     "Eine zugeschnittene Seite enthält Anmerkungen oder Formularfelder. Bitte diese vor der OCR reduzieren oder entfernen.": "A cropped page contains annotations or form fields. Flatten or remove them before OCR.",
     "Die Standardsichtbarkeit der Ebenen ist nicht eindeutig.": "The default layer visibility is ambiguous.",

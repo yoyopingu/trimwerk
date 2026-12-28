@@ -183,6 +183,15 @@ def _any_text(space, numbers, text):
     return None if level > .995 else round(level, 4)
 
 
+def _all_grey(space, numbers, text):
+    """Everything in its grey, for what Ghostscript does not get to see."""
+    black = _black_rule(space, numbers, text)
+    if black is not None:
+        return black
+    found = space.plain(numbers)
+    return None if found is None or found[0] == "grey" else round(grey_of(*found), 4)
+
+
 def grey_of(kind, values):
     """The grey that looks as light as a colour, 0 to 1.
 
@@ -430,7 +439,7 @@ class _Rewriter:
         # to find that out took 18 s and 2.6 GB, so the first look goes through
         # the colours and the text alone.
         if not (b"cs" in data or b"CS" in data or b"BI" in data
-                or self.rule in _ON_COLOUR and (b"BT" in data or self.lines)
+                or self.rule is _all_grey or self.rule in _ON_COLOUR and (b"BT" in data or self.lines)
                 or self.rule is _black_rule and (
                     b"BT" in data or "/DeviceCMYK" in colour_operators(data))):
             return None
@@ -656,6 +665,8 @@ class _Rewriter:
         if self.rule in _ON_COLOUR or soft is not None and "/Matte" in soft:
             return
         self._to_grey(image, shape)
+        if self.rule is _all_grey and image["/ColorSpace"] == shape and shape != Name.DeviceGray:
+            self._write_pixels(image, PdfImage(image).as_pil_image().convert("L").tobytes())
         if self.curve is not None:
             self._brighten(image)
 
@@ -895,6 +906,11 @@ def recolour_text(source, target, pages, mode, overprint=False, report=None):
                 overprint=overprint)
 
 
+def grey_drawing(pdf, form):
+    """Turn a form of `pdf`, such as the look of a comment, grey in its place."""
+    _Rewriter(pdf, _all_grey).form(form, 0)
+
+
 # ── Looking ──────────────────────────────────────────────────────────────────
 
 class _Coloured(Exception):
@@ -924,6 +940,17 @@ def prints_black_only(page):
     except _DAMAGED:
         logging.debug("pure_black: page could not be read", exc_info=True)
         return False
+
+
+def needs_colour(form):
+    """The same question about a form, the other way round."""
+    try:
+        _look(form, form.get("/Resources"), {form.objgen}, 0)
+        return False
+    except _Coloured:
+        return True
+    except _DAMAGED:
+        return True
 
 
 def _is_black(space, numbers=None):

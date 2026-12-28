@@ -3,7 +3,6 @@ Graustufen — turn visually grey pages into real DeviceGray, one page at a
 time, and check each converted page against the original before shipping it.
 """
 import os, subprocess, logging, gc, tempfile
-from tools.document_data import carry_over
 from tools.render.document_cache import PDFIUM_LOCK as _pdfium_lock
 from tools.render.queue import _render_queue
 from tools.render.placeholder import source_page_index
@@ -25,6 +24,9 @@ from tools.publish import publish_staged
 from tools.pure_black import blacken, flatten_spots, prints_black_only, recolour_text
 from tools.panels._colour import _colour_histogram, _hist_stats
 from tools.panels._grey_grid import GreyGrid
+from tools.panels._grey_pages import (claims_pdfx, drop_what_is_no_longer_true, fits, grey_marks,
+                                      is_signed, lay_bare, marks_need_colour,
+                                      replace_drawing)
 from tools.panels._shared import compact_number
 from tools.pageverify import BLACKOUT_LIMIT, conversion_damage
 from tools.panels._verify import _page_luma, _verify_pages_intact
@@ -229,28 +231,18 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report, *, text=None, over
                 raise ValueError(tr(
                     'Seitenzahl stimmt nicht: {p0} statt {p1} — die Datei wurde nicht gespeichert.'
                 ).format(p0=len(pdf.pages), p1=n_pages))
-            # Page-by-page assembly cannot preserve the document form tree,
-            # and Ghostscript may discard or bake selected annotations.
-            # Refuse these inputs until their interactive content can be
-            # preserved reliably, including widgets on unselected pages.
-            acro = pdf.Root.get('/AcroForm')
-            if acro is not None and (acro.get('/Fields') or '/XFA' in acro):
-                raise ValueError(tr("Graustufen kann interaktive Formularfelder nicht erhalten. Bitte diese vor der Konvertierung einbetten oder entfernen."))
-            for index, page in enumerate(pdf.pages):
-                annots = page.obj.get('/Annots')
-                if annots is None:
-                    continue
-                if (not isinstance(annots, pikepdf.Array) or
-                        any(not isinstance(annot, pikepdf.Dictionary) for annot in annots)):
-                    raise ValueError(tr("Anmerkungen auf Seite {p0} konnten nicht geprüft werden.").format(p0=index + 1))
-                if any(str(annot.get('/Subtype', '')) == '/Widget' for annot in annots):
-                    raise ValueError(tr("Graustufen kann interaktive Formularfelder nicht erhalten. Bitte diese vor der Konvertierung einbetten oder entfernen."))
-                if index in selected and annots:
-                    raise ValueError(tr("Seite {p0} enthält Anmerkungen, die bei der Graustufen-Konvertierung verloren gehen könnten. Bitte diese vorher einbetten oder entfernen.").format(p0=index + 1))
+            # A form that draws its pages only while it is open has nothing here
+            # that could be converted.
+            form = pdf.Root.get("/AcroForm")
+            if pdf.Root.get("/NeedsRendering", False) and form is not None and "/XFA" in form:
+                raise ValueError(tr("Dieses Formular (XFA) lässt sich nicht umwandeln. Bitte zuerst "
+                                    "als normale PDF drucken."))
+            signed, pdfx = is_signed(pdf), claims_pdfx(pdf)
             for i in sel:
                 if i < 0 or i >= n_pages:
                     raise ValueError(tr("Eine Quelldatei wurde während der Vorbereitung geändert."))
                 sub.pages.append(pdf.pages[i])
+                lay_bare(sub.pages[-1])
             sub.save(sub_tmp)
         convertible = set(sel)
         # orig_to_sub maps an original page index to its position in the
@@ -343,9 +335,9 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report, *, text=None, over
                         fd, batch_grey = tempfile.mkstemp(suffix=".pdf"); os.close(fd)
                         try:
                             damaged_sorted = sorted(damaged)
-                            with pikepdf.open(src) as pdf, pikepdf.Pdf.new() as batch:
+                            with pikepdf.open(sub_tmp) as pdf, pikepdf.Pdf.new() as batch:
                                 for i in damaged_sorted:
-                                    batch.pages.append(pdf.pages[i])
+                                    batch.pages.append(pdf.pages[orig_to_sub[i]])
                                 batch.save(batch_tmp)
                             found = _grey_file(
                                 gs_bin, batch_tmp, batch_grey, report, 900, photos)
@@ -379,7 +371,7 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report, *, text=None, over
                     # Still-damaged pages get an individual retry as a last resort.
                     for i in sorted(damaged):
                         report(tr('Seite {p0} erneut versuchen …').format(p0=i + 1))
-                        fixed = _grey_retry_page(gs_bin, src, i, report, photos)
+                        fixed = _grey_retry_page(gs_bin, sub_tmp, orig_to_sub[i], report, photos)
                         if fixed:
                             repaired[i], found = fixed
                             for pages, now in zip((coloured, faded), found):
@@ -393,7 +385,7 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report, *, text=None, over
 
         # The pages that stay in colour. Compared like the others, although only
         # their text was touched: what fails goes out as it was.
-        text_changed, text_left = [], []
+        text_changed, text_left, broken = [], [], {}
         others = set(range(n)) - convertible
         if text and others:
             report(tr("Text auf Farbseiten …"))
@@ -408,39 +400,44 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report, *, text=None, over
         # the old shape opened src_pdf outside the try, so a bad Ghostscript
         # output leaked the source document's handle.
         with contextlib.ExitStack() as stack:
-            src_pdf  = stack.enter_context(pikepdf.open(src))
-            grey_pdf = stack.enter_context(pikepdf.open(grey_tmp)) if sel else None
-            text_pdf = stack.enter_context(pikepdf.open(text_tmp)) if text_changed else None
-            batch_grey_pdf = (stack.enter_context(pikepdf.open(batch_grey))
-                             if batch_repaired else None)
-            out_pdf  = stack.enter_context(pikepdf.Pdf.new())
-            fixed_pdfs = {i: stack.enter_context(pikepdf.open(p))
-                          for i, p in repaired.items()}
+            src_pdf = stack.enter_context(pikepdf.open(src))
             # Validate again before assembly in case the source changed while
             # Ghostscript or the visual checks were running.
             if len(src_pdf.pages) != n:
                 raise ValueError(tr(
                     'Seitenzahl stimmt nicht: {p0} statt {p1} — die Datei wurde nicht gespeichert.'
                 ).format(p0=len(src_pdf.pages), p1=n))
+            out_pdf = (stack.enter_context(pikepdf.open(text_tmp)) if text_changed else src_pdf)
+            grey_pdf = stack.enter_context(pikepdf.open(grey_tmp)) if sel else None
+            batch_grey_pdf = (stack.enter_context(pikepdf.open(batch_grey))
+                             if batch_repaired else None)
+            fixed_pdfs = {i: stack.enter_context(pikepdf.open(p))
+                          for i, p in repaired.items()}
             n_conv = 0
             for i in range(n):
                 report.check()
+                page = out_pdf.pages[i]
+                if i in broken:
+                    replace_drawing(out_pdf, page, src_pdf, src_pdf.pages[i], moved=False)
                 if i in fixed_pdfs:
-                    page = fixed_pdfs[i].pages[0]
+                    made, at = fixed_pdfs[i], 0
                 elif i in batch_repaired and batch_grey_pdf is not None:
-                    page = batch_grey_pdf.pages[batch_repaired[i]]
+                    made, at = batch_grey_pdf, batch_repaired[i]
                 elif i in convertible and i not in damaged:
-                    page = grey_pdf.pages[orig_to_sub[i]]
+                    made, at = grey_pdf, orig_to_sub[i]
                 else:
                     # Anything damaged or unselected keeps the original
                     # exactly — a colour page is a nuisance, a black one is a reprint.
-                    # Pages with other text come with their neighbours from one
-                    # file, so that a font they share is not written twice.
-                    whole = text_pdf is None or i in damaged or i in text_left \
-                        and i not in text_changed
-                    out_pdf.pages.append((src_pdf if whole else text_pdf).pages[i])
                     continue
-                out_pdf.pages.append(page); n_conv += 1
+                if not fits(page, made.pages[at]):
+                    damaged[i] = tr("andere Größe")
+                    continue
+                replace_drawing(out_pdf, page, made, made.pages[at])
+                if not grey_marks(out_pdf, page):
+                    coloured.add(i)
+                n_conv += 1
+            if n_conv:
+                drop_what_is_no_longer_true(out_pdf)
             # Save beside the target and rename over it, so a failure part way
             # through cannot leave a half-written PDF for the app to open.
             tmp_fd, out_tmp = tempfile.mkstemp(
@@ -448,7 +445,6 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report, *, text=None, over
             os.close(tmp_fd)
             try:
                 out_pdf.save(out_tmp)
-                carry_over(out_tmp, src)
                 report.check()
                 if _stat_key(src) != revision:
                     raise ValueError(tr("Eine Quelldatei wurde während der Vorbereitung geändert."))
@@ -479,6 +475,11 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report, *, text=None, over
                     p0=len(damaged), p1=detail))
         coloured, faded = (sorted(i + 1 for i in pages - set(damaged))
                            for pages in (coloured, faded))
+        if signed and (n_conv or text_changed):
+            msg += "\n⚠  " + tr("Die digitale Unterschrift gilt für die neue Datei nicht mehr.")
+        if pdfx and (n_conv or text_changed):
+            msg += "\n⚠  " + tr("Die Datei war PDF/X. Das Druckprofil ist noch darin, aber bitte "
+                                "neu als PDF/X exportieren, bevor sie in die Druckerei geht.")
         if coloured:
             msg += "\n⚠  " + tr("Nicht nur Schwarz auf Seite {p0}: Dort ist noch eine Farbe "
                                 "übrig, die nicht umgewandelt werden konnte.").format(
@@ -1077,7 +1078,9 @@ def _already_grey_pages(src, n, report):
             for i in range(n):
                 report.check()
                 names = page_colorspaces(src, i)
-                if is_grey_only(names) or (
+                # What lies on the page is not among the names: a red stamp on a
+                # page of black text.
+                if is_grey_only(names) and not marks_need_colour(pdf.pages[i]) or (
                         names and "/DeviceRGB" not in names and prints_black_only(pdf.pages[i])):
                     found.add(i)
         return found

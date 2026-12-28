@@ -385,34 +385,30 @@ def test_greyscale_rejects_stale_or_truncated_page_counts():
                     assert stream.read() == b'existing output'
 
 
-def test_greyscale_refuses_interactive_content_it_cannot_preserve():
+def test_greyscale_refuses_a_form_without_pages_of_its_own():
+    """An XFA form that is only drawn while open. Everything else on a page is
+    kept, see tests/test_grey_pages.py."""
     import tempfile
     import pikepdf
 
     with tempfile.TemporaryDirectory(dir=_TMP) as folder:
-        src = os.path.join(folder, 'source.pdf')
-        out = os.path.join(folder, 'output.pdf')
-        for subtype, annotated_page in (('/Widget', 1), ('/Link', 0)):
-            with pikepdf.new() as pdf:
-                pdf.add_blank_page()
-                page = pdf.add_blank_page() if annotated_page else pdf.pages[0]
-                if not annotated_page:
-                    pdf.add_blank_page()
-                annot = pdf.make_indirect(pikepdf.Dictionary(
-                    Type=pikepdf.Name.Annot, Subtype=pikepdf.Name(subtype),
-                    Rect=pikepdf.Array([0, 0, 10, 10])))
-                page.obj['/Annots'] = pikepdf.Array([annot])
-                pdf.save(src)
-            with open(out, 'wb') as stream:
-                stream.write(b'existing output')
-            try:
-                _grey_vector('nonexistent-gs', src, out, {0}, 2, null_progress())
-            except ValueError:
-                pass
-            else:
-                raise AssertionError(f'{subtype} was accepted')
-            with open(out, 'rb') as stream:
-                assert stream.read() == b'existing output'
+        src, out = os.path.join(folder, 'source.pdf'), os.path.join(folder, 'output.pdf')
+        with pikepdf.new() as pdf:
+            pdf.add_blank_page()
+            pdf.Root.NeedsRendering = True
+            pdf.Root.AcroForm = pikepdf.Dictionary(
+                Fields=pikepdf.Array(), XFA=pikepdf.Stream(pdf, b'<xdp/>'))
+            pdf.save(src)
+        with open(out, 'wb') as stream:
+            stream.write(b'existing output')
+        try:
+            _grey_vector('nonexistent-gs', src, out, {0}, 1, null_progress())
+        except ValueError as exc:
+            assert 'XFA' in str(exc)
+        else:
+            raise AssertionError('a dynamic form was accepted')
+        with open(out, 'rb') as stream:
+            assert stream.read() == b'existing output'
 
 
 def test_greyscale_rejects_source_replaced_during_conversion():
