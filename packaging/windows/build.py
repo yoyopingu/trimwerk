@@ -232,7 +232,7 @@ def libreoffice():
     source = WORK / "libreoffice"
     on_windows(["msiexec", "/a", windows_path(fetch("libreoffice.msi")), "/qn",
                 "TARGETDIR=" + windows_path(source)])
-    # Windows itself puts it into another folder than Wine does.
+    # Wine puts it into a folder "LibreOffice", Windows straight into `source`.
     office = next((path.parents[1] for path in source.rglob("soffice.exe")
                    if (path.parents[1] / "share" / "gallery").is_dir()), None)
     if office is None:
@@ -258,7 +258,8 @@ def libreoffice():
         if path.name != "de":
             shutil.rmtree(path)
     # The style sheets of the help are read at every start.
-    help_text, office_help = office / "help", source / "help"
+    help_text, office_help = office / "help", WORK / "libreoffice-help"
+    shutil.rmtree(office_help, ignore_errors=True)
     help_text.rename(office_help)
     help_text.mkdir()
     for path in office_help.glob("*.xsl"):
@@ -275,6 +276,12 @@ def libreoffice():
                  or path.suffix == ".dic" and not path.name.startswith("hyph")]
     for path in unwanted:
         path.unlink()
+    if office == source:
+        # What the setup would have put into the system lies beside it here.
+        for folder in ("Fonts", "System", "System64"):
+            shutil.rmtree(source / folder, ignore_errors=True)
+        for path in source.glob("*.msi"):
+            path.unlink()
     shutil.move(office, TRIMWERK / "programs" / "libreoffice")
 
 
