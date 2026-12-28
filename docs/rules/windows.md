@@ -34,6 +34,11 @@ Part of the rules in `AGENTS.md`, which apply as well. Paths are from the reposi
   Of LibreOffice only what the interface needs is left out. Its fonts and
   hyphenation stay: they decide where lines break. ECI's colour profiles stay out,
   their licence forbids passing them on.
+- `install.exe` at the top of the repository (`packaging/windows/install.iss`) downloads
+  `Trimwerk-Setup.exe` from the latest GitHub release. A change reaches Windows users
+  only with a new setup there: run `build.py`, copy `dist/Trimwerk-Setup-<version>.exe`
+  to `Trimwerk-Setup.exe` and upload it under exactly that name. Never publish a
+  latest release without it. Build `install.exe` again only when `install.iss` changes.
 - Ending a program on Windows leaves its children running, and LibreOffice works
   in one. `jobs._stop_process` ends them first (`system.stop_children()`).
   A new package goes into `packaging/windows/requirements.txt` and

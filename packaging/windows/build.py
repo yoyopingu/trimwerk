@@ -3,7 +3,11 @@
 Builds the Windows installer: python3 packaging/windows/build.py
 
 The result is dist/Trimwerk-Setup-<version>.exe. Works on Windows, and on Linux
-with Wine. Needs an internet connection the first time, 7-Zip (`7z`) and pip.
+with Wine in a graphical session. Needs an internet connection the first time,
+7-Zip (`7z`) and pip.
+
+`build.py install.exe` builds only the small install.exe at the top of the
+repository, which downloads that installer from the GitHub releases.
 
 What it installs is Trimwerk's source with a Python of its own beside it, not one
 packed .exe. Trimwerk starts its helpers as `python -m tools.…`, which a packed
@@ -125,8 +129,10 @@ def windows_path(path):
 def app():
     target = TRIMWERK / "app"
     unwanted = shutil.ignore_patterns("__pycache__", "*.pyc")
-    for name in ("tools", "plugins"):
-        shutil.copytree(REPO / name, target / name, ignore=unwanted)
+    shutil.copytree(REPO / "tools", target / "tools", ignore=unwanted)
+    # Empty, and not copied: git keeps no empty folder, and plugins somebody
+    # tries out in this checkout are nobody else's business.
+    (target / "plugins").mkdir()
     for name in ("main.py", "LICENSE", "README.md"):
         shutil.copy2(REPO / name, target)
     shutil.copy2(HERE / "THIRD-PARTY.txt", TRIMWERK)
@@ -266,13 +272,27 @@ def libreoffice():
     shutil.move(office, TRIMWERK / "programs" / "libreoffice")
 
 
-def installer(version):
+def inno_setup():
     compiler = WORK / "innosetup"
     if not (compiler / "ISCC.exe").exists():
         on_windows([fetch("innosetup.exe"), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART",
                     "/PORTABLE=1", "/CURRENTUSER", "/DIR=" + windows_path(compiler)])
+    return compiler / "ISCC.exe"
+
+
+def install_exe():
+    shutil.rmtree(WORK / "icon", ignore_errors=True)
+    WORK.mkdir(parents=True, exist_ok=True)
+    picture = WORK / "install.ico"
+    icon(picture)
+    on_windows([inno_setup(), "/Qp", "/DIcon=" + windows_path(picture),
+                "/DOutput=" + windows_path(REPO), windows_path(HERE / "install.iss")])
+    return REPO / "install.exe"
+
+
+def installer(version):
     output = REPO / "dist"
-    on_windows([compiler / "ISCC.exe", "/Qp", f"/DVersion={version}",
+    on_windows([inno_setup(), "/Qp", f"/DVersion={version}",
                 "/DSource=" + windows_path(TRIMWERK), "/DOutput=" + windows_path(output),
                 windows_path(HERE / "trimwerk.iss")])
     return output / f"Trimwerk-Setup-{version}.exe"
@@ -284,6 +304,9 @@ def main():
     sys.path.insert(0, str(REPO))
     from tools.version import VERSION
 
+    if sys.argv[1:] == ["install.exe"]:
+        print(install_exe())
+        return
     for name in ("Trimwerk", "icon", "python", "poppler", "ghostscript", "tesseract",
                  "libreoffice"):
         shutil.rmtree(WORK / name, ignore_errors=True)

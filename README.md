@@ -28,6 +28,14 @@ settings, plugins and colour profiles along.
 
 The interface is shown in English here; it starts in German.
 
+## Quick start (Windows)
+
+Download **[install.exe](https://github.com/yoyopingu/trimwerk/raw/main/install.exe)**,
+open it and click *Installieren*. It downloads Trimwerk (about 300 MB) and
+installs it; no administrator rights needed. If Windows says that it protected
+your PC, click *Weitere Informationen* and then *Trotzdem ausführen*: the file is
+not signed. To update, open the same file again.
+
 ## Quick start (Linux)
 
 On Arch, Debian/Ubuntu, Fedora or openSUSE:
@@ -143,8 +151,11 @@ Pillow 11.3+ provides PFM reading and QOI encoding.
 
 ### Windows
 
-Windows 10 (1809) or newer, 64 bit. There is no ready-made download yet: build
-the setup as described below, then run `Trimwerk-Setup-<version>.exe`. It needs
+Windows 10 (1809) or newer, 64 bit. Open
+[`install.exe`](https://github.com/yoyopingu/trimwerk/raw/main/install.exe): it
+downloads the newest setup and runs it. For a computer without internet, take
+`Trimwerk-Setup.exe` from the
+[releases](https://github.com/yoyopingu/trimwerk/releases/latest) instead. It needs
 no administrator rights, installs for the current user, and brings every program
 Trimwerk uses with it: Python, Ghostscript, Poppler, Tesseract (German and English),
 OCRmyPDF and a LibreOffice of its own for Office files, which leaves an installed
@@ -161,7 +172,8 @@ Windows language, such as `C:\Users\Łukasz` on a German Windows (`Müller` is
 fine). Choose another folder in the setup there, or OCR will not work.
 
 Build the setup with `python3 packaging/windows/build.py`, on Windows or on
-Linux with Wine; it also needs 7-Zip. The result is in `dist/`.
+Linux with Wine; it also needs 7-Zip. The result is in `dist/`. With
+`install.exe` as argument it builds only that small file.
 
 Windows support is new. It has been tested with Wine and simulated printers,
 not yet on many real ones.
