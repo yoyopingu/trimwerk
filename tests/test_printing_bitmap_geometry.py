@@ -2,6 +2,7 @@
 import os
 import pypdfium2 as pdfium
 from tools.jobs import null_progress
+from tools.render.document_cache import PDFIUM_LOCK
 from tests.support import _TMP, _app
 from tests.printing_support import _print_dialog
 
@@ -27,6 +28,16 @@ def test_the_bitmap_print_fills_the_sheet_whatever_dpi_was_chosen():
         AssertionError(f"the print path failed: {m}"))
     dlg._finish = lambda *a: None
 
+    def drawn(path):
+        # The dialog is open and may be drawing its preview. pdfium does one
+        # thing at a time, or the process dies here or a little later.
+        with PDFIUM_LOCK:
+            doc = pdfium.PdfDocument(path)
+            pil = doc[0].render(scale=1, fill_color=(255, 255, 255, 255)) \
+                        .to_pil().convert("L")
+            doc.close()
+        return pil
+
     def coverage(dpi):
         out = os.path.join(_TMP, f"bmp_geom_{dpi}.pdf")
 
@@ -47,10 +58,7 @@ def test_the_bitmap_print_fills_the_sheet_whatever_dpi_was_chosen():
                                     False, "long", "none", "A4", 0, dpi)
         finally:
             QtPS.QPrinter = real_qprinter
-        doc = pdfium.PdfDocument(out)
-        pil = doc[0].render(scale=1, fill_color=(255, 255, 255, 255)) \
-                    .to_pil().convert("L")
-        doc.close()
+        pil = drawn(out)
         box = ImageOps.invert(pil).getbbox()
         assert box, f"{dpi} dpi printed a blank sheet"
         return (box[2] - box[0]) / pil.width
@@ -67,10 +75,7 @@ def test_the_bitmap_print_fills_the_sheet_whatever_dpi_was_chosen():
     # And it has to come out the size the page is, not a stamp in the corner.
     # Measured against the source rather than a number picked here, so the
     # fixture can change its mind about how much ink it draws.
-    doc = pdfium.PdfDocument(tab.pdf_path)
-    pil = doc[0].render(scale=1, fill_color=(255, 255, 255, 255)) \
-                .to_pil().convert("L")
-    doc.close()
+    pil = drawn(tab.pdf_path)
     box = ImageOps.invert(pil).getbbox()
     expected = (box[2] - box[0]) / pil.width
     assert abs(narrowest - expected) < 0.03, (
