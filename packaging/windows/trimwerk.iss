@@ -80,6 +80,9 @@ Root: HKA; Subkey: "Software\Classes\Trimwerk.pdf\Application"; ValueType: strin
 Root: HKA; Subkey: "Software\Classes\Trimwerk.pdf\Application"; ValueType: string; ValueName: "AppUserModelID"; ValueData: "Trimwerk.Trimwerk"
 Root: HKA; Subkey: "Software\Classes\Trimwerk.pdf\DefaultIcon"; ValueType: string; ValueData: "{app}\trimwerk.ico"
 Root: HKA; Subkey: "Software\Classes\Trimwerk.pdf\shell\open"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "Trimwerk"
+; Without it the Explorer opens no more than 15 files at once. It still starts
+; Trimwerk once per file; tools/shell/launches.py puts the selection together.
+Root: HKA; Subkey: "Software\Classes\Trimwerk.pdf\shell\open"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"
 Root: HKA; Subkey: "Software\Classes\Trimwerk.pdf\shell\open\command"; ValueType: string; ValueData: """{#Run}"" {#Arguments} ""%1"""
 Root: HKA; Subkey: "Software\Classes\.pdf\OpenWithProgids"; ValueType: string; ValueName: "Trimwerk.pdf"; ValueData: ""; Flags: uninsdeletevalue
 Root: HKA; Subkey: "Software\Trimwerk\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "Trimwerk"; Flags: uninsdeletekey

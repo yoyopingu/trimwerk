@@ -38,3 +38,7 @@ Part of the rules in `AGENTS.md`, which apply as well. Paths are from the reposi
   in one. `jobs._stop_process` ends them first (`system.stop_children()`).
   A new package goes into `packaging/windows/requirements.txt` and
   `THIRD-PARTY.txt`, a new Qt module into `QT_MODULES`/`QT_LIBRARIES`.
+- The Explorer starts Trimwerk once per selected file. `tools/shell/launches.py` makes
+  one list of them again: the first start collects, the others end in `main.py`
+  before Qt is loaded. So `main.py` imports nothing large before `handed_over()`,
+  and `app.main()` calls `collect()` before it forwards or opens anything.

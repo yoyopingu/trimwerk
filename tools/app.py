@@ -42,6 +42,7 @@ from tools.shell.inputs   import install as install_number_field_behaviour
 from tools.shell.interrupt import close_on_interrupt
 from tools.shell.instance import (_forward_to_running_instance,
                                   _listen_for_open_requests)
+from tools.shell.launches import collect
 from tools.shell.settings import (AppSettings, _full_page_cache_bytes,
                                   _thumb_cache_bytes, adopt_old_settings)
 from tools.shell.style    import AppStyle, apply_theme_globally, app_icon
@@ -96,6 +97,8 @@ def main():
     # Qt has taken its own options out of arguments().
     named = [os.path.abspath(a) for a in app.arguments()[1:]
              if os.path.isfile(a) or not a.startswith("-")]
+    # On Windows the rest of the selection, see main.py.
+    named = collect(named)
     files = [a for a in named if os.path.isfile(a)]
     missing = [a for a in named if not os.path.isfile(a)]
     try:

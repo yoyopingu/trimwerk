@@ -378,7 +378,8 @@ stylesheets, window icon), `settings` (persisted preferences),
 `settings_window` (the one window that edits them), `titlebar` (the window's own
 border: main menu, document tabs, window buttons), `window` (`MainWindow`),
 `tool_list` (the tools at the left), `instance`
-(a second launch hands its files to the running window), and `inputs` (click a
+(a second launch hands its files to the running window), `launches` (puts the
+files of a selection opened in the Windows Explorer back together), and `inputs` (click a
 number field and its value is selected, ready to be typed over — one event
 filter on the application rather than a subclass per field). `tools/app.py` is
 the entry point; `main.py` at the root is a launcher for running from a

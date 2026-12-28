@@ -6,6 +6,7 @@ The application shell — everything around the documents.
     titlebar    the frameless window's own chrome
     window      MainWindow: the nav sidebar, the tool column, the viewer
     instance    one app, one window — a second launch hands its files over
+    launches    a selection opened in the Windows Explorer, put back together
 
 This was all of main.py. What is left of the entry point is tools/app.py:
 configure logging, build the QApplication, hand off to an already-running

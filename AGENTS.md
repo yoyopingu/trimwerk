@@ -67,7 +67,7 @@ Imports only point downwards.
    `_imposition.py`.
 
 **`tools/shell/`** — `style`, `settings`, `settings_window`, `titlebar`, `tool_list`, `shortcut_list`,
-`resize_grips`, `interrupt`, `window`, `instance`, `inputs`, `crash_report`.
+`resize_grips`, `interrupt`, `window`, `instance`, `launches`, `inputs`, `crash_report`.
 
 | Module | What it is |
 | --- | --- |
