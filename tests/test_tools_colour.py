@@ -472,6 +472,7 @@ def test_greyscale_cancellation_during_retry_or_before_publish_preserves_output(
                 report.after_verify = 1
                 return {0: 'damaged'} if mode == 'retry' else {}
             with patch('tools.panels.grayscale.run_chunked', side_effect=fake_conversion), \
+                 patch('tools.panels.grayscale.garbled', return_value=set()), \
                  patch('tools.panels.grayscale._verify_pages_intact', side_effect=verify):
                 try:
                     _grey_vector('gs', FX['single'], out, {0}, 1, report)

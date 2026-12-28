@@ -324,6 +324,7 @@ def prepare_print_pdf(src, dest, mode=DOCUMENT, progress=None):
 def prepare_print_page(src, page_index, dest, mode=DOCUMENT, progress=None):
     """prepare_print_pdf for a single page — the print preview's input."""
     import pikepdf
+    from tools.pdf_layers import carry_layers
     fd, one = tempfile.mkstemp(suffix="_print_page.pdf")
     os.close(fd)
     try:
@@ -332,6 +333,7 @@ def prepare_print_page(src, page_index, dest, mode=DOCUMENT, progress=None):
             if page_index < 0 or page_index >= len(pdf.pages):
                 raise IndexError(page_index)
             out.pages.append(pdf.pages[page_index])
+            carry_layers(pdf, out)
             out.save(one)
         return prepare_print_pdf(one, dest, mode, progress)
     finally:

@@ -160,6 +160,7 @@ def build_poster_pdf(src, pages, paper_pts, tile_pct, overlap_mm, cut_marks,
     been applied — this only places what it is given.
     """
     from pikepdf import Pdf, Page, Stream, Name, Dictionary
+    from tools.pdf_layers import carry_layers
 
     report = _reporter(progress)
     if not paper_pts:
@@ -249,6 +250,7 @@ def build_poster_pdf(src, pages, paper_pts, tile_pct, overlap_mm, cut_marks,
                     tiled += 1
 
         report.check()
+        carry_layers(src_doc, out_doc)
         out_doc.save(dest)
         report.check()
         return tiled
@@ -560,6 +562,7 @@ def _imposition_source(src, pages, report):
     import tempfile
     from pikepdf import Pdf
     from tools.ghostscript import unlink
+    from tools.pdf_layers import carry_layers
 
     work = []
     try:
@@ -577,6 +580,7 @@ def _imposition_source(src, pages, report):
                         for p in pages:
                             report.check()
                             out.pages.append(doc.pages[p])
+                        carry_layers(doc, out)
                         out.save(subset)
                     n_src = len(pages)
             if not n_src:

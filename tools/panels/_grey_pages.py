@@ -11,11 +11,14 @@ by them. Ghostscript is given the bare sheet and moves its corner to zero, so th
 grey drawing is moved back to where the page expects it.
 """
 import logging
+import os
 import re
+import tempfile
 
 import pikepdf
 from pikepdf import Array, Dictionary, Name, Stream, String
 
+from tools.ghostscript import plan_chunks
 from tools.pure_black import grey_drawing, grey_of, needs_colour
 
 _SIZE_TOLERANCE = 0.2       # points
@@ -48,6 +51,59 @@ def fits(original, converted):
     left, bottom, right, top = _sheet(original)
     return all(abs(a - b) <= _SIZE_TOLERANCE for a, b in
                zip(_sheet(converted), (0, 0, right - left, top - bottom)))
+
+
+# How much of the ink on a page may be somewhere else afterwards. Of 150 files, those
+# with wrong letters had .36 and more and all others .06 at most.
+_GARBLED = .2
+
+
+def garbled(gs_bin, original, places, converted, made, report):
+    """Which of the pages `places` of `original` have other letters in `converted`,
+    where they are the pages `made`. Both lists ascend; the answer is from `places`.
+
+    For pages with a font that is not in the file. Ghostscript puts in one of its
+    own, and with some encodings it writes the wrong letters or none. pdfium replaces
+    the font differently anyway, so Ghostscript draws both: it prints the original too.
+    """
+    from PIL import Image, ImageChops, ImageFilter
+
+    def ink(folder, number):
+        with Image.open(os.path.join(folder, f"{number}.png")) as picture:
+            return picture.convert("L")
+
+    def lost(dark, light):
+        return sum(ImageChops.subtract(light, dark).histogram()[81:])
+
+    found = set()
+    with tempfile.TemporaryDirectory() as before, tempfile.TemporaryDirectory() as after:
+        shares = plan_chunks(len(places))
+        report.run_many(
+            [[gs_bin, "-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-sDEVICE=pnggray", "-r100",
+              "-dTextAlphaBits=4",
+              "-sPageList=" + ",".join(str(p + 1) for p in pages[first - 1:last]),
+              "-o", os.path.join(folder, f"{first}_%d.png"), path]
+             for first, last in shares
+             for folder, path, pages in ((before, original, places), (after, converted, made))],
+            timeout=900, text=True, errors="replace")
+        for number, place in ((f"{first}_{page - first + 1}", places[page - 1])
+                              for first, last in shares for page in range(first, last + 1)):
+            report.check()
+            try:
+                one, other = ink(before, number), ink(after, number)
+            except OSError:
+                continue                # not drawn: the other check has the say
+            if one.size != other.size:
+                continue
+            # Only what has nothing as dark near it in the other picture, so that a
+            # line one pixel wider does not count.
+            limit = _GARBLED * max(1, *(sum(p.histogram()[:150]) for p in (one, other)))
+            if lost(one, other) + lost(other, one) <= limit:
+                continue                # the slow filter could only make it less
+            near = ImageFilter.MinFilter(3)
+            if lost(one, other.filter(near)) + lost(other, one.filter(near)) > limit:
+                found.add(place)
+    return found
 
 
 def _brought(document, source, value):
@@ -93,6 +149,24 @@ def replace_drawing(document, page, source, converted, *, moved=True):
 
 
 # ── Links, comments and form fields ──────────────────────────────────────────
+
+_PRINTED = 4            # in /F
+
+
+def _line_width(mark):
+    """How wide the line around it is. Word writes links with a colour and no line."""
+    style, border = mark.get("/BS"), mark.get("/Border")
+    if isinstance(style, Dictionary):
+        return float(style.get("/W", 1))
+    if isinstance(border, Array) and len(border) > 2:
+        return float(border[2])
+    return 1
+
+
+def _has_colour(numbers):
+    numbers = [float(n) for n in numbers]
+    return any(numbers[:3]) if len(numbers) == 4 else len(set(numbers)) > 1
+
 
 def _grey_numbers(numbers):
     kind = {3: "rgb", 4: "cmyk"}.get(len(numbers))
@@ -169,9 +243,19 @@ def _streams(looks):
 def marks_need_colour(page):
     """Does something lying on the page print in another ink than black?"""
     for mark in page.obj.get("/Annots") or ():
-        looks = mark.get("/AP") if isinstance(mark, Dictionary) else None
-        if looks is not None and "/N" in looks and any(
-                needs_colour(look) for look in _streams(Dictionary(N=looks["/N"]))):
+        if not isinstance(mark, Dictionary):
+            continue
+        looks = mark.get("/AP")
+        if looks is not None:
+            if "/N" in looks and any(
+                    needs_colour(look) for look in _streams(Dictionary(N=looks["/N"]))):
+                return True
+        # Without a look of its own the viewer draws it from its colour. It is only
+        # printed when it says so: the red boxes around the links of a LaTeX file
+        # do not.
+        elif int(mark.get("/F", 0)) & _PRINTED and _line_width(mark) and any(
+                isinstance(mark.get(key), Array) and len(mark[key]) > 1
+                and _has_colour(mark[key]) for key in ("/C", "/IC")):
             return True
     return False
 

@@ -143,6 +143,9 @@ The live dialog has moved on purpose. Do not revert these to match the HTML:
   their names on the dialog.
 - Tests reach into the dialog by attribute name (`scale_fit`, `printer_combo`,
   `paper_combo`, `handling`, …). Grep `tests/` before renaming one.
+- Hidden layers are not printed: every step that puts pages into a new PDF carries over
+  which layers are off (`pagebox.keep_layers()`, `carry_layers()` in
+  `tools/pdf_layers.py`). `test_hidden_layers_are_not_printed` goes through all of them.
 - Form fields: `prepare_print_pdf` in `content.py`. Ghostscript ignores
   `/NeedAppearances`, and a naive page subset drops `/AcroForm`. Both used
   to print empty boxes.

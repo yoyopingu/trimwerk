@@ -206,6 +206,7 @@ def merge_chunks(parts, out, *, carry_document_state=False, expected_counts=None
                  check=None):
     """Assemble the chunk outputs into one document at `out`, in page order."""
     import pikepdf
+    from tools.pdf_layers import carry_layers, join_layers, number_layers
 
     with contextlib.ExitStack() as stack:
         merged = stack.enter_context(pikepdf.Pdf.new())
@@ -225,10 +226,14 @@ def merge_chunks(parts, out, *, carry_document_state=False, expected_counts=None
                         p0=index + 1, p1=len(pdf.pages), p2=expected_counts[index]))
             if first_pdf is None:
                 first_pdf = pdf
+            number_layers(pdf)      # each part lists all layers of the document
             for page in pdf.pages:
                 if check is not None:
                     check()
                 merged.pages.append(page)
+        if first_pdf is not None:
+            carry_layers(first_pdf, merged)
+            join_layers(merged)
         if carry_document_state and first_pdf is not None:
             _carry_document_state(first_pdf, merged)
         if check is not None:

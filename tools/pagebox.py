@@ -295,7 +295,7 @@ def check_form_field_collisions(page, path, owners, seen_trees=None):
             ).format(p0=name))
 
 
-def _keep_layers(writer, readers):
+def keep_layers(writer, readers):
     """Carry over which layers are hidden. append leaves that in the catalog
     of the source, and a hidden cutting line was then shown and printed."""
     from pypdf.generic import ArrayObject, DictionaryObject, NameObject
@@ -444,7 +444,7 @@ def write_view_pages(writer, sources, rotations=None, check=None, *, require_all
                 if rot:
                     page.rotate(rot)
                 written.append(page)
-        _keep_layers(writer, readers.values())
+        keep_layers(writer, readers.values())
         if document is not None and len(written) == len(sources):
             from tools.document_data import keep_document_data
             path, homes = document

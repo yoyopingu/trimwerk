@@ -1,11 +1,14 @@
 """Grey pages go back into their document and nothing else in it is lost."""
 import os
 import shutil
+import subprocess
+from unittest.mock import patch
 
 import pikepdf
 from PIL import ImageChops
 from pikepdf import Array, Dictionary, Name, Stream, String
 
+from tools.ghostscript import run_chunked
 from tools.jobs import null_progress
 from tools.panels._grey_pages import marks_need_colour
 from tools.panels.grayscale import _already_grey_pages, _grey_vector
@@ -173,3 +176,146 @@ def test_a_signature_is_said_to_be_void():
             FT=Name.Sig, T=String("s"), V=Dictionary(Type=Name.Sig)))]))
         _source, _out, message = _convert(pdf, "signed", set(), text="black")
     assert "Unterschrift" in message, message
+
+
+# ── Faults found with the collections of tests/corpus_grey.py ────────────────
+
+def _inks(path):
+    """The strongest cyan, magenta, yellow and black on the first page, 0 to 255."""
+    done = subprocess.run([_HAS_GS, "-q", "-dSAFER", "-dPrinted", "-r72", "-sDEVICE=pamcmyk32",
+                           "-dLastPage=1", "-o", "-", path], capture_output=True, check=True)
+    pixels = done.stdout.partition(b"ENDHDR\n")[2]
+    return [max(pixels[ink::4]) for ink in range(4)]
+
+
+def _group(**more):
+    return Dictionary(S=Name.Transparency, **more)
+
+
+def test_a_hidden_layer_stays_hidden():
+    if not _HAS_GS:
+        return
+    with pikepdf.new() as pdf:
+        shown, hidden = (pdf.make_indirect(Dictionary(Type=Name.OCG, Name=String("Same name")))
+                         for _ in range(2))
+        page = _page(pdf, b"1 0 0 rg /Seen Do /OC /Off BDC 0 0 1 rg 200 200 80 80 re f EMC")
+        page.Resources.Properties = Dictionary(Off=hidden)
+        page.Resources.XObject = Dictionary(Seen=_look(pdf, b"1 0 0 rg 0 0 40 20 re f", OC=shown))
+        pdf.Root.OCProperties = Dictionary(
+            OCGs=Array([None, shown, hidden]), D=Dictionary(OFF=Array([hidden]), Order=Array([hidden])))
+        source, out, _ = _convert(pdf, "layers", {0})
+    after = _pictures(out)[0]
+    assert after.getpixel((240, 60)) == (255, 255, 255), "the hidden layer is printed"
+    assert after.getpixel((20, 290)) != (255, 255, 255), "the visible layer is gone"
+    with pikepdf.open(out) as pdf:
+        layers = pdf.Root.OCProperties
+        assert len(layers.OCGs) == 3
+        used = [layer.objgen for layer in pdf.pages[0].resources.Properties.values()]
+        assert layers.D.OFF[0].objgen in used, "the page has a layer the document does not know"
+
+
+def test_transparent_groups_and_masks_need_black_ink_only():
+    """Ghostscript mixed a grey group of its own in all four inks, and left out the
+    grey of a mask, which some viewers then took for black: nothing was shown."""
+    if not _HAS_GS:
+        return
+    with pikepdf.new() as pdf:
+        page = _page(pdf, b"1 0 0 rg /G Do 1 g q /Soft gs 0 .4 0 rg 100 100 80 80 re f Q")
+        mask = _look(pdf, b"1 g 0 0 300 300 re f", BBox=Array([0, 0, 300, 300]),
+                     Group=_group(CS=Name.DeviceGray))
+        page.Resources.XObject = Dictionary(G=_look(
+            pdf, b"0 0 1 rg 0 0 40 20 re f", Group=_group(CS=Name.DeviceCMYK, I=True)))
+        page.Resources.ExtGState = Dictionary(Soft=Dictionary(
+            SMask=Dictionary(S=Name.Luminosity, G=mask)))
+        source, out, _ = _convert(pdf, "groups", {0})
+    assert _inks(out)[:3] == [0, 0, 0] and _inks(out)[3]
+    assert _pictures(out)[0].getpixel((140, 160))[0] < 200, "what the mask belongs to is gone"
+
+
+def test_tone_curves_for_single_inks_do_not_tint_the_grey():
+    if not _HAS_GS:
+        return
+    with pikepdf.new() as pdf:
+        page = _page(pdf, b"/Curves gs 1 0 0 rg 0 0 300 300 re f")
+        plain, turned = (pdf.make_indirect(Dictionary(
+            FunctionType=2, Domain=[0, 1], C0=[a], C1=[b], N=1)) for a, b in ((0, 1), (1, 0)))
+        page.Resources.ExtGState = Dictionary(
+            Curves=Dictionary(TR=Array([plain, turned, plain, plain])))
+        source, out, _ = _convert(pdf, "curves", {0})
+    assert len(set(_pictures(out)[0].getpixel((150, 150)))) == 1
+    assert _inks(out)[:3] == [0, 0, 0]
+
+
+def test_grey_that_still_needs_other_inks_is_converted():
+    def already(name, content, annotation=None, **resources):
+        with pikepdf.new() as pdf:
+            page = _page(pdf, content)
+            del page.Resources["/Pattern"]
+            for key, value in resources.items():
+                page.Resources["/" + key] = value
+            if annotation:
+                page.Annots = Array([Dictionary(Type=Name.Annot, Rect=[9, 9, 90, 90],
+                                                C=[1, 0, 0], **annotation)])
+            path = os.path.join(_TMP, name + ".pdf")
+            pdf.save(path)
+        return _already_grey_pages(path, 1, null_progress()) == {0}
+
+    black = b"0 g 0 0 50 50 re f"
+    measured = Dictionary(C=Array([Name.CalGray, Dictionary(WhitePoint=[.95, 1, 1.09])]))
+    assert already("plain", black)
+    assert not already("calgray", b"/C cs .3 sc 0 0 50 50 re f", ColorSpace=measured)
+    assert not already("difference", b"/D gs " + black,
+                       ExtGState=Dictionary(D=Dictionary(BM=Name.Difference)))
+    # A comment without a look of its own is drawn from its colour, if it is printed.
+    assert not already("line", black, dict(Subtype=Name.Polygon, F=4))
+    assert already("screen_only", black, dict(Subtype=Name.Link, F=0))
+    assert already("word_link", black, dict(Subtype=Name.Link, F=4, Border=[0, 0, 0]))
+
+
+def test_one_page_that_stops_ghostscript_does_not_stop_the_document():
+    """It wrote half a file and reported success."""
+    if not _HAS_GS:
+        return
+
+    def cut_short(report, build, out, *args, **more):
+        results = run_chunked(report, build, out, *args, **more)
+        with open(out, "r+b") as file:
+            file.truncate(300)
+        return results
+
+    with pikepdf.new() as pdf:
+        _page(pdf)
+        _page(pdf)
+        with patch("tools.panels.grayscale.run_chunked", cut_short):
+            source, out, _ = _convert(pdf, "stopped", {0, 1})
+    for picture in _pictures(out):
+        red, green, blue = picture.split()
+        assert not ImageChops.difference(red, green).getbbox()
+        assert not ImageChops.difference(green, blue).getbbox()
+
+
+def test_a_page_whose_letters_change_stays_as_it_was():
+    """A font that is not in the file, and Ghostscript wrote other letters than it reads."""
+    if not _HAS_GS:
+        return
+    from tools.panels._grey_pages import garbled
+    with pikepdf.new() as pdf:
+        for text, pen in ((b"Hello", b"0 g"), (b"Hello", b".2 g"), (b"WWWWW", b"0 g"), (b"", b"")):
+            _page(pdf, pen + b" 0 0 9 9 re f BT /F 60 Tf 20 100 Td (" + text + b") Tj ET")
+        path = os.path.join(_TMP, "letters.pdf")
+        pdf.save(path)
+    report = null_progress()
+    assert garbled(_HAS_GS, path, [0], path, [1], report) == set(), "only the shade differs"
+    assert garbled(_HAS_GS, path, [0], path, [2], report) == {0}
+    assert garbled(_HAS_GS, path, [0], path, [3], report) == {0}
+
+    with pikepdf.new() as pdf:
+        for _ in range(2):
+            page = _page(pdf, b"1 0 0 rg BT /F 30 Tf 20 100 Td (Hello) Tj ET")
+            page.Resources.Font = Dictionary(F=Dictionary(
+                Type=Name.Font, Subtype=Name.TrueType, BaseFont=Name.Arial))
+        with patch("tools.panels.grayscale.garbled", return_value={1}):
+            _source, out, message = _convert(pdf, "garbled", {0, 1})
+    assert "blieben deshalb unverändert farbig: 2" in message, message
+    coloured = [len(set(picture.getextrema())) > 1 for picture in _pictures(out)]
+    assert coloured == [False, True], coloured

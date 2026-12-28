@@ -194,7 +194,8 @@ def _pdfwrite_command(gs_bin, src, dest, *, gray=False):
     back. submit_pdf_to_cups() asks the printer for mono instead, exactly as
     Evince, Chrome and Acrobat do it.
     """
-    colour = (["-sColorConversionStrategy=Gray", "-sProcessColorModel=DeviceGray"]
+    colour = (["-sColorConversionStrategy=Gray", "-sProcessColorModel=DeviceGray",
+               "-dTransferFunctionInfo=/Apply"]     # see _grey_cmd in panels/grayscale.py
               if gray else ["-sColorConversionStrategy=LeaveColorUnchanged"])
     return [gs_bin, "-dBATCH", "-dNOPAUSE", "-dQUIET", "-sDEVICE=pdfwrite",
             "-dAutoRotatePages=/None", f"-dCompatibilityLevel={_GS_COMPAT}",
@@ -606,7 +607,7 @@ def write_subset_pdf(pdf_path, model, pages, dest_path, *, page_progress=None,
                      progress=None):
     """Write a subset of pages (with rotations) to dest_path."""
     from pypdf import PdfReader, PdfWriter
-    from tools.pagebox import add_turned_page, check_form_field_collisions
+    from tools.pagebox import add_turned_page, check_form_field_collisions, keep_layers
     readers = {}
     def _rdr(p):
         if p not in readers:
@@ -640,6 +641,7 @@ def write_subset_pdf(pdf_path, model, pages, dest_path, *, page_progress=None,
         if not writer.pages:
             raise RuntimeError(tr("Keine Seiten konnten gelesen werden (Datei beschädigt?)."))
         _check_progress(progress)
+        keep_layers(writer, readers.values())
         with open(dest_path, "wb") as f:
             writer.write(f)
     finally:

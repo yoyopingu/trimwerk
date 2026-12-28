@@ -333,6 +333,26 @@ this needs the reproduction.
 That is a way around the fault, not a fix. Chasing it properly means ASAN or
 valgrind against Qt and pdfium, which has not been done.
 
+### Odd PDFs from outside
+
+`tests/corpus_grey.py` runs the greyscale tool over folders of PDFs and lists what
+goes wrong: crashes, ink that is not black, pages that look different.
+
+```bash
+python3 tests/corpus_grey.py FOLDER [FOLDER ...] --jobs 5
+```
+
+It is not part of the suite and the files are not in the repository. Good ones:
+
+- [pdf.js test files](https://github.com/mozilla/pdf.js) (`test/pdfs`): over a thousand
+  files that once broke a viewer
+- [pdf-differences](https://github.com/pdf-association/pdf-differences): cases that
+  programs read differently
+- Ghent Output Suite (Ghent Workgroup) and Altona Test Suite (bvdm): test pages for
+  prepress. Their terms are unclear, so do not publish them with Trimwerk.
+
+Some of what it lists is no fault of Trimwerk: files that no program reads rightly.
+
 The tests are grouped by subject — `test_viewer_zoom.py`, `test_printing_spool.py`,
 `test_render.py` and so on — over `tests/support.py`, which holds the
 QApplication, the fixture PDFs and the helpers more than one subject uses.
@@ -423,6 +443,7 @@ And the rest of `tools/`:
 | `pdf_access.py` | Opening PDFs that have a password. |
 | `pagebox.py` | Page boxes, and the one place that writes the page manager's pages. |
 | `pure_black.py`, `pdf_function.py` | Black that stays black when a page turns grey, and grey without leftover spot plates. Works before and after Ghostscript, for the greyscale tool and Print to PDF. Can also change only the text of pages that stay in colour. |
+| `pdf_layers.py` | Hidden layers stay hidden when pages move to another PDF or through Ghostscript. |
 | `publish.py` | Putting a finished file in its place without damaging the old one. |
 | `source_lifetime.py`, `leased_render.py`, `temp_ownership.py` | Who owns temporary PDFs, and when they are deleted. |
 | `pdf_text.py`, `pdf_objects.py`, `text_stamp.py`, `fonts.py` | Editing and stamping what is on a page. |

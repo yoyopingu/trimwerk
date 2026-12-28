@@ -8,6 +8,7 @@ import pikepdf
 
 from tools.i18n import tr
 from tools.pagebox import _display_matrix, _mat_mul, _visible_size, transform_rect
+from tools.pdf_layers import carry_layers
 from tools.panels._cropmarks import (DEFAULT_TRIM_MARK_PATTERN, _crop_mark_segments,
                                    _crop_mark_stream, _mark_clear, _trim_mark_segments)
 from tools.panels._imposition import (_slot_placement, _flatten_annots,
@@ -346,6 +347,7 @@ def _build_nup(src, out, src_pages, params, n_slot, report, crop_marks=False,
         summary = _write_nup_sheets(src_doc, out_doc, src_pages, params, n_slot, report,
                                     crop_marks, fixed_scale, border, layout, sources,
                                     sheet_progress)
+        carry_layers(src_doc, out_doc)
         report(tr("Schreibe Datei …"))
         report.check()
         out_doc.save(out)

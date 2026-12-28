@@ -89,6 +89,20 @@ Part of the rules in `AGENTS.md`, which apply as well. Paths are from the reposi
   (`lay_bare()`), because it loses parts of a page that is turned and cropped. Links,
   comments and fields stay on the page and are turned grey by `grey_marks()`. PDF/X and
   PDF/A are no longer claimed afterwards, and the tool says so, but the profile stays.
+- A transparent group in a grey page has no colour space of its own, or it is mixed in
+  all four inks; only a soft mask keeps it (`mix_in_ink()`). A mask names the grey it
+  is drawn with (`_colour_masks()`), because pdfium starts it in black and shows
+  nothing. Tone curves (`/TR`) are applied by Ghostscript and do not stay in the file.
+- Which layers are hidden stands in the catalogue. Everything that copies pages to a new
+  PDF calls `carry_layers()` (pikepdf) or `pagebox.keep_layers()` (pypdf), or hidden
+  layers are printed. Around Ghostscript the layers are numbered and joined again
+  (`tools/pdf_layers.py`), because it writes new ones.
+- With a font that is not in the file Ghostscript can write other letters than it reads.
+  Pages with such a font are compared as Ghostscript draws them (`garbled()`), and one
+  that changed stays in colour. If Ghostscript leaves an unreadable file, every page gets
+  a run of its own.
+- After changing the conversion run `tests/corpus_grey.py` over the collections named in
+  README.md, and give every fault it finds a small test in `tests/test_grey_pages.py`.
 - `recolour_text()` in `tools/pure_black.py` changes only the text (or thin lines) of pages
   that stay in colour, without Ghostscript. Black is written as K there, but as grey
   inside a transparency group that mixes in RGB, where K would be split into four

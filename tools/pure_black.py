@@ -39,6 +39,7 @@ from pikepdf import (Array, ContentStreamInlineImage, Dictionary, Name, Operator
 
 from tools.colorspace import colour_operators
 from tools.pdf_function import callable_from
+from tools.pdf_layers import carry_layers, join_layers
 
 # Text at least this black becomes 100 % black. (35, 31, 32), the RGB of a K 100
 # that went through Adobe's default profile, is 86 %. #333333 is 80 % and stays
@@ -271,6 +272,7 @@ class _Rewriter:
         self.found = {}             # form -> (changed, left), for the next page that draws it
         self.spaces = {}
         self.black_plate = False    # write K instead of grey, see _plate()
+        self.groups, self.masks = [], set()     # see mix_in_ink()
         self.asking = False         # only whether something would change
         self.changed = self.left = False
 
@@ -318,6 +320,7 @@ class _Rewriter:
             if new is not None:
                 page.obj["/Contents"] = Stream(self.pdf, new)
             self._forget_inks(page, page.obj, resources)
+        self.groups.append(page.obj)
         self.inside(resources)
         for mark in page.obj.get("/Annots") or ():
             looks = mark.get("/AP") if isinstance(mark, Dictionary) else None
@@ -360,12 +363,46 @@ class _Rewriter:
             if new is not None:
                 form.write(new)
             self._forget_inks(form, form, resources)
+            self.groups.append(form)
         except _DAMAGED:
             logging.debug("pure_black: unreadable form", exc_info=True)
         self.inside(resources, depth + 1)
         self.black_plate = around
         self.found[form.objgen] = self.changed, self.left
         self.changed, self.left = self.changed or so_far[0], self.left or so_far[1]
+
+    def _note_mask(self, state):
+        """Remember a soft mask, and give it one background value for its one ink.
+
+        Ghostscript makes the mask grey and leaves the four values it had in CMYK.
+        A viewer that takes the first reads black as white, and a box with a
+        shadow inside was gone from the page.
+        """
+        mask = state.get("/SMask")
+        if not isinstance(mask, Dictionary) or not isinstance(mask.get("/G"), Stream):
+            return
+        self.masks.add(mask.G.objgen)
+        behind, group = mask.get("/BC"), mask.G.get("/Group")
+        kind = {3: "rgb", 4: "cmyk"}.get(len(behind)) if isinstance(behind, Array) else None
+        if kind and isinstance(group, Dictionary) and group.get("/CS") == Name.DeviceGray:
+            mask["/BC"] = Array([round(grey_of(kind, tuple(float(n) for n in behind)), 4)])
+
+    def mix_in_ink(self):
+        """Let the transparent groups of grey pages mix in the inks of the printer.
+
+        With a colour space of its own, grey included, Ghostscript mixes a group
+        apart and prints the outcome from all four inks: cyan, magenta and yellow
+        under a drop shadow on a page that is nothing but grey. A soft mask does
+        need its own. It can be listed like any other form, so this waits until
+        all masks are known.
+        """
+        for owner in self.groups:
+            group = owner.get("/Group")
+            if owner.objgen not in self.masks and isinstance(group, Dictionary) \
+                    and "/CS" in group:
+                owner["/Group"] = Dictionary(
+                    {key: value for key, value in group.items() if key != "/CS"})
+        self.groups.clear()
 
     def _forget_inks(self, content, owner, resources):
         """Take the spot colours nothing uses any more out of the resources.
@@ -424,6 +461,8 @@ class _Rewriter:
                         glyph["/Resources"] = own
                     self.form(glyph, depth)
 
+        if self.rule is _spot_rule:
+            each("/ExtGState", self._note_mask)
         each("/XObject", drawing)
         if self.rule not in _ON_COLOUR:
             each("/Pattern", pattern)
@@ -817,6 +856,50 @@ def _work(job, check=None):
     return (_text_work if job["rule"] == "text" else _grey_work)(job, check)
 
 
+def _colour_masks(page):
+    """Write into each soft mask the grey it is drawn with.
+
+    Ghostscript leaves it out where the grey around the mask is the same already.
+    A viewer that starts a mask in black then has an empty mask, and what it
+    belongs to is gone from the page.
+    """
+    seen = set()
+
+    def walk(owner, resources, fill, depth=0):
+        resources = resources if isinstance(resources, Dictionary) else Dictionary()
+        saved = []
+        for step in pikepdf.parse_content_stream(owner, "g rg k cs sc scn q Q gs Do"):
+            if isinstance(step, ContentStreamInlineImage):
+                continue
+            name = str(step.operator)
+            if name == "g":
+                fill = step.operands[0]
+            elif name == "q":
+                saved.append(fill)
+            elif name == "Q":
+                fill = saved.pop() if saved else fill
+            elif name not in ("gs", "Do"):
+                fill = None                 # not a plain grey: left alone
+            else:
+                kind = "/ExtGState" if name == "gs" else "/XObject"
+                found = (resources.get(kind) or Dictionary()).get(str(step.operands[0]))
+                if name == "gs" and found is not None:
+                    mask = found.get("/SMask")
+                    found = mask.get("/G") if isinstance(mask, Dictionary) else None
+                if (not isinstance(found, Stream) or found.objgen in seen or depth > _MAX_DEPTH
+                        or found.get("/Subtype") == Name.Image):
+                    continue
+                seen.add(found.objgen)
+                walk(found, found.get("/Resources"), fill, depth + 1)
+                if name == "gs" and fill is not None:
+                    found.write(b"%s g\n" % str(fill).encode() + found.read_bytes())
+
+    try:
+        walk(page, page.resources, 0)
+    except _DAMAGED:
+        logging.debug("pure_black: masks left as they are", exc_info=True)
+
+
 def _grey_work(job, check):
     coloured, faded = [], []
     with contextlib.ExitStack() as stack:
@@ -837,7 +920,15 @@ def _grey_work(job, check):
                     coloured.append(number)
                 if lost_its_black(reference.pages[number], page):
                     faded.append(number)
-        pdf.save(job["target"])
+        if job["rule"] == "spots":
+            rewriter.mix_in_ink()
+            if rewriter.masks:
+                for page in pdf.pages:
+                    _colour_masks(page)
+            if reference is not None:
+                carry_layers(reference, pdf)
+                join_layers(pdf)
+        pdf.save(job["target"], fix_metadata_version=False)
     return coloured, faded
 
 
@@ -865,7 +956,7 @@ def _text_work(job, check):
             if rewriter.left:
                 left.append(number)
         if job.get("target"):
-            pdf.save(job["target"])
+            pdf.save(job["target"], fix_metadata_version=False)
     return changed, left
 
 
@@ -928,7 +1019,10 @@ class _Coloured(Exception):
     """Something on the page needs another ink than black."""
 
 
-_BLACK_OPERATORS = "g G rg RG k K cs CS sc SC scn SCN Do sh BI ID EI"
+_BLACK_OPERATORS = "g G rg RG k K cs CS sc SC scn SCN Do sh gs BI ID EI"
+# White over white is black in these two. A press works that out ink by ink, so
+# even a page of nothing but grey gets cyan, magenta and yellow.
+_COLOUR_FROM_GREY = frozenset(("/Difference", "/Exclusion"))
 
 
 def prints_black_only(page):
@@ -951,6 +1045,29 @@ def prints_black_only(page):
     except _DAMAGED:
         logging.debug("pure_black: page could not be read", exc_info=True)
         return False
+
+
+def mixes_colour(owner, seen, depth=0):
+    """Does something here blend grey in a way that a press prints in colour?
+
+    Only the resources are read, not the drawing: this is asked of every page of
+    a grey book. `seen` is shared by the pages of a document."""
+    if depth > _MAX_DEPTH or not isinstance(owner, (Dictionary, Stream)):
+        return False
+    resources = owner.get("/Resources")
+    if not isinstance(resources, Dictionary):
+        return False
+    for state in (resources.get("/ExtGState") or Dictionary()).values():
+        blend = state.get("/BM") if isinstance(state, Dictionary) else None
+        if any(str(mode) in _COLOUR_FROM_GREY
+               for mode in (blend if isinstance(blend, Array) else [blend])):
+            return True
+    for form in (resources.get("/XObject") or Dictionary()).values():
+        if isinstance(form, Stream) and form.objgen not in seen:
+            if mixes_colour(form, seen, depth + 1):
+                return True
+            seen.add(form.objgen)       # only what is harmless: the next page asks too
+    return False
 
 
 def needs_colour(form):
@@ -1034,6 +1151,11 @@ def _look(obj, resources, seen, depth):
                     raise _Coloured     # a pattern that takes its colour from here
                 pattern(step.operands[0])
             elif space is not None and not _is_black(space, step.operands):
+                raise _Coloured
+        elif name == "gs":
+            blend = (named("/ExtGState", step.operands[0]) or Dictionary()).get("/BM")
+            if any(str(mode) in _COLOUR_FROM_GREY
+                   for mode in (blend if isinstance(blend, Array) else [blend])):
                 raise _Coloured
         elif name == "sh":
             shading = named("/Shading", step.operands[0])

@@ -55,6 +55,7 @@ No past work has been promoted to a complete review without evidence.
 - [x] `tools/pageverify.py` — 2026-12-24; see conversion-verification pass in progress record.
 - [x] `tools/paper.py` — 2026-12-25; see document pipeline pass in progress record.
 - [x] `tools/pdf_access.py` — 2026-12-25; see shared infrastructure pass in progress record.
+- [ ] `tools/pdf_layers.py` — new on 2026-12-28, hidden layers of copied pages.
 - [x] `tools/pdf_text.py` — 2026-12-25; see text editing, plugins and preflight pass in progress record.
 - [x] `tools/plugin_manager.py` — 2026-12-25; see text editing, plugins and preflight pass in progress record.
 - [x] `tools/preview_status.py` — 2026-12-24; see shared preview and numbering pass in progress record.

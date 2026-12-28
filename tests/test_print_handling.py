@@ -620,3 +620,48 @@ def test_imposition_reports_sheet_progress_and_stops_on_cancellation():
         raise AssertionError("n-up ignored cancellation")
     assert any(isinstance(event, PageProgress) and event.sheet
                for event in reporter.events)
+
+
+def test_hidden_layers_are_not_printed():
+    """Which layers are off stands in the catalogue, and copying pages leaves it behind."""
+    import pikepdf
+    from pikepdf import Array, Dictionary, Name, Stream, String
+    from tools.ghostscript import merge_chunks
+    from tools.jobs import null_progress
+    from tools.printing import handling
+    from tools.printing.content import prepare_print_page
+    from tools.printing.spool import write_subset_pdf
+    from tools.viewer.model import PageModel
+
+    source = os.path.join(_TMP, "layers.pdf")
+    with pikepdf.new() as pdf:
+        hidden = pdf.make_indirect(Dictionary(Type=Name.OCG, Name=String("Cut")))
+        for _ in range(2):
+            pdf.add_blank_page(page_size=(300, 300))
+            page = pdf.pages[-1].obj
+            page.Resources = Dictionary(Properties=Dictionary(Off=hidden))
+            page.Contents = Stream(pdf, b".5 g 0 0 90 90 re f "
+                                        b"/OC /Off BDC 0 g 100 100 150 150 re f EMC")
+        pdf.Root.OCProperties = Dictionary(OCGs=Array([hidden]), D=Dictionary(OFF=Array([hidden])))
+        pdf.save(source)
+
+    size, quiet = (300, 300), null_progress()
+    ways = {
+        "pages": lambda out: write_subset_pdf(source, PageModel(2), [1, 0], out),
+        "preview": lambda out: prepare_print_page(source, 1, out),
+        "poster": lambda out: handling.build_poster_pdf(source, [1], size, 100, 0, False, False, out),
+        "n-up": lambda out: handling.build_nup_pdf(source, [1], size, 2, 0, False, False, out),
+        "booklet": lambda out: handling.build_booklet_pdf(
+            source, [1], size, "left", "both", 1, None, False, out, quiet),
+        "parts": lambda out: merge_chunks([source, source], out),
+    }
+    for name, make in ways.items():
+        out = os.path.join(_TMP, f"layers_{name}.pdf")
+        make(out)
+        document = pdfium.PdfDocument(out)
+        try:
+            for page in document:
+                darkest = page.render(scale=1).to_pil().convert("L").getextrema()[0]
+                assert darkest > 100, f"{name}: the hidden layer is printed"
+        finally:
+            document.close()
