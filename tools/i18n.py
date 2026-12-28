@@ -1058,6 +1058,10 @@ _EN: dict[str, str] = {
         "WARNING: {p0} page(s) were damaged by the conversion and were therefore left unchanged, in colour: {p1}",
     "Nicht nur Schwarz auf Seite {p0}: Dort ist noch eine Farbe übrig, die nicht umgewandelt werden konnte.":
         "Not only black on page {p0}: a colour is left there that could not be converted.",
+    "Text auf Farbseiten …": "Text on colour pages …",
+    "Auf Seite {p0} wurde nur der Text geändert.": "On page {p0} only the text was changed.",
+    "Auf Seite {p0} blieb Text, wie er war: Er hat ein Muster oder eine Farbe, die sich nicht sicher ändern lässt.":
+        "On page {p0} some text stayed as it was: it has a pattern or a colour that cannot be changed safely.",
     "Schwarzer Text auf Seite {p0} ist nicht mehr ganz schwarz. Bitte vor dem Druck ansehen.":
         "Black text on page {p0} is no longer fully black. Please check it before printing.",
     "Ghostscript hat nach 15 Minuten nicht geantwortet und wurde abgebrochen. Die PDF ist vermutlich beschädigt oder sehr groß.":

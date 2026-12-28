@@ -22,7 +22,7 @@ from tools.ghostscript import (failed, ghostscript_binary, page_range_flags,
 from tools.i18n import tr
 from tools.jobs import Cancelled
 from tools.publish import publish_staged
-from tools.pure_black import blacken, flatten_spots, prints_black_only
+from tools.pure_black import blacken, flatten_spots, prints_black_only, recolour_text
 from tools.panels._colour import _colour_histogram, _hist_stats
 from tools.panels._grey_grid import GreyGrid
 from tools.panels._shared import compact_number
@@ -125,7 +125,7 @@ def _grey_cmd(gs_bin, src, dest, first=None, last=None):
             "-o", dest, src]
 
 
-def _grey_file(gs_bin, src, dest, report, timeout):
+def _grey_file(gs_bin, src, dest, report, timeout, photos=0):
     """Convert a small file in one run, with its black kept (tools/pure_black.py).
 
     Returns what flatten_spots() found, or None when Ghostscript failed. The long
@@ -140,12 +140,12 @@ def _grey_file(gs_bin, src, dest, report, timeout):
                             text=True, errors="replace", timeout=timeout)
         if result.returncode != 0 or not os.path.exists(made) or not os.path.getsize(made):
             return None
-        return flatten_spots(made, dest, ready, report)
+        return flatten_spots(made, dest, ready, report, photos)
     finally:
         unlink(ready, made)
 
 
-def _grey_retry_page(gs_bin, src, index, report):
+def _grey_retry_page(gs_bin, src, index, report, photos=0):
     """Convert a single page on its own, for pages the full-document run damaged.
 
     Isolating the page drops the surrounding transparency groups and shared
@@ -161,7 +161,7 @@ def _grey_retry_page(gs_bin, src, index, report):
         with pikepdf.open(src) as pdf, pikepdf.Pdf.new() as single:
             single.pages.append(pdf.pages[index])
             single.save(one)
-        found = _grey_file(gs_bin, one, grey, report, 300)
+        found = _grey_file(gs_bin, one, grey, report, 300, photos)
         if found is None:
             return None
         with pikepdf.open(grey) as result:
@@ -184,7 +184,8 @@ def _grey_retry_page(gs_bin, src, index, report):
             unlink(grey)
 
 
-def _grey_vector(gs_bin, src, out, selected, n_pages, report):
+def _grey_vector(gs_bin, src, out, selected, n_pages, report, *, text=None, overprint=False,
+                 photos=0):
     """Convert the `selected` page indices to greyscale LOSSLESSLY and
     VECTOR-BASED with Ghostscript (pdfwrite + ColorConversionStrategy=Gray):
     text stays text, vectors stay vectors, every colour space (RGB/CMYK/ICC/
@@ -198,14 +199,18 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report):
     document. A 145-page book where 92 pages need greying and 53 stay colour
     used to spend 15 s in Ghostscript processing all 145; the subset takes
     under 3 s. The unselected pages are copied through unchanged by pikepdf in
-    the assembly step — they never go near Ghostscript."""
+    the assembly step — they never go near Ghostscript.
+
+    `text`, a key of tools.pure_black.TEXT_MODES, changes the text on the pages
+    that stay in colour, and `overprint` prints its black over what is below.
+    `photos` makes the images of the grey pages darker or lighter, -1 to 1."""
     import contextlib, pikepdf
     report(tr("Ghostscript: Graustufen-Konvertierung …"))
     # Bound before the try: the finally cleans all of them up, and batch_grey
     # used to be left unbound on the paths that never reached the batch retry
     # — which the cleanup covered by catching NameError.
     repaired = {}
-    grey_tmp = sub_tmp = black_tmp = made_tmp = batch_tmp = batch_grey = None
+    text_tmp = grey_tmp = sub_tmp = black_tmp = made_tmp = batch_tmp = batch_grey = None
     try:
         revision = _stat_key(src)
         if revision is None:
@@ -247,143 +252,156 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report):
                     raise ValueError(tr("Eine Quelldatei wurde während der Vorbereitung geändert."))
                 sub.pages.append(pdf.pages[i])
             sub.save(sub_tmp)
-        blacken(sub_tmp, black_tmp, report)
-
-        # The subset goes through in several concurrent runs where it is long
-        # enough to be worth it. Ghostscript is single-threaded per document,
-        # so the pages of one book were converted one core at a time no matter
-        # how many the machine had; the ranges here are of black_tmp, which is
-        # already only the pages that need converting.
-        try:
-            # errors="replace": Ghostscript writes its diagnostics in the system
-            # locale, and a byte it could not decode used to raise UnicodeDecodeError
-            # here — burying the actual failure under a decoding error.
-            r = failed(run_chunked(
-                report,
-                lambda dest, first, last: _grey_cmd(gs_bin, black_tmp, dest, first, last),
-                made_tmp, len(sel), timeout=900))
-        except subprocess.TimeoutExpired:
-            raise RuntimeError(tr(
-                "Ghostscript hat nach 15 Minuten nicht geantwortet und wurde "
-                "abgebrochen. Die PDF ist vermutlich beschädigt oder sehr groß."))
-        if r is not None:
-            raise RuntimeError((r.stderr or r.stdout or tr("Ghostscript-Fehler")).strip()[:400])
-        if not os.path.exists(made_tmp) or os.path.getsize(made_tmp) == 0:
-            raise RuntimeError(tr("Ghostscript hat keine Ausgabedatei erzeugt."))
-        # Pages with a colour left and pages with faded text, by their number in
-        # the document. A page that is converted again below gets a new verdict.
-        coloured, faded = ({sel[pos] for pos in found} for found in
-                           flatten_spots(made_tmp, grey_tmp, black_tmp, report))
-
+        convertible = set(sel)
         # orig_to_sub maps an original page index to its position in the
         # subset, so verify and assembly can index the Ghostscript output
         # (which only contains the converted pages) back to the original.
         orig_to_sub = {orig: pos for pos, orig in enumerate(sel)}
-
-        # ── Verify before anything is written ────────────────────────────────
-        # Ghostscript exits 0 while blacking out a transparency group or a
-        # soft-masked image. Nothing in the return code, the stderr or the page
-        # count reveals it, and the result only shows up on paper. So every
-        # converted page is compared against a greyscale render of the original
-        # and no page that failed that comparison is ever written out.
+        coloured, faded, damaged = set(), set(), {}
+        batch_repaired = {}   # orig_idx -> position in batch_grey
         with pikepdf.open(src) as _s:
             n = len(_s.pages)
             if n != n_pages:
                 raise ValueError(tr(
                     'Seitenzahl stimmt nicht: {p0} statt {p1} — die Datei wurde nicht gespeichert.'
                 ).format(p0=n, p1=n_pages))
-        with pikepdf.open(grey_tmp) as _g:
-            n_grey = len(_g.pages)
-        if n_grey != len(sel):
-            raise ValueError(tr(
-                'Seitenzahl stimmt nicht: {p0} statt {p1} — die Datei wurde nicht gespeichert.'
-            ).format(p0=n_grey, p1=len(sel)))
-        convertible = set(sel)
-        report(tr("Konvertierte Seiten prüfen …"))
-        damaged = {}
-        batch_repaired = {}   # orig_idx -> position in batch_grey
-        # Hold the lock for the entire verify + retry phase. The verify and
-        # retry functions each acquire the lock internally — RLock re-enters
-        # without deadlock — but the render worker is blocked for the whole
-        # phase, which is what eliminates the 10 s of contention that stretched
-        # this from 7 s to 18 s. The user is watching a progress bar during a
-        # conversion; a 5 s viewer freeze is fine there. gc.disable ensures
-        # pdfium finalizers never fire on the GC thread (see _scan_pages).
-        gc.disable()
-        with _pdfium_lock:
+        if sel:
+            blacken(sub_tmp, black_tmp, report)
+
+            # The subset goes through in several concurrent runs where it is long
+            # enough to be worth it. Ghostscript is single-threaded per document,
+            # so the pages of one book were converted one core at a time no matter
+            # how many the machine had; the ranges here are of black_tmp, which is
+            # already only the pages that need converting.
             try:
-                # Verify needs to compare each converted page against the
-                # ORIGINAL of that same page. grey_tmp only contains the
-                # selected pages (positions 0..N-1), and so does sub_tmp —
-                # page pos in sub_tmp is the original of page pos in grey_tmp.
-                # Comparing against `src` directly would line up the WRONG
-                # original page whenever the selection isn't an identity map
-                # (e.g. sel={5,10,20} would compare original 0 vs converted 5),
-                # which can let a blacked-out page ship silently.
-                sub_to_orig = {pos: orig for orig, pos in orig_to_sub.items()}
-                sub_convertible = {orig_to_sub[i] for i in convertible}
-                sub_damaged = _verify_pages_intact(sub_tmp, grey_tmp, sub_convertible, report)
-                # Map damaged results back to original page indices
-                damaged = {sub_to_orig[pos]: reason for pos, reason in sub_damaged.items()}
+                # errors="replace": Ghostscript writes its diagnostics in the system
+                # locale, and a byte it could not decode used to raise UnicodeDecodeError
+                # here — burying the actual failure under a decoding error.
+                r = failed(run_chunked(
+                    report,
+                    lambda dest, first, last: _grey_cmd(gs_bin, black_tmp, dest, first, last),
+                    made_tmp, len(sel), timeout=900))
+            except subprocess.TimeoutExpired:
+                raise RuntimeError(tr(
+                    "Ghostscript hat nach 15 Minuten nicht geantwortet und wurde "
+                    "abgebrochen. Die PDF ist vermutlich beschädigt oder sehr groß."))
+            if r is not None:
+                raise RuntimeError((r.stderr or r.stdout or tr("Ghostscript-Fehler")).strip()[:400])
+            if not os.path.exists(made_tmp) or os.path.getsize(made_tmp) == 0:
+                raise RuntimeError(tr("Ghostscript hat keine Ausgabedatei erzeugt."))
+            # Pages with a colour left and pages with faded text, by their number in
+            # the document. A page that is converted again below gets a new verdict.
+            coloured, faded = ({sel[pos] for pos in found} for found in
+                               flatten_spots(made_tmp, grey_tmp, black_tmp, report, photos))
 
-                # Give the damaged ones a second chance. Isolating a page drops the
-                # surrounding transparency groups that trip Ghostscript up. Rather than
-                # spawning a separate Ghostscript process for every damaged page (23
-                # pages × 0.3 s each = 7 s of process overhead), all damaged pages are
-                # extracted into one temp PDF and converted in a single Ghostscript run.
-                # Pages that are STILL damaged after the batch get an individual retry.
-                if damaged:
-                    report(tr("Beschädigte Seiten isoliert nachkonvertieren …"))
-                    fd, batch_tmp = tempfile.mkstemp(suffix=".pdf"); os.close(fd)
-                    fd, batch_grey = tempfile.mkstemp(suffix=".pdf"); os.close(fd)
-                    try:
-                        damaged_sorted = sorted(damaged)
-                        with pikepdf.open(src) as pdf, pikepdf.Pdf.new() as batch:
-                            for i in damaged_sorted:
-                                batch.pages.append(pdf.pages[i])
-                            batch.save(batch_tmp)
-                        found = _grey_file(gs_bin, batch_tmp, batch_grey, report, 900)
-                        if found is not None:
-                            with pikepdf.open(batch_grey) as batch_result:
-                                if len(batch_result.pages) != len(damaged_sorted):
-                                    raise ValueError("unexpected batch retry page count")
-                            # batch_tmp positions align 1:1 with batch_grey
-                            # positions (both built from damaged_sorted order) —
-                            # see the sub_tmp comment above for why we can't
-                            # compare against `src` directly here.
-                            batch_damaged = _verify_pages_intact(
-                                batch_tmp, batch_grey, set(range(len(damaged_sorted))), report)
-                            for pos in range(len(damaged_sorted)):
-                                if pos not in batch_damaged:
-                                    orig = damaged_sorted[pos]
-                                    batch_repaired[orig] = pos
-                            for i in batch_repaired:
-                                damaged.pop(i, None)
-                                for pages, now in zip((coloured, faded), found):
-                                    pages.discard(i)
-                                    if batch_repaired[i] in now:
-                                        pages.add(i)
-                    except Cancelled:
-                        raise
-                    except Exception:
-                        logging.exception("grayscale: batch retry failed")
-                    finally:
-                        unlink(batch_tmp)
+            # ── Verify before anything is written ────────────────────────────────
+            # Ghostscript exits 0 while blacking out a transparency group or a
+            # soft-masked image. Nothing in the return code, the stderr or the page
+            # count reveals it, and the result only shows up on paper. So every
+            # converted page is compared against a greyscale render of the original
+            # and no page that failed that comparison is ever written out.
+            with pikepdf.open(grey_tmp) as _g:
+                n_grey = len(_g.pages)
+            if n_grey != len(sel):
+                raise ValueError(tr(
+                    'Seitenzahl stimmt nicht: {p0} statt {p1} — die Datei wurde nicht gespeichert.'
+                ).format(p0=n_grey, p1=len(sel)))
+            report(tr("Konvertierte Seiten prüfen …"))
+            # Hold the lock for the entire verify + retry phase. The verify and
+            # retry functions each acquire the lock internally — RLock re-enters
+            # without deadlock — but the render worker is blocked for the whole
+            # phase, which is what eliminates the 10 s of contention that stretched
+            # this from 7 s to 18 s. The user is watching a progress bar during a
+            # conversion; a 5 s viewer freeze is fine there. gc.disable ensures
+            # pdfium finalizers never fire on the GC thread (see _scan_pages).
+            gc.disable()
+            with _pdfium_lock:
+                try:
+                    # Verify needs to compare each converted page against the
+                    # ORIGINAL of that same page. grey_tmp only contains the
+                    # selected pages (positions 0..N-1), and so does sub_tmp —
+                    # page pos in sub_tmp is the original of page pos in grey_tmp.
+                    # Comparing against `src` directly would line up the WRONG
+                    # original page whenever the selection isn't an identity map
+                    # (e.g. sel={5,10,20} would compare original 0 vs converted 5),
+                    # which can let a blacked-out page ship silently.
+                    sub_to_orig = {pos: orig for orig, pos in orig_to_sub.items()}
+                    sub_convertible = {orig_to_sub[i] for i in convertible}
+                    sub_damaged = _verify_pages_intact(sub_tmp, grey_tmp, sub_convertible, report)
+                    # Map damaged results back to original page indices
+                    damaged = {sub_to_orig[pos]: reason for pos, reason in sub_damaged.items()}
 
-                # Still-damaged pages get an individual retry as a last resort.
-                for i in sorted(damaged):
-                    report(tr('Seite {p0} erneut versuchen …').format(p0=i + 1))
-                    fixed = _grey_retry_page(gs_bin, src, i, report)
-                    if fixed:
-                        repaired[i], found = fixed
-                        for pages, now in zip((coloured, faded), found):
-                            pages.discard(i)
-                            if now:
-                                pages.add(i)
-                for i in repaired:
-                    damaged.pop(i, None)
-            finally:
-                gc.collect(); gc.enable()
+                    # Give the damaged ones a second chance. Isolating a page drops the
+                    # surrounding transparency groups that trip Ghostscript up. Rather than
+                    # spawning a separate Ghostscript process for every damaged page (23
+                    # pages × 0.3 s each = 7 s of process overhead), all damaged pages are
+                    # extracted into one temp PDF and converted in a single Ghostscript run.
+                    # Pages that are STILL damaged after the batch get an individual retry.
+                    if damaged:
+                        report(tr("Beschädigte Seiten isoliert nachkonvertieren …"))
+                        fd, batch_tmp = tempfile.mkstemp(suffix=".pdf"); os.close(fd)
+                        fd, batch_grey = tempfile.mkstemp(suffix=".pdf"); os.close(fd)
+                        try:
+                            damaged_sorted = sorted(damaged)
+                            with pikepdf.open(src) as pdf, pikepdf.Pdf.new() as batch:
+                                for i in damaged_sorted:
+                                    batch.pages.append(pdf.pages[i])
+                                batch.save(batch_tmp)
+                            found = _grey_file(
+                                gs_bin, batch_tmp, batch_grey, report, 900, photos)
+                            if found is not None:
+                                with pikepdf.open(batch_grey) as batch_result:
+                                    if len(batch_result.pages) != len(damaged_sorted):
+                                        raise ValueError("unexpected batch retry page count")
+                                # batch_tmp positions align 1:1 with batch_grey
+                                # positions (both built from damaged_sorted order) —
+                                # see the sub_tmp comment above for why we can't
+                                # compare against `src` directly here.
+                                batch_damaged = _verify_pages_intact(
+                                    batch_tmp, batch_grey, set(range(len(damaged_sorted))), report)
+                                for pos in range(len(damaged_sorted)):
+                                    if pos not in batch_damaged:
+                                        orig = damaged_sorted[pos]
+                                        batch_repaired[orig] = pos
+                                for i in batch_repaired:
+                                    damaged.pop(i, None)
+                                    for pages, now in zip((coloured, faded), found):
+                                        pages.discard(i)
+                                        if batch_repaired[i] in now:
+                                            pages.add(i)
+                        except Cancelled:
+                            raise
+                        except Exception:
+                            logging.exception("grayscale: batch retry failed")
+                        finally:
+                            unlink(batch_tmp)
+
+                    # Still-damaged pages get an individual retry as a last resort.
+                    for i in sorted(damaged):
+                        report(tr('Seite {p0} erneut versuchen …').format(p0=i + 1))
+                        fixed = _grey_retry_page(gs_bin, src, i, report, photos)
+                        if fixed:
+                            repaired[i], found = fixed
+                            for pages, now in zip((coloured, faded), found):
+                                pages.discard(i)
+                                if now:
+                                    pages.add(i)
+                    for i in repaired:
+                        damaged.pop(i, None)
+                finally:
+                    gc.collect(); gc.enable()
+
+        # The pages that stay in colour. Compared like the others, although only
+        # their text was touched: what fails goes out as it was.
+        text_changed, text_left = [], []
+        others = set(range(n)) - convertible
+        if text and others:
+            report(tr("Text auf Farbseiten …"))
+            fd, text_tmp = tempfile.mkstemp(suffix=".pdf"); os.close(fd)
+            text_changed, text_left = recolour_text(src, text_tmp, others, text, overprint, report)
+            broken = _verify_pages_intact(src, text_tmp, set(text_changed), report)
+            text_left = sorted(set(text_left) | set(broken))
+            text_changed = sorted(set(text_changed) - set(broken))
 
         report(tr("Seiten zusammenstellen …"))
         # ExitStack closes whatever was opened even if the second open throws —
@@ -391,7 +409,8 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report):
         # output leaked the source document's handle.
         with contextlib.ExitStack() as stack:
             src_pdf  = stack.enter_context(pikepdf.open(src))
-            grey_pdf = stack.enter_context(pikepdf.open(grey_tmp))
+            grey_pdf = stack.enter_context(pikepdf.open(grey_tmp)) if sel else None
+            text_pdf = stack.enter_context(pikepdf.open(text_tmp)) if text_changed else None
             batch_grey_pdf = (stack.enter_context(pikepdf.open(batch_grey))
                              if batch_repaired else None)
             out_pdf  = stack.enter_context(pikepdf.Pdf.new())
@@ -415,7 +434,11 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report):
                 else:
                     # Anything damaged or unselected keeps the original
                     # exactly — a colour page is a nuisance, a black one is a reprint.
-                    out_pdf.pages.append(src_pdf.pages[i])
+                    # Pages with other text come with their neighbours from one
+                    # file, so that a font they share is not written twice.
+                    whole = text_pdf is None or i in damaged or i in text_left \
+                        and i not in text_changed
+                    out_pdf.pages.append((src_pdf if whole else text_pdf).pages[i])
                     continue
                 out_pdf.pages.append(page); n_conv += 1
             # Save beside the target and rename over it, so a failure part way
@@ -434,7 +457,14 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report):
                 with contextlib.suppress(OSError): os.remove(out_tmp)
                 raise
         msg = (f"{n_conv} {tr('Seite(n) konvertiert (vektorbasiert)')}, "
-               f"{n - n_conv} {tr('unverändert')}")
+               f"{n - n_conv - len(text_changed)} {tr('unverändert')}")
+        if text_changed:
+            msg += "\n" + tr("Auf Seite {p0} wurde nur der Text geändert.").format(
+                p0=_positions_to_str([i + 1 for i in text_changed]))
+        if text_left:
+            msg += "\n⚠  " + tr("Auf Seite {p0} blieb Text, wie er war: Er hat ein Muster oder "
+                                "eine Farbe, die sich nicht sicher ändern lässt.").format(
+                                    p0=_positions_to_str([i + 1 for i in text_left]))
         if batch_repaired or repaired:
             total_retry = len(batch_repaired) + len(repaired)
             msg += "  — " + tr(
@@ -459,7 +489,8 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report):
                                     p0=_positions_to_str(faded))
         return out, msg
     finally:
-        unlink(*repaired.values(), grey_tmp, sub_tmp, black_tmp, made_tmp, batch_tmp, batch_grey)
+        unlink(*repaired.values(), text_tmp, grey_tmp, sub_tmp, black_tmp, made_tmp,
+               batch_tmp, batch_grey)
 
 
 class GrayscalePanel(BasePanel):

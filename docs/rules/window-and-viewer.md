@@ -83,6 +83,13 @@ Part of the rules in `AGENTS.md`, which apply as well. Paths are from the reposi
   that faded and colour that stayed do not show when pictures are compared, so
   `flatten_spots()` reads them from the file and the tool names the pages. An image
   that mixes black with other inks still goes through the profiles.
+- `recolour_text()` in the same module changes only the text (or thin lines) of pages
+  that stay in colour, without Ghostscript. Black is written as K there, but as grey
+  inside a transparency group that mixes in RGB, where K would be split into four
+  colours. Text that needs only black ink already is not a change. Light text stays
+  light. A pattern or an unreadable colour is left alone and reported.
+- The column does not offer `text`, `overprint` and `photos` of `_grey_vector()` or the
+  findings of `_grey_scan.py` until the design in the template is approved.
 - Every view has a column at its right edge (`tools/viewer/navigation.py`): its
   own tools on top (`add_tool`), page and zoom below. `GridNavigation` serves
   the grids and needs only what `CardGrid` offers. A grid has no percentage and

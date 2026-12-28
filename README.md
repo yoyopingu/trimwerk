@@ -387,7 +387,7 @@ is the part that has to be right when the shop is billing for the output.
 booklet, compress, crop/scale (with N-Up), page numbers, export, greyscale,
 forms, OCR, preflight, PDF/X (a format of export), colour profile — over shared helpers in `_shared.py`,
 `_verify.py`, `_colour.py`, `_cropmarks.py`, `_icc.py`, `_prepress.py` and
-`_imposition.py`.
+`_imposition.py`, `_grey_scan.py`.
 
 **`tools/shell/` — everything around the documents.** `style` (palette,
 stylesheets, window icon), `settings` (persisted preferences),
@@ -421,7 +421,7 @@ And the rest of `tools/`:
 | `ghostscript.py` | Finding and running Ghostscript, one conversion on several cores. |
 | `pdf_access.py` | Opening PDFs that have a password. |
 | `pagebox.py` | Page boxes, and the one place that writes the page manager's pages. |
-| `pure_black.py`, `pdf_function.py` | Black that stays black when a page turns grey, and grey without leftover spot plates. Works before and after Ghostscript, for the greyscale tool and Print to PDF. |
+| `pure_black.py`, `pdf_function.py` | Black that stays black when a page turns grey, and grey without leftover spot plates. Works before and after Ghostscript, for the greyscale tool and Print to PDF. Can also change only the text of pages that stay in colour. |
 | `publish.py` | Putting a finished file in its place without damaging the old one. |
 | `source_lifetime.py`, `leased_render.py`, `temp_ownership.py` | Who owns temporary PDFs, and when they are deleted. |
 | `pdf_text.py`, `pdf_objects.py`, `text_stamp.py`, `fonts.py` | Editing and stamping what is on a page. |

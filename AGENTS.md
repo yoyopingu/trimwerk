@@ -64,7 +64,7 @@ Imports only point downwards.
    the output), `winspool` and `gdi_output` (the way out on Windows), `prefs`.
 4. **`tools/panels/`** — one module per sidebar tool, over `_shared.py`,
    `_verify.py`, `_colour.py`, `_cropmarks.py`, `_icc.py`, `_prepress.py`,
-   `_imposition.py`.
+   `_imposition.py`, `_grey_scan.py` (what the greyscale tool finds out about a page).
 
 **`tools/shell/`** — `style`, `settings`, `settings_window`, `titlebar`, `tool_list`, `shortcut_list`,
 `resize_grips`, `interrupt`, `window`, `instance`, `launches`, `inputs`, `crash_report`.
@@ -86,7 +86,7 @@ Imports only point downwards.
 | `tools/source_lifetime.py`, `tools/leased_render.py` | Who owns temporary PDFs that background readers still use. |
 | `tools/page_numbering.py` | Page-number text and placement, shared by preview and export. |
 | `tools/pdf_text.py`, `tools/text_stamp.py` | MuPDF work, always in a child process. |
-| `tools/pure_black.py` | Black before and spot plates after a grey conversion by Ghostscript. `tools/pdf_function.py` works out the colour of a spot. |
+| `tools/pure_black.py` | Black before and spot plates after a grey conversion by Ghostscript, and the text of pages that stay in colour. `tools/pdf_function.py` works out the colour of a spot. |
 | `tools/pageverify.py` | Worker process comparing a converted page with its original. Imports nothing from the app. |
 
 The program was called Folio until December 2026. The old name stays where saved

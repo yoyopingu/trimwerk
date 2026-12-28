@@ -10,7 +10,8 @@ from pikepdf import Array, Dictionary, Name, Stream, String
 from tools import pure_black
 from tools.jobs import null_progress
 from tools.pdf_function import callable_from
-from tools.pure_black import black_text, blacken, flatten_spots, prints_black_only
+from tools.pure_black import (black_text, blacken, flatten_spots, prints_black_only,
+                              recolour_text)
 from tests.support import _TMP
 
 _BOX = "0 0 9 9 re f"
@@ -340,3 +341,222 @@ def test_pdf_functions():
                 pass
             else:
                 raise AssertionError(f"{broken} was accepted")
+
+
+# ── Pages that stay in colour ────────────────────────────────────────────────
+
+_RED_BOX = "1 0 0 rg " + _BOX
+
+
+def _recoloured(name, mode, *contents, overprint=False, **resources):
+    source = _file(name, *contents, **resources)
+    target = source[:-4] + "_out.pdf"
+    return target, recolour_text(source, target, range(len(contents)), mode, overprint)
+
+
+def _content(path, page=0):
+    with pikepdf.open(path) as pdf:
+        return b" ".join(pikepdf.unparse_content_stream(
+            pikepdf.parse_content_stream(pdf.pages[page])).split())
+
+
+def test_only_black_text_changes_on_a_colour_page():
+    rich, near = ".75 .68 .67 .9 k ", ".1 .1 .1 rg "
+    for number, (colour, black) in enumerate((
+            (rich, True), ("0 0 0 rg ", True), (near, True), ("/All cs 1 scn ", True),
+            ("1 0 0 rg ", False), ("0 0 .3 rg ", False), ("1 1 1 rg ", False),
+            (".5 .5 .5 rg ", False), ("/Spot cs 1 scn ", False))):
+        out, (changed, left) = _recoloured(f"on_colour{number}.pdf", "black",
+                                           _RED_BOX + " " + colour + _BOX + " " + _TEXT)
+        content = _content(out)
+        assert (changed == [0]) == black, colour
+        assert left == []
+        assert (b"0 0 0 1 k" in content) == black, colour
+        # The box in the very same colour keeps it.
+        assert colour.split()[0].encode() in content
+        assert content.index(b"re f", content.index(b"re f") + 1) < (
+            content.index(b"0 0 0 1 k") if black else len(content))
+
+
+def test_text_in_black_ink_already_is_no_change():
+    for colour in ("0 0 0 1 k ", "0 g ", ".5 g ", "/Black cs 1 scn "):
+        for mode in ("black", "lines", "grey"):
+            _out, (changed, _left) = _recoloured("black_already.pdf", mode,
+                                                 _RED_BOX + " " + colour + _TEXT)
+            assert changed == [], (colour, mode)
+
+
+def test_all_text_turns_grey_and_white_text_stays_white():
+    out, (changed, _left) = _recoloured(
+        "all_text.pdf", "grey",
+        _RED_BOX + " 1 0 0 rg " + _TEXT, _RED_BOX + " 1 1 1 rg " + _TEXT,
+        _RED_BOX + " 1 1 0 rg " + _TEXT)
+    assert changed == [0, 2]
+    assert _content(out).count(b"1 0 0 rg") == 1        # the box
+    with pikepdf.open(out) as pdf:
+        blacks = [[float(step.operands[3]) for step in pikepdf.parse_content_stream(page, "k")]
+                  for page in pdf.pages]
+    assert .4 < blacks[0][0] < .6 and blacks[1] == [] and 0 < blacks[2][0] < .15
+
+
+def test_thin_lines_follow_black_text_only_when_asked():
+    draw = _RED_BOX + " 0 0 0 RG 0 0 0 rg "
+    cases = {"1 w 0 0 m 50 0 l S": True, "5 w 0 0 m 50 0 l S": False,
+             "0 0 50 1 re f": True, "0 0 50 20 re f": False,
+             "q 10 0 0 10 0 0 cm 1 w 0 0 m 5 0 l S Q": False,
+             "0 0 50 1 re 0 0 50 50 re f": False, "0 0 m 50 0 l 50 1 l f": False}
+    for number, (line, thin) in enumerate(cases.items()):
+        for mode in ("lines", "black"):
+            _out, (changed, _left) = _recoloured(f"line{number}.pdf", mode, draw + line)
+            assert (changed == [0]) == (thin and mode == "lines"), (line, mode)
+
+
+def test_overprint_covers_black_text_and_nothing_else():
+    out, (changed, _left) = _recoloured(
+        "over.pdf", "black", _RED_BOX + " 0 g " + _TEXT + " " + _BOX + " 1 0 0 rg " + _TEXT,
+        overprint=True)
+    assert changed == [0]
+    with pikepdf.open(out) as pdf:
+        page = pdf.pages[0]
+        states, state, seen = page.resources.ExtGState, None, []
+        for step in pikepdf.parse_content_stream(page, "gs Tj f"):
+            if str(step.operator) == "gs":
+                state = states[str(step.operands[0])]
+            else:
+                seen.append((str(step.operator), bool(state is not None and state.op)))
+        assert seen == [("f", False), ("Tj", True), ("f", False), ("Tj", False)]
+        assert states["/TwOver111"].OPM == 1
+
+
+def test_rgb_transparency_gets_grey_instead_of_black_ink():
+    source = _file("rgb_group.pdf", _RED_BOX + " .1 .1 .1 rg " + _TEXT)
+    with pikepdf.open(source, allow_overwriting_input=True) as pdf:
+        pdf.pages[0].obj.Group = Dictionary(S=Name.Transparency, CS=Name.DeviceRGB)
+        pdf.save(source)
+    target = source[:-4] + "_out.pdf"
+    assert recolour_text(source, target, [0], "black") == ([0], [])
+    assert b" k " not in _content(target) and b"0 g" in _content(target)
+
+
+def test_a_shared_drawing_counts_on_every_page_and_other_pages_stay():
+    def form(pdf):
+        made = Stream(pdf, (".1 .1 .1 rg " + _TEXT).encode())
+        made.Type, made.Subtype, made.BBox = Name.XObject, Name.Form, Array([0, 0, 200, 200])
+        made.Resources = Dictionary(Font=Dictionary(F=Dictionary(
+            Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.Helvetica)))
+        return pdf.make_indirect(made)
+
+    source = _file("shared.pdf", *[_RED_BOX + " /Fm Do"] * 3,
+                   _RED_BOX + " .1 .1 .1 rg " + _TEXT, XObject=dict(Fm=form))
+    target = source[:-4] + "_out.pdf"
+    assert recolour_text(source, target, [0, 1], "black") == ([0, 1], [])
+    assert _content(target, 3) == _content(source, 3)
+
+
+def test_text_with_a_pattern_is_reported():
+    def pattern(pdf):
+        return pdf.make_indirect(Dictionary(PatternType=2, Shading=Dictionary(
+            ShadingType=2, ColorSpace=Name.DeviceRGB, Coords=[0, 0, 200, 0],
+            Function=_curve([1, 0, 0], [0, 0, 1]))))
+    _out, found = _recoloured("pattern_text.pdf", "grey",
+                              _RED_BOX + " /Pattern cs /P scn " + _TEXT,
+                              Pattern=dict(P=pattern))
+    assert found == ([], [0])
+
+
+def test_a_document_with_grey_and_colour_pages_is_put_together():
+    from tools.panels.grayscale import _grey_vector
+    if not _ghostscript():
+        return
+    page = _RED_BOX + " .1 .1 .1 rg " + _TEXT
+    source = _file("mixed.pdf", page, page, page)
+    out = source[:-4] + "_done.pdf"
+    _path, message = _grey_vector(_ghostscript(), source, out, {1}, 3, null_progress(),
+                                  text="black")
+    assert "1-3" not in message and "1, 3" in message, message
+    with pikepdf.open(out) as pdf:
+        assert [prints_black_only(page) for page in pdf.pages] == [False, True, False]
+    assert b"0 0 0 1 k" in _content(out, 0) and b"0 0 0 1 k" in _content(out, 2)
+    # Nothing to turn grey at all: only the text, and no Ghostscript.
+    _grey_vector("/no/such/program", source, out, set(), 3, null_progress(), text="grey")
+    assert b"1 0 0 rg" in _content(out, 1) and b".1 .1 .1 rg" not in _content(out, 1)
+
+
+def test_photos_get_lighter_or_darker_but_keep_black_and_white():
+    import io
+    from PIL import Image
+    packed = io.BytesIO()
+    ramp = Image.new("L", (64, 8))
+    ramp.putdata([x * 255 // 63 for _y in range(8) for x in range(64)])
+    ramp.save(packed, "JPEG", quality=95)
+
+    def jpeg(pdf):
+        image = Stream(pdf, packed.getvalue())
+        image.Type, image.Subtype, image.ColorSpace = Name.XObject, Name.Image, Name.DeviceGray
+        image.Width, image.Height, image.BitsPerComponent = 64, 8, 8
+        image.Filter = Name.DCTDecode
+        return image
+
+    source = _file("photo.pdf", "q 9 0 0 9 0 0 cm /J Do /R Do Q", XObject=dict(
+        J=jpeg, R=_image([0, 128, 255, 60] * 2, Name.DeviceGray)))
+    for photos, lighter in ((.5, True), (-.5, False)):
+        target = source[:-4] + "_out.pdf"
+        flatten_spots(source, target, source, photos=photos)
+        with pikepdf.open(target) as pdf:
+            images = pdf.pages[0].resources.XObject
+            raw = images["/R"].read_bytes()
+            assert raw[0] == 0 and raw[2] == 255 and (raw[1] > 128) == lighter
+            assert images["/J"].Filter == Name.DCTDecode
+            shown = pikepdf.PdfImage(images["/J"]).as_pil_image()
+            assert shown.getpixel((0, 4)) < 8 and shown.getpixel((63, 4)) > 247
+            assert (shown.getpixel((32, 4)) > 145) == lighter
+
+
+# ── What the scan can say about a page ───────────────────────────────────────
+
+def _picture_of(path, look, scale=.4):
+    from tools.render.document_cache import PDFIUM_LOCK, open_document
+    with PDFIUM_LOCK:
+        document = open_document(path)
+        page = document[0]
+        try:
+            return look(page, page.render(scale=scale).to_pil().convert("RGB"), scale)
+        finally:
+            page.close()
+            document.close()
+
+
+def test_text_that_fades_in_grey_is_found():
+    from tools.panels._grey_scan import pale_text
+    behind = "0 0 200 200 re f "
+    for number, (content, pale) in enumerate((
+            ("1 1 0 rg " + _TEXT, True), ("0 0 0 rg " + _TEXT, False),
+            ("1 0 0 rg " + _TEXT, False), ("0 .4 0 rg " + _TEXT, False),
+            ("0 .1 .3 rg " + behind + "1 1 0 rg " + _TEXT, False),
+            ("0 .51 0 rg " + behind + "1 0 0 rg " + _TEXT, True),
+            (".97 .97 .97 rg " + _TEXT, False))):
+        path = _file(f"pale{number}.pdf", content)
+        assert bool(_picture_of(path, pale_text)) == pale, content
+
+
+def test_colour_outside_the_trim_box_is_cut_off():
+    from tools.panels._grey_scan import trimmed
+    path = _file("trim.pdf", _RED_BOX)
+    for turn in (0, 90, 270):
+        with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+            pdf.pages[0].obj.TrimBox = Array([20, 20, 180, 150])
+            pdf.pages[0].obj.Rotate = turn
+            pdf.save(path)
+        part = _picture_of(path, trimmed, 1)
+        assert part.getextrema() == ((255, 255),) * 3, turn
+        assert abs(part.width - (160 if not turn else 130)) <= 2
+
+
+def test_a_page_with_only_a_coloured_heading_is_told_apart():
+    from tools.panels._colour import _hist_stats
+    from tools.panels._grey_scan import with_grey_text
+    path = _file("heading.pdf", "1 0 0 rg " + _TEXT, _RED_BOX + " 1 0 0 rg " + _TEXT,
+                 _RED_BOX)
+    found = with_grey_text(path, [0, 1, 2], .4, null_progress())
+    assert sorted(found) == [0, 1]
+    assert _hist_stats(found[0], 20)[0] <= 20 < _hist_stats(found[1], 20)[0]
