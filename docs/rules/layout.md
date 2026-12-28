@@ -36,8 +36,10 @@ scroll track and keys in `window-and-viewer.md`.
   the BleedBox, or the resulting page looks wrong in viewers). The old
   separate BleedBox artwork/inset section is gone; TrimBox sits inside the
   new BleedBox. Write TrimBox even when it coincides with the BleedBox, since
-  the PDF default for TrimBox is CropBox. Default trim is 3 mm inside BleedBox
-  on every edge; applying just that default preserves the source coordinates
+  the PDF default for TrimBox is CropBox. The default is "Wie in der Datei"
+  (`PressBoxes.trim_declared`): the file's TrimBox, moved with the artwork, or the
+  whole BleedBox if it states none. "Abstände zur BleedBox" is 3 mm inside BleedBox
+  on every edge; applying just that preserves the source coordinates
   and editable forms. Actual layout edits, including sheet-only changes, bake
   printable appearances on the processed pages before moving the artwork.
   Preview and export share box, placement and cut-mark geometry. Corner ticks
@@ -54,6 +56,18 @@ scroll track and keys in `window-and-viewer.md`.
   fields from the 3 mm inset geometry; editing either field selects Custom and
   centres the absolute size inside BleedBox. There are no per-edge TrimBox
   editors and no add-bleed-to-finished-size option.
+- These three sections, their handlers, their drawing and their problems live once,
+  in `_box_settings.py`, and both Layout tools mix them in. Never give the booklet a
+  box control or a default of its own: `test_the_boxes_are_the_ones_of_scale_and_crop`
+  compares them. In the booklet they apply to the opened sheet
+  (`_booklet.Spread`), which is cut after folding. Its export writes the
+  opened sheets and hands them to `write_press_boxes(backs=True)`.
+- The pages of a booklet meet at the fold with their TrimBox. There is no bleed at
+  the fold; on every side the slug is equally wide, so that the fold stays in the
+  middle. Creep moves the content, never the boxes. Fold marks belong to the
+  geometry (`PressBoxes.fold_marks`), so preview, export and refusals share them.
+- Only the booklet page of the design template differs from the app: the user asked
+  on 2026-12-29 for these sections instead of the ones drawn there.
 - "Gespiegelter Beschnitt" is its own always-visible field (default 0), not a
   BleedBox format: `PressBoxes.mirror`, with geometry in `mirrored()`. It adds
   that much outside whatever BleedBox the other controls describe. That box
@@ -80,7 +94,11 @@ scroll track and keys in `window-and-viewer.md`.
   595 x 842 pt page reads 210 x 297 mm and has to accept a 210 x 297 trim.
   A TrimBox within that rounding of the BleedBox or mirrored edge is that edge.
 - N-Up is an optional second stage of Scale/Crop with its own paper format,
-  margins, gutters, placement and 100% option. Its header toggles the stage
+  margins, gutters and size in the grid. 100% is the default: the pieces then lie
+  together in the middle, exactly the gutters apart (`_packed_margins()`); the
+  largest page of the job decides, so the preview measures all of them. Other
+  modes state their percentage in red. "So viele wie möglich" is resolved by
+  `NUpSettings.filled()`, in the preview and again in the export. Its header toggles the stage
   directly and stays independent of the three page preparation headers.
   The three page preparation
   sections always describe a single input piece, and N-Up can bypass them.
@@ -102,16 +120,19 @@ scroll track and keys in `window-and-viewer.md`.
   (`NUpLayout.back()`), or unequal margins put it beside its front.
 - Marks are pure black ink (`0 0 0 1 K`), never RGB black, which a printer may
   count as a colour page. N-Up and booklets keep the output intent (`carry_colour()`).
-- N-Up's single-sided cut-and-stack source mode puts consecutive page runs
+- N-Up's cut-and-stack source mode puts consecutive page runs
   into slot piles in reading order (left to right, then top to bottom).
-  Double-sided mode emits front/back sheet sides, pairs consecutive source
-  pages on each physical piece, and mirrors back-side slots within each row
-  for long-edge duplex on portrait stock. Preview and export share
+  Double-sided is an option of every order (`DUPLEX`): it emits front/back sheet
+  sides, pairs consecutive source pages on each physical piece, and mirrors back-side
+  slots within each row. The sheet is turned over like the page of a book, which is
+  the long edge of a portrait sheet and the short edge of a landscape one;
+  `flip_edge()` says so and there is no setting for it. Pieces on their side are
+  turned by 90 degrees on the front and 270 on the back. Preview and export share
   `_nup_sheet_pages`, including the grid column count; retain blank padding so
   uneven jobs stack in order. A one-page job places that page only once in
   sequential and cut-and-stack modes, leaving unused slots blank (with a blank
   back in double-sided mode); repeat mode intentionally fills every slot.
-- The booklet sidebar preview walks `_booklet_sides` front/back faces, including
+- The booklet preview walks `_booklet_sides` front/back faces, including
   padding, using `PreviewPane` for navigation and zoom. Resolve PageModel
   sources directly and reuse the shared screen caches; never flatten or
   rasterise an imposed PDF for this screen preview. Read page-tree dimensions

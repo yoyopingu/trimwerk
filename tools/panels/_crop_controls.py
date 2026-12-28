@@ -10,7 +10,8 @@ from tools.panels._shared import MM_TO_PT, CompactSpinBox, size_text
 from tools.theme import _TV
 
 # The outlines lie on white paper and keep one colour; these follow the theme.
-_STRIPES = {"MediaBox": "low", "BleedBox": "bleed", "TrimBox": "trim"}
+_STRIPES = {"MediaBox": "low", "BleedBox": "bleed", "TrimBox": "trim",
+            "Fold": "mid"}
 
 
 def measurement(name, minimum=0, maximum=2000):

@@ -1,20 +1,25 @@
 """Booklet previews show the exported faces without rasterising an imposed PDF."""
 import os
 from unittest.mock import patch
+import pikepdf
 import pypdfium2 as pdfium
 from PyQt6.QtGui import QColor, QImage
 from tests.support import FX, _TMP, _app, _open, _sync_async, _wait_for
 from tools.app_state import AppState
 from tools.i18n import tr
-from tools.panels.impose import ImposePanel, _booklet_page_sizes
+from tools.jobs import null_progress
+from tools.panels import _box_settings
+from tools.panels._booklet import Binding, write_booklet
+from tools.panels._imposition import _booklet_sides
+from tools.panels._press_boxes import PagePreparation, PressBoxes, read_page_boxes
+from tools.panels.crop_resize import CropResizePanel
+from tools.panels.impose import ImposePanel
 from tools.render.caches import _FullPageCache, _ThumbnailCache
 from tools.render.document_cache import PDFIUM_LOCK
 from tools.render.images import _render_image
 
 
 def test_booklet_export_reads_geometry_in_owned_job():
-    from tools.jobs import null_progress
-
     panel = ImposePanel()
     output = os.path.join(_TMP, 'booklet-background-geometry.pdf')
     captured = {}
@@ -22,7 +27,7 @@ def test_booklet_export_reads_geometry_in_owned_job():
         panel.require_pdf = lambda: FX['normal']
         panel.save_pdf = lambda *args: output
         panel.run_async = lambda work, **kwargs: captured.update(work=work, options=kwargs)
-        with patch('tools.panels.impose._largest_page', side_effect=AssertionError('GUI read')):
+        with patch('tools.panels._booklet._write_spreads', side_effect=AssertionError('GUI read')):
             panel._run_action()
         assert captured['options']['source_paths'] == (FX['normal'],)
         result = captured['work'](null_progress())
@@ -138,60 +143,250 @@ def test_booklet_preview_follows_model_without_snapshot():
                    side_effect=AssertionError('preview flattened the document')):
             sources = panel._preview_sources()
             assert sources[0] == (FX['normal'], 4, 90)
-            sizes = _booklet_page_sizes(sources)
-            assert sizes[0][0] > sizes[0][1]
+            boxes = read_page_boxes(sources)
+            assert boxes[0][0][0] > boxes[0][0][1]
             panel._page_image = lambda *a: None
             preview, _ = panel._render_preview(600, 500, 1.0)
             assert preview is not None
-            assert panel._sizes == sizes
-        panel.out_fmt.set_format(tr('Benutzerdefiniert (mm)'))
-        panel.out_fmt.set_custom_size(100, 100)
-        panel.norm_check.setChecked(False)
+            assert panel._all_boxes == boxes
+        panel._crop_format.set_format(tr('Benutzerdefiniert (mm)'))
+        panel._crop_format.set_custom_size(900, 100)
         preview, _ = panel._render_preview(600, 500, 1.0)
         assert preview is not None, 'an impossible sheet must stay in sight'
-        assert not panel._problem_label.isHidden() and '100' in panel._problem_label.text()
+        assert not panel._problem_label.isHidden() and 'BleedBox' in panel._problem_label.text()
         assert not panel.run_btn.isEnabled()
-        panel.norm_check.setChecked(True)
-        assert panel._problem_label.isHidden() and panel.run_btn.isEnabled()
+        panel._reset.click()
         preview, _ = panel._render_preview(600, 500, 1.0)
         assert preview is not None
+        assert panel._problem_label.isHidden() and panel.run_btn.isEnabled()
     finally:
         panel.close()
         panel.deleteLater()
 
 
 def test_booklet_column_says_what_comes_out():
-    """Five pages need two folded sheets and leave three sides blank. The size
-    fields show the sheet in grey and keep the operator's own size."""
+    """Five pages need two folded sheets and leave three sides blank."""
     _open(FX['normal'])
     panel = ImposePanel()
     try:
         panel._page_image = lambda *a: None
         _, info = panel._render_preview(600, 500, 1.0)
-        assert panel._summary.text() == ' '.join((
-            tr('{p0} Seiten auf {p1} Bögen, beidseitig.').format(p0=5, p1=2),
-            tr('{p0} Seiten bleiben leer.').format(p0=3)))
+        summary = panel._summary.text()
+        for part in (tr('{p0} Seiten auf {p1} Bögen, beidseitig.').format(p0=5, p1=2),
+                     tr('{p0} Seiten bleiben leer.').format(p0=3),
+                     tr('Fertiges Heft: {p0}.').format(p0='210 × 297 mm'),
+                     tr('Beim Drucken über die kurze Kante wenden.')):
+            assert part in summary, (part, summary)
         assert '420' in info and '297' in info
-        fields = panel.out_fmt.width_mm, panel.out_fmt.height_mm
+        fields = panel._media_format.width_mm, panel._media_format.height_mm
         size = lambda: tuple(round(field.value()) for field in fields)
         assert size() == (420, 297) and not any(field.isEnabled() for field in fields)
-
-        panel.out_fmt.set_format(tr('Benutzerdefiniert (mm)'))
-        assert all(field.isEnabled() for field in fields)
-        panel.out_fmt.set_custom_size(500, 300)
-        panel.out_fmt.set_format('A3')
-        panel.out_fmt.landscape.setChecked(True)
-        assert size() == (420, 297)
-        panel.out_fmt.landscape.setChecked(False)
-        panel.out_fmt.set_format(tr('Benutzerdefiniert (mm)'))
-        assert size() == (500, 300), 'the own size was lost'
-
-        panel.norm_check.setChecked(False)
+        panel._sections_of.setCurrentIndex(panel._sections_of.findData(1))
+        panel._render_preview(600, 500, 1.0)
+        assert tr('{p0} Lagen.').format(p0=2) in panel._summary.text()
+        panel._media_pct.setValue(50)
         panel._reset.click()
-        assert panel.out_fmt.special() and panel.norm_check.isChecked()
+        assert panel._per_section() is None and panel._media_target is None
     finally:
         panel.close()
         panel.deleteLater()
+
+
+def test_the_boxes_are_the_ones_of_scale_and_crop():
+    """Same controls, same choices, same defaults, and the same settings give
+    the same geometry on a page as large as the opened sheet."""
+    _open(FX['normal'])
+    crop, book = CropResizePanel(), ImposePanel()
+    try:
+        controls = ('_media_format', '_crop_format', '_trim_format', '_crop_scale', '_mark_pattern')
+        for name in controls:
+            boxes = [getattr(getattr(panel, name), 'combo', getattr(panel, name))
+                     for panel in (crop, book)]
+            texts = [[box.itemText(i) for i in range(box.count())] for box in boxes]
+            assert texts[0] == texts[1] and boxes[0].currentText() == boxes[1].currentText(), name
+        for one, other in zip(crop.sections, book.sections):
+            assert (one.caption.text(), one.tag.text()) == (other.caption.text(), other.tag.text())
+        results = []
+        for panel in (crop, book):
+            panel._media_format.set_format('SRA3')
+            panel._media_format.landscape.setChecked(True)
+            panel._crop_format.set_format('A3')
+            panel._crop_format.landscape.setChecked(True)
+            panel._mirror_bleed.setValue(3)
+            panel._press_marks.setChecked(True)
+            preparation = PagePreparation((0, 0, 0, 0), panel._media_target, panel._crop_target,
+                                          panel._press_settings())
+            page = (0, 0, 1190, 842)
+            results.append(preparation.geometry(1190, 842, (page, page)))
+        assert results[0] == results[1]
+    finally:
+        for panel in (crop, book):
+            panel.close()
+            panel.deleteLater()
+
+
+def _book(name, *, pages=8, width=100, height=150, bleed=10, trim=True):
+    """Pages of `width` x `height` with `bleed` around them. Each is one grey, its
+    bleed is darker, and a red bar stands at the inner edge of the finished page."""
+    path = os.path.join(_TMP, name)
+    with pikepdf.new() as pdf:
+        for number in range(pages):
+            page = pdf.add_blank_page(page_size=(width + 2 * bleed, height + 2 * bleed))
+            if trim:
+                page.obj['/TrimBox'] = pikepdf.Array([bleed, bleed, bleed + width, bleed + height])
+                page.obj['/BleedBox'] = page.obj['/MediaBox']
+            x = bleed if number % 2 == 0 else bleed + width - 4
+            page.Contents = pdf.make_stream((
+                f'.3 g 0 0 {width + 2 * bleed} {height + 2 * bleed} re f '
+                f'{.5 + number / 20} g {bleed} {bleed} {width} {height} re f '
+                f'1 0 0 rg {x} {bleed} 4 {height} re f').encode())
+        pdf.save(path)
+    return path
+
+
+def _picture(path, page, scale=4):
+    with PDFIUM_LOCK:
+        doc = pdfium.PdfDocument(path)
+        try:
+            sheet = doc[page]
+            try:
+                return sheet.render(scale=scale).to_pil().convert('RGB')
+            finally:
+                sheet.close()
+        finally:
+            doc.close()
+
+
+def test_finished_pages_meet_at_the_fold_and_bleed_stays_outside():
+    source, out = _book('fold_source.pdf'), os.path.join(_TMP, 'fold_out.pdf')
+    boxes = PressBoxes((0,) * 4, (0,) * 4, 'actual', (0, 0), None, trim_declared=True)
+    write_booklet(source, out, PagePreparation((0,) * 4, None, None, boxes), Binding(),
+                  null_progress())
+    with pikepdf.open(out) as pdf:
+        assert len(pdf.pages) == 4
+        for page in pdf.pages:
+            assert [round(float(v)) for v in page.MediaBox] == [0, 0, 220, 170]
+            assert [round(float(v)) for v in page.TrimBox] == [10, 10, 210, 160]
+            assert [round(float(v)) for v in page.BleedBox] == [0, 0, 220, 170]
+    picture = _picture(out, 0)
+    middle = picture.height // 2
+    # Page 8 and page 1: their bars, 4 pt each, touch at the fold.
+    assert all(picture.getpixel((x, middle)) == (255, 0, 0) for x in range(4 * 106 + 2, 4 * 114 - 2))
+    assert max(picture.getpixel((20, middle))) < 90, 'the bleed is missing outside'
+
+
+def test_creep_moves_inner_pages_to_the_fold_and_sections_start_again():
+    for per_section, moves in ((None, (0, 2, 4)), (2, (0, 2, 0))):
+        binding = Binding(sheets_per_section=per_section, thickness=2)
+        source, out = _book('creep.pdf', pages=12, trim=True), os.path.join(_TMP, 'creep_out.pdf')
+        boxes = PressBoxes((0,) * 4, (0,) * 4, 'actual', (0, 0), None, trim_declared=True)
+        write_booklet(source, out, PagePreparation((0,) * 4, None, None, boxes), binding,
+                      null_progress())
+        for sheet, move in enumerate(moves):
+            picture = _picture(out, 2 * sheet)
+            middle = picture.height // 2
+            red = [x for x in range(picture.width) if picture.getpixel((x, middle)) == (255, 0, 0)]
+            assert abs(len(red) / 4 - (8 - 2 * move)) < .8, (per_section, sheet, len(red) / 4)
+
+
+def test_sections_and_right_binding_keep_every_page_once():
+    for pages in (1, 4, 13, 40):
+        for per_section in (None, 1, 3):
+            for right in (False, True):
+                sides = _booklet_sides(pages, per_section, right)
+                shown = sorted(page for side in sides for page in side if page is not None)
+                assert shown == list(range(pages)) and len(sides) % 2 == 0
+    assert _booklet_sides(16, 2) == [[7, 0], [1, 6], [5, 2], [3, 4],
+                                     [15, 8], [9, 14], [13, 10], [11, 12]]
+    assert _booklet_sides(4, right=True) == [[0, 3], [2, 1]]
+
+
+def test_booklet_preview_shows_the_exported_sheet_with_every_setting():
+    source = _book('preview_book.pdf', pages=8, width=200, height=280, bleed=9)
+    _open(source)
+    panel = ImposePanel()
+    out = os.path.join(_TMP, 'preview_book_out.pdf')
+    try:
+        panel.save_pdf = lambda *a: out
+        panel.open_result = lambda *a: None
+        _sync_async(panel)
+
+        def mirrored():
+            panel._mirror_bleed.setValue(4)
+            panel._press_marks.setChecked(True)
+            panel._fold_marks.setChecked(True)
+
+        def uneven_paper():
+            panel._crop_edges.fields[0].setValue(20)
+            panel._crop_edges.fields[2].setValue(8)
+
+        def on_a4():
+            panel._media_format.set_format('A4')
+            panel._media_format.landscape.setChecked(True)
+            panel._crop_format.set_format(tr('Wie Blattgröße'))
+            panel._creep.setChecked(True)
+            panel._thickness.setValue(1)
+
+        def bound_right():
+            panel._side.setCurrentIndex(1)
+            panel._sections_of.setCurrentIndex(panel._sections_of.findData(1))
+
+        with patch.object(_box_settings, 'paint_boxes'):    # guides are not printed
+            for setup in (lambda: None, mirrored, uneven_paper, on_a4, bound_right):
+                panel._reset_values()
+                setup()
+                panel._render_preview(500, 400, 1.0)
+                assert not panel._problems, panel._problems
+                panel._run_action()
+                for side in range(4):
+                    panel._sheet_index = side
+                    assert _wait_for(lambda: 'rendert' not in panel._render_preview(500, 400, 1.0)[1])
+                    shown = panel._render_preview(500, 400, 1.0)[0].toImage()
+                    wanted = _picture(out, side, 1).resize((shown.width(), shown.height()))
+                    fold = shown.width() // 2
+                    wrong = checked = 0
+                    for x in range(3, shown.width() - 3, 5):
+                        if abs(x - fold) < 25:
+                            continue        # the dashed line is on the screen only
+                        for y in range(3, shown.height() - 3, 7):
+                            colour = shown.pixelColor(x, y).getRgb()[:3]
+                            checked += 1
+                            # One pixel of play for the blurred edges.
+                            wrong += all(max(abs(a - b) for a, b in zip(
+                                colour, wanted.getpixel((x + dx, y + dy)))) > 40
+                                for dx in (-1, 0, 1) for dy in (-1, 0, 1))
+                    assert wrong / checked < .01, (setup, side, wrong / checked)
+        with pikepdf.open(out) as pdf:
+            assert len(pdf.pages) == 4
+    finally:
+        panel.close()
+        panel.deleteLater()
+
+
+def test_back_of_uneven_paper_lies_behind_its_front():
+    source, out = _book('uneven.pdf', pages=4), os.path.join(_TMP, 'uneven_out.pdf')
+    boxes = PressBoxes((0,) * 4, (0,) * 4, 'actual', (0, 0), None, trim_declared=True)
+    write_booklet(source, out, PagePreparation((0, 0, -30, -5), None, None, boxes), Binding(),
+                  null_progress())
+    with pikepdf.open(out) as pdf:
+        width = float(pdf.pages[0].MediaBox[2])
+        front, back = ([float(v) for v in page.TrimBox] for page in pdf.pages)
+        assert abs(front[0] - (width - back[2])) < .01 and abs(front[0] - back[0]) > 20
+
+
+def test_fold_marks_need_room_or_say_so():
+    page = (0, 0, 400, 300)
+    boxes = PressBoxes((0,) * 4, (0,) * 4, 'actual', (0, 0), None, fold_marks=True)
+    try:
+        PagePreparation((0,) * 4, None, None, boxes).geometry(400, 300, (page, page))
+    except ValueError as error:
+        assert str(error) == tr('Für Falzmarken über und unter dem Endformat mindestens 2 mm '
+                                'Platz lassen.')
+    else:
+        raise AssertionError('marks on the finished booklet')
+    size, _, press = PagePreparation((-20,) * 4, None, None, boxes).geometry(400, 300, (page, page))
+    assert len(press.marks) == 6 and all(x0 == x1 == 220 for x0, _, x1, _ in press.marks)
+    assert all(0 < y < 20 or 320 < y < size[1] for _, a, _, b in press.marks for y in (a, b))
 
 
 def test_booklet_preview_loads_geometry_asynchronously_and_cancels_hidden_renders():
@@ -200,14 +395,14 @@ def test_booklet_preview_loads_geometry_asynchronously_and_cancels_hidden_render
     try:
         panel.resize(1000, 700)
         panel.show()
-        assert _wait_for(lambda: bool(panel._sizes) and panel._preview.pixmap() is not None)
-        assert panel._metadata_key is not None
+        assert _wait_for(lambda: bool(panel._all_boxes) and panel._preview.pixmap() is not None)
+        assert panel._all_boxes_key is not None
         assert _wait_for(lambda: 'rendert' not in panel._preview_info.text())
         panel.hide()
         _app.processEvents()
         assert not panel._tasks
         AppState.get().current_pdf = FX['single']
-        assert panel._sheet_index == 0 and not panel._sizes
+        assert panel._sheet_index == 0 and not panel._all_boxes
     finally:
         panel.close()
         panel.deleteLater()

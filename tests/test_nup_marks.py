@@ -43,6 +43,9 @@ def test_nup_trim_marks_match_real_page_edges_in_preview_and_pdf():
              (1.0, 560, 220, [(60, 370, 260, 470),
                               (370, 320, 470, 520),
                               (100, 100, 220, 220)]))
+    # The tool puts pieces at 100 % together in the middle, exactly the gaps
+    # apart. The print dialog keeps its evenly divided sheet.
+    packed = [(80, 360, 280, 460), (350, 310, 450, 510), (120, 110, 240, 230)]
     images = {i: _render_image(source, i, 400) for i in range(3)}
     for fixed, height, slot_height, expected in cases:
         # Asymmetric margins, two rows/columns, nonzero gutters, one blank slot.
@@ -63,13 +66,15 @@ def test_nup_trim_marks_match_real_page_edges_in_preview_and_pdf():
         for actual, wanted in zip(segments, expected_segments):
             assert all(abs(a - b) <= .006 for a, b in zip(actual, wanted)), (actual, wanted)
 
+        if fixed:
+            expected = packed
         _open(source)
         panel = _nup_panel()
         try:
             panel.nup_use_preparation.setChecked(False)
             panel.cols.setValue(2); panel.rows.setValue(2)
             panel.crop_marks.setChecked(True)
-            panel.full_scale.setChecked(bool(fixed))
+            panel.nup_fit.setCurrentIndex(panel.nup_fit.findData("actual" if fixed else "fit"))
             settings = panel._nup_settings()
             # Use integral point values to check exact alignment at both zooms.
             panel._nup_settings = lambda: replace(
@@ -158,7 +163,7 @@ def test_nup_combines_independent_piece_and_stock_formats_with_marks():
         panel.nup_sheet_marks.setChecked(True)
         panel.crop_marks.setChecked(True)
         panel._crop_scale.setCurrentIndex(panel._crop_scale.findData("cut"))
-        panel.full_scale.setChecked(True)
+        panel.nup_fit.setCurrentIndex(panel.nup_fit.findData("actual"))
         panel._grid_image = lambda *_: None
         panel._page_view.setChecked(True)
         page_preview, _ = panel._render_preview(800, 600, 1)
@@ -184,8 +189,8 @@ def test_nup_combines_independent_piece_and_stock_formats_with_marks():
             assert len(pdf.pages) == 1
             page = pdf.pages[0]
             for box, expected in ((page.CropBox, (0, 0, 200, 150)),
-                                  (page.BleedBox, (3, 3, 197, 147)),
-                                  (page.TrimBox, (3, 3, 197, 147))):
+                                  (page.BleedBox, (17, 45, 183, 105)),
+                                  (page.TrimBox, (17, 45, 183, 105))):
                 assert all(abs(float(a) / MM_TO_PT - b) < .001 for a, b in zip(box, expected))
             ops = pikepdf.parse_content_stream(page)
             assert sum(str(op) == "Do" for _, op in ops) == 2
@@ -194,10 +199,10 @@ def test_nup_combines_independent_piece_and_stock_formats_with_marks():
                         for (start, move), (end, line) in zip(ops, ops[1:])
                         if str(move) == "m" and str(line) == "l"]
             assert len(segments) == 48, "expected sheet and piece marks with cutting guides"
-            # First piece is centred at (50, 75). Its bottom-left trim
-            # corner is (17, 51) and its bleed starts at x=14.
+            # First piece is centred at (57, 75). Its bottom-left trim
+            # corner is (24, 51) and its bleed starts at x=21.
             assert any(abs(y - 51) < .005 and abs(y2 - 51) < .005
-                       and abs(x - (14 - 2 / MM_TO_PT)) < .005 and x2 < x
+                       and abs(x - (21 - 2 / MM_TO_PT)) < .005 and x2 < x
                        for (x, y), (x2, y2) in segments)
             assert sum(str(op) == "W" for _, op in ops) == 2, "pieces must clip to their cells"
         image = _render_image(out, 0, 800)
@@ -242,6 +247,7 @@ def test_nup_uses_the_trimbox_pattern_for_both_mark_toggles():
         panel.src_combo.setCurrentIndex(1)
         panel.trim.button.click()
         panel.nup_use_preparation.setChecked(False)
+        panel.nup_fit.setCurrentIndex(panel.nup_fit.findData("fit"))
         out = os.path.join(_TMP, "nup-shared-pattern-output.pdf")
         _sync_async(panel)
         panel.save_pdf = lambda *_: out
@@ -288,7 +294,7 @@ def test_nup_shortens_corner_marks_before_the_next_piece():
         _leave_room_for_marks(panel)
         panel.gap_h.setValue(2.5)
         panel.crop_marks.setChecked(True)
-        panel.full_scale.setChecked(True)
+        panel.nup_fit.setCurrentIndex(panel.nup_fit.findData("actual"))
         preview_marks = []
         original_marks = NUpLayout.marks
 

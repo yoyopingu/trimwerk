@@ -655,7 +655,6 @@ _EN: dict[str, str] = {
         "The output format would have to be at least {p4}×{p5} mm.",
     "Schnittmarken hinzufügen": "Add crop marks",
     "N-Up PDF speichern als": "Save N-Up PDF as",
-    "Jede Seite wiederholt (ein Blatt je Seite)": "Repeat each page (one sheet per page)",
     "Abstände zu groß — kein Platz für Inhalt.": "Gaps too large — no room for content.",
     "Ränder zu groß — von der Seite bleibt nichts übrig.":
         "Margins too large — nothing left of the page.",
@@ -1157,8 +1156,6 @@ _EN: dict[str, str] = {
     "Blattgröße, BleedBox und TrimBox vor dem Anordnen auf jede Seite anwenden.":
         "Apply the page size, BleedBox and TrimBox to each page before arranging them.",
     "Blattränder": "Sheet margins",
-    "Platzierung im Raster": "Placement in grid",
-    "Seitengröße beibehalten (100 %)": "Keep page size (100%)",
     "Ohne Auswahl werden alle Seiten angeordnet.": "With no selection, all pages are arranged.",
     "Reihenfolge der Quellseiten": "Source page order",
     "Spalten": "Columns",
@@ -1471,29 +1468,79 @@ _EN: dict[str, str] = {
 
     # ── NUp panel ─────────────────────────────────────────────────────────────
     "Alle Seiten der Reihe nach": "All pages in sequence",
-    "Schneiden und Stapeln (einseitig)": "Cut and stack (single-sided)",
-    "Schneiden und Stapeln (beidseitig)": "Cut and stack (double-sided)",
     "Blattseite": "Sheet side",
     "Vorderseite": "Front",
     "Rückseite": "Back",
     "Blatt {p0} / {p1} · {p2}": "Sheet {p0} / {p1} · {p2}",
-    "Schneiden und Stapeln: Einseitig drucken, Blattreihenfolge beibehalten, schneiden und die Stapel zeilenweise von links nach rechts aufeinanderlegen (erster Stapel oben).": "Cut and stack: Print single-sided, keep sheets in order, cut, then stack the piles from left to right, row by row (first pile on top).",
-    "Schneiden und Stapeln: Beidseitig drucken (lange Seite, Hochformat), Blattreihenfolge beibehalten, schneiden und die Stapel zeilenweise von links nach rechts aufeinanderlegen (erster Stapel oben). Aufeinanderfolgende Quellseiten bilden Vorder- und Rückseite desselben Stücks; die Rückseite ist zeilenweise horizontal gespiegelt.": "Cut and stack: Print double-sided (long edge, portrait), keep sheets in order, cut, then stack the piles from left to right, row by row (first pile on top). Consecutive source pages form the front and back of the same piece; back-side slots are mirrored horizontally within each row.",
     "Wie Quellseite × Raster  (automatisch)": "Match source × grid  (auto)",
     "Beide Abstände gleich": "Both gaps equal",
 
     # ── Imposition panel (ImposePanel) ────────────────────────────────────────
+    "Beim Drucken über die lange Kante wenden.":
+        "When printing, flip on the long edge.",
+    "Beim Drucken über die kurze Kante wenden.":
+        "When printing, flip on the short edge.",
+    "Wie in der Datei":
+        "As in the file",
+    "Die Datei nennt kein Endformat. Es gilt die ganze Seite.":
+        "The file states no finished size. The whole page counts.",
+    "Dieses Endformat steht in der Datei.":
+        "This finished size is stated in the file.",
+    "Für Falzmarken über und unter dem Endformat mindestens 2 mm Platz lassen.":
+        "Leave at least 2 mm above and below the finished size for fold marks.",
+    "Größe im Raster":
+        "Size in the grid",
+    "So viele wie möglich":
+        "As many as fit",
+    "Füllt ein gewähltes Ausgabeformat in Originalgröße.":
+        "Fills a chosen output size at original size.",
+    "Motive um 90° drehen":
+        "Turn pieces by 90°",
+    "Die Motive werden auf {p0} % vergrößert.":
+        "The pieces are enlarged to {p0} %.",
+    "Die Motive werden auf {p0} % verkleinert.":
+        "The pieces are reduced to {p0} %.",
+    "Schneiden und Stapeln: Blattreihenfolge beibehalten, schneiden und die Stapel zeilenweise von links nach rechts aufeinanderlegen (erster Stapel oben).":
+        "Cut and stack: keep the sheet order, cut, then place the piles on each other row by row from left to right (first pile on top).",
+    "Jede Seite wiederholt":
+        "Each page repeated",
+    "Schneiden und Stapeln":
+        "Cut and stack",
+    "Seite 1 und 2, 3 und 4 … sind Vorder- und Rückseite desselben Motivs.":
+        "Pages 1 and 2, 3 and 4 … are the front and back of the same piece.",
+    "Falz und Lagen":
+        "Fold and sections",
+    "Alle Bögen ineinander":
+        "All sheets inside each other",
+    "Alle Seiten auf gleiche Größe bringen":
+        "Bring all pages to the same size",
+    "Vergrößert kleinere Seiten auf die größte im Dokument.":
+        "Enlarges smaller pages to the largest one in the document.",
+    "Falzmarken hinzufügen":
+        "Add fold marks",
+    "Bundzuwachs ausgleichen":
+        "Compensate for creep",
+    "Papierdicke":
+        "Paper thickness",
+    "Gebunden":
+        "Bound",
+    "Lagen":
+        "Sections",
+    "Ineinander für geheftete Broschüren. Lagen sind für dicke Bücher: Jede wird für sich gefalzt, dann werden alle gebunden.":
+        "Inside each other for stapled booklets. Sections are for thick books: each is folded by itself, then all are bound.",
+    "Innere Bögen stehen nach dem Falzen vor und werden schmaler geschnitten. Ihr Inhalt rückt deshalb zum Falz. 80 g/m² sind etwa 0,1 mm.":
+        "After folding, inner sheets stick out and are cut narrower. Their content therefore moves towards the fold. 80 g/m² is about 0.1 mm.",
+    "Geheftet":
+        "Stapled",
+    "1 Bogen je Lage":
+        "1 sheet per section",
+    "{p0} Bögen je Lage":
+        "{p0} sheets per section",
+    "{p0} Lagen.":
+        "{p0} sections.",
+    "Fertiges Heft: {p0}.":
+        "Finished booklet: {p0}.",
     "Broschüre / Ausschießen": "Booklet / Imposition",
-    "Wie Quellseite × 2  (automatisch)": "Same as source page × 2  (automatic)",
-    "Der Bogen, auf den gedruckt wird. Zwei Seiten liegen nebeneinander "
-    "darauf, A3 quer nimmt also zwei A4-Seiten auf.":
-        "The sheet that goes through the printer. Two pages sit side by side "
-        "on it, so A3 landscape takes two A4 pages.",
-    "Alle Seiten werden auf ihre Hälfte des Bogens gebracht. "
-    "Proportionen bleiben erhalten, der Rand wird aufgefüllt.":
-        "Every page is fitted to its half of the sheet. "
-        "Proportions are kept, the remainder is padded.",
-    "Vor dem Ausschießen normalisieren": "Normalize before imposing",
     "Die PDF hat keine Seiten.": "The PDF has no pages.",
     "Ausschießen …": "Imposing …",
     "Ausgeschossene PDF speichern als": "Save imposed PDF as",
@@ -1635,7 +1682,6 @@ _EN: dict[str, str] = {
     "Prüfungen": "Checks",
     "Formularfelder": "Form fields",
     "In CMYK umwandeln": "Convert to CMYK",
-    "Seiten normalisieren": "Normalize pages",
 
     # ── Search ────────────────────────────────────────────────────────────────
     "Im Dokument suchen": "Search the document",

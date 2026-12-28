@@ -7,11 +7,12 @@ from dataclasses import dataclass, replace
 import pikepdf
 
 from tools.i18n import tr
-from tools.pagebox import _display_matrix, _mat_mul, _visible_size, transform_rect
+from tools.pagebox import (_display_matrix, _mat_mul, _visible_size, is_quarter_turned,
+                           transform_rect)
 from tools.pdf_layers import carry_colour, carry_layers
 from tools.panels._cropmarks import (DEFAULT_TRIM_MARK_PATTERN, _crop_mark_segments,
                                    _crop_mark_stream, _mark_clear, _trim_mark_segments)
-from tools.panels._imposition import (_slot_placement, _flatten_annots,
+from tools.panels._imposition import (FIT_EPS_PT, _slot_placement, _flatten_annots,
                                       form_factory, full_scale_problem,
                                       require_source_page)
 from tools.panels._press_boxes import (PagePreparation, _intersection, artwork_passes,
@@ -21,10 +22,19 @@ from tools.publish import replace_file
 from tools.render.document_cache import _stat_key
 
 
+# In which order the source pages go onto the sheets. In the double-sided ones two
+# source pages after each other are the front and back of one piece.
+SEQUENCE, REPEAT, STACK, STACK_DUPLEX, SEQUENCE_DUPLEX, REPEAT_DUPLEX = range(6)
+DUPLEX = {SEQUENCE: SEQUENCE_DUPLEX, REPEAT: REPEAT_DUPLEX, STACK: STACK_DUPLEX}
+MAX_GRID = 25
+
+
 def _nup_sheet_count(n_pages, n_slot, mode):
-    if mode == 1:
+    if mode == REPEAT:
         return n_pages
-    if mode == 3:
+    if mode == REPEAT_DUPLEX:
+        return 2 * math.ceil(n_pages / 2)
+    if mode in (STACK_DUPLEX, SEQUENCE_DUPLEX):
         return 2 * math.ceil(n_pages / (2 * n_slot))
     return math.ceil(n_pages / n_slot)
 
@@ -35,14 +45,14 @@ def _nup_sheet_pages(n_pages, n_slot, mode, sheet, cols=None):
     Cut-and-stack deals consecutive runs into separate piles, in reading order
     across the grid. Padding belongs at the end of those runs, not at the end
     of a sequential sheet list, or cutting an uneven job scrambles its order.
-    Double-sided mode pairs consecutive source pages on each physical piece;
-    its back slots mirror each row for long-edge duplex on portrait stock.
+    The double-sided modes pair consecutive source pages on each physical piece;
+    their back slots mirror each row, for a sheet turned over like a page.
     Repeat mode fills every slot; sequential mode leaves unused slots blank.
     """
     if mode == 1:
         return [sheet] * n_slot
     sheets = _nup_sheet_count(n_pages, n_slot, mode)
-    if mode == 3:
+    if mode >= STACK_DUPLEX:
         physical_sheets = sheets // 2
         side = sheet % 2
         physical_sheet = sheet // 2
@@ -55,7 +65,10 @@ def _nup_sheet_pages(n_pages, n_slot, mode, sheet, cols=None):
             if side:
                 row, col = divmod(slot, cols)
                 pile = row * cols + cols - 1 - col
-            page = 2 * (pile * physical_sheets + physical_sheet) + side
+            piece = {STACK_DUPLEX: pile * physical_sheets + physical_sheet,
+                     SEQUENCE_DUPLEX: physical_sheet * n_slot + pile,
+                     REPEAT_DUPLEX: physical_sheet}[mode]
+            page = 2 * piece + side
             pages.append(page if page < n_pages else None)
         return pages
     pages = [(slot * sheets + sheet if mode == 2 else sheet * n_slot + slot)
@@ -67,10 +80,12 @@ def _nup_sheet_of(position, n_pages, n_slot, mode):
     """The first sheet side _nup_sheet_pages() puts this page on."""
     if mode == 0:
         return position // n_slot
-    if mode == 1:
+    if mode in (REPEAT, REPEAT_DUPLEX):
         return position
+    if mode == SEQUENCE_DUPLEX:
+        return 2 * (position // 2 // n_slot) + position % 2
     sheets = _nup_sheet_count(n_pages, n_slot, mode)
-    if mode == 3:
+    if mode == STACK_DUPLEX:
         return 2 * (position // 2 % (sheets // 2)) + position % 2
     return position % sheets
 
@@ -116,6 +131,11 @@ def _full_scale_problem(max_w, max_h, params):
         need_h=max_h * rows + mt + mb + gv * (rows - 1))
 
 
+def turn_matrix(size, angle):
+    """Turns an area of `size` clockwise and puts it back at the origin."""
+    return _display_matrix((0.0, 0.0, *size), angle)
+
+
 @dataclass(frozen=True)
 class NUpPage:
     size: tuple
@@ -125,6 +145,18 @@ class NUpPage:
     trim: tuple
     ink: tuple = None       # see PressLayout
     problems: tuple = ()    # in the coordinates of the prepared page
+
+    def turned(self, angle):
+        """The same piece turned clockwise by 90, 180 or 270 degrees."""
+        if not angle:
+            return self
+        matrix = turn_matrix(self.size, angle)
+        boxes = {name: transform_rect(box, matrix) if box is not None else None
+                 for name, box in (("clip", self.clip), ("bleed", self.bleed),
+                                   ("trim", self.trim), ("ink", self.ink))}
+        return replace(self, size=self.size[::-1] if is_quarter_turned(angle) else self.size,
+                       artwork=_mat_mul(self.artwork, matrix),
+                       problems=tuple(problem.moved(matrix) for problem in self.problems), **boxes)
 
 
 @dataclass(frozen=True)
@@ -144,12 +176,15 @@ class NUpLayout:
     mode: str
     page_marks: bool
     mark_pattern: str
+    turn: int = 0           # degrees clockwise each piece is turned by
 
     def back(self):
-        """The same sheet seen from behind, turned over its long edge: what is
-        20 mm from the left on the front is 20 mm from the right here."""
+        """The same sheet seen from behind, turned over like the page of a
+        book: what is 20 mm from the left on the front is 20 mm from the right
+        here. A piece on its side has its top at the other side, too."""
         width, height, top, bottom, left, right, *rest = self.params
         return replace(self, params=(width, height, top, bottom, right, left, *rest),
+                       turn=-self.turn % 360,
                        sheet_marks=tuple((width - x0, y0, width - x1, y1)
                                          for x0, y0, x1, y1 in self.sheet_marks))
 
@@ -173,6 +208,7 @@ class NUpLayout:
         return rect
 
     def place(self, page, slot, problems=None):
+        page = page.turned(self.turn)
         pw, ph = page.size
         x0, y0, x1, y1 = self.page_rect(page.size, slot, problems)
         matrix = ((x1 - x0) / pw, 0, 0, (y1 - y0) / ph, x0, y0)
@@ -221,14 +257,40 @@ class NUpSettings:
     sheet_marks: bool
     preparation: PagePreparation = None
     mark_pattern: str = DEFAULT_TRIM_MARK_PATTERN
+    turned: bool = False    # pieces lie on their side
+    fill: bool = False      # grid and turn follow from what fits
 
     @property
     def cells(self):
         return self.cols * self.rows
 
+    @property
+    def duplex(self):
+        return self.order >= STACK_DUPLEX
+
+    def filled(self, width, height):
+        """With `fill`, the grid that puts the most pieces of this size on the
+        stock at 100 %, upright or on their side."""
+        if not self.fill or self.stock_size is None or self.mode != "actual":
+            return self
+        top, bottom, left, right = self.margins
+        room = self.stock_size[0] - left - right, self.stock_size[1] - top - bottom
+
+        def grid(size):
+            return [max(0, min(MAX_GRID, math.floor((space + gap + FIT_EPS_PT) / (side + gap))))
+                    for space, gap, side in zip(room, self.gaps, size)]
+
+        upright, on_side = grid((width, height)), grid((height, width))
+        turned = math.prod(on_side) > math.prod(upright)
+        cols, rows = on_side if turned else upright
+        # Not even one fits: one is shown, and refused with the size it needs.
+        return replace(self, cols=max(1, cols), rows=max(1, rows), turned=turned)
+
     def sheet_size(self, source_width, source_height):
         if self.stock_size is not None:
             return self.stock_size
+        if self.turned:
+            source_width, source_height = source_height, source_width
         top, bottom, left, right = self.margins
         gh, gv = self.gaps
         auto_w = source_width * self.cols + left + right + gh * (self.cols - 1)
@@ -269,8 +331,22 @@ class NUpSettings:
         clipped = (_intersection(area, (0, 0, width, height)) for area in areas)
         return tuple(area for area in clipped if area is not None)
 
-    def layout(self, width, height, problems=None):
+    def _packed_margins(self, width, height, piece):
+        """At 100 % the pieces lie together in the middle, exactly the gaps
+        apart. `piece` is the size of the largest one. If they do not fit, the
+        plain margins: the sheet is then refused with its evenly divided cells."""
         mt, mb, ml, mr = self.margins
+        if self.mode != "actual" or piece is None:
+            return self.margins
+        pw, ph = piece[::-1] if self.turned else piece
+        spare_w = width - ml - mr - self.cols * pw - (self.cols - 1) * self.gaps[0]
+        spare_h = height - mt - mb - self.rows * ph - (self.rows - 1) * self.gaps[1]
+        if min(spare_w, spare_h) < 0:
+            return self.margins
+        return mt + spare_h / 2, mb + spare_h / 2, ml + spare_w / 2, mr + spare_w / 2
+
+    def layout(self, width, height, problems=None, piece=None):
+        mt, mb, ml, mr = self._packed_margins(width, height, piece)
         gh, gv = self.gaps
         slot_w = (width - ml - mr - gh * (self.cols - 1)) / self.cols
         slot_h = (height - mt - mb - gv * (self.rows - 1)) / self.rows
@@ -290,7 +366,8 @@ class NUpSettings:
             # provide the slug; individual pieces have their own trim and bleed.
             grid = (ml, mb, width - mr, height - mt)
             marks = strict_marks(grid, grid, (0, 0, width, height), self.mark_pattern, problems)
-        return NUpLayout(params, tuple(marks), self.mode, self.page_marks, self.mark_pattern)
+        return NUpLayout(params, tuple(marks), self.mode, self.page_marks, self.mark_pattern,
+                         90 if self.turned else 0)
 
 
 def write_nup(src, out, pages, representative, settings, report):
@@ -313,9 +390,12 @@ def write_nup(src, out, pages, representative, settings, report):
             source = sources[index] = settings.pdf_source_page(pdf.pages[index])
             w, h = source.size
             max_w, max_h = max(w, max_w), max(h, max_h)
-        layout = settings.layout(*settings.sheet_size(*sources[representative].size))
+        settings = settings.filled(max_w, max_h)
+        layout = settings.layout(*settings.sheet_size(*sources[representative].size),
+                                 piece=(max_w, max_h))
         if settings.mode == "actual":
-            problem = _full_scale_problem(max_w, max_h, layout.params)
+            largest = (max_h, max_w) if settings.turned else (max_w, max_h)
+            problem = _full_scale_problem(*largest, layout.params)
             if problem:
                 raise ValueError(problem)
     cells = settings.cells
@@ -328,7 +408,7 @@ def write_nup(src, out, pages, representative, settings, report):
         staged = os.path.join(temp, "layout.pdf")
         _, summary = _build_nup(src, staged, positions, layout.params, cells, report,
                                 layout=layout, sources=sources,
-                                duplex=settings.order == 3)
+                                duplex=settings.duplex)
         report.check()
         # Measurement and imposition open the file separately. A replacement
         # between them could apply one document's boxes to another's artwork.

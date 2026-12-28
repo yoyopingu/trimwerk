@@ -96,7 +96,8 @@ def test_every_refusal_of_the_export_is_marked_in_the_preview():
         "trim over bleed": lambda p: _custom(p._trim_format, 215, 297),
         "trim over mirrored bleed": lambda p: (p._mirror_bleed.setValue(3),
                                                _custom(p._trim_format, 230, 297)),
-        "bleed too small for the default trim": lambda p: _custom(p._crop_format, 4, 4),
+        "bleed too small for the default trim": lambda p: (
+            p._trim_format.set_format(tr("Abstände zur BleedBox")), _custom(p._crop_format, 4, 4)),
         "no room for marks": lambda p: p._press_marks.setChecked(True),
         "nothing left": lambda p: p.ct.setValue(-400),
         "nothing left, mirrored": lambda p: (p.ct.setValue(-400), p._mirror_bleed.setValue(3)),
@@ -131,10 +132,10 @@ def test_nup_marks_the_piece_or_the_spacing_that_does_not_fit():
         panel.nup.button.setChecked(True)
         panel.cols.setValue(2)
         _custom(panel.out_fmt, 320, 450)
-        panel.full_scale.setChecked(True)
+        panel.nup_fit.setCurrentIndex(panel.nup_fit.findData("actual"))
         _refused(panel, "100 %")
         assert panel._problems[0].areas
-        panel.full_scale.setChecked(False)
+        panel.nup_fit.setCurrentIndex(panel.nup_fit.findData("fit"))
         panel.gap_h.setValue(400)
         _refused(panel, tr("Abstände zu groß — kein Platz für Inhalt."))
         panel.gap_h.setValue(0)

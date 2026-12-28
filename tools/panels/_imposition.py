@@ -194,37 +194,26 @@ def _flatten_annots(doc):
         unlink(src, dst)
 
 
-def _booklet_sides(n_pages):
-    """Saddle-stitch imposition order for `n_pages` source pages.
+def _booklet_sides(n_pages, sheets_per_section=None, right=False):
+    """Imposition order of a folded booklet with `n_pages` source pages.
 
     Returns one list per printed sheet side — [left, right] as 0-based source
     page indexes, None for a blank — ordered front, back, front, back … so the
     result prints duplex and folds into a booklet. Padded to a multiple of four
-    because a folded sheet always carries four pages."""
-    n = n_pages
-    while n % 4:
-        n += 1
+    because a folded sheet always carries four pages.
+
+    All sheets lie inside each other, or `sheets_per_section` at a time for a
+    thick book. `right` is for a book that is bound on the right."""
+    sheets = -(-n_pages // 4)
+    size = sheets_per_section or max(1, sheets)
     sides = []
-    for k in range(1, n // 4 + 1):
-        sides.append([n - 2 * k + 1, 2 * k - 2])
-        sides.append([2 * k - 1, n - 2 * k])
-    return [[(i if i < n_pages else None) for i in side] for side in sides]
-
-
-def _largest_size(sizes):
-    """The dimensions required to hold every displayed page unscaled."""
-    sizes = list(sizes)
-    if not sizes:
-        return 595.28, 841.89
-    # The widest and tallest pages need not be the same page. Choosing by
-    # area can let a smaller-area page overflow an unscaled booklet slot.
-    return max(w for w, _ in sizes), max(h for _, h in sizes)
-
-
-def _largest_page(doc):
-    """Dimensions that hold all displayed pages in the booklet."""
-    from tools.pagebox import _visible_size
-    return _largest_size(_visible_size(p) for p in doc.pages)
+    for first in range(0, sheets, size):
+        start, n = 4 * first, 4 * min(size, sheets - first)
+        for k in range(1, n // 4 + 1):
+            sides.append([start + n - 2 * k + 1, start + 2 * k - 2])
+            sides.append([start + 2 * k - 1, start + n - 2 * k])
+    return [[(i if i < n_pages else None) for i in (reversed(side) if right else side)]
+            for side in sides]
 
 
 def _build_impose(src, out, sheets, sheet_w, sheet_h, fit, report, summary, *,

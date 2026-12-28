@@ -1,5 +1,6 @@
 """Shared geometry for prepared pages in Scale/Crop and imposition."""
 from collections import defaultdict
+from contextlib import ExitStack
 from copy import copy
 from dataclasses import dataclass, replace
 import os
@@ -12,7 +13,7 @@ import pikepdf
 from tools.i18n import tr
 from tools.pagebox import (_box_rect, _display_matrix, _inherited_rotate, _mat_inv, _mat_mul,
                            _visible_box, _visible_size, apply_visible_transform,
-                           transform_rect)
+                           is_quarter_turned, transform_rect)
 from tools.panels._cropmarks import _crop_mark_stream, _trim_mark_segments
 from tools.paper import MM_TO_PT
 from tools.publish import replace_file
@@ -148,9 +149,11 @@ def artwork_passes(artwork, clip, ink=None):
     for sx, dx, x0, x1 in axis(clip[0], clip[2], ink[0], ink[2]):
         for sy, dy, y0, y1 in axis(clip[1], clip[3], ink[1], ink[3]):
             if x0 < x1 and y0 < y1:
-                passes.append((_mat_mul(artwork, (sx, 0, 0, sy, dx, dy)), (x0, y0, x1, y1)))
-    # Corners lie under the sides, and the sides under the page.
-    return sorted(passes, key=lambda item: (item[0][0] > 0) + (item[0][3] > 0))
+                passes.append((sx + sy, _mat_mul(artwork, (sx, 0, 0, sy, dx, dy)),
+                               (x0, y0, x1, y1)))
+    # Corners lie under the sides, and the sides under the page. Not told from
+    # the matrix: a page turned by 90 degrees has no scale on its diagonal.
+    return [item[1:] for item in sorted(passes, key=lambda item: item[0])]
 
 
 def declared_piece_boxes(page, extra_rotation=0):
@@ -183,6 +186,24 @@ def read_piece_boxes(sources, report):
     return boxes
 
 
+def read_page_boxes(sources):
+    """(size, bleed, trim) of each (path, page, turn), as displayed.
+
+    Reads only page-tree geometry and opens each file once, so it neither parses
+    content nor waits for pdfium's lock while the viewer renders.
+    """
+    with ExitStack() as stack:
+        docs = {path: stack.enter_context(pikepdf.open(path))
+                for path in {source[0] for source in sources}}
+        found = []
+        for path, index, rotation in sources:
+            page = docs[path].pages[index]
+            width, height = _visible_size(page)
+            size = (height, width) if is_quarter_turned(rotation) else (width, height)
+            found.append((size, *declared_piece_boxes(page, rotation)))
+        return found
+
+
 class PressLayout(NamedTuple):
     """Where one page's boxes, artwork and marks sit on its sheet."""
     bleed: tuple
@@ -206,12 +227,21 @@ class PressBoxes:
     crop_scale: str = None
     bleed_size: tuple = None
     mirror: float = 0       # reflected artwork added outside the BleedBox
+    trim_declared: bool = False     # the finished size is the file's own
+    fold_marks: bool = False        # where a booklet sheet is folded
 
     @property
     def has_boxes(self):
         return bool(any(self.bleed) or any(self.trim) or self.trim_size or self.marks
                     or any(self.offset) or self.placement in ("safe", "custom", "fill")
-                    or self.bleed_size is not None or self.mirror)
+                    or self.bleed_size is not None or self.mirror or self.fold_marks)
+
+    def _file_trim(self, declared):
+        """The file's finished size, or None: then the whole piece counts."""
+        if not self.trim_declared or declared is None or all(
+                abs(a - b) < .01 for a, b in zip(*declared)):
+            return None
+        return declared[1]
 
     def bleed_frame(self, width, height, bleed_target, problems=None):
         bw, bh = width, height
@@ -247,11 +277,11 @@ class PressBoxes:
                                origin=bleed[:2], source_offset=(dx, dy),
                                outer_sheet=outer,
                                artwork_area=source_bleed if self.bleed_size is not None else None,
-                               problems=problems)
+                               problems=problems, file_trim=self._file_trim(declared))
         bw, bh, origin = self.bleed_frame(width, height, bleed_target, problems)
         return self.layout(bw, bh, source_width, source_height, margins,
                            origin=origin, source_offset=(dx, dy), outer_sheet=outer,
-                           problems=problems)
+                           problems=problems, file_trim=self._file_trim(declared))
 
     def mirrored(self, source_width, source_height, margins, media_target,
                  bleed_target, declared, problems=None):
@@ -276,7 +306,8 @@ class PressBoxes:
                 inner = 0       # leaves the added bleed off the sheet, noted below
             bleed_target = ("size", (width - inner, height - inner))
         base, _, artwork, _, _ = replace(
-            self, mirror=0, marks=None, trim=(0, 0, 0, 0), trim_size=None).on_sheet(
+            self, mirror=0, marks=None, trim=(0, 0, 0, 0), trim_size=None,
+            trim_declared=False).on_sheet(
                 width, height, source_width, source_height, margins, bleed_target, declared,
                 problems)
         # Reflect at the artwork's own edge. Marks in a slug outside a declared
@@ -291,7 +322,7 @@ class PressBoxes:
         # grown one it would seem to fit, and the noted areas would be off.
         grows = media_target is None and not problems
         if grows:
-            room = MARK_ROOM_MM * MM_TO_PT if self.marks else 0
+            room = MARK_ROOM_MM * MM_TO_PT if self.marks or self.fold_marks else 0
             left, bottom = max(0, room - bleed[0]), max(0, room - bleed[1])
             width = left + max(width, bleed[2] + room)
             height = bottom + max(height, bleed[3] + room)
@@ -305,6 +336,9 @@ class PressBoxes:
         if grows or fits:
             bleed = _intersection(bleed, outer) or bleed
         trim = base
+        file_trim = self._file_trim(declared)
+        if file_trim is not None:
+            trim = _intersection(transform_rect(file_trim, _mat_mul(artwork, shift)), base) or base
         if self.trim_size is not None:
             tw = _same_edge(self.trim_size[0], base[2] - base[0])
             th = _same_edge(self.trim_size[1], base[3] - base[1])
@@ -375,8 +409,10 @@ class PressBoxes:
 
     def layout(self, width, height, source_width, source_height,
                margins=(0, 0, 0, 0), origin=(0, 0), source_offset=None,
-               outer_sheet=None, artwork_area=None, problems=None):
-        bleed, trim, segments = self.box_geometry(width, height, origin, outer_sheet, problems)
+               outer_sheet=None, artwork_area=None, problems=None, file_trim=None):
+        # The file's finished size is known once the artwork has its place.
+        boxes = self if file_trim is None else replace(self, marks=None)
+        bleed, trim, segments = boxes.box_geometry(width, height, origin, outer_sheet, problems)
         frame = bleed
         if self.placement == "safe":
             # Keep even edge-to-edge artwork inside the finished cut. Offsets
@@ -431,6 +467,15 @@ class PressBoxes:
                 or dy + sy * source_height <= bleed[1]):
             refuse(problems, tr("Das Motiv liegt außerhalb der BleedBox."),
                    transform_rect((0, 0, source_width, source_height), matrix), bleed)
+        if file_trim is not None:
+            moved = transform_rect(file_trim, matrix)
+            trim = _intersection(moved, bleed)
+            if trim is None:
+                refuse(problems, tr("Die TrimBox passt nicht in die BleedBox."), moved, bleed)
+                trim = bleed
+            if self.marks:
+                sheet = outer_sheet or (origin[0], origin[1], origin[0] + width, origin[1] + height)
+                segments = strict_marks(trim, bleed, sheet, self.marks, problems)
 
         return PressLayout(bleed, trim, matrix, segments)
 
@@ -438,6 +483,26 @@ class PressBoxes:
 def _inset(box, edges):
     left, top, right, bottom = edges
     return box[0] + left, box[1] + bottom, box[2] - right, box[3] - top
+
+
+def _fold_marks(x, press, size, problems):
+    """Dashed ticks above and below the fold. Outside the bleed if the sheet has
+    room there, else in the strip that is cut off."""
+    marks = []
+    for edge, bleed, limit, out in ((press.trim[3], press.bleed[3], size[1], 1),
+                                    (press.trim[1], press.bleed[1], 0, -1)):
+        start = bleed + 2 * out
+        if (limit - start) * out < 5:
+            start = edge + 1 * out
+        length = min(12, (limit - start) * out - .3)
+        if length < 4:
+            refuse(problems, tr("Für Falzmarken über und unter dem Endformat mindestens 2 mm "
+                                "Platz lassen."), _inset(press.trim, (0, -6, 0, -6)), (0, 0, *size))
+            return ()
+        dash = length / 5
+        marks.extend((x, start + 2 * i * dash * out, x, start + (2 * i + 1) * dash * out)
+                     for i in range(3))
+    return marks
 
 
 @dataclass(frozen=True)
@@ -454,9 +519,23 @@ class PagePreparation:
 
     @property
     def needs_declared_boxes(self):
-        return self.bleed_target is None
+        return self.bleed_target is None or self.boxes.trim_declared
+
+    def back(self):
+        """For the back of a sheet, which is turned over like the page of a
+        book: what lies on the left of the front lies on the right."""
+        top, bottom, left, right = self.margins
+        return replace(self, margins=(top, bottom, right, left))
 
     def geometry(self, source_width, source_height, declared=None, problems=None):
+        size, margins, press = self._geometry(source_width, source_height, declared, problems)
+        if self.boxes.fold_marks:
+            middle = transform_rect((source_width / 2, 0, source_width / 2, 0), press.artwork)[0]
+            press = press._replace(marks=(*press.marks, *_fold_marks(
+                middle, press, size, problems)))
+        return size, margins, press
+
+    def _geometry(self, source_width, source_height, declared, problems):
         """Sheet size, margins and layout. With a `problems` list, what cannot
         be made is added to it and returned as far as it can be drawn."""
         try:
@@ -633,10 +712,12 @@ def _page_form(page, visible):
     return form
 
 
-def write_press_boxes(src, out, positions, margins, media_target, crop_target, settings, report):
+def write_press_boxes(src, out, positions, margins, media_target, crop_target, settings, report,
+                      *, backs=False):
+    """With `backs`, every second page is the back of the one before it."""
     changed = 0
     preparation = PagePreparation(margins, media_target, crop_target, settings)
-    write_boxes = settings.has_boxes or crop_target is not None
+    write_boxes = settings.has_boxes or crop_target is not None or settings.trim_declared
     # The default finished-size inset alone is a box edit. Leave the original
     # page coordinates and editable forms intact when no layout edit was made.
     default_trim_only = (all(abs(edge - DEFAULT_TRIM_MM * MM_TO_PT) < .001
@@ -666,7 +747,8 @@ def write_press_boxes(src, out, positions, margins, media_target, crop_target, s
                 declared = (declared_piece_boxes(page)
                             if preparation.needs_declared_boxes
                             else None)
-                (width, height), _, press = preparation.geometry(*_visible_size(page), declared=declared)
+                side = preparation.back() if backs and index % 2 else preparation
+                (width, height), _, press = side.geometry(*_visible_size(page), declared=declared)
                 bleed, trim, placement, marks, ink = press
                 visible = _visible_box(page)
                 display = _display_matrix(visible, _inherited_rotate(page))

@@ -719,6 +719,8 @@ const pageSize=p=>win(p).slice(2);
 const named=p=>p.src>=0&&!FACT.noTrim.includes(p.src);
 function autoTrim(){const m=F.tfmt=='Abstände zur BleedBox'?6:F.tfmt==TFILE?(named(at(S.page))?6:0):null;if(m!=null){F.tw=F.bw-m;F.th=F.bh-m}}
 function fromPage(){const[w,h]=PAPER['Wie Vorlage']=pageSize({...at(S.page),rot:0}),was=[F.bw,F.bh,F.tw,F.th].join();if(F.bfmt[0]=='U'){F.bw=w;F.bh=h}autoTrim();return was!=[F.bw,F.bh,F.tw,F.th].join()}
+/* Not as built: in the app the booklet has exactly the three box sections of
+   Zuschneiden / Skalieren, for the opened sheet (docs/rules/layout.md). */
 /* The sheet is one piece: it is cut after folding, so bleed, finished size and marks
    belong to both pages together and there is no bleed at the fold. Only the
    content is placed page by page, each on its half. */

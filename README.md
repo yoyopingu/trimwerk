@@ -101,7 +101,7 @@ back). Three are reached elsewhere: Crop/Scale and Booklet are the two sides of
 | Tool | What it does |
 | --- | --- |
 | Zuschneiden / Skalieren | set stock, bleed, finished size and cut marks, with optional N-Up |
-| Broschüre / Ausschießen | booklet imposition with correct sheet order |
+| Broschüre / Ausschießen | booklet imposition: fold order, sections, binding side, creep, fold marks, and the same stock, bleed and finished-size settings |
 | Seitenzahlen | page numbers |
 | OCR — Texterkennung | make scanned PDFs searchable |
 | Formulare / Reduzieren | fill and flatten AcroForms |
@@ -407,7 +407,7 @@ is the part that has to be right when the shop is billing for the output.
 **`tools/panels/` — the tools.** One module per sidebar entry —
 booklet, compress, crop/scale (with N-Up), page numbers, export, greyscale,
 forms, OCR, preflight, PDF/X (a format of export), colour profile — over shared helpers in `_shared.py`,
-`_verify.py`, `_colour.py`, `_cropmarks.py`, `_icc.py`, `_prepress.py` and
+`_verify.py`, `_colour.py`, `_cropmarks.py`, `_box_settings.py`, `_booklet.py`, `_icc.py`, `_prepress.py` and
 `_imposition.py`, `_grey_scan.py`, `_grey_pages.py`.
 
 **`tools/shell/` — everything around the documents.** `style` (palette,
@@ -572,9 +572,10 @@ appears above **Run**, which stays off until it is fixed.
 Open **N-Up Layout** inside **Crop / Scale** to turn it on. Click its header
 again to turn it off. Choose standard stock, a custom output size, or automatic sizing from
 the current source page, grid, margins and gutters. N-Up also controls source
-order and placement. Use **Keep page size (100%)** when the pieces must retain
-their physical dimensions. If a piece is too large for its slot, the tool
-reports the required stock size.
+order and placement. Pieces keep their size (**Original size (100 %)**) unless
+another choice is made under **Size in the grid**; the tool then says how much
+they are scaled. If a piece is too large, it reports the required stock size.
+**As many as fit** fills a chosen sheet and turns the pieces if more fit that way.
 
 With **Apply Crop / Scale to each page** enabled, the three upper sections
 prepare each piece before placement. For example, prepare a 216 × 303 mm page
@@ -591,12 +592,20 @@ The grid uses the Page Manager selection in displayed order. **All PDF pages**
 includes the entire document, as does leaving the selection empty. Run writes
 the assembled PDF in one export.
 
-**Cut and stack (single-sided)** deals consecutive page runs into slot piles.
-**Cut and stack (double-sided)** emits front/back sheet sides and pairs
-consecutive source pages on each physical piece. Its back-side slots are
-mirrored within each row for long-edge duplex printing on portrait stock;
-print the exported sides in their displayed order. Uneven jobs retain blank
-padding, including a blank back for an unpaired final page.
+**Cut and stack** deals consecutive page runs into slot piles. **Double-sided**
+works with every order: pages 1 and 2, 3 and 4 … are the front and back of the
+same piece. The tool says over which edge to flip when printing. Uneven jobs
+retain blank padding, including a blank back for an unpaired final page.
+
+### Make a booklet
+
+**Booklet** has the sections of **Crop / Scale**, with the same meaning. They
+apply to the opened sheet, two pages side by side, because a booklet is cut after
+folding. For an A5 booklet from A4 pages choose A4 landscape as the sheet and
+**Same as sheet size** in the bleed section. **Binding** adds what a fold needs: the
+binding side, sections for thick books, fold marks and creep. Pages meet at the
+fold with their finished size (TrimBox). If a file has bleed but states no finished
+size, set one with **Crop / Scale** first.
 
 ### Trim edges
 

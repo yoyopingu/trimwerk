@@ -17,7 +17,7 @@ from tools import paper
 from tools._base import ensure_view_snapshot
 from tools.app_state import AppState
 from tools.jobs import null_progress
-from tools.panels import crop_resize
+from tools.panels import _box_settings, crop_resize
 from tools.panels._press_boxes import write_press_boxes
 from tools.panels._shared import MM_TO_PT, PaperFormatSelector
 from tools.panels.crop_resize import CropResizePanel
@@ -90,7 +90,8 @@ def test_preview_and_file_agree_for_turned_cropped_and_mixed_pages():
     model.rotations = {0: 90, 2: 180}
     out = os.path.join(_TMP, "layout_out.pdf")
     with _panel(path, model) as panel, \
-         patch.object(crop_resize, "paint_boxes"):      # guides are not printed
+         patch.object(crop_resize, "paint_boxes"), \
+         patch.object(_box_settings, "paint_boxes"):    # guides are not printed
         flat = ensure_view_snapshot(path)
 
         def a3_with_a5(mode):
@@ -123,9 +124,14 @@ def test_preview_and_file_agree_for_turned_cropped_and_mixed_pages():
                 continue
             panel.nup.button.setChecked(True)
             panel.out_fmt.set_format("A4")
-            for order in range(4):
-                panel.src_combo.setCurrentIndex(order)
+            panel.nup_fit.setCurrentIndex(panel.nup_fit.findData("fit"))
+            for order in range(6):
+                choice = {4: 0, 5: 1, 3: 2}.get(order, order)
+                panel.src_combo.setCurrentIndex(choice)
+                panel.nup_duplex.setChecked(order > 2)
+                panel.nup_turned.setChecked(order in (2, 4))
                 panel.crop_marks.setChecked(order == 0)
+                assert panel._nup_order() == order
                 positions = panel._preview_positions()
                 write_nup(flat, out, positions, panel._nup_reference(positions),
                           panel._nup_settings(), null_progress())

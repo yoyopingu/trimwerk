@@ -2,6 +2,7 @@
 Tools Nup.
 """
 import os, hashlib, time, math
+import pikepdf
 from unittest.mock import patch
 from pypdf import PdfReader, PdfWriter
 from reportlab.lib.pagesizes import A4
@@ -9,8 +10,11 @@ from reportlab.pdfgen import canvas
 from tools.jobs import null_progress
 from tools.app_state import AppState
 import pypdfium2 as pdfium
-from tools.panels.impose import ImposePanel, _booklet_sides
-from tools.panels.nup import _build_nup, _nup_sheet_count, _nup_sheet_pages
+from tools.i18n import tr
+from tools.panels._imposition import _booklet_sides
+from tools.panels.impose import ImposePanel
+from tools.panels.nup import _build_nup, _nup_sheet_count, _nup_sheet_of, _nup_sheet_pages
+from tools.render.images import _render_image
 from tests.support import FX, MM, _BK_GREY, _TMP, _app, _ink_margins, _nup, _nup_panel, _open, _refused, _sync_async
 
 
@@ -58,7 +62,7 @@ def _impose(path, open_first=True, **kw):
 def test_nup_source_modes():
     _open(FX["normal"])      # 5 pages
     def sheets(mode):
-        p = _nup_panel(); p.cols.setValue(2); p.rows.setValue(2); p.src_combo.setCurrentIndex(mode)
+        p = _nup_panel(); p.cols.setValue(2); p.rows.setValue(2); p.src_combo.setCurrentIndex(min(mode, 2)); p.nup_duplex.setChecked(mode == 3)
         out = os.path.join(_TMP, f"nup{mode}.pdf"); p.save_pdf = lambda *a, **k: out
         cap = {}; p.open_result = lambda path, t="": cap.update(p=path); _sync_async(p)
         p._run_action(); return len(PdfReader(cap["p"]).pages)
@@ -240,7 +244,8 @@ def test_nup_duplex_cut_stack_export_and_preview():
     p = _nup_panel()
     try:
         p.cols.setValue(2); p.rows.setValue(1)
-        p.src_combo.setCurrentIndex(3)
+        p.src_combo.setCurrentIndex(2)
+        p.nup_duplex.setChecked(True)
         out = os.path.join(_TMP, "duplex-cut-stack.pdf")
         p.save_pdf = lambda *a, **k: out
         p.open_result = lambda *a: None
@@ -672,7 +677,7 @@ def test_nup_full_scale_preview_outlines_enlarged_prepared_page():
         p.gap_h.setValue(0.0); p.gap_v.setValue(0.0)
         p.out_fmt.set_format(tr("Benutzerdefiniert (mm)"))
         p.out_fmt.set_custom_size(1000, 1000)
-        p.full_scale.setChecked(True)
+        p.nup_fit.setCurrentIndex(p.nup_fit.findData("actual"))
         p._grid_image = lambda *_: None
 
         shown = {}
@@ -711,7 +716,7 @@ def test_nup_full_scale_enlargement_grows_automatic_stock():
         for field in p._nup_edges.fields:
             field.setValue(0.0)
         p.gap_h.setValue(0.0); p.gap_v.setValue(0.0)
-        p.full_scale.setChecked(True)
+        p.nup_fit.setCurrentIndex(p.nup_fit.findData("actual"))
         p.out_fmt.reset()
         _sync_async(p)
         sizes = {}
@@ -740,7 +745,7 @@ def test_nup_at_full_scale_does_not_resize_the_page():
     p.out_fmt.set_format("A2  (420x594mm)")
     for w in p._nup_edges.fields: w.setValue(0.0)
     p.gap_h.setValue(0.0); p.gap_v.setValue(0.0)
-    p.full_scale.setChecked(True)
+    p.nup_fit.setCurrentIndex(p.nup_fit.findData("actual"))
     out = os.path.join(_TMP, "nup_full_scale.pdf")
     p.save_pdf = lambda *a, **k: out
     cap = {}; p.open_result = lambda path, t="": cap.update(p=path); _sync_async(p)
@@ -770,7 +775,7 @@ def test_nup_at_full_scale_refuses_a_sheet_that_is_too_small():
     p.out_fmt.set_format("A4  (210x297mm)")
     for w in p._nup_edges.fields: w.setValue(0.0)
     p.gap_h.setValue(0.0); p.gap_v.setValue(0.0)
-    p.full_scale.setChecked(True)
+    p.nup_fit.setCurrentIndex(p.nup_fit.findData("actual"))
     p.save_pdf = lambda *a, **k: os.path.join(_TMP, "never_full.pdf")
     _sync_async(p)
     try:
@@ -798,7 +803,7 @@ def test_nup_auto_format_is_never_rejected_at_full_scale():
     p.cols.setValue(3); p.rows.setValue(2)
     for w in p._nup_edges.fields: w.setValue(7.5)
     p.gap_h.setValue(4.0); p.gap_v.setValue(4.0)
-    p.full_scale.setChecked(True)
+    p.nup_fit.setCurrentIndex(p.nup_fit.findData("actual"))
     out = os.path.join(_TMP, "nup_auto_full.pdf")
     p.save_pdf = lambda *a, **k: out
     cap = {}; p.open_result = lambda path, t="": cap.update(p=path); _sync_async(p)
@@ -807,16 +812,20 @@ def test_nup_auto_format_is_never_rejected_at_full_scale():
     assert p._render_preview(400, 400, 1.0)[0] is not None
 
 
-def _impose_fmt(src, *, fmt=None, normalise=True, name="imp.pdf",
-                custom_mm=None, landscape=False):
+def _impose_fmt(src, *, fmt=None, same_size=True, name="imp.pdf",
+                custom_mm=None, landscape=False, fit=None):
     """Run the real Broschüre panel and return the output path."""
     _open(src)
     p = ImposePanel()
-    p.out_fmt.set_format(p.AUTO_FORMAT if fmt is None else fmt)
+    if fmt is not None:
+        p._media_format.set_format(fmt)
     if custom_mm:
-        p.out_fmt.set_custom_size(*custom_mm)
-    p.out_fmt.landscape.setChecked(landscape)
-    p.norm_check.setChecked(normalise)
+        p._media_format.set_custom_size(*custom_mm)
+    p._media_format.landscape.setChecked(landscape)
+    p._same_size.setChecked(same_size)
+    if fit:
+        p._crop_format.set_format(tr("Wie Blattgröße"))
+        p._crop_scale.setCurrentIndex(p._crop_scale.findData(fit))
     out = os.path.join(_TMP, name)
     p.save_pdf = lambda *a, **k: out
     cap = {}; p.open_result = lambda path, t="": cap.update(p=path); _sync_async(p)
@@ -824,66 +833,41 @@ def _impose_fmt(src, *, fmt=None, normalise=True, name="imp.pdf",
     return cap.get("p"), p
 
 
+def _first_size(path):
+    doc = pdfium.PdfDocument(path)
+    try:
+        return doc[0].get_size()
+    finally:
+        doc.close()
+
+
 def test_booklet_sheet_follows_the_chosen_output_format():
-    """The sheet was always twice the page and could not be stated. Choosing a
-    format has to decide it — including a custom size and Querformat, the same
-    way Crop/Scale and N-Up read that widget."""
-    auto, _ = _impose_fmt(FX["normal"], name="imp_auto.pdf")
-    d = pdfium.PdfDocument(auto)
+    """Two pages wide unless a size is chosen, a custom one and Querformat too,
+    in the same section as in Scale/Crop."""
+    for options, wanted in (({}, (2 * 595.2756, 841.8898)),
+                            (dict(fmt="A3  (297x420mm)", landscape=True), (420 * MM, 297 * MM)),
+                            (dict(fmt="Benutzerdefiniert (mm)", custom_mm=(500, 300)),
+                             (500 * MM, 300 * MM))):
+        out, panel = _impose_fmt(FX["normal"], name="imp_size.pdf", **options)
+        try:
+            size = _first_size(out)
+            assert all(abs(a - b) < 1 for a, b in zip(size, wanted)), (options, size)
+        finally:
+            panel.close()
+            panel.deleteLater()
+
+
+def test_booklet_fits_the_opened_sheet_on_smaller_paper():
+    """An A4 file becomes an A5 booklet: the sheet as a whole is scaled."""
+    out, panel = _impose_fmt(FX["booklet32"], fmt="A4  (210x297mm)", landscape=True, fit="fit",
+                             name="imp_a5.pdf")
     try:
-        w, h = d[0].get_size()
+        size = _first_size(out)
+        assert all(abs(a - b * MM) < 1 for a, b in zip(size, (297, 210)))
+        assert _booklet_halves(out)[:2] == [(32, 1), (2, 31)]
     finally:
-        d.close()
-    assert abs(w - 2 * 595.2756) < 1.0 and abs(h - 841.8898) < 1.0, \
-        f"auto should be two A4 pages wide, got {w}x{h}"
-
-    # A3 landscape is exactly two A4 pages, and is what a booklet is printed on.
-    a3, _ = _impose_fmt(FX["normal"], fmt="A3  (297x420mm)", landscape=True,
-                    name="imp_a3.pdf")
-    d = pdfium.PdfDocument(a3)
-    try:
-        w, h = d[0].get_size()
-    finally:
-        d.close()
-    assert abs(w - 420 * MM) < 1.0 and abs(h - 297 * MM) < 1.0, \
-        f"A3 landscape expected, got {w}x{h}"
-
-    cust, _ = _impose_fmt(FX["normal"], fmt="Benutzerdefiniert (mm)",
-                      custom_mm=(500.0, 300.0), name="imp_custom.pdf")
-    d = pdfium.PdfDocument(cust)
-    try:
-        w, h = d[0].get_size()
-    finally:
-        d.close()
-    assert abs(w - 500 * MM) < 1.0 and abs(h - 300 * MM) < 1.0, \
-        f"custom size ignored, got {w}x{h}"
-
-
-def test_booklet_refuses_a_sheet_too_small_for_unscaled_pages():
-    """With normalising off the pages go on at their own size. That always fitted
-    while the sheet was derived from them; now that it can be chosen, a sheet
-    too small has to be reported rather than silently clipping the content."""
-    _open(FX["normal"])
-    p = ImposePanel()
-    p.out_fmt.set_format("A5  (148x210mm)")
-    p.norm_check.setChecked(False)
-    p.save_pdf = lambda *a, **k: os.path.join(_TMP, "imp_never.pdf")
-    _sync_async(p)
-    try:
-        p._run_action()
-        raise AssertionError("A5 accepted for unscaled A4 pages")
-    except ValueError as e:
-        msg = str(e)
-    assert "100" in msg and "420" in msg, \
-        f"the message should name the sheet that would work, got {msg!r}"
-
-    # Normalising is what makes a small sheet legitimate: the pages are fitted.
-    p.norm_check.setChecked(True)
-    out = os.path.join(_TMP, "imp_a5_fitted.pdf")
-    p.save_pdf = lambda *a, **k: out
-    cap = {}; p.open_result = lambda path, t="": cap.update(p=path)
-    p._run_action()
-    assert cap.get("p"), "fitted pages should go on any sheet"
+        panel.close()
+        panel.deleteLater()
 
 
 def test_booklet_accounts_for_widest_and_tallest_pages_separately():
@@ -893,29 +877,140 @@ def test_booklet_accounts_for_widest_and_tallest_pages_separately():
     c.setPageSize((500, 100))
     c.drawString(10, 10, "wide"); c.showPage(); c.save()
 
-    output, panel = _impose_fmt(src, normalise=False, name="booklet_mixed_output.pdf")
-    try:
-        doc = pdfium.PdfDocument(output)
+    for same_size in (True, False):
+        output, panel = _impose_fmt(src, same_size=same_size, name="booklet_mixed_output.pdf")
         try:
-            width, height = doc[0].get_size()
+            width, height = _first_size(output)
+            assert abs(width - 1000) < .1 and abs(height - 300) < .1
         finally:
-            doc.close()
-        assert abs(width - 1000) < .1 and abs(height - 300) < .1
+            panel.close()
+            panel.deleteLater()
 
-        # A sheet that holds the largest-area square still clips the wide page.
-        panel.out_fmt.set_format("Benutzerdefiniert (mm)")
-        panel.out_fmt.set_custom_size(600 / MM, 300 / MM)
-        image, _ = panel._render_preview(400, 400, 1.0)
-        assert image is not None and panel._problem and not panel.run_btn.isEnabled()
-        try:
+
+def _cards(name, pages=2):
+    path = os.path.join(_TMP, name)
+    c = canvas.Canvas(path, pagesize=(85 * MM, 55 * MM))
+    for page in range(pages):
+        c.setFillGray(.3 + .1 * page)
+        c.rect(0, 0, 85 * MM, 55 * MM, stroke=0, fill=1)
+        c.setFillColorRGB(1, 0, 0)
+        c.rect(0, 45 * MM, 20 * MM, 10 * MM, stroke=0, fill=1)      # top left
+        c.showPage()
+    c.save()
+    return path
+
+
+def test_nup_fills_the_sheet_and_keeps_the_gaps():
+    """As many cards as fit, upright or turned, at 100 % and exactly 4 mm apart."""
+    _open(_cards("fill_cards.pdf"))
+    panel = _nup_panel()
+    try:
+        assert panel.nup_fit.currentData() == "actual" and not panel.nup_fill.isEnabled()
+        for fmt, grid in (("SRA3", (3, 7, False)), ("A4", (3, 3, True))):
+            panel.out_fmt.set_format(fmt)
+            for field in panel._nup_edges.fields:
+                field.setValue(5)
+            panel.gap_h.setValue(4)
+            panel.nup_fill.setChecked(True)
+            assert not panel.cols.isEnabled() and not panel.nup_turned.isEnabled()
+            panel.src_combo.setCurrentIndex(1)
+            assert panel._render_preview(500, 500, 1.0)[0] is not None
+            assert not panel._problems
+            found = panel.cols.value(), panel.rows.value(), panel.nup_turned.isChecked()
+            assert found == grid, (fmt, found)
+            out = os.path.join(_TMP, "fill_out.pdf")
+            panel.save_pdf = lambda *a, **k: out
+            panel.open_result = lambda *a: None
+            _sync_async(panel)
             panel._run_action()
-        except ValueError:
-            pass
-        else:
-            raise AssertionError("the wide page did not fit the selected sheet")
+            with pikepdf.open(out) as pdf:
+                clips = [[float(v) / MM for v in values] for values, op in
+                         pikepdf.parse_content_stream(pdf.pages[0]) if str(op) == "re"]
+                width, height = (float(v) / MM for v in pdf.pages[0].mediabox[2:])
+            assert len(clips) == grid[0] * grid[1]
+            assert all(abs(a - b) < .01 for clip in clips
+                       for a, b in zip(clip[2:], (55, 85) if grid[2] else (85, 55)))
+            columns = sorted({round(clip[0], 2) for clip in clips})
+            assert abs(columns[1] - columns[0] - clips[0][2] - 4) < .02
+            assert abs(columns[0] - (width - columns[-1] - clips[0][2])) < .02, "not centred"
+            assert min(columns) >= 5
+        # A sheet that is not even large enough for one says so.
+        panel.out_fmt.set_format("Benutzerdefiniert (mm)")
+        panel.out_fmt.set_custom_size(60, 60)
+        assert panel._render_preview(500, 500, 1.0)[0] is not None
+        assert panel._problems and not panel.run_btn.isEnabled()
     finally:
-        panel.close()
-        panel.deleteLater()
+        panel.close(); panel.deleteLater(); _app.processEvents()
+
+
+def test_turned_cards_keep_front_and_back_together():
+    """Turned over like the page of a book, each back lies behind its front with
+    the same edge up."""
+    _open(_cards("duplex_cards.pdf"))
+    panel = _nup_panel()
+    try:
+        out = os.path.join(_TMP, "duplex_cards_out.pdf")
+        panel.save_pdf = lambda *a, **k: out
+        panel.open_result = lambda *a: None
+        _sync_async(panel)
+        panel.src_combo.setCurrentIndex(1)
+        panel.nup_duplex.setChecked(True)
+        panel.apply_all.setChecked(True)
+        for turned in (False, True):
+            panel.nup_turned.setChecked(turned)
+            panel._render_preview(400, 400, 1.0)
+            assert not panel._duplex_hint.isHidden()
+            panel._run_action()
+            red = []
+            for side in (0, 1):
+                image = _render_image(out, side, 400)
+                points = [(x, y) for x in range(0, image.width(), 2) for y in range(0, image.height(), 2)
+                          if image.pixelColor(x, y).name() == "#ff0000"]
+                red.append((image, points))
+            image, front = red[0]
+            _, back = red[1]
+            assert front and abs(len(front) - len(back)) < .1 * len(front), (turned, len(front), len(back))
+            # Top left on the front and top left on the back are opposite corners
+            # along the top edge of the same card.
+            if turned:
+                top = lambda points: {x // (image.width() // 4) for x, _ in points}
+                assert top(front) == {1, 3} and top(back) == {0, 2}, (top(front), top(back))
+            else:
+                top = lambda points: {y // (image.height() // 4) for _, y in points}
+                assert top(front) == top(back) == {0, 2}
+    finally:
+        panel.close(); panel.deleteLater(); _app.processEvents()
+
+
+def test_nup_says_when_the_pieces_are_scaled():
+    _open(_cards("scaled_cards.pdf"))
+    panel = _nup_panel()
+    try:
+        panel.out_fmt.set_format("A4")
+        panel._render_preview(400, 400, 1.0)
+        assert panel._scale_note.isHidden()
+        panel.nup_fit.setCurrentIndex(panel.nup_fit.findData("fit"))
+        panel._render_preview(400, 400, 1.0)
+        assert not panel._scale_note.isHidden() and "124" in panel._scale_note.text()
+        assert not panel.nup_fill.isEnabled()
+    finally:
+        panel.close(); panel.deleteLater(); _app.processEvents()
+
+
+def test_duplex_orders_pair_two_pages_after_each_other():
+    for pages in (1, 5, 8, 9):
+        for order in (3, 4, 5):
+            sides = [_nup_sheet_pages(pages, 4, order, side, 2)
+                     for side in range(_nup_sheet_count(pages, 4, order))]
+            assert len(sides) % 2 == 0
+            shown = {page for side in sides for page in side if page is not None}
+            assert shown == set(range(pages)), (pages, order)
+            for front, back in zip(sides[::2], sides[1::2]):
+                mirrored = [back[slot] for slot in (1, 0, 3, 2)]
+                assert all(b == (f + 1 if f + 1 < pages else None)
+                           for f, b in zip(front, mirrored) if f is not None)
+            for position in range(pages):
+                assert position in sides[_nup_sheet_of(position, pages, 4, order)]
 
 
 def test_booklet_does_one_thing():
@@ -924,5 +1019,5 @@ def test_booklet_does_one_thing():
     whole tool, so there is no mode to pick."""
     _open(FX["normal"])
     p = ImposePanel()
-    for gone in ("mode", "cols", "rows_spin", "norm_target"):
+    for gone in ("mode", "cols", "rows_spin", "norm_target", "out_fmt", "norm_check"):
         assert not hasattr(p, gone), f"{gone} survived"

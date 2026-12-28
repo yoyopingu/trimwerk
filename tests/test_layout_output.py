@@ -9,8 +9,8 @@ from pikepdf import Array, Dictionary, Name
 
 from tests.support import _TMP
 from tools.jobs import null_progress
-from tools.panels._press_boxes import PressBoxes, write_press_boxes
-from tools.panels.impose import _impose_booklet
+from tools.panels._press_boxes import PagePreparation, PressBoxes, write_press_boxes
+from tools.panels._booklet import Binding, write_booklet
 from tools.panels.nup import NUpSettings, write_nup
 from tools.printing import spool
 
@@ -156,7 +156,8 @@ def test_marks_are_pure_black_ink_and_the_colour_profile_stays():
         pdf.save(source)
     write_nup(source, sheet, [0], 0, NUpSettings(
         1, 1, 0, (30,) * 4, (0, 0), None, "actual", True, True), null_progress())
-    _impose_booklet(source, booklet, None, True, null_progress())
+    write_booklet(source, booklet, PagePreparation((0,) * 4, None, None, _PLAIN), Binding(),
+                  null_progress())
     for path in (sheet, booklet):
         with pikepdf.open(path) as pdf:
             assert str(pdf.Root.OutputIntents[0].OutputConditionIdentifier) == "FOGRA39"

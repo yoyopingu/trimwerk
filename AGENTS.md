@@ -66,7 +66,7 @@ Imports only point downwards.
    or Qt; no widgets — this is what gets tested when the shop is billed for
    the output), `winspool` and `gdi_output` (the way out on Windows), `prefs`.
 4. **`tools/panels/`** — one module per sidebar tool, over `_shared.py`,
-   `_verify.py`, `_colour.py`, `_cropmarks.py`, `_icc.py`, `_prepress.py`,
+   `_verify.py`, `_colour.py`, `_cropmarks.py`, `_box_settings.py` (Papierformat, Beschnitt, Endformat of both Layout tools), `_booklet.py` (the opened sheet), `_icc.py`, `_prepress.py`,
    `_imposition.py`, `_grey_scan.py` (what the greyscale tool finds out about a page), `_grey_pages.py` (puts
    grey pages back into their document).
 

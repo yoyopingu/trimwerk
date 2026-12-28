@@ -100,6 +100,7 @@ QPushButton#pageChip:checked {{
     background: {c["soft"]}; color: {c["soft_ink"]}; border-color: {c["acc"]};
 }}
 QPushButton#pageChip:disabled {{ background: transparent; color: {c["off"]}; }}
+QLabel#scaleNote {{ color: {c["bad"]}; font-size: 12px; font-weight: 600; }}
 QLabel#layoutProblem {{
     background: rgba(217,32,32,36); color: {c["ink"]};
     border: 1px solid rgb(217,32,32); border-radius: 6px; padding: 7px 9px;

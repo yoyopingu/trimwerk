@@ -316,7 +316,7 @@ def _nup_panel():
 
 
 def _nup(src, *, cols=1, rows=1, fmt="A4  (210x297mm)", margins=20.0,
-         gaps=0.0, name="nup_c.pdf"):
+         gaps=0.0, name="nup_c.pdf", fit="fit"):
     """Run the real N-Up panel over `src` and return the output path."""
     _open(src)
     p = _nup_panel()
@@ -324,6 +324,7 @@ def _nup(src, *, cols=1, rows=1, fmt="A4  (210x297mm)", margins=20.0,
     # None means the sheet is sized from the source page and the grid.
     if fmt is not None:
         p.out_fmt.set_format(fmt)
+    p.nup_fit.setCurrentIndex(p.nup_fit.findData(fit))
     for w in p._nup_edges.fields: w.setValue(margins)
     p.gap_h.setValue(gaps); p.gap_v.setValue(gaps)
     out = os.path.join(_TMP, name); p.save_pdf = lambda *a, **k: out

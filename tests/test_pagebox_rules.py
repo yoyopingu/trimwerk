@@ -111,8 +111,6 @@ def test_the_view_is_written_in_one_place():
 # has to be watched; the list may only get shorter, and a new one is a place
 # that has to be looked at before it is added.
 _QUARTER_TURN_SITES = {
-    ("tools/panels/impose.py", "_page_image"): 1,
-    ("tools/panels/impose.py", "_booklet_page_sizes"): 1,
     ("tools/render/queue.py", "run"): 1,
     ("tools/render/region.py", "page_px_size"): 1,
     ("tools/viewer/single_page.py", "_known_page_size"): 1,

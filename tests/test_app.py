@@ -1441,8 +1441,8 @@ def test_output_sheet_shortcuts_fit_and_show_physical_size():
                 source_size = page_size_pt(FX["normal"], 0)
                 sheet_w = panel._nup_settings().sheet_size(*source_size)[0]
             elif cls is ImposePanel:
-                assert _wait_for(lambda: bool(panel._sizes))
-                sheet_w = max(panel._sizes, key=lambda wh: wh[0] * wh[1])[0] * 2
+                assert _wait_for(lambda: bool(panel._all_boxes))
+                sheet_w = panel._current_preview_size()[0]
             else:
                 sheet_w = page_size_pt(FX["normal"], 0)[0]
 
