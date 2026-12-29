@@ -230,7 +230,12 @@ input[type=range]{width:100%;accent-color:var(--acc);margin:0}
 .chev{display:flex;color:var(--low)}.chev svg.i{width:14px;height:14px}.open .chev{transform:rotate(90deg)}
 .two+.c{margin-top:8px}.c+.two{margin-top:10px}.two+.r{margin-top:12px}.hint+.two{margin-top:10px}
 .above{display:block;color:var(--mid);margin:9px 0 4px}
-.over{flex:none;display:flex;align-items:center;gap:12px;text-align:left;margin:8px 18px 4px;padding:8px 10px 8px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--field)}.over:hover{border-color:var(--low)}.over b{flex:1;font-weight:600;line-height:1.35}.over small{display:block;font-size:12px;font-weight:400;color:var(--low)}.over u{text-decoration:none;text-align:right;color:var(--mid);line-height:1.35}.over .set{color:var(--acc);font-weight:600}.booksum b{color:var(--bad);font-weight:600}
+.tree{flex:none;display:grid;grid-template-columns:1fr 1fr;column-gap:8px;margin:12px 18px 6px}
+.tree button{display:flex;align-items:center;gap:10px;min-width:0;padding:7px 11px;text-align:left;border:1px solid var(--edge);border-radius:var(--r);background:var(--field);color:var(--mid)}.tree button:first-child,.tree svg:not(.i){grid-column:1/-1}
+.tree button:hover{border-color:var(--low)}.tree button.on{border-color:var(--acc);background:var(--soft,var(--hover));box-shadow:inset 0 0 0 1px var(--acc);color:var(--ink)}.tree svg.i{flex:none;width:17px;height:17px}.tree .on svg.i{color:var(--acc)}
+.tree b{flex:1;min-width:0;font-weight:600;line-height:1.35;color:var(--ink)}.tree small{display:block;font-size:11.500px;font-weight:400;color:var(--low);white-space:nowrap}.tree u{text-decoration:none;text-align:right;line-height:1.35;color:var(--mid);font-variant-numeric:tabular-nums}.tree .set{color:var(--acc);font-weight:600}
+.tree>svg:not(.i){width:100%;height:16px;fill:none;stroke:var(--edge);stroke-width:1.500}.tree path.on{stroke:var(--acc);stroke-width:2}
+.booksum b{color:var(--bad);font-weight:600}
 .in-line{border:0;border-top:1px solid var(--line);margin:14px 0}.warnt+.hint{margin-top:4px}
 .wh{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:8px;align-items:center;margin-bottom:9px;color:var(--mid)}
 .sub{font-size:13px;font-weight:600;margin:14px 0 8px}
@@ -413,7 +418,7 @@ svg.p{display:block;background:#fff}
 .card span.gs{white-space:nowrap;color:var(--mid)}.card span.gs b{color:var(--ink);font-weight:600}.byhand span.gs{color:var(--ink);font-weight:600}.from span.gs{color:var(--soft-ink)}
 .gkey::before{content:"";width:12px;height:12px;border-radius:3px;box-shadow:inset 0 0 0 3px var(--k);flex:none}
 .grid.pickgrey{user-select:none}
-.mswitch{flex:none;margin:12px 18px 4px;display:grid;grid-template-columns:1fr 1fr}.mswitch.wide{grid-template-columns:auto auto auto}.mswitch.wide button{padding:0 8px}.mswitch button{height:32px;font-weight:600}
+.mswitch{flex:none;margin:12px 18px 4px;display:grid;grid-template-columns:1fr 1fr}.mswitch button{height:32px;font-weight:600}
 .gkey{display:flex;align-items:center;gap:7px;font-weight:600;margin-bottom:4px}.gkey small{margin-left:auto;font-weight:400;font-size:12px;color:var(--mid)}
 .pagesf{display:block;width:100%;height:32px;min-height:32px;max-height:55px;box-sizing:border-box;padding:6px 11px;line-height:19px;resize:none;border:1px solid var(--edge);border-radius:var(--r);background:var(--field);color:var(--ink);font:inherit;line-height:19px;overflow:auto;margin-bottom:8px}
 .under{padding:0 0 3px 27px}.under.off{opacity:.38}.under label{display:flex;justify-content:space-between;color:var(--mid);font-size:12px;line-height:17px}.under output{color:var(--ink);font-variant-numeric:tabular-nums}.sl{display:flex;align-items:center;gap:7px;height:21px;font-size:12px;color:var(--low)}.sl input{flex:1;min-width:0}
@@ -691,18 +696,17 @@ function chrome(){
 const inset=(k,c,t,s,u,html)=>`<div class="box${S.box==k?' open':''}"><button data-a="box:${k}" aria-expanded="${S.box==k}"><i class="key" style="background:${c}"></i><b>${t}<small>${s}</small></b><u>${u}</u><span class="chev">${ic('right')}</span></button>${S.box==k?`<div class="in">${html}</div>`:''}</div>`;
 const mm=(a,b)=>`${+a.toFixed(1)} × ${+b.toFixed(1)} mm`.replaceAll('.',',');
 /* ---- Layout ----
-   Three sides. Zuschneiden / Skalieren (crop) is about the single page. What is set
-   there carries over, without running it: N-Up (nup) and the booklet (book) take
-   every page as it comes out of there (`prepared`) and put it on a sheet.
-   Papierformat is the same controls and rules on all three, for the page or the
-   sheet. The booklet also has Beschnitt and Endformat, because the opened sheet is
-   cut as one piece; N-Up has not, its pieces are cut out one by one. Each side
+   Zuschneiden / Skalieren (crop) is about the single page and has its boxes. What is
+   set there carries over, without running it: N-Up (nup) and the booklet (book) take
+   every page as it comes out of there (`prepared`) and put it on a sheet. They own
+   only that sheet: Papierformat, with the same controls and rules as for the page,
+   and how the pages lie on it. Neither takes anything from the other. Each side
    keeps values of its own (F.c_…, F.n_…, F.b_…). */
 const VORL='Wie Vorlage',OWNF='Benutzerdefiniert',KEEP='Unverändert',WHOLE='Wie Blattgröße',INSET='Abstände zur BleedBox',FITS=['Proportional skalieren','Skalieren und beschneiden','Skalieren und strecken'],MKS=['Eckmarken mit Schnitthilfen (1 mm)','Eckmarken mit Passkreuzen','Schnittkontur für Lineal und Messer'],ORD=['Alle Seiten der Reihe nach','Jede Seite wiederholt','Schneiden und Stapeln'];
 const PRE={crop:'c_',nup:'n_',book:'b_'};
 const DEF={nup:()=>({cols:2,rows:2,nfill:false,nfit:false,nturn:false,nedge:0,nord:ORD[0],ndup:false}),book:()=>({bind:'Links',lay:ONELAY,same:true,bfold:false,creep:false,thick:.1,cfit:FITS[2]}),crop:()=>({})};
 /* only the booklet starts in Querformat: two upright pages side by side */
-function layReset(side){const l=side=='book',o={fmt:VORL,land:l,w:l?297:210,h:l?210:297,pct:100,own:0,l:0,r:0,t:0,b:0,eq:false,bfmt:KEEP,bland:l,bw:210,bh:297,bfit:FITS[0],mir:0,tfmt:TFILE,tland:false,tw:204,th:291,marks:false,mk:MKS[0]};for(const k in o)F[PRE[side]+k]=o[k];Object.assign(F,DEF[side]())}
+function layReset(side){const l=side=='book',o={fmt:VORL,land:l,w:l?297:210,h:l?210:297,pct:100,own:0,l:0,r:0,t:0,b:0,eq:false};if(side=='crop')Object.assign(o,{bfmt:KEEP,bland:false,bw:210,bh:297,bfit:FITS[0],mir:0,tfmt:TFILE,tland:false,tw:204,th:291,marks:false,mk:MKS[0]});for(const k in o)F[PRE[side]+k]=o[k];Object.assign(F,DEF[side]())}
 Object.keys(PRE).forEach(layReset);
 const inLay=k=>S.mode=='layout'&&S.side==k,isBook=()=>inLay('book'),isNup=()=>inLay('nup'),sheeted=()=>isBook()||isNup();
 const mm0=(a,b)=>`${Math.round(a)} × ${Math.round(b)} mm`;
@@ -720,16 +724,15 @@ function paper(P,w,h){const v=k=>F[P+k],f=v('own')?[w*v('pct')/100,h*v('pct')/10
  if(f)return{W:f[0],H:f[1],l:(f[0]-w)/2,t:(f[1]-h)/2,fixed:true};return{W:Math.max(1,w+v('l')+v('r')),H:Math.max(1,h+v('t')+v('b')),l:v('l'),t:v('t'),fixed:false}}
 /* Beschnitt and Endformat on that sheet. `bare`: without room for cut marks, which
    N-Up and the booklet put on their own sheet. */
-function boxed(P,s,{W,H,l,t,fixed},fold,bare){
+function boxed(P,s,{W,H,l,t,fixed},bare){
  const v=k=>k=='marks'&&bare?false:F[P+k],mir=v('mir'),bad=[],over=[],no=(m,b,lim)=>{if(bad.length)return;bad.push(m);over.push(...outside(b,lim))};
  const page=[0,0,s.w,s.h],keep=v('bfmt')==KEEP;let sheet=[0,0,W,H],art=[l,t,1,1],B;
  if(keep){B=cut(moved(s.bleed,art),sheet);if(!B)no('Die BleedBox liegt außerhalb der gewählten Fläche.',B=moved(s.bleed,art),sheet)}
  else{const i=fixed?2*mir:0;let[a,b]=chosenSize(P,'bfmt','bland','bw','bh')||[Math.max(1,W-i),Math.max(1,H-i)];if(Math.abs(a-W)<=.5)a=W;if(Math.abs(b-H)<=.5)b=H;
   B=[(W-a)/2,(H-b)/2,(W+a)/2,(H+b)/2];if(a>W||b>H)no('Die BleedBox passt nicht in die Blattgröße.',B,sheet);
   let x=a/s.w,y=b/s.h;const f=v('bfit');if(f==FITS[0])x=y=Math.min(x,y);if(f==FITS[1])x=y=Math.max(x,y);art=[(W-s.w*x)/2,(H-s.h*y)/2,x,y]}
- /* creep draws the pages in to the fold; the bleed is mirrored from there */
- const[sx,sy,sh]=s.pulled||[1,1,0],a0=keep?s.bleed:page,area=[s.w/2+(a0[0]-s.w/2)*sx+sh,s.h/2+(a0[1]-s.h/2)*sy,s.w/2+(a0[2]-s.w/2)*sx-sh,s.h/2+(a0[3]-s.h/2)*sy];
- let ink=cut(B,moved(area,art))||B,bleed=grown(B,mir),room=v('marks')||fold?5:0;
+ const area=keep?s.bleed:page;
+ let ink=cut(B,moved(area,art))||B,bleed=grown(B,mir),room=v('marks')?5:0;
  if(mir){if(!fixed&&!bad.length){const x=Math.max(0,room-bleed[0]),y=Math.max(0,room-bleed[1]);W=x+Math.max(W,bleed[2]+room);H=y+Math.max(H,bleed[3]+room);const mv=[x,y,1,1];[B,ink,bleed]=[B,ink,bleed].map(b=>moved(b,mv));art=[art[0]+x,art[1]+y,art[2],art[3]];sheet=[0,0,W,H]}
   else if(Math.min(bleed[0],bleed[1],W-bleed[2],H-bleed[3])<-.5)no('Die BleedBox passt nicht in die Blattgröße.',bleed,sheet)}
  let trim=B;const own=chosenSize(P,'tfmt','tland','tw','th');
@@ -738,7 +741,6 @@ function boxed(P,s,{W,H,l,t,fixed},fold,bare){
  const g={W,H,bleed,trim,ink,art,mir,bad,over,B,own:!same(s.bleed,s.trim)};
  if(v('marks')){const r=Math.min(bleed[0],bleed[1],W-bleed[2],H-bleed[3]),q=Math.min(trim[0],trim[1],W-trim[2],H-trim[3]);
   if(v('mk')==MKS[2]){if(q<.2)no('Für die Schnittkontur rund um die TrimBox mindestens 0,2 mm Platz lassen.',grown(trim,1),sheet)}else if(r<.55)no('Für Schnittmarken rund um die BleedBox mindestens 0,6 mm Platz lassen.',grown(bleed,3),sheet);else if(q<1.1)no('Für die Hilfslinien rund um die TrimBox mindestens 1,2 mm Platz lassen.',grown(trim,2),sheet)}
- if(fold&&Math.min(trim[1],H-trim[3])<1.85)no('Für Falzmarken über und unter dem Endformat mindestens 2 mm Platz lassen.',[trim[0],trim[1]-2.1,trim[2],trim[3]+2.1],sheet);
  return g}
 /* the fields show what the choice above them comes to, and are never the other way round */
 const r1=v=>Math.round(v*10)/10||0;
@@ -748,22 +750,27 @@ function showBoxes(P,g){if(F[P+'bfmt']!=OWNF){F[P+'bw']=Math.round(bw(g.B));F[P+
 /* crop: one page */
 function cropGeo(){const s=pageSrc(at(S.page)),p=paper('c_',s.w,s.h),g=boxed('c_',s,p);show('c_',g,p,s.w,s.h);showBoxes('c_',g);return Object.assign(g,{src:s})}
 /* a page as Zuschneiden / Skalieren leaves it, and what is set there at all */
-const prepared=p=>{const s=pageSrc(p),g=boxed('c_',s,paper('c_',s.w,s.h),false,true);return Object.assign(g,{src:s,w:g.W,h:g.H})};
+const prepared=p=>{const s=pageSrc(p),g=boxed('c_',s,paper('c_',s.w,s.h),true);return Object.assign(g,{src:s,w:g.W,h:g.H})};
 const changed=()=>F.c_fmt!=VORL||F.c_own||[...'lrtb'].some(k=>F['c_'+k])||F.c_bfmt!=KEEP||F.c_mir||F.c_tfmt!=TFILE;
 const preparedBad=l=>l.filter(g=>g.bad.length).map(g=>'Zuschneiden / Skalieren: '+g.bad[0]).slice(0,1);
 const pageArt=p=>{const[w,h]=pageSize(p);return pg(p,`x="0" y="0" width="${w}" height="${h}"`)};
 
-/* book: the finished pages meet at the fold, what a file has outside its finished
-   size stays on the outer edges, equally wide on both sides */
+/* book: the pages stand with the edges of their BleedBox against each other at the
+   fold. Mirrored bleed and added paper count only on the three sides that are cut;
+   at the fold they are left out. */
 const perLay=()=>F.lay==ONELAY?Math.max(1,Math.ceil(S.pages.length/4)):parseInt(F.lay);
-function opened(){const P=S.pages.map(prepared),c=[Math.max(...P.map(p=>bw(p.trim))),Math.max(...P.map(p=>bh(p.trim)))],k=P.map(p=>F.same?Math.min(c[0]/bw(p.trim),c[1]/bh(p.trim)):1),o=[0,0],e=[0,0];
- /* around the middle of the finished page; the same on both sides, or the fold leaves the middle */
- P.forEach((p,i)=>{for(const[b,m]of[[[0,0,p.w,p.h],o],[p.bleed,e]])for(const a of[0,1]){const mid=(p.trim[a]+p.trim[a+2])/2;m[a]=Math.max(m[a],(mid-b[a])*k[i]-c[a]/2,(b[a+2]-mid)*k[i]-c[a]/2)}});
- const w=2*c[0]+2*o[0],h=c[1]+2*o[1],t=[o[0],o[1],w-o[0],h-o[1]];return{w,h,bleed:[t[0]-e[0],t[1]-e[1],t[2]+e[0],t[3]+e[1]],trim:t,c,k,P}}
+function opened(){const P=S.pages.map(prepared),c=[Math.max(...P.map(p=>bw(p.B))),Math.max(...P.map(p=>bh(p.B)))],k=P.map(p=>F.same?Math.min(c[0]/bw(p.B),c[1]/bh(p.B)):1),far={page:[0,0],bleed:[0,0],trim:[0,0]};
+ /* how far the pages reach from the fold and from the middle; the same on both halves */
+ for(let q=0;q<Math.ceil(P.length/4)*2;q++){const{l,r}=spread(q);[l,r].forEach((i,n)=>{if(i>=P.length)return;const p=P[i],B=p.B,mid=(B[1]+B[3])/2;
+  for(const[b,m]of[[[0,0,p.w,p.h],far.page],[p.bleed,far.bleed],[p.trim,far.trim]]){m[0]=Math.max(m[0],(n?b[2]-B[0]:B[2]-b[0])*k[i]);m[1]=Math.max(m[1],(mid-b[1])*k[i],(b[3]-mid)*k[i])}})}
+ const[w,h]=far.page.map(x=>2*x),box=([x,y])=>[w/2-x,h/2-y,w/2+x,h/2+y];return{w,h,bleed:box(far.bleed),trim:box(far.trim),c,k,P}}
 function bookGeo(){const s=opened(),{deep}=spread(S.sheet),z=F.creep?deep*F.thick:0,n=(s.c[0]-z)/s.c[0];s.pulled=F.cfit==FITS[1]?[1,1,z]:[n,F.cfit==FITS[0]?n:1,0];
- const p=paper('b_',s.w,s.h),g=boxed('b_',s,p,F.bfold);g.bad.unshift(...preparedBad(s.P));show('b_',g,p,s.w,s.h);showBoxes('b_',g);return Object.assign(g,{src:s})}
-function bookPages({src:s}){const{l,r}=spread(S.sheet),[sx,sy,sh]=s.pulled;return[l,r].map((i,n)=>{if(i>=S.pages.length)return'';const p=s.P[i],t=p.trim,x=s.w/2+(n?1:-1)*(s.c[0]*sx/2-sh);
- return`<svg x="${n?s.w/2:0}" y="0" width="${s.w/2}" height="${s.h}" viewBox="${n?s.w/2:0} 0 ${s.w/2} ${s.h}" overflow="hidden"><g transform="translate(${x} ${s.h/2}) scale(${s.k[i]*sx} ${s.k[i]*sy}) translate(${-(t[0]+t[2])/2} ${-(t[1]+t[3])/2})">${inked(p,pageArt(S.pages[i]))}</g></svg>`}).join('')}
+ const p=paper('b_',s.w,s.h),at=[p.l,p.t,1,1],bleed=moved(s.bleed,at),trim=moved(s.trim,at),g={W:p.W,H:p.H,at,bleed,trim,bad:preparedBad(s.P),over:[],src:s},sheet=[0,0,p.W,p.H];
+ if(Math.min(trim[0],trim[1],p.W-trim[2],p.H-trim[3])<-.5){g.bad.push(`Die Seiten passen nicht auf den Bogen. Er braucht mindestens ${mm0(bw(trim),bh(trim))}.`);g.over=outside(trim,sheet)}
+ else if(F.bfold&&Math.min(trim[1],p.H-trim[3])<1.85){g.bad.push('Für Falzmarken über und unter dem Endformat mindestens 2 mm Platz lassen.');g.over=outside([trim[0],trim[1]-2.1,trim[2],trim[3]+2.1],sheet)}
+ g.short=!g.bad.length&&Math.min(bleed[0],bleed[1],p.W-bleed[2],p.H-bleed[3])<-.5;show('b_',g,p,s.w,s.h);return g}
+function bookPages({src:s}){const{l,r}=spread(S.sheet),[sx,sy,sh]=s.pulled;return[l,r].map((i,n)=>{if(i>=S.pages.length)return'';const p=s.P[i],B=p.B;
+ return`<svg x="${n?s.w/2:0}" y="0" width="${s.w/2}" height="${s.h}" viewBox="${n?s.w/2:0} 0 ${s.w/2} ${s.h}" overflow="hidden"><g transform="translate(${s.w/2+(n?-sh:sh)} ${s.h/2}) scale(${s.k[i]*sx} ${s.k[i]*sy}) translate(${-(n?B[0]:B[2])} ${-(B[1]+B[3])/2})">${inked(p,pageArt(S.pages[i]))}</g></svg>`}).join('')}
 
 /* nup: which pages, how many sheets, what lies where */
 const nupPages=()=>{const l=S.pages.map((_,i)=>i);return F.allp||!S.sel.size?l:l.filter(i=>S.sel.has(S.pages[i].id))};
@@ -787,8 +794,7 @@ let artId=0;
 const rim=(b,c)=>`<rect x="${b[0]}" y="${b[1]}" width="${bw(b)}" height="${bh(b)}" fill="none" stroke="${c}" stroke-width="1.500" vector-effect="non-scaling-stroke"/>`;
 const clip=(b,h)=>`<svg x="${b[0]}" y="${b[1]}" width="${bw(b)}" height="${bh(b)}" viewBox="${b[0]} ${b[1]} ${bw(b)} ${bh(b)}" overflow="hidden">${h}</svg>`;
 /* the artwork in its bleed; what is missing there is the artwork, mirrored */
-function inked(g,html){const id='art'+ ++artId,[x,y,kx,ky]=g.art,use=(a,b)=>`<use href="#${id}" transform="translate(${a[1]} ${b[1]}) scale(${a[0]} ${b[0]})"/>`,ax=i=>{const r=[];if(g.bleed[i]<g.ink[i]-.01)r.push([-1,2*g.ink[i]+.2]);if(g.bleed[i+2]>g.ink[i+2]+.01)r.push([-1,2*g.ink[i+2]-.2]);return r},X=g.mir||g.src.pulled?ax(0):[],Y=g.mir||g.src.pulled?ax(1):[],me=[1,0];
- if(!g.mir)X.length=Y.length=0;
+function inked(g,html){const id='art'+ ++artId,[x,y,kx,ky]=g.art,use=(a,b)=>`<use href="#${id}" transform="translate(${a[1]} ${b[1]}) scale(${a[0]} ${b[0]})"/>`,ax=i=>{const r=[];if(g.bleed[i]<g.ink[i]-.01)r.push([-1,2*g.ink[i]+.2]);if(g.bleed[i+2]>g.ink[i+2]+.01)r.push([-1,2*g.ink[i+2]-.2]);return r},X=g.mir?ax(0):[],Y=g.mir?ax(1):[],me=[1,0];
  return`<defs><g id="${id}"><g transform="translate(${x} ${y}) scale(${kx} ${ky})">${html}</g></g></defs>`+clip(g.bleed,X.flatMap(a=>Y.map(b=>use(a,b))).join('')+X.map(a=>use(a,me)).join('')+Y.map(b=>use(me,b)).join('')+(g.mir?clip(g.ink,use(me,me)):use(me,me)))}
 const rims=g=>(same(g.bleed,g.trim)?'':rim(g.trim,'#0a8f66'))+rim(g.bleed,'#cc2f45');
 /* cut marks: `room` is the free paper beyond the bleed, left, top, right, bottom */
@@ -802,10 +808,10 @@ function ticks(b,t,room,k){let d='',s='';const ok=i=>room[i]>=.55,tick=r=>{r-=.1
 const paperRoom=(b,W,H)=>[b[0],b[1],W-b[2],H-b[3]];
 const wrong=l=>l.map(b=>`<rect x="${b[0]}" y="${b[1]}" width="${bw(b)}" height="${bh(b)}" fill="#d92020" fill-opacity=".35" stroke="#d92020" stroke-width="1.500" vector-effect="non-scaling-stroke"/>`).join('');
 const cropArt=g=>inked(g,pageArt(at(S.page)))+rims(g)+(F.c_marks?ticks(g.bleed,g.trim,paperRoom(g.bleed,g.W,g.H),F.c_mk):'');
-function bookArt(g){const x=g.art[0]+g.src.w/2*g.art[2];let f='';
+function bookArt(g){const x=g.at[0]+g.src.w/2;let f='';
  if(F.bfold&&!g.bad.length)for(const[e,b,l,o]of[[g.trim[1],g.bleed[1],g.bleed[1],-1],[g.trim[3],g.bleed[3],g.H-g.bleed[3],1]]){const out=l>2.5,s=out?b+.7*o:e+.35*o,n=Math.min(4.2,out?l-.8:Math.abs(e-b)+l-.45);f+=`M${x} ${s}v${n*o}`}
  /* the folded stack is cut as one, with the cover on top */
- return inked(g,bookPages(g))+rims(g)+`<path d="M${x} 0v${g.H}" stroke="#888" stroke-width="1.500" stroke-dasharray="6 5" vector-effect="non-scaling-stroke"/>`+(F.b_marks&&!S.sheet?ticks(g.bleed,g.trim,paperRoom(g.bleed,g.W,g.H),F.b_mk):'')+(f?`<path d="${f}" stroke="#000" stroke-width=".35" stroke-dasharray=".85 .85"/>`:'')}
+ return`<g transform="translate(${g.at[0]} ${g.at[1]})">${bookPages(g)}</g>`+rims(g)+`<path d="M${x} 0v${g.H}" stroke="#888" stroke-width="1.500" stroke-dasharray="6 5" vector-effect="non-scaling-stroke"/>`+(F.c_marks&&!S.sheet?ticks(g.bleed,g.trim,paperRoom(g.bleed,g.W,g.H),F.c_mk):'')+(f?`<path d="${f}" stroke="#000" stroke-width=".35" stroke-dasharray=".85 .85"/>`:'')}
 /* The back is what lies behind the front once the sheet is turned over like the
    page of a book: mirrored left to right. */
 function nupArt(g){const back=F.ndup&&S.ns%2,x0=back?g.W-g.x-g.gw:g.x;let h='';
@@ -825,31 +831,34 @@ const sheetWith=n=>{for(let k=0;k<count();k++)if(sheetPages(k).includes(n))retur
 /* ---- the column ---- */
 const isPaperKey=k=>!!PAPER[F[k]]&&F[k]!=VORL;
 const whOf=(P,a,c,on=true)=>`<div class="wh${on?'':' dim'}"><span>B</span>${grey(on,num(P+a,'mm'))}<span>H</span>${grey(on,num(P+c,'mm'))}</div>`;
-function paperForm(P,g){
+function paperForm(P,g,name='Ganzer Druckbogen'){
  const v=k=>F[P+k];
  const edge=v('eq')?`<div class="two"><div>${num(P+'l','mm')}</div></div>`:`<div class="two">${[['l','Links'],['r','Rechts'],['t','Oben'],['b','Unten']].map(([k,l])=>`<div><label for="f-${P+k}">${l}</label>${num(P+k,'mm')}</div>`).join('')}</div>`;
- return inset('media','var(--low)','Papierformat','Blattgröße',mm0(g.W,g.H),row('Format',sel(P+'fmt',[VORL,...sizes(P+'fmt'),OWNF]))+whOf(P,'w','h',v('fmt')==OWNF)+grey(isPaperKey(P+'fmt'),chk(P+'land','Querformat'))+row('Skalierung',num(P+'pct','%',5))+`<h3 class="sub">Ränder</h3>${edge}${chk(P+'eq','Alle gleich')}<p class="hint">+ erweitert das Papier, − schneidet ab.</p>`)}
+ return inset('media','var(--low)','Papierformat',name,mm0(g.W,g.H),row('Format',sel(P+'fmt',[VORL,...sizes(P+'fmt'),OWNF]))+whOf(P,'w','h',v('fmt')==OWNF)+grey(isPaperKey(P+'fmt'),chk(P+'land','Querformat'))+row('Skalierung',num(P+'pct','%',5))+`<h3 class="sub">Ränder</h3>${edge}${chk(P+'eq','Alle gleich')}<p class="hint">+ erweitert das Papier, − schneidet ab.</p>`)}
 function boxForm(P,g,hint=''){
  const v=k=>F[P+k];
- return paperForm(P,g)+inset('bleed','var(--bleed)','Beschnitt','BleedBox',mm0(bw(g.bleed),bh(g.bleed)),row('Format',sel(P+'bfmt',[KEEP,WHOLE,...sizes(P+'bfmt'),OWNF]))+whOf(P,'bw','bh')+grey(isPaperKey(P+'bfmt'),chk(P+'bland','Querformat'))+row('Inhalt skalieren',grey(v('bfmt')!=KEEP,sel(P+'bfit',FITS)))+`<hr class="in-line">`+row('Gespiegelter Beschnitt',num(P+'mir','mm'))+'<p class="hint">Zusätzlich je Seite, außerhalb der Größe oben. Der Rand des Motivs wird nach außen gespiegelt, die Größe oben wird zum Endformat.</p>')+
+ return paperForm(P,g,'Blattgröße')+inset('bleed','var(--bleed)','Beschnitt','BleedBox',mm0(bw(g.bleed),bh(g.bleed)),row('Format',sel(P+'bfmt',[KEEP,WHOLE,...sizes(P+'bfmt'),OWNF]))+whOf(P,'bw','bh')+grey(isPaperKey(P+'bfmt'),chk(P+'bland','Querformat'))+row('Inhalt skalieren',grey(v('bfmt')!=KEEP,sel(P+'bfit',FITS)))+`<hr class="in-line">`+row('Gespiegelter Beschnitt',num(P+'mir','mm'))+'<p class="hint">Zusätzlich je Seite, außerhalb der Größe oben. Der Rand des Motivs wird nach außen gespiegelt, die Größe oben wird zum Endformat.</p>')+
  inset('trim','var(--trim)','Endformat','TrimBox',mm0(bw(g.trim),bh(g.trim)),row('Format',sel(P+'tfmt',[TFILE,INSET,...sizes(P+'tfmt'),OWNF]))+whOf(P,'tw','th')+grey(isPaperKey(P+'tfmt'),chk(P+'tland','Querformat'))+(v('tfmt')==TFILE?`<p class="hint">${g.own?'Dieses Endformat steht in der Datei.':'Die Datei nennt kein Endformat. Es gilt die ganze Seite.'}</p>`:'')+chk(P+'marks','Schnittmarken hinzufügen')+hint+`<label class="above" for="f-${P}mk">Schnittmarkenmuster</label>`+sel(P+'mk',MKS))}
 const flip=g=>`Beim Drucken über die ${g.H>=g.W?'lange':'kurze'} Kante wenden.`,note=(g,t)=>`<div class="foot top booksum">${g.bad.length?`<p class="no">⚠&ensp;${g.bad[0]}</p>`:t?`<p>${t}</p>`:''}</div>`;
-const feet=(g,side,run)=>`<div class="foot"><button class="btn" data-a="layreset:${side}">Zurücksetzen</button><span class="grow"></span><button class="btn pri" data-a="run" ${g.bad.length?'disabled':''}>${run}</button></div>`;
+const feet=(g,side,run)=>`<div class="foot"><button class="btn" data-a="layreset:${side}" title="${side=='crop'?'Setzt die einzelne Seite zurück, auch für N-Up und Broschüre':'Setzt nur diesen Druckbogen zurück, nicht die einzelne Seite'}">Zurücksetzen</button><span class="grow"></span><button class="btn pri" data-a="run" ${g.bad.length?'disabled':''}>${run}</button></div>`;
+const noMarks='<br><b>Kein Platz für Schnittmarken: Ränder oder einen größeren Bogen wählen.</b>';
 const scope=t=>`<div class="foot top">${chk('allp','Alle PDF-Seiten')}<span>${t}</span></div>`;
-/* the page that comes over from Zuschneiden / Skalieren; a click goes there */
-const pageLine=p=>`<button class="over" data-a="lside:crop" title="In Zuschneiden / Skalieren ändern"><b>Einzelseite<small>aus Zuschneiden / Skalieren</small></b><u>${mm0(p.W,p.H)}<small class="${changed()?'set':''}">${changed()?'angepasst':'unverändert'}</small></u><span class="chev">${ic('right')}</span></button>`;
-function cropForm(){const g=cropGeo();return`<div class="scroll">${boxForm('c_',g,F.c_marks?'<p class="hint">In N-Up stehen die Marken auf dem Druckbogen. Hier braucht die Seite selbst Platz dafür.</p>':'')}</div>${g.bad.length?note(g):''}${scope(F.allp?S.pages.length+' Seiten':'Seite '+(S.page+1))}${feet(g,'crop','Ausführen')}`}
+/* Which tool takes over from which: the page on top, and two ways to go on from
+   there that know nothing of each other. The way in use is drawn in colour. */
+const tree=()=>{const p=prepared(at(isBook()?sheetPages(S.sheet)[0]??0:isNup()?sheetPages(S.ns)[0]??0:S.page)),on=k=>S.side==k?'on':'',way=(k,d)=>`<path class="${S.side==k||S.side=='crop'?'on':''}" d="${d}" vector-effect="non-scaling-stroke"/>`,L=way('nup','M50 0V8H24.500V16'),R=way('book','M50 0V8H75.500V16'),say=changed()?'angepasst':'unverändert';
+ const b=(k,t,u,i,tip)=>`<button data-a="lside:${k}" class="${on(k)}" aria-pressed="${S.side==k}" title="${tip}">${ic(i)}<b>${t}<small>${u}</small></b>${k=='crop'?`<u>${mm0(p.W,p.H)}<small class="${changed()?'set':''}">${say}</small></u>`:''}</button>`;
+ return`<div class="tree" role="group" aria-label="Art des Layouts">${b('crop','Zuschneiden / Skalieren','Einzelne Seite','crop','Gilt auch für N-Up und Broschüre')}<svg viewBox="0 0 100 16" preserveAspectRatio="none" aria-hidden="true">${S.side=='nup'?R+L:L+R}</svg>${b('nup','N-Up','Viele auf einem Bogen','grid','Übernimmt die Seiten aus Zuschneiden / Skalieren, nichts aus der Broschüre')}${b('book','Broschüre','Falzen und heften','book','Übernimmt die Seiten aus Zuschneiden / Skalieren, nichts aus N-Up')}</div>`};
+function cropForm(){const g=cropGeo();return`<div class="scroll">${boxForm('c_',g,F.c_marks?'<p class="hint">In N-Up und Broschüre stehen die Marken auf dem Druckbogen. Hier braucht die Seite selbst Platz dafür.</p>':'')}</div>${g.bad.length?note(g):''}${scope(F.allp?S.pages.length+' Seiten':'Seite '+(S.page+1))}${feet(g,'crop','Ausführen')}`}
 function bookForm(){const g=bookGeo(),n=S.pages.length,sheets=Math.ceil(n/4),pad=sheets*4-n,lays=Math.ceil(sheets/perLay());
- return pageLine(g.src.P[0])+`<div class="scroll">${boxForm('b_',g)}`+inset('bind','var(--mid)','Bindung','Falz und Lagen',F.lay==ONELAY?'Geheftet':F.lay,row('Gebunden',sel('bind',['Links','Rechts']))+row('Lagen',sel('lay',[ONELAY,'1 Bogen je Lage',...[2,3,4,5,6,7,8].map(i=>i+' Bögen je Lage')]))+'<p class="hint">Ineinander für geheftete Broschüren. Lagen sind für dicke Bücher: Jede wird für sich gefalzt, dann werden alle gebunden.</p>'+chk('same','Alle Seiten auf gleiche Größe bringen')+chk('bfold','Falzmarken hinzufügen')+chk('creep','Bundzuwachs ausgleichen')+row('Papierdicke',grey(F.creep,num('thick','mm',.01)))+row('Inhalt skalieren',grey(F.creep,sel('cfit',FITS)))+'<p class="hint">Innere Bögen stehen nach dem Falzen vor und werden schmaler geschnitten. Ihr Inhalt rückt deshalb zum Falz. 80 g/m² sind etwa 0,1 mm.</p>')+`</div>`+
- note(g,`${n} Seiten auf ${sheets} ${sheets==1?'Bogen':'Bögen'}, beidseitig.${pad?pad==1?' Eine Seite bleibt leer.':` ${pad} Seiten bleiben leer.`:''}${lays>1?` ${lays} Lagen.`:''}<br>Fertiges Heft: ${mm0(bw(g.trim)/2,bh(g.trim))}.<br>${flip(g)}`)+feet(g,'book','Broschüre erstellen …')}
+ return`<div class="scroll">${paperForm('b_',g)}`+inset('bind','var(--mid)','Bindung','Falz und Lagen',F.lay==ONELAY?'Geheftet':F.lay,row('Gebunden',sel('bind',['Links','Rechts']))+row('Lagen',sel('lay',[ONELAY,'1 Bogen je Lage',...[2,3,4,5,6,7,8].map(i=>i+' Bögen je Lage')]))+'<p class="hint">Ineinander für geheftete Broschüren. Lagen sind für dicke Bücher: Jede wird für sich gefalzt, dann werden alle gebunden.</p>'+chk('same','Alle Seiten auf gleiche Größe bringen')+chk('bfold','Falzmarken hinzufügen')+chk('creep','Bundzuwachs ausgleichen')+row('Papierdicke',grey(F.creep,num('thick','mm',.01)))+row('Inhalt skalieren',grey(F.creep,sel('cfit',FITS)))+'<p class="hint">Innere Bögen stehen nach dem Falzen vor und werden schmaler geschnitten. Ihr Inhalt rückt deshalb zum Falz. 80 g/m² sind etwa 0,1 mm.</p>')+`</div>`+
+ note(g,`${n} Seiten auf ${sheets} ${sheets==1?'Bogen':'Bögen'}, beidseitig.${pad?pad==1?' Eine Seite bleibt leer.':` ${pad} Seiten bleiben leer.`:''}${lays>1?` ${lays} Lagen.`:''}<br>Fertiges Heft: ${mm0(bw(g.trim)/2,bh(g.trim))}.<br>${flip(g)}${g.short?'<br><b>Der Beschnitt passt nicht ganz auf den Bogen.</b>':F.c_marks&&Math.min(g.bleed[0],g.bleed[1])<.55?noMarks:''}`)+feet(g,'book','Broschüre erstellen …')}
 function nupForm(){const g=nupGeo(),first=prepared(at(places(S.ns).find(i=>i!=null)??0)),n=nupPages().length,sheets=nupSheets(),fx=fixedSheet(),fit=fx&&F.nfit,fill=fx&&F.nfill&&!fit,pc=Math.round(g.k*100),tight=F.c_marks&&!g.bad.length&&Math.max(g.x,g.y,first.bleed[0],first.bleed[1])<.55;
- return pageLine(first)+`<div class="scroll">${paperForm('n_',g)}`+
+ return`<div class="scroll">${paperForm('n_',g)}`+
  inset('grid','var(--mid)','Raster','Anordnung der Seiten',`${F.cols} × ${F.rows}`,(fx?'':'<p class="hint">Für die nächsten beiden Optionen unter Papierformat eine feste Größe wählen.</p>')+grey(fx&&!fit,chk('nfill','So viele wie möglich'))+(fill&&F.nturn?'<p class="hint">Die Seiten liegen quer, so passen mehr auf den Bogen.</p>':'')+grey(fx,chk('nfit','Seiten ans Raster anpassen'))+(fit&&pc!=100?`<p class="hint warnt">Die Seiten werden auf ${pc} % ${pc>100?'vergrößert':'verkleinert'}.</p>`:'')+
   `<div class="two">${[['cols','Spalten'],['rows','Zeilen']].map(([k,l])=>`<div><label for="f-${k}">${l}</label>${grey(!fill,num(k))}</div>`).join('')}</div>`+row('Mindestrand',grey(fx,num('nedge','mm')))+'<p class="hint">Bleibt auf einem festen Bogen rundum frei, weil viele Drucker nicht bis zur Kante drucken.</p>')+
  inset('order','var(--mid)','Reihenfolge','Seiten und Rückseiten',F.ndup?'Beidseitig':'Einseitig',sel('nord',ORD)+(F.nord==ORD[2]?'<p class="hint">Bogen in Reihenfolge lassen, schneiden und die Stapel zeilenweise von links nach rechts aufeinanderlegen, der erste oben.</p>':'')+chk('ndup','Beidseitig')+(F.ndup?'<p class="hint">Seite 1 und 2, 3 und 4 … sind Vorder- und Rückseite desselben Motivs.</p>':''))+`</div>`+
- note(g,`${n} ${n==1?'Seite':'Seiten'} auf ${sheets} ${sheets==1?'Bogen':'Bögen'}, ${F.ndup?'beidseitig':'einseitig'}, ${F.cols*F.rows} ${F.cols*F.rows==1?'Platz':'Plätze'} je Bogen.<br>Fertig geschnitten: ${mm0(bw(first.trim)*g.k,bh(first.trim)*g.k)}.${F.ndup?'<br>'+flip(g):''}${tight?'<br><b>Kein Platz für Schnittmarken: Ränder oder einen größeren Bogen wählen.</b>':''}`)+scope(n+' Seiten')+feet(g,'nup','Druckbogen erstellen …')}
-const LSIDES=[['crop','Zuschneiden / Skalieren'],['nup','N-Up'],['book','Broschüre']];
-const layForm=()=>`<div class="seg mswitch wide" role="group" aria-label="Art des Layouts">${LSIDES.map(([k,t])=>`<button data-a="lside:${k}" class="${S.side==k?'on':''}" aria-pressed="${S.side==k}">${t}</button>`).join('')}</div>`+{crop:cropForm,nup:nupForm,book:bookForm}[S.side]();
+ note(g,`${n} ${n==1?'Seite':'Seiten'} auf ${sheets} ${sheets==1?'Bogen':'Bögen'}, ${F.ndup?'beidseitig':'einseitig'}, ${F.cols*F.rows} ${F.cols*F.rows==1?'Platz':'Plätze'} je Bogen.<br>Fertig geschnitten: ${mm0(bw(first.trim)*g.k,bh(first.trim)*g.k)}.${F.ndup?'<br>'+flip(g):''}${tight?noMarks:''}`)+scope(n+' Seiten')+feet(g,'nup','Druckbogen erstellen …')}
+const layForm=()=>tree()+{crop:cropForm,nup:nupForm,book:bookForm}[S.side]();
 const isGrid=()=>S.mode=='manage'||S.mode=='files',ruled=()=>S.mode=='layout'?S.lrul:S.rulers;
 /* Seite bearbeiten: the pencil in Vorschau. The column takes the place of the
    tool list. What can be chosen on a page is taken from the sample drawing
@@ -1285,7 +1294,7 @@ const cfgOpen=k=>{shut();if(S.print)return;S.cfg={sec:k,nn:'',nw:320,nh:450};S.c
 const cfgClose=()=>{S.cfg=null;cfg();$('.mainmenu')?.focus()};
 function cfgSave(){if(!S.cfg||!cfgDirty())return;const{theme,...d}=S.cfg.d,lang=d.lang!=G.lang;Object.assign(G,d);S.theme=theme;papers();
  /* a size of the shop's own that is gone cannot stay picked */
- for(const[k,v]of[...Object.values(PRE).flatMap(P=>[[P+'fmt',VORL],[P+'bfmt',KEEP],[P+'tfmt',TFILE]]),['psize','Wie im Drucker eingestellt']])if(F[k]&&!PAPER[F[k]]&&!/^(Wie|Abst|Benutzer|Unver)/.test(F[k]))F[k]=v;
+ for(const[k,v]of[...Object.values(PRE).map(P=>[P+'fmt',VORL]),['c_bfmt',KEEP],['c_tfmt',TFILE],['psize','Wie im Drucker eingestellt']])if(F[k]&&!PAPER[F[k]]&&!/^(Wie|Abst|Benutzer|Unver)/.test(F[k]))F[k]=v;
  S.cfg=null;cfg();all();$('.mainmenu')?.focus();toast(lang?'Gespeichert. Die Sprache wechselt beim nächsten Start.':'Einstellungen gespeichert')}
 function cfgAdd(){const c=S.cfg,n=c.nn.trim().replace(/[<>&"]/g,''),bad=t=>{$('#adde').textContent=t;$('#g-nn').focus()};if(!n)return;
  if(STOCK.some(g=>g[1].some(x=>x[0]==n)))return bad(`${n} gibt es schon als mitgeliefertes Format.`);if(n.startsWith('Custom.'))return bad('Der Name darf nicht mit „Custom.“ beginnen.');
@@ -1597,7 +1606,7 @@ const put=(k,v)=>{const[,P,q]=k.match(/^([cnb]_)?(.*)$/),edge=P&&'lrtb'.includes
 const fmt=k=>{const[,P,q]=k.match(/^([cnb]_)?(.*)$/);if(P&&q=='fmt'){F[P+'own']=0;if(F[k]==VORL)for(const e of'lrtb')F[P+e]=0}if(P&&q=='eq'&&F[k])put(P+'l',F[P+'l']);if(k=='bind'||k=='lay')S.sheet=Math.min(S.sheet,count()-1)};
 const A={
  findocr:()=>{findClose();if(S.mode!='view')A.mode('view');A.tool('scan')},fopen:()=>findOpen(),findx:()=>findClose(),hit:d=>{const n=Q.hits.length;if(!n)return;Q.i=(Q.i+ +d+n)%n;Q.from=Q.hits[Q.i].n;toHit();$('#fq').focus()},
- nop:()=>{},e:(k,v,ev)=>E[k](v,ev),lside:k=>swapView(()=>{S.side=k;if(!$('#side'))return;if(!['media',...{crop:['bleed','trim'],nup:['grid','order'],book:['bleed','trim','bind']}[k]].includes(S.box))S.box='media'}),layreset:k=>{layReset(k);S.box='media';all()},thumb:d=>{const w=parseInt($('#view .grid').style.getPropertyValue('--w')),n=seen()[0];S.fit=false;S.w=Math.max(MINW,Math.min(340,w+ +d));stage();$('#view').scrollTop=n?cards()[n]:0;status()},
+ nop:()=>{},e:(k,v,ev)=>E[k](v,ev),lside:k=>swapView(()=>{S.side=k;if(!$('#side'))return;if(!['media',...{crop:['bleed','trim'],nup:['grid','order'],book:['bind']}[k]].includes(S.box))S.box='media'}),layreset:k=>{layReset(k);S.box='media';all()},thumb:d=>{const w=parseInt($('#view .grid').style.getPropertyValue('--w')),n=seen()[0];S.fit=false;S.w=Math.max(MINW,Math.min(340,w+ +d));stage();$('#view').scrollTop=n?cards()[n]:0;status()},
  fit:()=>{const v=$('#view');if(S.fit=!S.fit)S.before=v.scrollTop;stage();v.scrollTop=S.fit?0:S.before;status()},
  cfg:k=>{if(!S.cfg)return cfgOpen(k);S.cfg.sec=k;cfgBody()},cfgx:()=>cfgClose(),cfgok:()=>cfgSave(),cfgadd:()=>cfgAdd(),icc:()=>iccAsk(),cfgs:(k,d)=>setG(k,(S.cfg.d[k]??S.cfg[k])+ +d),cfgdel:i=>{const n=S.cfg.d.own[i].n;S.cfg.d.own.splice(i,1);S.cfg.d.off=S.cfg.d.off.filter(x=>x!=n);cfgBody(1)},
  ans:i=>answer(S.ask.b[i][1]),more:k=>details(k),st:k=>ST[k](),quit:()=>bye(),logs:()=>toast('Hier öffnet Trimwerk den Ordner mit dem Protokoll'),
@@ -1740,7 +1749,7 @@ addEventListener('dragend',()=>{drag=null;document.querySelectorAll('.drop').for
 $('#view').addEventListener('scroll',()=>{rule();pos()});
 addEventListener('resize',()=>{if(S.over)return fitOver();stage();status()});
 /* #dark,layout or #light,tool=check opens a given state directly */
-for(const h of location.hash.slice(1).split(',')){if(h=='links')setTimeout(()=>A.links());if(h=='guides'){S.rulers=S.lrul=true;S.gpin=[{a:'v',m:45},{a:'v',m:150},{a:'h',m:70},{a:'h',m:210}];S.glay=S.gpin.map(g=>({...g}))}if(['start','view','manage','layout'].includes(h))S.mode=h;if(h=='files')setTimeout(()=>A.jump('files'));if(h=='print')S.print=true;if(h=='linux'||h=='win')S.os=h;if(h=='pdf')F.printer='In PDF drucken';if(h=='driver'){S.os='win';S.print=S.drv=true}if(h.startsWith('set='))setTimeout(()=>{S.over=false;all();cfgOpen(h.slice(4))});if(h.startsWith('sit='))setTimeout(()=>{plain();SIT[h.slice(4)][1]()});if(['light','dark'].includes(h)){S.theme=h;S.over=false}if(['trimwerk','orange','green','mono'].includes(h))S.acc=h;if(h.startsWith('tool='))S.tool=h.slice(5);if(h=='grey')S.grey=true;if(h=='orig')S.orig=true;if(h=='photo')F.photo=3;if(h.startsWith('text='))F.gtext=Object.keys(TEXTS)[+h.slice(5)];if(['crop','nup','book'].includes(h))S.side=h;if(h=='edit')S.tool='edit';if(h=='cut')S.tool='cut';if(h.startsWith('cut=')){const[l,t,r,b]=h.slice(4).split('-').map(v=>v/100);S.tool='cut';putCut({l,t,r,b})}if(h=='report'){S.tool='check';S.rep=true;S.report=inspect()}if(/^p\d+$/.test(h))S.page=h.slice(1)-1;if(h=='none')S.sel=new Set();if(h=='sel')S.sel=new Set([2,3]);if(h=='cards'){S.side='nup';Object.assign(F,{n_fmt:'SRA3',c_fmt:'A6',c_bfmt:WHOLE,c_marks:true,nfill:true,nedge:5,nord:ORD[1],ndup:true})}if(h=='four'){S.side='nup';Object.assign(F,{n_fmt:'A4',nfit:true,nedge:5})}if(h=='a5page')Object.assign(F,{c_fmt:'A5',c_bfmt:WHOLE});if(h=='space')Object.assign(F,{c_l:5,c_r:5,c_t:5,c_b:5,c_marks:true});if(h=='marks')Object.assign(F,{b_fmt:'SRA3',b_marks:true,bfold:true,creep:true});if(h=='lay')F.lay='2 Bögen je Lage';if(h=='wrong')Object.assign(F,{c_bfmt:OWNF,c_bw:230,c_bh:297,b_bfmt:OWNF,b_bw:440,b_bh:297,n_fmt:'A3'});if(/^s\d+$/.test(h))S.sheet=S.ns=h.slice(1)-1;if(h=='open')setTimeout(()=>{$('#side .scroll').scrollTop=9999});if(h=='one')S.over=false;if(h.startsWith('find='))setTimeout(()=>{findOpen();findType(decodeURIComponent(h.slice(5)))});if(h=='main')setTimeout(()=>A.main());if(['bleed','trim','bind','grid','order'].includes(h))S.box=h;if(h=='a5')Object.assign(F,{b_fmt:'A4',b_bfmt:WHOLE})}
+for(const h of location.hash.slice(1).split(',')){if(h=='links')setTimeout(()=>A.links());if(h=='guides'){S.rulers=S.lrul=true;S.gpin=[{a:'v',m:45},{a:'v',m:150},{a:'h',m:70},{a:'h',m:210}];S.glay=S.gpin.map(g=>({...g}))}if(['start','view','manage','layout'].includes(h))S.mode=h;if(h=='files')setTimeout(()=>A.jump('files'));if(h=='print')S.print=true;if(h=='linux'||h=='win')S.os=h;if(h=='pdf')F.printer='In PDF drucken';if(h=='driver'){S.os='win';S.print=S.drv=true}if(h.startsWith('set='))setTimeout(()=>{S.over=false;all();cfgOpen(h.slice(4))});if(h.startsWith('sit='))setTimeout(()=>{plain();SIT[h.slice(4)][1]()});if(['light','dark'].includes(h)){S.theme=h;S.over=false}if(['trimwerk','orange','green','mono'].includes(h))S.acc=h;if(h.startsWith('tool='))S.tool=h.slice(5);if(h=='grey')S.grey=true;if(h=='orig')S.orig=true;if(h=='photo')F.photo=3;if(h.startsWith('text='))F.gtext=Object.keys(TEXTS)[+h.slice(5)];if(['crop','nup','book'].includes(h))S.side=h;if(h=='edit')S.tool='edit';if(h=='cut')S.tool='cut';if(h.startsWith('cut=')){const[l,t,r,b]=h.slice(4).split('-').map(v=>v/100);S.tool='cut';putCut({l,t,r,b})}if(h=='report'){S.tool='check';S.rep=true;S.report=inspect()}if(/^p\d+$/.test(h))S.page=h.slice(1)-1;if(h=='none')S.sel=new Set();if(h=='sel')S.sel=new Set([2,3]);if(h=='cards'){S.side='nup';Object.assign(F,{n_fmt:'SRA3',c_fmt:'A6',c_bfmt:WHOLE,c_marks:true,nfill:true,nedge:5,nord:ORD[1],ndup:true})}if(h=='four'){S.side='nup';Object.assign(F,{n_fmt:'A4',nfit:true,nedge:5})}if(h=='a5page')Object.assign(F,{c_fmt:'A5',c_bfmt:WHOLE});if(h=='space')Object.assign(F,{c_l:5,c_r:5,c_t:5,c_b:5,c_marks:true});if(h=='marks')Object.assign(F,{b_fmt:'SRA3',c_marks:true,bfold:true,creep:true});if(h=='lay')F.lay='2 Bögen je Lage';if(h=='wrong')Object.assign(F,{c_bfmt:OWNF,c_bw:230,c_bh:297,b_fmt:'A4',n_fmt:'A3'});if(/^s\d+$/.test(h))S.sheet=S.ns=h.slice(1)-1;if(h=='open')setTimeout(()=>{$('#side .scroll').scrollTop=9999});if(h=='one')S.over=false;if(h.startsWith('find='))setTimeout(()=>{findOpen();findType(decodeURIComponent(h.slice(5)))});if(h=='main')setTimeout(()=>A.main());if(['bleed','trim','bind','grid','order'].includes(h))S.box=h;if(h=='a5')Object.assign(F,{c_fmt:'A5',c_bfmt:WHOLE,b_fmt:'A4'})}
 all();
 }
 </script>

@@ -75,8 +75,8 @@ scroll track and keys in `window-and-viewer.md`.
   geometry (`PressBoxes.fold_marks`), so preview, export and refusals share them.
 - The design template is ahead of the app here. It shows a proposal that waits for the
   user's approval: N-Up as a side of its own in Layout, and the page as Scale/Crop
-  leaves it carried over to N-Up and to the booklet. The booklet's own sections and
-  their geometry are drawn there as they are in the app.
+  leaves it carried over to N-Up and to the booklet, which then have no Beschnitt and
+  Endformat. A tree instead of the switch shows what is taken over from where.
 - "Gespiegelter Beschnitt" is its own always-visible field (default 0), not a
   BleedBox format: `PressBoxes.mirror`, with geometry in `mirrored()`. It adds
   that much outside whatever BleedBox the other controls describe. That box
