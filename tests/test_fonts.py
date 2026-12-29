@@ -1,6 +1,9 @@
 """The shared font catalog, the picker and embedded page numbers."""
 import os
+import sys
 import tempfile
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import pikepdf
 import pypdfium2 as pdfium
@@ -8,7 +11,7 @@ from reportlab.pdfgen import canvas
 
 import tests.support  # noqa: F401  -- creates the QApplication
 from tools.jobs import null_progress
-from tools import fonts
+from tools import fonts, text_stamp
 from tools.font_picker import FontPicker
 from tools.panels.page_numbers import PageNumbersPanel, _number_pages
 
@@ -96,3 +99,18 @@ def test_page_number_panel_offers_the_shared_list():
     picker.results.grab()
     picker.grab()
     picker.hidePopup()
+
+
+def test_page_numbers_say_when_pymupdf_is_missing():
+    """A checkout updated without install.sh showed the child's traceback."""
+    with patch.dict(sys.modules, {'pymupdf': None}):
+        assert text_stamp._write({}) == 'missing'
+    report = SimpleNamespace(run=lambda *a, **k: SimpleNamespace(
+        returncode=0, stdout=b'{"status": "missing"}', stderr=b''))
+    try:
+        text_stamp.stamp_labels(report, [], family='Helvetica', bold=False, italic=False,
+                                size=10, margin=10, position='', dest='unused.pdf')
+    except RuntimeError as error:
+        assert 'PyMuPDF' in str(error) and 'install.sh' in str(error)
+    else:
+        raise AssertionError('a missing package passed for success')

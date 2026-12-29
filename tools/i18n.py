@@ -1656,6 +1656,8 @@ _EN: dict[str, str] = {
     "Für einige Zeichen fehlt eine passende Schrift.": "No suitable font was found for some characters.",
     "Der Ersatztext passt nicht in den verfügbaren Platz.": "The replacement text does not fit.",
     "Für die Textbearbeitung fehlt PyMuPDF.": "Text editing requires PyMuPDF.",
+    "Für Seitenzahlen fehlt das Python-Paket PyMuPDF. Bitte install.sh aus dem Programmordner ausführen.":
+        "Page numbers require the Python package PyMuPDF. Please run install.sh from the program folder.",
     "Textbearbeitung fehlgeschlagen.": "Text editing failed.",
     "Oben": "Top",
     "Unten": "Bottom",

@@ -28,6 +28,10 @@ def stamp_labels(report, items, *, family, bold, italic, size, margin, position,
     if result.returncode:
         raise RuntimeError(result.stderr.decode(errors="replace").strip())
     status = json.loads(result.stdout)["status"]
+    if status == "missing":
+        raise RuntimeError(tr(
+            "Für Seitenzahlen fehlt das Python-Paket PyMuPDF. "
+            "Bitte install.sh aus dem Programmordner ausführen."))
     if status == "face":
         raise ValueError(tr("Diese Schriftart hat den gewählten Schriftschnitt nicht."))
     if status == "characters":
@@ -35,7 +39,10 @@ def stamp_labels(report, items, *, family, bold, italic, size, margin, position,
 
 
 def _write(request):
-    import pymupdf
+    try:
+        import pymupdf
+    except ImportError:         # a checkout that was updated without install.sh
+        return "missing"
 
     data = font_data(request["family"], request["bold"], request["italic"])
     if not data:
