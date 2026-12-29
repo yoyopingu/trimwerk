@@ -1184,7 +1184,7 @@ def test_the_page_carries_over_to_both_sheets_and_nothing_else_does():
 
         sheets = win._nup_index, win._booklet_index
         assert [shown(i) for i in sheets] == [
-            ("420 × 594 mm", "210 × 297 mm", False), ("420 × 297 mm", "210 × 297 mm", False)]
+            ("420 × 594 mm", "210 × 297 mm", False), ("414 × 297 mm", "210 × 297 mm", False)]
         win._switch(win._layout_index)
         crop._media_format.set_format("A5")
         crop._crop_format.set_format(tr("Wie Blattgröße"))
@@ -1194,12 +1194,12 @@ def test_the_page_carries_over_to_both_sheets_and_nothing_else_does():
         tree = crop._switch.crop
         assert _wait_for(lambda: (tree._size, tree._changed) == ("148 × 210 mm", True)), tree._size
         assert [shown(i) for i in sheets] == [
-            ("296 × 420 mm", "148 × 210 mm", True), ("296 × 210 mm", "148 × 210 mm", True)]
+            ("296 × 420 mm", "148 × 210 mm", True), ("290 × 210 mm", "148 × 210 mm", True)]
         assert nup._page_marks() == booklet._page_marks() == "guides"
 
         nup._media_format.set_format("SRA3")
         nup.duplex.setChecked(True)
-        assert shown(win._booklet_index)[0] == "296 × 210 mm"
+        assert shown(win._booklet_index)[0] == "290 × 210 mm"
         booklet._media_pct.setValue(150)
         booklet._reset.click()
         assert nup._media_target is not None and nup.duplex.isChecked()

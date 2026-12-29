@@ -106,7 +106,7 @@ class BoxSettings(SheetSettings):
 
     def _build_trim_controls(self):
         self._trim_format = PaperFormatSelector(
-            before=[tr("Wie in der Datei"), tr("Abstände zur BleedBox")],
+            before=[tr("Abstände zur BleedBox"), tr("Wie in der Datei")],
             always_show_dimensions=True)
         self.trim.form.addWidget(self._trim_format)
         self._trim_size = (self._trim_format.width_mm, self._trim_format.height_mm)

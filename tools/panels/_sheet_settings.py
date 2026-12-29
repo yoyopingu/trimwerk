@@ -524,7 +524,7 @@ class ImposedSheet(SheetSettings):
         """The page the sheet starts with, as it comes from Scale/Crop."""
         preparation = self._page_preparation()
         size, press = prepared_page(preparation, boxes[0], boxes[1:], [])
-        self._switch.show_page(size_text(*size), preparation.changes_page)
+        self._switch.show_page(size_text(*size), preparation.adjusted)
         return size, press
 
     def _render_preview(self, avail_w, avail_h, zoom, async_load=False):

@@ -165,7 +165,7 @@ def test_booklet_names_the_sheet_it_needs_and_the_tool_that_is_at_fault():
     panel.use_page_tool(page)
     try:
         panel._media_format.set_format("A4")
-        _refused(panel, "420 × 297 mm")
+        _refused(panel, "408 × 291 mm")
         assert panel._problems[0].areas
         panel._reset.click()
         _custom(page._crop_format, 230, 297)

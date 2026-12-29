@@ -706,7 +706,7 @@ const VORL='Wie Vorlage',OWNF='Benutzerdefiniert',KEEP='Unverändert',WHOLE='Wie
 const PRE={crop:'c_',nup:'n_',book:'b_'};
 const DEF={nup:()=>({cols:2,rows:2,nfill:false,nfit:false,nturn:false,nedge:0,nord:ORD[0],ndup:false}),book:()=>({bind:'Links',lay:ONELAY,same:true,bfold:false,thick:0,cfit:FITS[2]}),crop:()=>({})};
 /* only the booklet starts in Querformat: two upright pages side by side */
-function layReset(side){const l=side=='book',o={fmt:VORL,land:l,w:l?297:210,h:l?210:297,pct:100,own:0,l:0,r:0,t:0,b:0,eq:false};if(side=='crop')Object.assign(o,{bfmt:KEEP,bland:false,bw:210,bh:297,bfit:FITS[0],mir:0,tfmt:TFILE,tland:false,tw:204,th:291,marks:false,mk:MKS[0]});for(const k in o)F[PRE[side]+k]=o[k];Object.assign(F,DEF[side]())}
+function layReset(side){const l=side=='book',o={fmt:VORL,land:l,w:l?297:210,h:l?210:297,pct:100,own:0,l:0,r:0,t:0,b:0,eq:false};if(side=='crop')Object.assign(o,{bfmt:KEEP,bland:false,bw:210,bh:297,bfit:FITS[0],mir:0,tfmt:INSET,tland:false,tw:204,th:291,marks:false,mk:MKS[0]});for(const k in o)F[PRE[side]+k]=o[k];Object.assign(F,DEF[side]())}
 Object.keys(PRE).forEach(layReset);
 const inLay=k=>S.mode=='layout'&&S.side==k,isBook=()=>inLay('book'),isNup=()=>inLay('nup'),sheeted=()=>isBook()||isNup();
 const mm0=(a,b)=>`${Math.round(a)} × ${Math.round(b)} mm`;
@@ -751,7 +751,7 @@ function showBoxes(P,g){if(F[P+'bfmt']!=OWNF){F[P+'bw']=Math.round(bw(g.B));F[P+
 function cropGeo(){const s=pageSrc(at(S.page)),p=paper('c_',s.w,s.h),g=boxed('c_',s,p);show('c_',g,p,s.w,s.h);showBoxes('c_',g);return Object.assign(g,{src:s})}
 /* a page as Zuschneiden / Skalieren leaves it, and what is set there at all */
 const prepared=p=>{const s=pageSrc(p),g=boxed('c_',s,paper('c_',s.w,s.h),true);return Object.assign(g,{src:s,w:g.W,h:g.H})};
-const changed=()=>F.c_fmt!=VORL||F.c_own||[...'lrtb'].some(k=>F['c_'+k])||F.c_bfmt!=KEEP||F.c_mir||F.c_tfmt!=TFILE;
+const changed=()=>F.c_fmt!=VORL||F.c_own||[...'lrtb'].some(k=>F['c_'+k])||F.c_bfmt!=KEEP||F.c_mir||F.c_tfmt!=INSET;
 const preparedBad=l=>l.filter(g=>g.bad.length).map(g=>'Zuschneiden / Skalieren: '+g.bad[0]).slice(0,1);
 const pageArt=p=>{const[w,h]=pageSize(p);return pg(p,`x="0" y="0" width="${w}" height="${h}"`)};
 
@@ -838,7 +838,7 @@ function paperForm(P,g,name='Ganzer Druckbogen'){
 function boxForm(P,g,hint=''){
  const v=k=>F[P+k];
  return paperForm(P,g,'Blattgröße')+inset('bleed','var(--bleed)','Beschnitt','BleedBox',mm0(bw(g.bleed),bh(g.bleed)),row('Format',sel(P+'bfmt',[KEEP,WHOLE,...sizes(P+'bfmt'),OWNF]))+whOf(P,'bw','bh')+grey(isPaperKey(P+'bfmt'),chk(P+'bland','Querformat'))+row('Inhalt skalieren',grey(v('bfmt')!=KEEP,sel(P+'bfit',FITS)))+`<hr class="in-line">`+row('Gespiegelter Beschnitt',num(P+'mir','mm'))+'<p class="hint">Zusätzlich je Seite, außerhalb der Größe oben. Der Rand des Motivs wird nach außen gespiegelt, die Größe oben wird zum Endformat.</p>')+
- inset('trim','var(--trim)','Endformat','TrimBox',mm0(bw(g.trim),bh(g.trim)),row('Format',sel(P+'tfmt',[TFILE,INSET,...sizes(P+'tfmt'),OWNF]))+whOf(P,'tw','th')+grey(isPaperKey(P+'tfmt'),chk(P+'tland','Querformat'))+(v('tfmt')==TFILE?`<p class="hint">${g.own?'Dieses Endformat steht in der Datei.':'Die Datei nennt kein Endformat. Es gilt die ganze Seite.'}</p>`:'')+chk(P+'marks','Schnittmarken hinzufügen')+hint+`<label class="above" for="f-${P}mk">Schnittmarkenmuster</label>`+sel(P+'mk',MKS))}
+ inset('trim','var(--trim)','Endformat','TrimBox',mm0(bw(g.trim),bh(g.trim)),row('Format',sel(P+'tfmt',[INSET,TFILE,...sizes(P+'tfmt'),OWNF]))+whOf(P,'tw','th')+grey(isPaperKey(P+'tfmt'),chk(P+'tland','Querformat'))+(v('tfmt')==TFILE?`<p class="hint">${g.own?'Dieses Endformat steht in der Datei.':'Die Datei nennt kein Endformat. Es gilt die ganze Seite.'}</p>`:'')+chk(P+'marks','Schnittmarken hinzufügen')+hint+`<label class="above" for="f-${P}mk">Schnittmarkenmuster</label>`+sel(P+'mk',MKS))}
 const flip=g=>`Beim Drucken über die ${g.H>=g.W?'lange':'kurze'} Kante wenden.`,note=(g,t)=>`<div class="foot top booksum">${g.bad.length?`<p class="no">⚠&ensp;${g.bad[0]}</p>`:t?`<p>${t}</p>`:''}</div>`;
 const feet=(g,side,run)=>`<div class="foot"><button class="btn" data-a="layreset:${side}" title="${side=='crop'?'Setzt die einzelne Seite zurück, auch für N-Up und Broschüre':'Setzt nur diesen Druckbogen zurück, nicht die einzelne Seite'}">Zurücksetzen</button><span class="grow"></span><button class="btn pri" data-a="run" ${g.bad.length?'disabled':''}>${run}</button></div>`;
 const noMarks='<br><b>Kein Platz für Schnittmarken: Ränder oder einen größeren Bogen wählen.</b>';
@@ -1295,7 +1295,7 @@ const cfgOpen=k=>{shut();if(S.print)return;S.cfg={sec:k,nn:'',nw:320,nh:450};S.c
 const cfgClose=()=>{S.cfg=null;cfg();$('.mainmenu')?.focus()};
 function cfgSave(){if(!S.cfg||!cfgDirty())return;const{theme,...d}=S.cfg.d,lang=d.lang!=G.lang;Object.assign(G,d);S.theme=theme;papers();
  /* a size of the shop's own that is gone cannot stay picked */
- for(const[k,v]of[...Object.values(PRE).map(P=>[P+'fmt',VORL]),['c_bfmt',KEEP],['c_tfmt',TFILE],['psize','Wie im Drucker eingestellt']])if(F[k]&&!PAPER[F[k]]&&!/^(Wie|Abst|Benutzer|Unver)/.test(F[k]))F[k]=v;
+ for(const[k,v]of[...Object.values(PRE).map(P=>[P+'fmt',VORL]),['c_bfmt',KEEP],['c_tfmt',INSET],['psize','Wie im Drucker eingestellt']])if(F[k]&&!PAPER[F[k]]&&!/^(Wie|Abst|Benutzer|Unver)/.test(F[k]))F[k]=v;
  S.cfg=null;cfg();all();$('.mainmenu')?.focus();toast(lang?'Gespeichert. Die Sprache wechselt beim nächsten Start.':'Einstellungen gespeichert')}
 function cfgAdd(){const c=S.cfg,n=c.nn.trim().replace(/[<>&"]/g,''),bad=t=>{$('#adde').textContent=t;$('#g-nn').focus()};if(!n)return;
  if(STOCK.some(g=>g[1].some(x=>x[0]==n)))return bad(`${n} gibt es schon als mitgeliefertes Format.`);if(n.startsWith('Custom.'))return bad('Der Name darf nicht mit „Custom.“ beginnen.');

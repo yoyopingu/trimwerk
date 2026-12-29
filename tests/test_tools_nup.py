@@ -854,7 +854,7 @@ def test_an_a4_file_becomes_an_a5_booklet_on_a4_paper():
         assert all(abs(a - b * MM) < 1 for a, b in zip(size, (297, 210)))
         with pikepdf.open(out) as pdf:
             trim = [float(v) / MM for v in pdf.pages[0].TrimBox]
-        assert all(abs(a - b) < .01 for a, b in zip(trim, (.5, 0, 296.5, 210))), trim
+        assert all(abs(a - b) < .01 for a, b in zip(trim, (6.5, 3, 290.5, 207))), trim
         assert _booklet_halves(out)[:2] == [(32, 1), (2, 31)]
     finally:
         _dispose(panel, page)

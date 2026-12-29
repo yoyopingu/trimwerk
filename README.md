@@ -605,8 +605,9 @@ Choose **Booklet**. For an A5 booklet from A4 pages, choose A5 as the sheet size
 of the booklet (landscape is preset).
 
 The finished pages (TrimBox) touch at the fold. Bleed and added paper stay on the
-three outer sides, where the folded booklet is cut. If a file has bleed but states
-no finished size, set one in **Crop / Scale**. Cut marks are
+three outer sides, where the folded booklet is cut. The finished size comes from
+**Crop / Scale**, where it starts 3 mm inside each edge. For a file without bleed,
+choose **As in the file** there, or 3 mm are lost on every side. Cut marks are
 printed on the outside of the cover only.
 
 **Binding** adds what a fold needs: the binding side, sections for thick books and

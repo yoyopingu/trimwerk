@@ -527,6 +527,20 @@ class PagePreparation:
                     or self.media_target is not None or any(self.margins))
 
     @property
+    def default_trim(self):
+        """The finished size is the preset one, 3 mm inside the BleedBox."""
+        return all(abs(edge - DEFAULT_TRIM_MM * MM_TO_PT) < .001 for edge in self.boxes.trim)
+
+    @property
+    def adjusted(self):
+        """Whether anything differs from the presets. Not `changes_page`: the
+        preset finished size is written into the file too."""
+        if self.boxes.trim_declared:
+            return True
+        boxes = replace(self.boxes, trim=(0.0,) * 4) if self.default_trim else self.boxes
+        return replace(self, boxes=boxes).changes_page
+
+    @property
     def needs_declared_boxes(self):
         return self.bleed_target is None or self.boxes.trim_declared
 
@@ -731,10 +745,7 @@ def write_press_boxes(src, out, positions, margins, media_target, crop_target, s
     write_boxes = settings.has_boxes or crop_target is not None or settings.trim_declared
     # The default finished-size inset alone is a box edit. Leave the original
     # page coordinates and editable forms intact when no layout edit was made.
-    default_trim_only = (all(abs(edge - DEFAULT_TRIM_MM * MM_TO_PT) < .001
-                             for edge in settings.trim)
-                         and not replace(preparation, boxes=replace(
-                             settings, trim=(0, 0, 0, 0))).changes_page)
+    default_trim_only = preparation.default_trim and not preparation.adjusted
     directory = os.path.dirname(os.path.abspath(out))
     with tempfile.TemporaryDirectory(prefix=".trimwerk-boxes-", dir=directory) as stage:
         staged = os.path.join(stage, "layout.pdf")

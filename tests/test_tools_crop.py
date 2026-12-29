@@ -128,8 +128,11 @@ def test_crop_sections_show_sheet_size_and_bleedbox_labels():
         assert panel.media.button.isChecked() and not panel.sheet.button.isChecked()
         assert not hasattr(panel, "_trim_insets")
         assert panel._render_preview(400, 500, 1)[0] is not None
-        assert tuple(field.value() for field in panel._trim_size) == (210, 297)
+        assert tuple(field.value() for field in panel._trim_size) == (204, 291)
         assert panel._press_settings().trim_size is None
+        panel._trim_format.set_format(tr("Wie in der Datei"))
+        assert panel._render_preview(400, 500, 1)[0] is not None
+        assert tuple(field.value() for field in panel._trim_size) == (210, 297)
         assert panel._trim_hint.text() == tr(
             "Die Datei nennt kein Endformat. Es gilt die ganze Seite.")
     finally:
@@ -711,6 +714,7 @@ def test_crop_defaults_preserve_declared_bleed_and_editable_fields():
         panel.save_pdf = lambda *_: out
         panel.open_result = lambda *_: None
         _sync_async(panel)
+        panel._trim_format.set_format(tr("Wie in der Datei"))
         panel._run_action()
         with pikepdf.open(out) as pdf:
             page = pdf.pages[0]
@@ -975,7 +979,7 @@ def test_trimbox_size_fields_stay_in_sync_with_the_format_selector():
         assert not panel._trim_format.is_custom()
         assert panel._press_settings().trim_size is None
         assert panel._render_preview(400, 500, 1)[0] is not None
-        assert tuple(field.value() for field in panel._trim_size) == (210, 297)
+        assert tuple(field.value() for field in panel._trim_size) == (204, 291)
     finally:
         _dispose(panel)
 
@@ -1163,7 +1167,7 @@ def test_crop_leaves_consistent_boxes():
         cb = [float(v) / MM for v in pg.cropbox]
         assert mb == cb, f"CropBox {cb} left inconsistent with MediaBox {mb}"
         assert int(pg.obj.get("/Rotate", 0)) == 0
-        assert [float(v) / MM for v in pg.trimbox] == mb, "no finished size: the whole page"
+        assert abs(float(pg.trimbox[0]) / MM - 3) < .01
         # MediaBox has the 5 mm Ränder cut off the visible 190x277 mm source;
         # CropBox starts equal to MediaBox.
         assert abs((mb[2]-mb[0]) - 180) < 1 and abs((mb[3]-mb[1]) - 267) < 1, mb

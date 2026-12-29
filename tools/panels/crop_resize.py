@@ -492,7 +492,7 @@ class CropResizePanel(BoxSettings, BasePanel):
             # As the other two take it over: without the room for its own marks.
             carried = self.page_preparation()
             self._switch.show_page(size_text(*carried.geometry(pw, ph, declared, [])[0]),
-                                   carried.changes_page)
+                                   carried.adjusted)
         if not pending_boxes:
             self._show_page_box_sizes((media_w, media_h), press.bleed, press.trim)
             if declared is not None:

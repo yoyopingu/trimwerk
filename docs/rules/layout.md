@@ -45,7 +45,9 @@ scroll track and keys in `window-and-viewer.md`.
   the BleedBox, or the resulting page looks wrong in viewers). The old
   separate BleedBox artwork/inset section is gone; TrimBox sits inside the
   new BleedBox. Write TrimBox even when it coincides with the BleedBox, since
-  the PDF default for TrimBox is CropBox. The default is "Wie in der Datei"
+  the PDF default for TrimBox is CropBox. The default is "Abstände zur
+  BleedBox", 3 mm inside it on every edge, as the user asked on 2026-12-30; it does
+  not count as adjusted (`PagePreparation.adjusted`). "Wie in der Datei"
   (`PressBoxes.trim_declared`): the file's TrimBox, moved with the artwork, or the
   whole BleedBox if it states none. "Abstände zur BleedBox" is 3 mm inside BleedBox
   on every edge; applying just that preserves the source coordinates
