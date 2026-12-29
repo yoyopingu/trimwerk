@@ -76,7 +76,9 @@ scroll track and keys in `window-and-viewer.md`.
 - The design template is ahead of the app here. It shows a proposal that waits for the
   user's approval: N-Up as a side of its own in Layout, and the page as Scale/Crop
   leaves it carried over to N-Up and to the booklet, which then have no Beschnitt and
-  Endformat. A tree instead of the switch shows what is taken over from where.
+  Endformat. Four ways to show what is taken over from where (`#inhall`); the user
+  picks one. Creep is the paper thickness alone, 0 is off. Pages narrower than the
+  others lie against the fold there; the app centres them in their half.
 - "Gespiegelter Beschnitt" is its own always-visible field (default 0), not a
   BleedBox format: `PressBoxes.mirror`, with geometry in `mirrored()`. It adds
   that much outside whatever BleedBox the other controls describe. That box
