@@ -264,7 +264,8 @@ class ImposePanel(BoxSettings, BasePanel):
         self._sheet_fields_or_page(*spread.size)
         preparation = self._booklet_preparation()
         preparation = replace(preparation, boxes=replace(
-            preparation.boxes, pulled=spread.pulled(creep)))
+            preparation.boxes, pulled=spread.pulled(creep),
+            cut_marks=self._sheet_index == 0))
         if self._sheet_index % 2:
             preparation = preparation.back()
         problems = []

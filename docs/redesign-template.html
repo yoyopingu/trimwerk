@@ -738,7 +738,7 @@ function bookArt(){
   const c=[n?w/2:x0-F.bbl,y0-F.bbl,tw+F.bbl,th+2*F.bbl],one=(fx,fy)=>`<g transform="translate(${fx?2*(n?x+W-.2:x+.2):0} ${fy?2*(fy<0?y+.2:y+H-.2):0}) scale(${fx?-1:1} ${fy?-1:1})"><svg x="${x}" y="${y}" width="${W}" height="${H}" viewBox="0 0 ${a} ${b}" preserveAspectRatio="none" overflow="hidden">${pg(p,`width="${a}" height="${b}"`)}</svg></g>`;
   let q='';if(F.bmir){if(y>c[1]+.01)q+=one(1,-1)+one(1,1)+one(0,-1)+one(0,1);if(n?x+W<c[0]+c[2]-.01:x>c[0]+.01)q+=one(1,0)}
   g+=`<svg x="${c[0]}" y="${c[1]}" width="${c[2]}" height="${c[3]}" viewBox="${c.join(' ')}" overflow="hidden">${q+one(0,0)}</svg>`});
- let m='';if(F.bcut)for(const[x,sx]of[[x0,-1],[x1,1]])for(const[y,sy]of[[y0,-1],[y1,1]])m+=`M${x+sx*o} ${y}h${sx*5}M${x} ${y+sy*o}v${sy*5}`;
+ let m='';if(F.bcut&&!S.sheet)for(const[x,sx]of[[x0,-1],[x1,1]])for(const[y,sy]of[[y0,-1],[y1,1]])m+=`M${x+sx*o} ${y}h${sx*5}M${x} ${y+sy*o}v${sy*5}`;
  const R=(x,y,a,b,c)=>`<rect x="${x}" y="${y}" width="${a}" height="${b}" fill="none" stroke="${c}" stroke-width="1.500" vector-effect="non-scaling-stroke"/>`;
  return g+(F.bbl?R(x0-F.bbl,y0-F.bbl,2*tw+2*F.bbl,th+2*F.bbl,'#cc2f45'):'')+R(x0,y0,2*tw,th,'#0a8f66')+`<path d="M${w/2} 0v${h}" stroke="#888" stroke-width="1.500" stroke-dasharray="6 5" vector-effect="non-scaling-stroke"/>`+(m?`<path d="${m}" stroke="#000" stroke-width=".35"/>`:'')+(F.bfold?`<path d="M${w/2} ${y0-o}v-5M${w/2} ${y1+o}v5" stroke="#000" stroke-width=".5" stroke-dasharray="1.2 .8"/>`:'')+(bookBad()?R(0,0,w,h,'var(--bad)'):'');
 }

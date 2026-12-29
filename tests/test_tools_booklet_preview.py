@@ -388,6 +388,29 @@ def test_sheet_and_bleed_start_in_landscape():
         panel.deleteLater()
 
 
+def test_cut_marks_are_on_the_outside_of_the_cover_only():
+    source = _book('cover_marks.pdf', pages=12, width=200, height=280)
+    out = os.path.join(_TMP, 'cover_marks_out.pdf')
+    for right, sections in ((False, None), (True, 1)):
+        for mirror in (0, 9):
+            boxes = PressBoxes((0,) * 4, (0,) * 4, 'actual', (0, 0), 'registration',
+                               trim_declared=True, mirror=mirror, fold_marks=mirror > 0)
+            preparation = PagePreparation((-30,) * 4, None, None, boxes)
+            write_booklet(source, out, preparation,
+                          Binding(right, sections, thickness=1), null_progress())
+            with pikepdf.open(out) as pdf:
+                sizes = {tuple(round(float(v), 2) for v in page.MediaBox) for page in pdf.pages}
+                lines = []
+                for page in pdf.pages:
+                    page.contents_coalesce()
+                    ops = pikepdf.parse_content_stream(page)
+                    lines.append(sum(str(op.operator) == 'l' for op in ops))
+            assert len(sizes) == 1, sizes
+            assert lines[0] > lines[1] and len(set(lines[1:])) == 1, lines
+            # What is left on the other sides is the fold marks.
+            assert lines[1] == (6 if mirror else 0), lines
+
+
 def test_sections_and_right_binding_keep_every_page_once():
     for pages in (1, 4, 13, 40):
         for per_section in (None, 1, 3):

@@ -603,7 +603,8 @@ retain blank padding, including a blank back for an unpaired final page.
 apply to the opened sheet, two pages side by side, because a booklet is cut after
 folding. For an A5 booklet from A4 pages choose A4 as the sheet (landscape is preset) and
 **Same as sheet size** in the bleed section. **Binding** adds what a fold needs: the
-binding side, sections for thick books, fold marks and creep. With creep, the
+binding side, sections for thick books, fold marks and creep. Cut marks are
+printed on the outside of the cover only. With creep, the
 inner pages are stretched narrower so that nothing is cut off at the fold;
 **Scale content** can instead shrink them or cut them as before. Pages meet at the
 fold with their finished size (TrimBox). If a file has bleed but states no finished

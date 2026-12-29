@@ -232,6 +232,9 @@ class PressBoxes:
     # How creep has drawn in the pages of a booklet sheet, `Spread.pulled()`.
     # What it left bare lies inside every box.
     pulled: tuple = (1, 1, 0)
+    # Off for a sheet that is cut along with one that carries the marks. They
+    # are still laid out, so that every sheet gets the same size.
+    cut_marks: bool = True
 
     @property
     def has_boxes(self):
@@ -537,6 +540,8 @@ class PagePreparation:
 
     def geometry(self, source_width, source_height, declared=None, problems=None):
         size, margins, press = self._geometry(source_width, source_height, declared, problems)
+        if not self.boxes.cut_marks:
+            press = press._replace(marks=())
         if self.boxes.fold_marks:
             middle = transform_rect((source_width / 2, 0, source_width / 2, 0), press.artwork)[0]
             press = press._replace(marks=(*press.marks, *_fold_marks(
@@ -721,9 +726,10 @@ def _page_form(page, visible):
 
 
 def write_press_boxes(src, out, positions, margins, media_target, crop_target, settings, report,
-                      *, backs=False, pulled=None):
+                      *, backs=False, pulled=None, first_marked_only=False):
     """With `backs`, every second page is the back of the one before it.
-    `pulled` holds `PressBoxes.pulled` for every page."""
+    `pulled` holds `PressBoxes.pulled` for every page. With `first_marked_only`
+    the cut marks go on the first page alone."""
     changed = 0
     preparation = PagePreparation(margins, media_target, crop_target, settings)
     write_boxes = settings.has_boxes or crop_target is not None or settings.trim_declared
@@ -759,6 +765,8 @@ def write_press_boxes(src, out, positions, margins, media_target, crop_target, s
                 side = preparation.back() if backs and index % 2 else preparation
                 if pulled is not None:
                     side = replace(side, boxes=replace(side.boxes, pulled=pulled[index]))
+                if first_marked_only and index:
+                    side = replace(side, boxes=replace(side.boxes, cut_marks=False))
                 (width, height), _, press = side.geometry(*_visible_size(page), declared=declared)
                 bleed, trim, placement, marks, ink = press
                 visible = _visible_box(page)

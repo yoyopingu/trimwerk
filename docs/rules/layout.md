@@ -68,7 +68,10 @@ scroll track and keys in `window-and-viewer.md`.
   middle. Creep draws the content in to the fold, never the boxes: stretched
   narrower (preset), shrunk, or moved and cut at the fold (`Binding.creep_fit`,
   `Spread.pulled()`). The mirrored bleed starts at the drawn-in edge of the content
-  (`PressBoxes.pulled`), or it repeats bare paper. Fold marks belong to the
+  (`PressBoxes.pulled`), or it repeats bare paper. Cut marks go on the outside of the cover
+  only (the first side), as the user asked on 2026-12-29: the folded stack is cut as
+  one. Every sheet is still laid out with them, so all have the same size. Fold marks
+  are on every side. Fold marks belong to the
   geometry (`PressBoxes.fold_marks`), so preview, export and refusals share them.
 - Only the booklet page of the design template differs from the app: the user asked
   on 2026-12-29 for these sections instead of the ones drawn there.

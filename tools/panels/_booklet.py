@@ -114,7 +114,9 @@ def write_booklet(src, out, preparation: PagePreparation, binding, report):
         sides = len(pulled)
         write_press_boxes(opened, out, None, preparation.margins, preparation.media_target,
                           preparation.bleed_target, preparation.boxes, report, backs=True,
-                          pulled=pulled)
+                          pulled=pulled,
+                          # The folded stack is cut as one, with the cover on top.
+                          first_marked_only=True)
     return out, tr("Broschüre: {p0} Seiten auf {p1} Blattseiten.").format(p0=placed, p1=sides)
 
 
