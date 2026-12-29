@@ -58,13 +58,15 @@ scroll track and keys in `window-and-viewer.md`.
   editors and no add-bleed-to-finished-size option.
 - These three sections, their handlers, their drawing and their problems live once,
   in `_box_settings.py`, and both Layout tools mix them in. Never give the booklet a
-  box control or a default of its own: `test_the_boxes_are_the_ones_of_scale_and_crop`
-  compares them. In the booklet they apply to the opened sheet
+  box control of its own: `test_the_boxes_are_the_ones_of_scale_and_crop`
+  compares them. One default differs, as the user asked on 2026-12-29: Papierformat
+  and Beschnitt start in Querformat (`SHEET_LANDSCAPE`). In the booklet they apply to the opened sheet
   (`_booklet.Spread`), which is cut after folding. Its export writes the
   opened sheets and hands them to `write_press_boxes(backs=True)`.
 - The pages of a booklet meet at the fold with their TrimBox. There is no bleed at
   the fold; on every side the slug is equally wide, so that the fold stays in the
-  middle. Creep moves the content, never the boxes. Fold marks belong to the
+  middle. Creep moves the content, never the boxes. The mirrored bleed starts at
+  the moved edge of the content (`PressBoxes.creep`), or it repeats bare paper. Fold marks belong to the
   geometry (`PressBoxes.fold_marks`), so preview, export and refusals share them.
 - Only the booklet page of the design template differs from the app: the user asked
   on 2026-12-29 for these sections instead of the ones drawn there.

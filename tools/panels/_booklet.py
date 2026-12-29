@@ -100,7 +100,8 @@ def write_booklet(src, out, preparation: PagePreparation, binding, report):
         opened = os.path.join(stage, "opened.pdf")
         placed, sides = _write_spreads(src, opened, binding, report)
         write_press_boxes(opened, out, None, preparation.margins, preparation.media_target,
-                          preparation.bleed_target, preparation.boxes, report, backs=True)
+                          preparation.bleed_target, preparation.boxes, report, backs=True,
+                          creeps=[binding.creep(side) for side in range(sides)])
     return out, tr("Broschüre: {p0} Seiten auf {p1} Blattseiten.").format(p0=placed, p1=sides)
 
 

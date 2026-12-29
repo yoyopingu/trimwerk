@@ -46,6 +46,7 @@ class ImposePanel(BoxSettings, BasePanel):
     NEEDS_DOCUMENT = True
     SUBTITLE      = "Seiten für Hefte anordnen"
     RUN_LABEL     = "Broschüre erstellen …"
+    SHEET_LANDSCAPE = True      # two upright pages side by side
 
     crop_requested = pyqtSignal()
 
@@ -261,6 +262,7 @@ class ImposePanel(BoxSettings, BasePanel):
         creep = binding.creep(self._sheet_index)
         self._sheet_fields_or_page(*spread.size)
         preparation = self._booklet_preparation()
+        preparation = replace(preparation, boxes=replace(preparation.boxes, creep=creep))
         if self._sheet_index % 2:
             preparation = preparation.back()
         problems = []

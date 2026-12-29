@@ -61,6 +61,7 @@ class BoxSettings:
     A panel supplies `_current_preview_size()`: what the boxes are applied to,
     in points, or None until it is measured.
     """
+    SHEET_LANDSCAPE = False     # whether Papierformat and Beschnitt start in Querformat
 
     def _init_boxes(self):
         self._pane = None       # the controls say what changed before it exists
@@ -135,7 +136,7 @@ class BoxSettings:
         for selector in (self._crop_format, self._media_format, self._trim_format):
             with QSignalBlocker(selector):
                 selector.reset()
-                selector.landscape.setChecked(False)
+                selector.landscape.setChecked(selector.starts_landscape)
         with QSignalBlocker(self._media_pct):
             self._media_pct.setValue(100)
         with QSignalBlocker(self._crop_scale):
@@ -252,7 +253,8 @@ class BoxSettings:
 
     def _build_sheet_controls(self):
         self._crop_format = PaperFormatSelector(
-            before=[tr("Unverändert"), tr("Wie Blattgröße")], always_show_dimensions=True)
+            before=[tr("Unverändert"), tr("Wie Blattgröße")], always_show_dimensions=True,
+            landscape=self.SHEET_LANDSCAPE)
         self.sheet.form.addWidget(self._crop_format)
         self._bleed_size = (self._crop_format.width_mm, self._crop_format.height_mm)
         self._crop_scale = QComboBox()
@@ -286,7 +288,8 @@ class BoxSettings:
             "wird nach außen gespiegelt, die Größe oben wird zum Endformat.")))
 
     def _build_media_controls(self):
-        self._media_format = PaperFormatSelector(before=[tr("Wie Vorlage")])
+        self._media_format = PaperFormatSelector(before=[tr("Wie Vorlage")],
+                                                 landscape=self.SHEET_LANDSCAPE)
         self.media.form.addWidget(self._media_format)
         self._media_pct = measurement(tr("Skalierung"), 5, 400)
         self._media_pct.setDecimals(1)
@@ -355,7 +358,7 @@ class BoxSettings:
 
     def _sync_format_to_bleed_size(self):
         with QSignalBlocker(self._crop_format), QSignalBlocker(self._crop_format.landscape):
-            self._crop_format.landscape.setChecked(False)
+            self._crop_format.landscape.setChecked(self._crop_format.starts_landscape)
             self._crop_format.set_format(tr("Benutzerdefiniert (mm)"))
         self._crop_format_changed()
 
@@ -554,7 +557,7 @@ class BoxSettings:
         """
         self._media_target = ("percent", val / 100.0)
         with QSignalBlocker(self._media_format.landscape):
-            self._media_format.landscape.setChecked(False)
+            self._media_format.landscape.setChecked(self._media_format.starts_landscape)
         size = self._current_preview_size()
         if size is not None:
             self._sync_media_fields(*size)

@@ -601,7 +601,7 @@ retain blank padding, including a blank back for an unpaired final page.
 
 **Booklet** has the sections of **Crop / Scale**, with the same meaning. They
 apply to the opened sheet, two pages side by side, because a booklet is cut after
-folding. For an A5 booklet from A4 pages choose A4 landscape as the sheet and
+folding. For an A5 booklet from A4 pages choose A4 as the sheet (landscape is preset) and
 **Same as sheet size** in the bleed section. **Binding** adds what a fold needs: the
 binding side, sections for thick books, fold marks and creep. Pages meet at the
 fold with their finished size (TrimBox). If a file has bleed but states no finished

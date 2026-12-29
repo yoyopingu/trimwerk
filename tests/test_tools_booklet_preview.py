@@ -193,8 +193,8 @@ def test_booklet_column_says_what_comes_out():
 
 
 def test_the_boxes_are_the_ones_of_scale_and_crop():
-    """Same controls, same choices, same defaults, and the same settings give
-    the same geometry on a page as large as the opened sheet."""
+    """Same controls, same choices, same defaults but for the orientation, and the
+    same settings give the same geometry on a page as large as the opened sheet."""
     _open(FX['normal'])
     crop, book = CropResizePanel(), ImposePanel()
     try:
@@ -289,6 +289,63 @@ def test_creep_moves_inner_pages_to_the_fold_and_sections_start_again():
             assert abs(len(red) / 4 - (8 - 2 * move)) < .8, (per_section, sheet, len(red) / 4)
 
 
+def test_mirrored_bleed_starts_where_creep_has_moved_the_page():
+    """It mirrored the bare strip that creep leaves, white on both sides of the cut."""
+    source = _book('creep_mirror.pdf', pages=8, bleed=0, trim=False)
+    out = os.path.join(_TMP, 'creep_mirror_out.pdf')
+    boxes = PressBoxes((0,) * 4, (0,) * 4, 'actual', (0, 0), None, trim_declared=True, mirror=6)
+    scaled = PressBoxes((0,) * 4, (0,) * 4, 'actual', (0, 0), None, trim_declared=True, mirror=6,
+                        crop_scale='fit')
+    for preparation in (PagePreparation((0,) * 4, None, None, boxes),
+                        PagePreparation((0,) * 4, ('size', (412, 312)), ('media', None), scaled)):
+        write_booklet(source, out, preparation, Binding(thickness=2), null_progress())
+        with pikepdf.open(out) as pdf:
+            assert len(pdf.pages) == 4
+            trims = {tuple(round(float(v), 2) for v in page.TrimBox) for page in pdf.pages}
+            assert len(trims) == 1, 'creep moves the content, never the boxes'
+        for side in range(4):
+            picture = _picture(out, side)
+            for y in (4, picture.height // 2, picture.height - 5):
+                light = [x for x in range(2, picture.width - 2)
+                         if min(picture.getpixel((x, y))) > 240]
+                assert not light, (side, y, light[0] / 4, light[-1] / 4)
+
+
+def test_sheet_and_bleed_start_in_landscape():
+    _open(FX['normal'])
+    panel = ImposePanel()
+    try:
+        def check():
+            for selector, target in ((panel._media_format, '_media_target'),
+                                     (panel._crop_format, '_crop_target')):
+                selector.set_format('A4')
+                width, height = getattr(panel, target)[1]
+                assert selector.landscape.isChecked() and width > height
+            assert not panel._trim_format.landscape.isChecked()
+
+        check()
+        panel._media_format.landscape.setChecked(False)
+        panel._crop_format.landscape.setChecked(False)
+        assert panel._media_target[1][0] < panel._media_target[1][1]
+        panel._reset_values()
+        check()
+        # What is typed in is meant as it is typed, whichever way round.
+        media = panel._media_format
+        media.set_format(tr('Benutzerdefiniert (mm)'))
+        for size in ((420, 297), (297, 420)):
+            for field, value in zip((media.width_mm, media.height_mm), size):
+                field.setValue(value)
+            assert [round(v / 72 * 25.4) for v in panel._media_target[1]] == list(size)
+        media.landscape.setChecked(False)
+        assert [round(v / 72 * 25.4) for v in panel._media_target[1]] == [420, 297]
+        panel._reset_values()
+        panel._media_pct.setValue(50)
+        check()
+    finally:
+        panel.close()
+        panel.deleteLater()
+
+
 def test_sections_and_right_binding_keep_every_page_once():
     for pages in (1, 4, 13, 40):
         for per_section in (None, 1, 3):
@@ -315,6 +372,8 @@ def test_booklet_preview_shows_the_exported_sheet_with_every_setting():
             panel._mirror_bleed.setValue(4)
             panel._press_marks.setChecked(True)
             panel._fold_marks.setChecked(True)
+            panel._creep.setChecked(True)
+            panel._thickness.setValue(1)
 
         def uneven_paper():
             panel._crop_edges.fields[0].setValue(20)

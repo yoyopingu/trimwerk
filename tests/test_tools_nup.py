@@ -819,9 +819,10 @@ def _impose_fmt(src, *, fmt=None, same_size=True, name="imp.pdf",
     p = ImposePanel()
     if fmt is not None:
         p._media_format.set_format(fmt)
+    # First: turning the sheet also turns a size that is typed in.
+    p._media_format.landscape.setChecked(landscape)
     if custom_mm:
         p._media_format.set_custom_size(*custom_mm)
-    p._media_format.landscape.setChecked(landscape)
     p._same_size.setChecked(same_size)
     if fit:
         p._crop_format.set_format(tr("Wie Blattgröße"))

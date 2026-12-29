@@ -838,14 +838,22 @@ class PaperFormatSelector(QWidget):
     which sheet you asked for, so target_size_pt() answers with it applied and
     no caller has to remember to swap. It is disabled for the entries that are
     not paper, where there is nothing to turn.
+
+    With `landscape` it starts ticked. A size typed in is then taken as it stands
+    in the fields: 420 x 297 must not come out upright because of a tick that
+    nobody set.
     """
 
     changed = pyqtSignal()
     dimensions_edited = pyqtSignal()
 
     def __init__(self, before=(), after=(), width_mm=210.0, height_mm=297.0,
-                 parent=None, *, always_show_dimensions=False):
+                 parent=None, *, always_show_dimensions=False, landscape=False):
         super().__init__(parent)
+        if landscape:
+            width_mm, height_mm = height_mm, width_mm
+        self.starts_landscape = landscape
+        self._fields_are_turned = always_show_dimensions or landscape
         self._before = list(before)
         self._after = list(after)
         self._custom = tr("Benutzerdefiniert (mm)")
@@ -893,6 +901,7 @@ class PaperFormatSelector(QWidget):
         box.addLayout(row)
 
         self.landscape = QCheckBox(tr("Querformat"))
+        self.landscape.setChecked(landscape)
         self.landscape.toggled.connect(self._orientation_changed)
         box.addWidget(self.landscape)
 
@@ -950,9 +959,10 @@ class PaperFormatSelector(QWidget):
         if size is None:
             return None
         w, h = size
-        # The always-visible editors show the displayed axes, even in custom
-        # landscape. The other selectors keep their unrotated custom fields.
-        swap = self.landscape.isChecked() and not (self.is_custom() and self._always_show_dimensions)
+        # The always-visible editors, and those that start in landscape, show the
+        # displayed axes, even in custom landscape. The other selectors keep
+        # their unrotated custom fields.
+        swap = self.landscape.isChecked() and not (self.is_custom() and self._fields_are_turned)
         return (h, w) if swap else (w, h)
 
     # ── driving it ───────────────────────────────────────────────────────────
@@ -1001,7 +1011,7 @@ class PaperFormatSelector(QWidget):
     def _orientation_changed(self):
         if not self.is_custom():
             self._sync_custom_row()
-        if self._always_show_dimensions and self.is_custom():
+        if self._fields_are_turned and self.is_custom():
             self.set_custom_size(self.height_mm.value(), self.width_mm.value())
         else:
             self.changed.emit()

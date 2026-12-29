@@ -229,6 +229,9 @@ class PressBoxes:
     mirror: float = 0       # reflected artwork added outside the BleedBox
     trim_declared: bool = False     # the finished size is the file's own
     fold_marks: bool = False        # where a booklet sheet is folded
+    # How far the pages of a booklet sheet have moved to the fold. That much is
+    # bare at its left and right edge, inside every box.
+    creep: float = 0
 
     @property
     def has_boxes(self):
@@ -312,9 +315,11 @@ class PressBoxes:
                 problems)
         # Reflect at the artwork's own edge. Marks in a slug outside a declared
         # BleedBox stay out, and a sliver left by proportional scaling is
-        # covered rather than doubled.
+        # covered rather than doubled. Creep takes the artwork's edge along: at
+        # the old one the bare strip was mirrored, white on both sides of the cut.
         page = (0.0, 0.0, source_width, source_height)
         area = declared[0] if bleed_target is None and declared is not None else page
+        area = _inset(area, (self.creep, 0, self.creep, 0))
         ink = _intersection(base, transform_rect(area, artwork)) or base
         bleed = _inset(base, (-amount,) * 4)
         left = bottom = 0
@@ -713,8 +718,9 @@ def _page_form(page, visible):
 
 
 def write_press_boxes(src, out, positions, margins, media_target, crop_target, settings, report,
-                      *, backs=False):
-    """With `backs`, every second page is the back of the one before it."""
+                      *, backs=False, creeps=None):
+    """With `backs`, every second page is the back of the one before it.
+    `creeps` holds `PressBoxes.creep` for every page."""
     changed = 0
     preparation = PagePreparation(margins, media_target, crop_target, settings)
     write_boxes = settings.has_boxes or crop_target is not None or settings.trim_declared
@@ -748,6 +754,8 @@ def write_press_boxes(src, out, positions, margins, media_target, crop_target, s
                             if preparation.needs_declared_boxes
                             else None)
                 side = preparation.back() if backs and index % 2 else preparation
+                if creeps is not None:
+                    side = replace(side, boxes=replace(side.boxes, creep=creeps[index]))
                 (width, height), _, press = side.geometry(*_visible_size(page), declared=declared)
                 bleed, trim, placement, marks, ink = press
                 visible = _visible_box(page)
