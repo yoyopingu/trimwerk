@@ -8,7 +8,7 @@ from tools.viewer.canvas import PdfPageCanvas
 from tools.viewer.model import PageModel
 from tools.viewer.page_grid import PageCard
 from tools.panels.crop_resize import CropResizePanel
-import tools.panels.crop_resize as crop_resize
+import tools.panels._sheet_settings as _sheet_settings
 import tools.render.images as render_images
 import tools.render.queue as render_queue
 from tools.render.caches import _FullPageCache, _ThumbnailCache, cached_screen_page
@@ -102,31 +102,29 @@ def test_crop_pane_does_not_wait_for_a_complex_source_page():
 def test_nup_pane_does_not_wait_for_page_geometry():
     _open(FX['normal'])
     panel = _nup_panel()
-    started = Event()
-    release = Event()
-    original = crop_resize.page_size_pt
-    original_known = panel._known_preview_size
-    panel._known_preview_size = lambda *_: (0, 0)
+    started, release = Event(), Event()
+    original = _sheet_settings.read_page_boxes
 
-    def slow_dimensions(path, index):
+    def slow_boxes(sources):
         started.set()
         assert release.wait(5), 'test dimension read was never released'
-        return original(path, index)
+        return original(sources)
 
-    crop_resize.page_size_pt = slow_dimensions
+    _sheet_settings.read_page_boxes = slow_boxes
     try:
-        pm, info = panel._render_preview(300, 420, 1.0, async_load=True)
-        assert pm is not None and 'rendert' in info
+        _, info = panel._render_preview(300, 420, 1.0, async_load=True)
+        assert 'rendert' in info
         assert _wait_for(started.is_set)
-        again, _ = panel._render_preview(240, 340, 1.25, async_load=True)
-        assert again is not None and panel._preview_meta_key is not None
+        # The settings remain usable while the worker waits.
+        panel.cols.setValue(3)
+        _, info = panel._render_preview(240, 340, 1.25, async_load=True)
+        assert 'rendert' in info and panel.run_btn.isEnabled()
     finally:
         release.set()
-        crop_resize.page_size_pt = original
-    panel._known_preview_size = original_known
-    assert _wait_for(lambda: panel._preview_meta_key is None)
+        _sheet_settings.read_page_boxes = original
+    assert _wait_for(lambda: bool(panel._all_boxes))
     pm, info = panel._render_preview(300, 420, 1.0, async_load=True)
-    assert pm is not None
+    assert pm is not None and '3×2' in info
 
 
 def test_failed_thumbnail_still_identifies_its_page():

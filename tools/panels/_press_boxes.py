@@ -3,6 +3,7 @@ from collections import defaultdict
 from contextlib import ExitStack
 from copy import copy
 from dataclasses import dataclass, replace
+import math
 import os
 import shutil
 import tempfile
@@ -118,6 +119,35 @@ def resolve_sheet(pw, ph, media_margins, media_target):
     return width, height, media_margins
 
 
+@dataclass(frozen=True)
+class SheetPaper:
+    """Papierformat of a sheet that carries prepared pages: signed margins that
+    are cut off, or a size of its own, as in `resolve_sheet()`."""
+    margins: tuple = (0.0, 0.0, 0.0, 0.0)
+    target: tuple = None
+
+    @property
+    def fixed(self):
+        """Whether a paper was chosen, so that the pages have to fit on it."""
+        return self.target is not None and self.target[0] == "size"
+
+    def around(self, width, height, problems=None):
+        """(width, height, margins) of the sheet around an area of this size."""
+        try:
+            return resolve_sheet(width, height, self.margins, self.target)
+        except ValueError as exc:
+            # No sheet is left at all: the area alone, all of it at fault.
+            refuse(problems, str(exc), (0.0, 0.0, width, height), (0.0, 0.0, 0.0, 0.0))
+            return width, height, (0.0, 0.0, 0.0, 0.0)
+
+
+def refuse_small_sheet(problems, box, limit, width, height):
+    """The pages do not fit; `width` x `height` is the paper that would do."""
+    up = lambda points: math.ceil(points / MM_TO_PT - .05)
+    refuse(problems, tr("Die Seiten passen nicht auf den Bogen. Er braucht mindestens {p0}.").format(
+        p0=f"{up(width)} × {up(height)} mm"), box, limit)
+
+
 def _intersection(a, b):
     x0, y0, x1, y1 = max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])
     return (x0, y0, x1, y1) if x0 < x1 and y0 < y1 else None
@@ -228,19 +258,12 @@ class PressBoxes:
     bleed_size: tuple = None
     mirror: float = 0       # reflected artwork added outside the BleedBox
     trim_declared: bool = False     # the finished size is the file's own
-    fold_marks: bool = False        # where a booklet sheet is folded
-    # How creep has drawn in the pages of a booklet sheet, `Spread.pulled()`.
-    # What it left bare lies inside every box.
-    pulled: tuple = (1, 1, 0)
-    # Off for a sheet that is cut along with one that carries the marks. They
-    # are still laid out, so that every sheet gets the same size.
-    cut_marks: bool = True
 
     @property
     def has_boxes(self):
         return bool(any(self.bleed) or any(self.trim) or self.trim_size or self.marks
                     or any(self.offset) or self.placement in ("safe", "custom", "fill")
-                    or self.bleed_size is not None or self.mirror or self.fold_marks)
+                    or self.bleed_size is not None or self.mirror)
 
     def _file_trim(self, declared):
         """The file's finished size, or None: then the whole piece counts."""
@@ -318,14 +341,9 @@ class PressBoxes:
                 problems)
         # Reflect at the artwork's own edge. Marks in a slug outside a declared
         # BleedBox stay out, and a sliver left by proportional scaling is
-        # covered rather than doubled. Creep takes the artwork's edge along: at
-        # the old one the bare strip was mirrored, white on both sides of the cut.
+        # covered rather than doubled.
         page = (0.0, 0.0, source_width, source_height)
         area = declared[0] if bleed_target is None and declared is not None else page
-        sx, sy, shift = self.pulled
-        middle = (source_width / 2, source_height / 2)
-        area = _inset(transform_rect(area, (sx, 0, 0, sy, middle[0] * (1 - sx),
-                                            middle[1] * (1 - sy))), (shift, 0, shift, 0))
         ink = _intersection(base, transform_rect(area, artwork)) or base
         bleed = _inset(base, (-amount,) * 4)
         left = bottom = 0
@@ -333,7 +351,7 @@ class PressBoxes:
         # grown one it would seem to fit, and the noted areas would be off.
         grows = media_target is None and not problems
         if grows:
-            room = MARK_ROOM_MM * MM_TO_PT if self.marks or self.fold_marks else 0
+            room = MARK_ROOM_MM * MM_TO_PT if self.marks else 0
             left, bottom = max(0, room - bleed[0]), max(0, room - bleed[1])
             width = left + max(width, bleed[2] + room)
             height = bottom + max(height, bleed[3] + room)
@@ -496,26 +514,6 @@ def _inset(box, edges):
     return box[0] + left, box[1] + bottom, box[2] - right, box[3] - top
 
 
-def _fold_marks(x, press, size, problems):
-    """Dashed ticks above and below the fold. Outside the bleed if the sheet has
-    room there, else in the strip that is cut off."""
-    marks = []
-    for edge, bleed, limit, out in ((press.trim[3], press.bleed[3], size[1], 1),
-                                    (press.trim[1], press.bleed[1], 0, -1)):
-        start = bleed + 2 * out
-        if (limit - start) * out < 5:
-            start = edge + 1 * out
-        length = min(12, (limit - start) * out - .3)
-        if length < 4:
-            refuse(problems, tr("Für Falzmarken über und unter dem Endformat mindestens 2 mm "
-                                "Platz lassen."), _inset(press.trim, (0, -6, 0, -6)), (0, 0, *size))
-            return ()
-        dash = length / 5
-        marks.extend((x, start + 2 * i * dash * out, x, start + (2 * i + 1) * dash * out)
-                     for i in range(3))
-    return marks
-
-
 @dataclass(frozen=True)
 class PagePreparation:
     margins: tuple
@@ -532,23 +530,7 @@ class PagePreparation:
     def needs_declared_boxes(self):
         return self.bleed_target is None or self.boxes.trim_declared
 
-    def back(self):
-        """For the back of a sheet, which is turned over like the page of a
-        book: what lies on the left of the front lies on the right."""
-        top, bottom, left, right = self.margins
-        return replace(self, margins=(top, bottom, right, left))
-
     def geometry(self, source_width, source_height, declared=None, problems=None):
-        size, margins, press = self._geometry(source_width, source_height, declared, problems)
-        if not self.boxes.cut_marks:
-            press = press._replace(marks=())
-        if self.boxes.fold_marks:
-            middle = transform_rect((source_width / 2, 0, source_width / 2, 0), press.artwork)[0]
-            press = press._replace(marks=(*press.marks, *_fold_marks(
-                middle, press, size, problems)))
-        return size, margins, press
-
-    def _geometry(self, source_width, source_height, declared, problems):
         """Sheet size, margins and layout. With a `problems` list, what cannot
         be made is added to it and returned as far as it can be drawn."""
         try:
@@ -567,6 +549,24 @@ class PagePreparation:
         press = self.boxes.on_sheet(width, height, source_width, source_height,
                                     edges, self.bleed_target, declared, problems)
         return (width, height), edges, press
+
+
+UNCHANGED = PagePreparation((0.0,) * 4, None, None, PressBoxes(
+    (0.0,) * 4, (0.0,) * 4, "actual", (0.0, 0.0), None, trim_declared=True))
+
+
+def prepared_page(preparation, size, declared, problems=None):
+    """(size, PressLayout) of a page as Scale/Crop leaves it, to be put on a
+    larger sheet. What is wrong with it names the tool it was set in."""
+    reasons = []
+    size, _, press = preparation.geometry(*size, declared, reasons)
+    reasons = [replace(reason, message=f"{tr('Zuschneiden / Skalieren')}: {reason.message}")
+               for reason in reasons]
+    if reasons and problems is None:
+        raise ValueError(reasons[0].message)
+    if reasons:
+        problems.extend(reasons)
+    return size, press
 
 
 def _draws_something(annot):
@@ -725,11 +725,7 @@ def _page_form(page, visible):
     return form
 
 
-def write_press_boxes(src, out, positions, margins, media_target, crop_target, settings, report,
-                      *, backs=False, pulled=None, first_marked_only=False):
-    """With `backs`, every second page is the back of the one before it.
-    `pulled` holds `PressBoxes.pulled` for every page. With `first_marked_only`
-    the cut marks go on the first page alone."""
+def write_press_boxes(src, out, positions, margins, media_target, crop_target, settings, report):
     changed = 0
     preparation = PagePreparation(margins, media_target, crop_target, settings)
     write_boxes = settings.has_boxes or crop_target is not None or settings.trim_declared
@@ -762,12 +758,8 @@ def write_press_boxes(src, out, positions, margins, media_target, crop_target, s
                 declared = (declared_piece_boxes(page)
                             if preparation.needs_declared_boxes
                             else None)
-                side = preparation.back() if backs and index % 2 else preparation
-                if pulled is not None:
-                    side = replace(side, boxes=replace(side.boxes, pulled=pulled[index]))
-                if first_marked_only and index:
-                    side = replace(side, boxes=replace(side.boxes, cut_marks=False))
-                (width, height), _, press = side.geometry(*_visible_size(page), declared=declared)
+                (width, height), _, press = preparation.geometry(
+                    *_visible_size(page), declared=declared)
                 bleed, trim, placement, marks, ink = press
                 visible = _visible_box(page)
                 display = _display_matrix(visible, _inherited_rotate(page))

@@ -417,7 +417,7 @@ def test_sheet_preview_metadata_keeps_unlocked_sources_until_finished():
 
             try:
                 if mode == "booklet":
-                    with patch("tools.panels._box_settings.read_page_boxes", side_effect=measure):
+                    with patch("tools.panels._sheet_settings.read_page_boxes", side_effect=measure):
                         panel._request_all_boxes(((path, 0, 0),), ("test", path))
                         job = panel._all_boxes_job
                         assert started.wait(2)

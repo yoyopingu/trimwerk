@@ -3,42 +3,28 @@ Zuschneiden / Skalieren — set the sheet size, crop inside it, fit the artwork,
 set bleed and finished trim, and add cut marks. Shows the sheet it will produce.
 """
 import os
+from dataclasses import replace
 from tools.render.caches import _FullPageCache, _revision, cached_screen_page
 from tools.render.queue import _ThumbSignals, _ThumbTask, _render_queue, _thumb_render_width
-from tools.theme import INK, PAPER, _TV
-from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QHBoxLayout, QLabel,
-                             QSpinBox)
-from PyQt6.QtCore import pyqtSignal, Qt, QRect, QRectF, QSignalBlocker
-from PyQt6.QtGui import QColor, QPainter, QPen, QPixmap
+from tools.theme import PAPER
+from PyQt6.QtWidgets import QCheckBox, QHBoxLayout, QLabel
+from PyQt6.QtCore import QRect, QRectF
+from PyQt6.QtGui import QColor, QPainter, QPixmap
 from PyQt6 import sip
 from tools.app_state import AppState
-from tools.controls import LayoutSwitch
-from tools._base import BasePanel, make_separator
+from tools.controls import LayoutTree
+from tools._base import BasePanel
 from tools.source_lifetime import _lease_source_paths, _release_source_paths
 from tools.i18n import tr
-from tools.pagebox import _mat_inv, _mat_mul, is_quarter_turned
-from tools.panels._shared import MM_TO_PT, PaperFormatSelector, PreviewPane, PreviewPageBar, size_text
-from tools.panels._box_settings import (BoxSettings, _same_box, _screen_rect, flip_edge,
-                                        hint_label)
-from tools.panels._crop_controls import BoxSection, Insets, field_pair, measurement
+from tools.pagebox import is_quarter_turned
+from tools.panels._shared import MM_TO_PT, PreviewPane, PreviewPageBar, size_text
+from tools.panels._box_settings import BoxSettings
 from tools.leased_render import LeasedThumbTask
-from tools.panels._press_boxes import (LayoutProblem, PagePreparation, PressLayout, artwork_passes,
-                                       read_piece_boxes, write_press_boxes)
-from tools.panels.nup import (DUPLEX, MAX_GRID, REPEAT, SEQUENCE, STACK, NUpSettings,
-                              _nup_sheet_count, _nup_sheet_of, _nup_sheet_pages,
-                              turn_matrix, write_nup)
+from tools.panels._press_boxes import PressLayout, read_piece_boxes, write_press_boxes
 from tools.render.placeholder import paint_page_number
 from tools.render.region import cached_page_size_pt, page_size_pt
 from tools.jobs import Progress, null_progress, submit
 from tools.viewer.box_overlay import paint_boxes
-
-_NUP_EDGE_MM = 0
-_NUP_GAP_MM = 0
-
-
-def _turned(source, angle):
-    path, index, rotation = source
-    return path, index, (rotation + angle) % 360
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -48,8 +34,6 @@ class CropResizePanel(BoxSettings, BasePanel):
     TITLE         = "Zuschneiden / Skalieren"
     SUBTITLE      = ""
     RUN_LABEL     = "Ausführen"
-
-    booklet_requested = pyqtSignal()
 
     def __init__(self, parent=None):
         self._init_boxes()
@@ -63,17 +47,14 @@ class CropResizePanel(BoxSettings, BasePanel):
         self._preview_meta_key = None
         self._preview_meta_error = None
         self._piece_boxes = {}
-        self._grid_tasks = {}
-        self._grid_signals = _ThumbSignals()
-        self._grid_signals.ready.connect(self._grid_image_ready)
         super().__init__(parent)
 
     def _setup(self):
         self._preview_index = 0
         self._page_positions = []
         right_w = self.setup_split_view()
-        self.use_side_switch(LayoutSwitch(book=False))
-        self._switch.book.clicked.connect(self.booklet_requested)
+        self.use_side_switch(LayoutTree("crop"))
+        self._reset.setToolTip(tr("Setzt die einzelne Seite zurück, auch für N-Up und Broschüre"))
         self._footer_rows.insertLayout(0, self._scope)
         self._build_problem_label()
 
@@ -95,43 +76,26 @@ class CropResizePanel(BoxSettings, BasePanel):
         self._page_status = QLabel()
         self._page_status.setObjectName('dimLabel')
         self._pane.add_navigation(self._page_bar, self._page_status)
-        # One page as it was prepared, or the N-Up sheet it is placed on.
-        views = QButtonGroup(self)
-        self._page_view = self._pane.navigation.add_tool(
-            "one", tr("Einzelne Seite zeigen"), line_before=True)
-        self._sheet_view = self._pane.navigation.add_tool("grid", tr("Druckbogen zeigen"))
-        for button in (self._page_view, self._sheet_view):
-            views.addButton(button)
-        self._page_view.setChecked(True)
-        self._sheet_view.toggled.connect(self._preview_mode_changed)
-        self._sync_sheet_view(False)
         self._clear_navigation()
         right_l.addWidget(self._pane)
 
         self._apply_theme()
         AppState.get().pdf_changed.connect(self._document_changed)
-        AppState.get().current_page_changed.connect(self._source_page_changed)
 
     def _guide_page(self):
         """What the cyan guides belong to: the source page on show, however the
-        page manager has ordered it, or the N-Up sheet."""
-        pdf_path = AppState.get().current_pdf
-        if self._showing_nup_sheet():
-            return "sheet", pdf_path, self._sheet_index
+        page manager has ordered it."""
         if not self._page_positions:
             return None
-        return self._preview_source(pdf_path, self._page_positions[self._preview_index])
+        return self._preview_source(AppState.get().current_pdf, self._page_positions[self._preview_index])
 
     def _document_changed(self, *_):
         self._cancel_preview_work()
         self._piece_boxes.clear()
         self._forget_all_boxes()
         self._preview_index = 0
-        self._sheet_index = 0
         for section in self.sections:
             section.size_label.setText("—")
-        if self.nup.button.isChecked():
-            self.nup.size_label.setText("—")
         self._clear_navigation()
         # PreviewPane receives the document signal before this panel resets
         # its navigation state.
@@ -161,55 +125,14 @@ class CropResizePanel(BoxSettings, BasePanel):
             p0=current, p1=document_total))
 
     def _clear_navigation(self):
-        if self._showing_nup_sheet():
-            self._set_sheet_range(0)
-        else:
-            self._set_page_range([], 0)
-
-    def _set_sheet_range(self, total, *, duplex=False):
-        self._sheet_index = min(self._sheet_index, max(0, total - 1))
-        with QSignalBlocker(self._page_bar):
-            self._page_bar.setRange(0, max(0, total - 1))
-            self._page_bar.setValue(self._sheet_index)
-        self._page_bar.setEnabled(total > 1)
-        self._pane.set_page_total(total)
-        if duplex:
-            self._page_bar.setAccessibleName(tr("Blattseite"))
-            self._page_status.setText(tr("Blatt {p0} / {p1} · {p2}").format(
-                p0=self._sheet_index // 2 + 1 if total else 0,
-                p1=(total + 1) // 2,
-                p2=tr("Vorderseite") if self._sheet_index % 2 == 0 else tr("Rückseite")))
-        else:
-            self._page_bar.setAccessibleName(tr("Blatt"))
-            self._page_status.setText(tr("Blatt {p0} / {p1}").format(
-                p0=self._sheet_index + 1 if total else 0, p1=total))
-
-    def _nup_reference(self, positions):
-        current = AppState.get().current_page
-        return current if current in positions else positions[0]
-
-    def _source_page_changed(self, page):
-        if not self.nup.button.isChecked():
-            return
-        positions = self._preview_positions()
-        if page in positions:
-            position = positions.index(page)
-            self._preview_index = position
-            settings = self._nup_settings()
-            self._sheet_index = _nup_sheet_of(
-                position, len(positions), settings.cells, settings.order)
-            self._update_preview()
+        self._set_page_range([], 0)
 
     def _show_preview_page(self, index):
-        if self._showing_nup_sheet():
-            self._sheet_index = index
-            self._pane.refresh()
-            return
         self._preview_index = index
         model = AppState.get().page_model
         self._set_page_range(self._page_positions,
                              len(model.order) if model is not None else 0)
-        if (not self.nup.button.isChecked() and model is not None and not model.selected
+        if (model is not None and not model.selected
                 and not self.apply_all.isChecked() and self._page_positions):
             # With no explicit selection, the current page is also the page
             # the run will crop. Keep navigation and the output target aligned.
@@ -221,26 +144,16 @@ class CropResizePanel(BoxSettings, BasePanel):
         self._pane.refresh()
 
     def show_place(self, position, box=None):
-        """Turn to this page, or to the sheet it is on (for the search). With
+        """Turn to this page (for the search). With
         pages selected only those are shown, and the others stay where they are."""
         positions = self._preview_positions()
         if position not in positions:
             return
-        index = positions.index(position)
-        if self._showing_nup_sheet():
-            settings = self._nup_settings()
-            index = _nup_sheet_of(index, len(positions), settings.cells, settings.order)
-        self._page_bar.setValue(index)
+        self._page_bar.setValue(positions.index(position))
         self._pane.reveal_mark()
 
     def shown_position(self):
-        positions = self._preview_positions()
-        if not self._showing_nup_sheet():
-            return self._preview_position(positions)
-        settings = self._nup_settings()
-        shown = _nup_sheet_pages(len(positions), settings.cells, settings.order,
-                                 self._sheet_index, settings.cols) if positions else ()
-        return min((positions[i] for i in shown if i is not None), default=0)
+        return self._preview_position(self._preview_positions())
 
     def _step_preview_page(self, direction):
         self._page_bar.setValue(self._page_bar.value() + direction)
@@ -248,16 +161,6 @@ class CropResizePanel(BoxSettings, BasePanel):
     def build_ui(self, layout):
         layout.setSpacing(3)
         self._build_boxes(layout)
-        self.nup = BoxSection(tr("N-Up Layout"), "", tr("Aus"), switch=True)
-        self.nup.button.setAccessibleName(tr("N-Up Layout"))
-        divider = make_separator()
-        divider.setObjectName("nupDivider")
-        divider.setFixedHeight(1)
-        layout.addWidget(divider)
-        layout.addWidget(self.nup)
-        self._build_nup_controls()
-        self._widen_size_fields(self.out_fmt)
-
         self.apply_all = QCheckBox(tr("Alle PDF-Seiten"))
         self._sel_info = QLabel()
         self._sel_info.setObjectName("dimLabel")
@@ -267,192 +170,6 @@ class CropResizePanel(BoxSettings, BasePanel):
         self._scope.addWidget(self._sel_info)
 
         self.apply_all.toggled.connect(self._update_preview)
-
-    def _build_nup_controls(self):
-        self._sheet_index = 0
-        self.nup.button.setToolTip(tr("Zum Ein- oder Ausschalten von N-Up anklicken."))
-        options = self.nup.form
-        self.nup_use_preparation = QCheckBox(tr("Zuschneiden / Skalieren anwenden"))
-        self.nup_use_preparation.setChecked(True)
-        self.nup_use_preparation.setToolTip(
-            tr("Blattgröße, BleedBox und TrimBox vor dem Anordnen auf jede Seite anwenden."))
-        self.nup_use_preparation.toggled.connect(self._update_preview)
-        options.addWidget(self.nup_use_preparation)
-        stock_label = QLabel(tr("Ausgabeformat"))
-        options.addWidget(stock_label)
-        self.out_fmt = PaperFormatSelector(before=[tr("Wie Quellseite × Raster  (automatisch)")])
-        self.out_fmt.combo.setSizeAdjustPolicy(
-            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        self.out_fmt.combo.setMinimumContentsLength(16)
-        stock_label.setBuddy(self.out_fmt.combo)
-        self.out_fmt.changed.connect(self._nup_stock_changed)
-        options.addWidget(self.out_fmt)
-        self.src_combo = QComboBox()
-        for label, order in ((tr("Alle Seiten der Reihe nach"), SEQUENCE),
-                             (tr("Jede Seite wiederholt"), REPEAT),
-                             (tr("Schneiden und Stapeln"), STACK)):
-            self.src_combo.addItem(label, order)
-        self.src_combo.setAccessibleName(tr("Reihenfolge der Quellseiten"))
-        options.addWidget(self.src_combo)
-        self.nup_duplex = QCheckBox(tr("Beidseitig"))
-        options.addWidget(self.nup_duplex)
-        self._duplex_hint = hint_label()
-        options.addWidget(self._duplex_hint)
-        fit_label = QLabel(tr("Größe im Raster"))
-        options.addWidget(fit_label)
-        self.nup_fit = QComboBox()
-        for label, key in (
-            (tr("Originalgröße (100 %)"), "actual"),
-            (tr("Proportional skalieren"), "fit"),
-            (tr("Skalieren und beschneiden"), "cut"),
-            (tr("Skalieren und strecken"), "stretch"),
-        ):
-            self.nup_fit.addItem(label, key)
-        fit_label.setBuddy(self.nup_fit)
-        options.addWidget(self.nup_fit)
-        self._scale_note = QLabel()
-        self._scale_note.setObjectName("scaleNote")
-        self._scale_note.setWordWrap(True)
-        self._scale_note.hide()
-        options.addWidget(self._scale_note)
-        self.nup_fill = QCheckBox(tr("So viele wie möglich"))
-        self.nup_fill.setToolTip(tr("Füllt ein gewähltes Ausgabeformat in Originalgröße."))
-        options.addWidget(self.nup_fill)
-        self.cols, self.rows = QSpinBox(), QSpinBox()
-        for field in (self.cols, self.rows):
-            field.setRange(1, MAX_GRID)
-            field.setValue(2)
-            field.setKeyboardTracking(False)
-            field.valueChanged.connect(self._nup_changed)
-        options.addLayout(field_pair((tr("Spalten"), tr("Zeilen")), (self.cols, self.rows)))
-        self.nup_turned = QCheckBox(tr("Motive um 90° drehen"))
-        self.nup_turned.toggled.connect(self._update_preview)
-        options.addWidget(self.nup_turned)
-        self._nup_edges = Insets(tr("Blattränder"))
-        for field in self._nup_edges.fields:
-            field.setValue(_NUP_EDGE_MM)
-        self._nup_edges.link.setChecked(True)
-        self._nup_edges.changed.connect(self._update_preview)
-        options.addWidget(self._nup_edges)
-        labels = (tr("Horizontaler Abstand"), tr("Vertikaler Abstand"))
-        self.gap_h, self.gap_v = (measurement(label) for label in labels)
-        for field in (self.gap_h, self.gap_v):
-            field.setValue(_NUP_GAP_MM)
-        options.addLayout(field_pair(labels, (self.gap_h, self.gap_v)))
-        self.link_gaps = QCheckBox(tr("Beide Abstände gleich"))
-        self.link_gaps.setChecked(True)
-        self.gap_v.setEnabled(False)
-        self.link_gaps.toggled.connect(self._gap_link_changed)
-        self.gap_h.valueChanged.connect(self._gap_link_changed)
-        self.gap_v.valueChanged.connect(self._update_preview)
-        options.addWidget(self.link_gaps)
-        self.crop_marks = QCheckBox(tr("Schnittmarken je Motiv"))
-        self.crop_marks.setToolTip(tr("Das Schnittmarkenmuster wird im Abschnitt Endformat gewählt."))
-        self.crop_marks.toggled.connect(self._update_preview)
-        options.addWidget(self.crop_marks)
-        self.nup_sheet_marks = QCheckBox(tr("Schnittmarken für das Blatt"))
-        self.nup_sheet_marks.setToolTip(tr("Schnittmarken entlang der Außenkanten des Rasters."))
-        self.nup_sheet_marks.toggled.connect(self._update_preview)
-        options.addWidget(self.nup_sheet_marks)
-        self.nup.size_label.clear()
-        self.src_combo.currentIndexChanged.connect(self._nup_source_changed)
-        self.nup_duplex.toggled.connect(self._nup_source_changed)
-        for changed in (self.nup_fit.currentIndexChanged, self.nup_fill.toggled):
-            changed.connect(self._nup_grid_mode_changed)
-        self._nup_source_changed()
-        self._nup_grid_mode_changed()
-        self.nup.button.toggled.connect(self._nup_toggled)
-
-    def _nup_toggled(self, enabled):
-        self.nup.tag.setText(tr("Aktiv") if enabled else tr("Aus"))
-        self._press_marks.setVisible(not enabled)
-        self.apply_all.setToolTip(
-            tr("Ohne Auswahl werden alle Seiten angeordnet.") if enabled else "")
-        self._nup_changed()
-        self._sync_sheet_view(enabled)
-        if enabled:
-            self._source_page_changed(AppState.get().current_page)
-            self._sheet_view.setChecked(True)
-        else:
-            self._page_view.setChecked(True)
-
-    def _sync_sheet_view(self, enabled):
-        self._sheet_view.setEnabled(enabled)
-        self._sheet_view.setToolTip(tr("Druckbogen zeigen") if enabled
-                                    else tr("Druckbogen zeigen (N-Up ist aus)"))
-
-    def _showing_nup_sheet(self):
-        return self.nup.button.isChecked() and self._sheet_view.isChecked()
-
-    def _preview_mode_changed(self, *_):
-        self._cancel_preview_work()
-        self._page_bar.setAccessibleName(tr("Blatt") if self._showing_nup_sheet() else tr("Seite"))
-        self._pane.navigation.page.setAccessibleName(self._page_bar.accessibleName())
-        self._update_preview()
-
-    def _nup_stock_changed(self):
-        self._nup_grid_mode_changed()
-
-    def _nup_filling(self):
-        return self.nup_fill.isEnabled() and self.nup_fill.isChecked()
-
-    def _nup_grid_mode_changed(self, *_):
-        """Only a chosen sheet can be filled. The grid is then not typed in."""
-        self.nup_fill.setEnabled(self.out_fmt.target_size_pt() is not None
-                                 and self.nup_fit.currentData() == "actual")
-        for control in (self.cols, self.rows, self.nup_turned):
-            control.setEnabled(not self._nup_filling())
-        self._update_preview()
-
-    def _nup_order(self):
-        order = self.src_combo.currentData()
-        return DUPLEX[order] if self.nup_duplex.isChecked() else order
-
-    def _show_nup_grid(self, settings):
-        """The grid "So viele wie möglich" has found, in the fields it greys out."""
-        for control, value in ((self.cols, settings.cols), (self.rows, settings.rows)):
-            with QSignalBlocker(control):
-                control.setValue(value)
-        with QSignalBlocker(self.nup_turned):
-            self.nup_turned.setChecked(settings.turned)
-
-    def _show_nup_scale(self, settings, size, piece):
-        """Say so when the pieces do not come out in their own size."""
-        width, height = size[::-1] if settings.turned else size
-        percent = [round(100 * (high - low) / side) for low, high, side in (
-            (piece[0], piece[2], width), (piece[1], piece[3], height))]
-        x, y = percent
-        self._scale_note.setVisible(percent != [100, 100])
-        text = tr("Die Motive werden auf {p0} % vergrößert.") if max(percent) > 100 else tr(
-            "Die Motive werden auf {p0} % verkleinert.")
-        self._scale_note.setText(text.format(p0=x if x == y else f"{x} × {y}"))
-
-    def _gap_link_changed(self, *_):
-        linked = self.link_gaps.isChecked()
-        self.gap_v.setEnabled(not linked)
-        if linked:
-            with QSignalBlocker(self.gap_v):
-                self.gap_v.setValue(self.gap_h.value())
-        self._update_preview()
-
-    def _show_duplex_hint(self, width, height):
-        self._duplex_hint.setText(" ".join((
-            tr("Seite 1 und 2, 3 und 4 … sind Vorder- und Rückseite desselben Motivs."),
-            flip_edge(width, height))))
-
-    def _nup_source_changed(self, *_):
-        self.src_combo.setToolTip(tr(
-            "Schneiden und Stapeln: Blattreihenfolge beibehalten, schneiden und die "
-            "Stapel zeilenweise von links nach rechts aufeinanderlegen "
-            "(erster Stapel oben)."))
-        self._duplex_hint.setVisible(self.nup_duplex.isChecked())
-        self._show_duplex_hint(0, 1)
-        self._nup_changed()
-
-    def _nup_changed(self):
-        self._sheet_index = 0
-        self.nup.size_label.setText("—" if self.nup.button.isChecked() else "")
-        self._update_preview()
 
     def _apply_theme(self):
         super()._apply_theme()
@@ -475,17 +192,11 @@ class CropResizePanel(BoxSettings, BasePanel):
     def _cancel_preview_work(self):
         self._cancel_preview_image()
         self._preview_failed = None
-        self._cancel_grid_rasters()
         if self._preview_meta_job is not None:
             self._preview_meta_job.cancel()
         self._preview_meta_job = None
         self._preview_meta_key = None
         self._preview_meta_error = None
-
-    def _cancel_grid_rasters(self):
-        for task in self._grid_tasks.values():
-            task.cancel()
-        self._grid_tasks.clear()
 
     def hideEvent(self, event):
         self._cancel_preview_work()
@@ -496,25 +207,6 @@ class CropResizePanel(BoxSettings, BasePanel):
         super().closeEvent(event)
 
     def _reset_values(self):
-        self.nup.button.setChecked(False)
-        self.nup_use_preparation.setChecked(True)
-        for option in (self.nup_duplex, self.nup_fill, self.nup_turned):
-            option.setChecked(False)
-        self.nup_fit.setCurrentIndex(0)
-        self.nup_sheet_marks.setChecked(False)
-        self.out_fmt.reset()
-        with QSignalBlocker(self.out_fmt):
-            self.out_fmt.landscape.setChecked(False)
-        self._nup_edges.link.setChecked(True)
-        for field in self._nup_edges.fields:
-            field.setValue(_NUP_EDGE_MM)
-        self.link_gaps.setChecked(True)
-        for field in (self.cols, self.rows):
-            field.setValue(2)
-        for field in (self.gap_h, self.gap_v):
-            field.setValue(_NUP_GAP_MM)
-        self.src_combo.setCurrentIndex(0)
-        self.crop_marks.setChecked(False)
         self._reset_boxes()
         self._update_preview()
         self.log.clear_log()
@@ -532,8 +224,7 @@ class CropResizePanel(BoxSettings, BasePanel):
         state = AppState.get()
         if not positions:
             return 0
-        if (not self.nup.button.isChecked() and not state.page_model.selected
-                and not self.apply_all.isChecked()):
+        if not state.page_model.selected and not self.apply_all.isChecked():
             return max(0, min(state.current_page, len(positions) - 1))
         return positions[min(self._preview_index, len(positions) - 1)]
 
@@ -669,277 +360,11 @@ class CropResizePanel(BoxSettings, BasePanel):
         self._preview_task_key = None
         self._pane.refresh()
 
-    def _grid_image_ready(self, *_):
-        if not sip.isdeleted(self) and self._showing_nup_sheet():
-            self._pane.refresh()
-
-    def _grid_image(self, source, size, async_load):
-        # Fixed preview resolution per source so resizing and zooming the
-        # sheet do not send a new render for every cell.
-        pw, ph = size
-        scale = min(800 / max(pw, ph), 2)
-        wanted = max(1, int(scale * pw))
-        image, sharp = cached_screen_page(*source, wanted)
-        if sharp:
-            task = self._grid_tasks.pop(source, None)
-            if task is not None:
-                task.cancel()
-            return image
-        task = self._grid_tasks.get(source)
-        if task is not None and task.failed:
-            # Not again on every paint; the next sheet or document retries.
-            return image
-        if task is None or not task._active:
-            width = ph if is_quarter_turned(source[2]) else pw
-            task = LeasedThumbTask(0, 0, *source, _thumb_render_width(int(width * scale)),
-                              self._grid_signals if async_load else None)
-            if async_load:
-                self._grid_tasks[source] = task
-                _render_queue.submit(task, 0)
-            else:
-                task.run()
-                image, _ = cached_screen_page(*source, wanted)
-        return image
-
-    def _nup_settings(self):
-        left, top, right, bottom = self._nup_edges.points()
-        stock = self.out_fmt.target_size_pt()
-        preparation = self._page_preparation() if self.nup_use_preparation.isChecked() else None
-        return NUpSettings(
-            self.cols.value(), self.rows.value(), self._nup_order(),
-            (top, bottom, left, right),
-            (self.gap_h.value() * MM_TO_PT, self.gap_v.value() * MM_TO_PT),
-            stock,
-            self.nup_fit.currentData(),
-            self.crop_marks.isChecked(), self.nup_sheet_marks.isChecked(),
-            preparation,
-            mark_pattern=self._mark_pattern.currentData(),
-            turned=self.nup_turned.isChecked(), fill=self._nup_filling())
-
-    def _nup_largest(self, pdf_path, positions, settings, async_load):
-        """At 100 % the largest piece decides how the grid lies, also when it is
-        on another sheet. None while the pages are being measured, or if no
-        piece keeps its size."""
-        if settings.mode != "actual":
-            return None
-        boxes = self._boxes_of((self._preview_source(pdf_path, position)
-                                for position in positions), async_load)
-        if boxes is None:
-            return None
-        sizes = {settings.source_page(*size, (bleed, trim), tolerant=True).size
-                 for size, bleed, trim in boxes}
-        return max(w for w, _ in sizes), max(h for _, h in sizes)
-
-    def _nup_metadata(self, sources, representative, settings, async_load):
-        """Page sizes and declared boxes for one sheet, as far as known.
-
-        Returns (sizes, declared, complete); whatever is missing is on its way.
-        Raises ValueError with the reason once it could not be read.
-        """
-        wanted = sources | {representative}
-        sizes = {source: self._known_preview_size(source) for source in wanted}
-        missing = {source for source, size in sizes.items() if min(size) <= 0}
-        declared = {}
-        piece_keys = {}
-        if settings.needs_declared_boxes:
-            for source in wanted if settings.preparation is not None else sources:
-                revision = _revision(source[0])
-                if (source, revision) in self._piece_boxes:
-                    declared[source] = self._piece_boxes[source, revision]
-                else:
-                    piece_keys[source] = revision
-        if not missing and not piece_keys:
-            return sizes, declared, True
-        if async_load:
-            key = (tuple(sorted({source[:2] for source in missing})), tuple(sorted(piece_keys)))
-            if self._preview_meta_error is not None and self._preview_meta_error[0] == key:
-                raise ValueError(tr("Vorschau: {p0}").format(p0=self._preview_meta_error[1]))
-            self._request_preview_sizes(missing, piece_keys)
-            return sizes, declared, False
-        for source in missing:
-            w, h = page_size_pt(*source[:2])
-            sizes[source] = (h, w) if is_quarter_turned(source[2]) else (w, h)
-        if piece_keys:
-            declared.update(read_piece_boxes(piece_keys, null_progress()))
-        return sizes, declared, True
-
-    def _nup_sheet_size(self, settings, reference_size, declared, problems):
-        """The output sheet in points, or None until the page it follows is
-        measured. Shows the prepared page's boxes beside their settings."""
-        size = reference_size
-        known = min(reference_size) > 0
-        preparation = settings.preparation
-        if known and preparation is not None:
-            size = self._sheet_fields_or_page(*reference_size)[:2]
-            if declared is not None or not preparation.needs_declared_boxes:
-                # Where it is wrong shows on the pieces. The page that sets the
-                # stock size may not be one of them, so note the reason here.
-                reasons = []
-                size, _, press = preparation.geometry(*reference_size, declared, reasons)
-                problems.extend(LayoutProblem(reason.message) for reason in reasons)
-                self._sync_media_pct(*size, *reference_size)
-                self._show_page_box_sizes(size, press.bleed, press.trim)
-                if declared is not None:
-                    self._show_trim_origin(*declared)
-            elif preparation.boxes.mirror and settings.stock_size is None:
-                # The sheet grows around a bleed that depends on the declared boxes.
-                return None
-        elif preparation is not None and preparation.media_target is not None:
-            kind, value = preparation.media_target
-            if kind == "size":
-                size = value
-        elif known and self.nup_use_preparation.isChecked():
-            visible_page = (0, 0, *reference_size)
-            self._show_page_box_sizes(reference_size, visible_page, visible_page)
-        if settings.stock_size is not None:
-            return settings.stock_size
-        return settings.sheet_size(*size) if min(size) > 0 else None
-
-    def _render_nup(self, pdf_path, avail_w, avail_h, zoom, async_load):
-        positions = self._preview_positions()
-        settings = self._nup_settings()
-        try:
-            largest = self._nup_largest(pdf_path, positions, settings, async_load) if positions else None
-        except ValueError as exc:
-            return None, str(exc)
-        measured = largest is not None or settings.mode != "actual"
-        if settings.fill and largest is not None:
-            settings = settings.filled(*largest)
-            self._show_nup_grid(settings)
-        total = _nup_sheet_count(len(positions), settings.cells, settings.order)
-        self._set_sheet_range(total, duplex=settings.duplex)
-        self._sel_info.setText(tr("{p0} Seiten").format(p0=len(positions)))
-        if not total:
-            return None, tr("Keine Seiten ausgewählt.")
-        pages = _nup_sheet_pages(len(positions), settings.cells, settings.order,
-                                 self._sheet_index, settings.cols)
-        sources = [self._preview_source(pdf_path, positions[i]) if i is not None else None
-                   for i in pages]
-        representative = self._preview_source(pdf_path, self._nup_reference(positions))
-        visible = set(sources) - {None}
-        problems = []
-        try:
-            sizes, declared, complete = self._nup_metadata(
-                visible, representative, settings, async_load)
-            stock = self._nup_sheet_size(
-                settings, sizes[representative], declared.get(representative), problems)
-            if stock is None:
-                # Keep slots identifiable while the metadata arrives.
-                return self._pending_nup_grid(avail_w, avail_h, settings, sources)
-            complete = complete and measured
-            self.nup.set_size(*stock)
-            self._show_duplex_hint(*stock)
-            layout = settings.layout(*stock, problems, largest)
-            if settings.duplex and self._sheet_index % 2:
-                layout = layout.back()
-            # Drop queued work for cells that are no longer on the sheet.
-            for source in self._grid_tasks.keys() - {_turned(s, layout.turn) for s in visible}:
-                self._grid_tasks.pop(source).cancel()
-            pieces = []
-            for source, slot in zip(sources, layout.slots):
-                if source is None:
-                    continue
-                size = sizes[source]
-                ready = min(size) > 0 and (not settings.needs_declared_boxes or source in declared)
-                page = (settings.source_page(*size, declared.get(source), tolerant=True)
-                        if ready else None)
-                piece = layout.place(page, slot, problems) if page else None
-                pieces.append((source, slot, piece))
-                if piece is not None and len(pieces) == 1:
-                    self._show_nup_scale(settings, page.size, layout.page_rect(
-                        page.turned(layout.turn).size, slot, []))
-        except ValueError as exc:
-            return None, str(exc)
-        self._problems = problems
-        result, drawn = self._draw_nup_sheet(
-            stock, self._pane.page_scale(self._fit(avail_w, avail_h, *stock), zoom),
-            settings, layout, pieces, sizes, declared, complete, async_load)
-        info = f"{size_text(*stock)}  ·  "
-        info += tr("{p0}×{p1} = {p2} Plätze").format(
-            p0=settings.cols, p1=settings.rows, p2=settings.cells)
-        return result, info if drawn else f"{info}  ·  {tr('rendert …')}"
-
-    def _draw_nup_sheet(self, stock, scale, settings, layout, pieces, sizes, declared,
-                        complete, async_load):
-        """Returns the sheet, and whether every piece on it has its artwork."""
-        width, height = stock
-        self._pane.sheet_size_pt = stock
-        self.out_fmt.show_size(*stock)
-        px_w, px_h = max(1, int(width * scale)), max(1, int(height * scale))
-        result, painter = self._new_sheet(width, height, px_w, px_h)
-        sheet = QRectF(0, 0, px_w, px_h)
-        sx, sy = px_w / width, px_h / height
-        drawn = complete
-
-        def screen(box):
-            return _screen_rect(box, height, sx, sy)
-
-        for slot in layout.slots:
-            painter.setPen(QPen(QColor(_TV["border"]), 1, Qt.PenStyle.DotLine))
-            painter.drawRect(screen(slot).adjusted(.5, .5, -.5, -.5))
-        for source, slot, piece in pieces:
-            # A piece on its side is drawn from a picture that was rendered so.
-            shown, size = _turned(source, layout.turn), sizes[source]
-            if piece is not None and layout.turn:
-                artwork = _mat_mul(_mat_inv(turn_matrix(size, layout.turn)), piece.artwork)
-                size = size[::-1] if is_quarter_turned(layout.turn) else size
-            elif piece is not None:
-                artwork = piece.artwork
-            image = self._grid_image(shown, size, async_load) if piece else None
-            if image is None:
-                task = self._grid_tasks.get(shown)
-                drawn = drawn and task is not None and task.failed
-                paint_page_number(painter, screen(piece.page if piece else slot).toRect(), source[1])
-            elif piece.clip is not None:
-                self._pane.draw_artwork(
-                    painter, shown, size,
-                    artwork_passes(artwork, piece.clip, piece.ink), image, screen)
-            if piece is not None and (settings.preparation is not None or source in declared):
-                boxes = self._piece_guides(piece.bleed, piece.trim)
-                if settings.preparation is not None and not _same_box(piece.page, piece.bleed):
-                    # Added sheet space is white on white stock. Outline the
-                    # prepared page so enlarging it remains visible at 100%.
-                    boxes = {"MediaBox": piece.page, "CropBox": piece.page, **boxes}
-                paint_boxes(painter, sheet, width, height, boxes)
-        # A full preview pixel stays legible at fit zoom. The PDF uses
-        # the physical half-point stroke defined by the mark stream.
-        painter.setPen(QPen(QColor(INK), max(1, .5 * sx)))
-        # A piece can only receive marks once all neighbours have known geometry.
-        marks = (layout.marks([piece for _, _, piece in pieces]) if complete
-                 else layout.sheet_marks)
-        for a, b, c, d in marks:
-            painter.drawLine(round(a * sx), round((height - b) * sy),
-                             round(c * sx), round((height - d) * sy))
-        if layout.sheet_marks:
-            paint_boxes(painter, sheet, width, height,
-                        {"TrimBox": layout.grid_box})
-        painter.setPen(QPen(QColor(_TV["border"]), 1))
-        painter.drawRect(0, 0, px_w - 1, px_h - 1)
-        self._paint_problems(painter, screen)
-        painter.end()
-        return result, drawn
-
-    def _pending_nup_grid(self, avail_w, avail_h, settings, sources):
-        side = max(1, min(avail_w, avail_h))
-        result = QPixmap(side, side)
-        result.fill(QColor(PAPER))
-        painter = QPainter(result)
-        w, h = result.width() / settings.cols, result.height() / settings.rows
-        for i, source in enumerate(sources):
-            if source is not None:
-                row, col = divmod(i, settings.cols)
-                target = QRectF(col * w, row * h, w, h)
-                painter.setPen(QPen(QColor(_TV["border"]), 1, Qt.PenStyle.DotLine))
-                painter.drawRect(target.adjusted(.5, .5, -.5, -.5))
-                paint_page_number(painter, target.toRect(), source[1])
-        painter.end()
-        return result, tr("rendert …")
-
     def _pending_preview(self, avail_w, avail_h, zoom, source_index, sheet=None, press=None):
         if sheet is not None:
             media_w, media_h = sheet
             self._pane.sheet_size_pt = sheet
-            self.out_fmt.show_size(*sheet)
+            self._media_format.show_size(*sheet)
             fit = self._pane.page_scale(
                 min(avail_w / media_w, avail_h / media_h), zoom)
             width, height = max(1, int(media_w * fit)), max(1, int(media_h * fit))
@@ -986,8 +411,6 @@ class CropResizePanel(BoxSettings, BasePanel):
             self._sel_info.setText("")
             self._clear_navigation()
             return None, tr("Datei nicht mehr auffindbar")
-        if self._showing_nup_sheet():
-            return self._render_nup(pdf_path, avail_w, avail_h, zoom, async_load)
         try:
             return self._render_page(self._show_scope(), pdf_path,
                                      avail_w, avail_h, zoom, async_load)
@@ -1001,12 +424,11 @@ class CropResizePanel(BoxSettings, BasePanel):
         positions = self._preview_positions()
         model = AppState.get().page_model
         page_idx = self._preview_position(positions)
-        if (not self.nup.button.isChecked() and model is not None and not model.selected
-                and not self.apply_all.isChecked()):
+        if model is not None and not model.selected and not self.apply_all.isChecked():
             self._preview_index = page_idx
         self._set_page_range(positions, len(model.order) if model else 0)
-        n_pages = (len(positions) if self.nup.button.isChecked()
-                   or self.apply_all.isChecked() or (model and model.selected) else 1)
+        n_pages = (len(positions) if self.apply_all.isChecked()
+                   or (model and model.selected) else 1)
         if n_pages > 1:
             self._sel_info.setText(f"{n_pages} {tr('Seiten')}")
         else:
@@ -1045,40 +467,33 @@ class CropResizePanel(BoxSettings, BasePanel):
                     raise ValueError(tr('Vorschau: {p0}').format(p0=error[1]))
                 self._request_preview_sizes((source,))
                 target = self._media_target
-                uses_preparation = not self.nup.button.isChecked() or self.nup_use_preparation.isChecked()
-                sheet = (target[1] if uses_preparation and target is not None
-                         and target[0] == "size" else None)
+                sheet = target[1] if target is not None and target[0] == "size" else None
                 return self._pending_preview(avail_w, avail_h, zoom,
                                              source[1], sheet)
             raw_w, raw_h = page_size_pt(source[0], source[1])
             size = ((raw_h, raw_w) if is_quarter_turned(source[2])
                     else (raw_w, raw_h))
         pw, ph = size
-        nup = self.nup.button.isChecked()
-        bypass = self._previews_bare_pages()
-        settings = self._press_settings(include_marks=not nup)
-        preparation = PagePreparation(tuple(mm * MM_TO_PT for mm in self._margins_mm()),
-                                      self._media_target, self._crop_target, settings)
-        needs_boxes = not bypass and preparation.needs_declared_boxes
-        declared = self._declared_boxes(source, async_load) if needs_boxes else None
-        pending_boxes = needs_boxes and declared is None
-        if bypass:
-            media_w, media_h = pw, ph
-            visible = (0, 0, pw, ph)
-            press = PressLayout(visible, visible, (1, 0, 0, 1, 0, 0), ())
+        preparation = replace(self.page_preparation(), boxes=self._press_settings())
+        declared = (self._declared_boxes(source, async_load)
+                    if preparation.needs_declared_boxes else None)
+        pending_boxes = preparation.needs_declared_boxes and declared is None
+        media_w, media_h, edges = self._sheet_fields_or_page(pw, ph)
+        if pending_boxes:
+            # Reuse the raster while metadata is pending, without
+            # advertising provisional box coordinates or marks.
+            media = (0, 0, media_w, media_h)
+            press = PressLayout(media, media, (1, 0, 0, 1, -edges[2], -edges[1]), ())
         else:
-            media_w, media_h, edges = self._sheet_fields_or_page(pw, ph)
-            if pending_boxes:
-                # Reuse the raster while metadata is pending, without
-                # advertising provisional box coordinates or marks.
-                media = (0, 0, media_w, media_h)
-                press = PressLayout(media, media, (1, 0, 0, 1, -edges[2], -edges[1]), ())
-            else:
-                problems = []
-                (media_w, media_h), _, press = preparation.geometry(pw, ph, declared, problems)
-                self._problems = problems
-                self._sync_media_pct(media_w, media_h, pw, ph)
-        if not bypass and not pending_boxes:
+            problems = []
+            (media_w, media_h), _, press = preparation.geometry(pw, ph, declared, problems)
+            self._problems = problems
+            self._sync_media_pct(media_w, media_h, pw, ph)
+            # As the other two take it over: without the room for its own marks.
+            carried = self.page_preparation()
+            self._switch.show_page(size_text(*carried.geometry(pw, ph, declared, [])[0]),
+                                   carried.changes_page)
+        if not pending_boxes:
             self._show_page_box_sizes((media_w, media_h), press.bleed, press.trim)
             if declared is not None:
                 self._show_trim_origin(*declared)
@@ -1123,14 +538,8 @@ class CropResizePanel(BoxSettings, BasePanel):
             info = tr("Diese Seite kann nicht dargestellt werden.")
         return result, info
 
-    def _previews_bare_pages(self):
-        """N-Up arranges the pages without what the page sections prepare."""
-        return self.nup.button.isChecked() and not self.nup_use_preparation.isChecked()
-
     def _run_action(self):
         src_path = self.require_pdf()
-        if self.nup.button.isChecked():
-            return self._run_nup(src_path)
         positions = None if self.apply_all.isChecked() else frozenset(
             pos for pos, _ in self._get_target_pages())
         if positions is not None and not positions:
@@ -1150,22 +559,3 @@ class CropResizePanel(BoxSettings, BasePanel):
         self.run_async(lambda report: write_press_boxes(
             src_path, out, positions, margins, media_target, crop_target,
             settings, report), done, source_paths=(src_path,))
-
-    def _run_nup(self, src_path):
-        pages = self._preview_positions()
-        if not pages:
-            raise ValueError(tr("Keine Seiten ausgewählt."))
-        representative = self._nup_reference(pages)
-        settings = self._nup_settings()
-        out = self.save_pdf("N-Up PDF speichern als")
-        if not out:
-            raise ValueError(tr("Kein Ausgabepfad."))
-
-        def done(result):
-            path, summary = result
-            self.log.log(summary)
-            self.open_result(path, os.path.basename(path))
-
-        self.run_async(lambda report: write_nup(src_path, out, pages, representative,
-                                                settings, report), done,
-                       source_paths=(src_path,))

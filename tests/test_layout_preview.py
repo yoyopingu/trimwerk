@@ -12,16 +12,17 @@ from PyQt6.QtGui import QImage, QWheelEvent
 from reportlab.pdfgen.canvas import Canvas
 
 import tools.render.queue as render_queue
-from tests.support import FX, _TMP, _app, _dispose, _open_single_view
+from tests.support import FX, _TMP, _app, _dispose, _nup_panel, _open_single_view
 from tools import paper
 from tools._base import ensure_view_snapshot
 from tools.app_state import AppState
+from tools.i18n import tr
 from tools.jobs import null_progress
-from tools.panels import _box_settings, crop_resize
+from tools.panels import _sheet_settings, crop_resize, nup_sheet
 from tools.panels._press_boxes import write_press_boxes
 from tools.panels._shared import MM_TO_PT, PaperFormatSelector
 from tools.panels.crop_resize import CropResizePanel
-from tools.panels.nup import _nup_sheet_count, _nup_sheet_of, _nup_sheet_pages, write_nup
+from tools.panels.nup import _nup_sheet_of, _nup_sheet_pages, write_nup
 from tools.viewer.model import PageModel
 
 
@@ -91,8 +92,10 @@ def test_preview_and_file_agree_for_turned_cropped_and_mixed_pages():
     out = os.path.join(_TMP, "layout_out.pdf")
     with _panel(path, model) as panel, \
          patch.object(crop_resize, "paint_boxes"), \
-         patch.object(_box_settings, "paint_boxes"):    # guides are not printed
+         patch.object(nup_sheet, "paint_boxes"), \
+         patch.object(_sheet_settings, "paint_boxes"):    # guides are not printed
         flat = ensure_view_snapshot(path)
+        nup = _nup_panel(panel)
 
         def a3_with_a5(mode):
             panel._media_format.set_format("A3")
@@ -122,24 +125,30 @@ def test_preview_and_file_agree_for_turned_cropped_and_mixed_pages():
                 _assert_same_sheet(pixmap, out, index, (name, index))
             if name not in ("unchanged", "margins"):
                 continue
-            panel.nup.button.setChecked(True)
-            panel.out_fmt.set_format("A4")
-            panel.nup_fit.setCurrentIndex(panel.nup_fit.findData("fit"))
-            for order in range(6):
-                choice = {4: 0, 5: 1, 3: 2}.get(order, order)
-                panel.src_combo.setCurrentIndex(choice)
-                panel.nup_duplex.setChecked(order > 2)
-                panel.nup_turned.setChecked(order in (2, 4))
-                panel.crop_marks.setChecked(order == 0)
-                assert panel._nup_order() == order
-                positions = panel._preview_positions()
-                write_nup(flat, out, positions, panel._nup_reference(positions),
-                          panel._nup_settings(), null_progress())
-                for sheet in range(min(2, _nup_sheet_count(5, 4, order))):
-                    panel._sheet_index = sheet
-                    pixmap, info = panel._render_preview(420, 420, 1.0)
+            nup.apply_all.setChecked(True)
+            for order, filled in [(order, False) for order in range(6)] + [(2, True), (4, True)]:
+                nup._reset_values()
+                if filled:      # the largest page fits on its side only
+                    nup._media_format.set_format(tr("Benutzerdefiniert (mm)"))
+                    nup._media_format.set_custom_size(320, 470)
+                    nup.fill.setChecked(True)
+                else:
+                    nup._media_format.set_format("A4")
+                    nup.fit.setChecked(True)
+                nup.src_combo.setCurrentIndex({4: 0, 5: 1, 3: 2}.get(order, order))
+                nup.duplex.setChecked(order > 2)
+                panel._press_marks.setChecked(order == 0)
+                settings = nup._settings()
+                assert settings.order == order
+                write_nup(flat, out, nup._positions(), settings, null_progress())
+                nup._render_preview(420, 420, 1.0)
+                assert nup._turned_hint.isHidden() != filled
+                for sheet in range(min(2, nup._page_bar.maximum() + 1)):
+                    nup._sheet_index = sheet
+                    pixmap, info = nup._render_preview(420, 420, 1.0)
                     assert pixmap is not None, (name, order, info)
                     _assert_same_sheet(pixmap, out, sheet, (name, "N-Up", order, sheet))
+        _dispose(nup)
 
 
 def test_a_page_that_cannot_be_drawn_is_not_requested_for_ever():
@@ -164,9 +173,13 @@ def test_a_page_that_cannot_be_drawn_is_not_requested_for_ever():
         # One per size the pane is laid out at, not one per answer.
         assert 1 <= requests() <= 6
         assert panel._preview_failed is not None
-        panel.nup.button.setChecked(True)
+        panel.hide()
+        nup = _nup_panel(panel)
+        nup.resize(1100, 800)
+        nup.show()
         assert 1 <= requests() <= 12
         assert requests(0.2) == 0
+        _dispose(nup)
 
 
 def test_the_sheet_shown_for_a_page_holds_that_page():

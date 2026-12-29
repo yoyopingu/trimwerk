@@ -133,7 +133,7 @@ def test_a_box_entered_at_the_size_on_show_means_the_same_edge():
         assert panel._render_preview(400, 500, 1)[0] is not None
 
         def press():
-            return panel._page_preparation().geometry(595, 842, ((0, 0, 595, 842),) * 2)[2]
+            return panel.page_preparation().geometry(595, 842, ((0, 0, 595, 842),) * 2)[2]
 
         for field, value in zip(panel._trim_size, (210, 297)):
             field.setValue(value)
@@ -205,15 +205,15 @@ def test_mirrored_bleed_is_independent_of_the_bleedbox_size_and_stock():
 def test_nup_pieces_keep_their_mirrored_bleed():
     src = _quadrants("mirror_nup.pdf")
     out = src[:-4] + "_out.pdf"
-    preparation = PagePreparation((0,) * 4, None, None, _boxes(mirror=3 * MM))
-    settings = NUpSettings(2, 1, 1, (0,) * 4, (10 * MM, 0), None, "actual", True, False,
-                           preparation)
-    write_nup(src, out, [0], 0, settings, null_progress())
-    assert _mm(PdfReader(out).pages[0].mediabox) == [0, 0, 222, 66]
+    # 8 mm of paper left and right, 3 of them for the bleed.
+    preparation = PagePreparation((0, 0, -8 * MM, -8 * MM), None, None, _boxes(mirror=3 * MM))
+    write_nup(src, out, [0], NUpSettings(2, 1, 1, marks="guides", preparation=preparation),
+              null_progress())
+    assert _mm(PdfReader(out).pages[0].mediabox) == [0, 0, 232, 66]
     image = _render(out)
-    for left in (0, 116):
+    for left in (5, 121):
         assert _near(_at(image, left + 1, 20), RED) and _near(_at(image, left + 105, 65), YELLOW)
-    assert _near(_at(image, 111, 33), (255, 255, 255))
+    assert _near(_at(image, 116, 33), (255, 255, 255))
 
 
 def test_layout_preview_matches_the_mirrored_export():

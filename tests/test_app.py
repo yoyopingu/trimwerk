@@ -7,8 +7,10 @@ from tools.panels.compress import CompressPanel
 from tools.panels.crop_resize import CropResizePanel
 from tools.panels.grayscale import GrayscalePanel
 from tools.panels.impose import ImposePanel
+from tools.panels.nup_sheet import NUpPanel
 from tools.panels.page_numbers import PageNumbersPanel
 from tools.font_picker import FontPicker
+from tools.i18n import tr
 from tools.app_state import AppState
 import tools.app as MAIN
 import tools.shell.instance as INSTANCE
@@ -301,10 +303,10 @@ def test_dropdowns_show_all_their_options():
         # and the combos the tools actually use
         _app.setStyleSheet(MAIN.STYLE)
         _open(FX["normal"])
-        for panel_cls in (CropResizePanel, PageNumbersPanel, CompressPanel):
+        for panel_cls in (CropResizePanel, NUpPanel, PageNumbersPanel, CompressPanel):
             p = panel_cls(); p.resize(900, 600); p.show(); _app.processEvents()
-            if panel_cls is CropResizePanel:
-                p.nup.button.click()
+            if panel_cls is NUpPanel:
+                p.order.button.click()
             for cb in p.findChildren(QComboBox):
                 # The font list is a searchable popup that scrolls by design.
                 if cb.count() < 2 or isinstance(cb, FontPicker): continue
@@ -358,7 +360,7 @@ def test_preview_canvas_follows_the_theme():
     old = _app.styleSheet()
     try:
         _open(FX["normal"])
-        p = CropResizePanel(); p.nup.button.setChecked(True)
+        p = NUpPanel()
         p.resize(1000, 700); p.show()
         def corner():
             pm = p._preview.pixmap()
@@ -862,7 +864,7 @@ def test_a_form_tool_keeps_the_page_on_screen():
             btn.mapTo(column, btn.rect().bottomRight())), \
             "the run button is outside the column"
 
-        for cls in (CropResizePanel, ImposePanel):
+        for cls in (CropResizePanel, NUpPanel, ImposePanel):
             win._switch(at(cls))
             _app.processEvents()
             assert AppState.get().preview_overlay is None, \
@@ -879,23 +881,17 @@ def test_a_form_tool_keeps_the_page_on_screen():
             assert panel._tool_splitter.sizes()[0] == column.width(), (
                 cls.__name__, panel._tool_splitter.sizes()[0], column.width())
 
-        assert all(btn.text() != "N-Up Layout" for _, btn in win._btns)
+        assert not any(btn.text().startswith("N-Up") for _, btn in win._btns)
+        nup = win._by_nav[at(NUpPanel)]
+        win._switch(at(NUpPanel))
+        assert win.viewer.active_tool_preview is nup._pane
+        # One section is open at a time, and what is set stays set.
+        nup.grid.button.click()
+        nup.cols.setValue(3)
+        assert nup.grid.body.isVisible() and not nup.media.body.isVisible()
         win._switch(at(CropResizePanel))
-        combined = win._by_nav[at(CropResizePanel)]
-        pane = combined._pane
-        off = combined.nup.tag.text()
-        combined.nup.button.click()
-        assert combined.nup.body.isVisible() and combined._pane is pane
-        assert win.viewer.active_tool_preview is pane
-        assert combined._showing_nup_sheet() and combined.nup.tag.text() != off
-        combined.cols.setValue(3)
-        combined.trim.button.click()
-        assert combined.nup.body.isVisible() and combined.trim.body.isVisible()
-        combined.nup.button.click()
-        assert not combined.nup.body.isVisible()
-        assert not combined._showing_nup_sheet() and combined.nup.tag.text() == off
-        combined.nup.button.click()
-        assert combined._showing_nup_sheet() and combined.cols.value() == 3
+        win._switch(at(NUpPanel))
+        assert nup.cols.value() == 3 and nup.grid.body.isVisible()
 
         # Back to the column, into the page manager, and out again.
         win._switch(pages)
@@ -1132,33 +1128,89 @@ def test_greyscale_is_the_other_side_of_manage_pages():
         win.close(); win.deleteLater(); _app.processEvents()
 
 
-def test_layout_has_two_sides_and_opens_on_the_last_one():
+def test_layout_has_three_sides_and_opens_on_the_last_one():
     win = MAIN.MainWindow()
     try:
         win.show()
         win.viewer.open_file(FX["normal"])
         _app.processEvents()
-        assert all(not isinstance(win._by_nav[i], (CropResizePanel, ImposePanel))
+        assert all(not isinstance(win._by_nav[i], (CropResizePanel, NUpPanel, ImposePanel))
                    for i, _ in win._btns)
         viewer = win.viewer
-        crop, booklet = win._by_nav[win._layout_index], win._by_nav[win._booklet_index]
+        crop, nup, booklet = panels = [win._by_nav[i] for i in (
+            win._layout_index, win._nup_index, win._booklet_index)]
         viewer._layout_btn.click()
         _app.processEvents()
         assert crop.isVisible()
-        place = crop._switch.mapTo(win, crop._switch.rect().topLeft())
-        crop._switch.book.click()
-        _app.processEvents()
-        assert booklet.isVisible() and viewer._layout_btn.isChecked()
-        assert viewer.active_tool_preview is booklet._pane
-        assert booklet._switch.mapTo(win, booklet._switch.rect().topLeft()) == place
-        assert booklet._switch.book.isChecked() and crop._switch.crop.isChecked()
+        places = [button.mapTo(win, button.rect().topLeft())
+                  for button in (crop._switch.crop, crop._switch.nup, crop._switch.book)]
+        for name, panel in (("nup", nup), ("book", booklet), ("crop", crop), ("book", booklet)):
+            shown = next(other for other in panels if other.isVisible())
+            getattr(shown._switch, name).click()
+            _app.processEvents()
+            assert panel.isVisible() and viewer._layout_btn.isChecked()
+            assert viewer.active_tool_preview is panel._pane
+            for other, side in zip(panels, ("crop", "nup", "book")):
+                tree = other._switch
+                assert [b.isChecked() for b in (tree.crop, tree.nup, tree.book)] == [
+                    one == side for one in ("crop", "nup", "book")]
+            tree = panel._switch
+            assert [button.mapTo(win, button.rect().topLeft())
+                    for button in (tree.crop, tree.nup, tree.book)] == places, "the tree moved"
 
         viewer._preview_btn.click()
         assert not viewer._layout_btn.isChecked()
         viewer._layout_btn.click()
         assert win._nav_index == win._booklet_index, "it forgot the side"
-        booklet._switch.crop.click()
-        assert win._nav_index == win._layout_index
+    finally:
+        win.close(); win.deleteLater(); _app.processEvents()
+
+
+def test_the_page_carries_over_to_both_sheets_and_nothing_else_does():
+    win = MAIN.MainWindow()
+    try:
+        win.show()
+        win.viewer.open_file(FX["normal"])
+        crop, nup, booklet = (win._by_nav[i] for i in (
+            win._layout_index, win._nup_index, win._booklet_index))
+
+        def shown(index):
+            win._switch(index)
+            panel = win._by_nav[index]
+            assert _wait_for(lambda: panel.media.size_label.text() != "—")
+            panel._pane.refresh()
+            tree = panel._switch.crop
+            return panel.media.size_label.text(), tree._size, tree._changed
+
+        sheets = win._nup_index, win._booklet_index
+        assert [shown(i) for i in sheets] == [
+            ("420 × 594 mm", "210 × 297 mm", False), ("420 × 297 mm", "210 × 297 mm", False)]
+        win._switch(win._layout_index)
+        crop._media_format.set_format("A5")
+        crop._crop_format.set_format(tr("Wie Blattgröße"))
+        # Marks belong to the sheet there, so the page does not grow for them.
+        crop._press_marks.setChecked(True)
+        assert not crop._marks_hint.isHidden()
+        tree = crop._switch.crop
+        assert _wait_for(lambda: (tree._size, tree._changed) == ("148 × 210 mm", True)), tree._size
+        assert [shown(i) for i in sheets] == [
+            ("296 × 420 mm", "148 × 210 mm", True), ("296 × 210 mm", "148 × 210 mm", True)]
+        assert nup._page_marks() == booklet._page_marks() == "guides"
+
+        nup._media_format.set_format("SRA3")
+        nup.duplex.setChecked(True)
+        assert shown(win._booklet_index)[0] == "296 × 210 mm"
+        booklet._media_pct.setValue(150)
+        booklet._reset.click()
+        assert nup._media_target is not None and nup.duplex.isChecked()
+        assert crop.media.size_label.text() == "148 × 210 mm" and crop._press_marks.isChecked()
+        nup._reset.click()
+        assert crop._media_target is not None
+        # Which pages the job is about is one choice for the page and N-Up.
+        nup.apply_all.setChecked(True)
+        assert crop.apply_all.isChecked()
+        crop.apply_all.setChecked(False)
+        assert not nup.apply_all.isChecked()
     finally:
         win.close(); win.deleteLater(); _app.processEvents()
 
@@ -1428,19 +1480,14 @@ def test_output_sheet_shortcuts_fit_and_show_physical_size():
         dpi = physical_dpi(win)
         assert dpi is not None
 
-        for cls, grid in ((CropResizePanel, True), (CropResizePanel, False), (ImposePanel, False)):
+        for cls in (NUpPanel, CropResizePanel, ImposePanel):
             index = next(i for i, panel in enumerate(win._by_nav)
                          if isinstance(panel, cls))
             win._switch(index)
             panel = win._by_nav[index]
             pane = panel._pane
-            if cls is CropResizePanel:
-                panel.nup.button.setChecked(grid)
             assert _wait_for(lambda: pane.label.pixmap() is not None)
-            if grid:
-                source_size = page_size_pt(FX["normal"], 0)
-                sheet_w = panel._nup_settings().sheet_size(*source_size)[0]
-            elif cls is ImposePanel:
+            if cls is not CropResizePanel:
                 assert _wait_for(lambda: bool(panel._all_boxes))
                 sheet_w = panel._current_preview_size()[0]
             else:

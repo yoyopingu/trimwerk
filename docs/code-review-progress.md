@@ -1480,6 +1480,15 @@ render that was slightly too large and shrank it, which cost 9 pt text 16-20 % o
 its edge contrast. They now settle on a render of the exact size, or on one at
 least twice as fine. Not examined: the print preview and the cards of the grids.
 
+## Layout with three tools — 2026-12-30
+
+Rebuilt N-Up as a tool of its own and carried the page settings of Scale/Crop over to
+N-Up and the booklet (`_sheet_settings.py`, `nup_sheet.py`, `nup.py`, `_booklet.py`).
+Preview and written file were compared pixel by pixel for turned, cropped and mixed
+pages, and the booklet geometry with the design template. 128 real files gave no worse
+result than before. Not tested: a real printer (duplex, creep, fold marks) and Windows.
+The booklet of the print dialog still works on its own.
+
 ## Outstanding work
 
 Every application file has had one systematic pass. What remains is outside

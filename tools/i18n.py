@@ -421,7 +421,6 @@ _EN: dict[str, str] = {
 
     # ── Print dialog ──────────────────────────────────────────────────────────
     "Drucken": "Print",
-    "Aus": "Off",
     "Lange Seite (Buch)": "Long edge (book)",
     "Kurze Seite (Notizblock)": "Short edge (notepad)",
     "  Drucken  ": "  Print  ",
@@ -649,13 +648,8 @@ _EN: dict[str, str] = {
     "Benannte Profile nutzen die passende .icc-Datei aus {p0} — fehlt sie, wird generisch konvertiert.":
         "Named profiles use the matching .icc file from {p0} — if it is missing, a generic conversion is used.",
     "V": "V",
-    "Bei 100 % ist kein Platz: Seite {p0}×{p1} mm, Feld {p2}×{p3} mm. "
-    "Nötig wäre ein Ausgabeformat von mindestens {p4}×{p5} mm.":
-        "No room at 100%: page {p0}×{p1} mm, slot {p2}×{p3} mm. "
-        "The output format would have to be at least {p4}×{p5} mm.",
     "Schnittmarken hinzufügen": "Add crop marks",
     "N-Up PDF speichern als": "Save N-Up PDF as",
-    "Abstände zu groß — kein Platz für Inhalt.": "Gaps too large — no room for content.",
     "Ränder zu groß — von der Seite bleibt nichts übrig.":
         "Margins too large — nothing left of the page.",
 
@@ -1133,12 +1127,7 @@ _EN: dict[str, str] = {
     "Lege eine .py-Datei mit einer BasePanel-Unterklasse und PLUGIN_NAME in den Plugin-Ordner. Nach einem Neustart erscheint das Plugin in der Seitenleiste.":
         "Place a .py file with a BasePanel subclass and PLUGIN_NAME in the plugin folder. After a restart the plugin appears in the sidebar.",
     # Tool names, window controls, plugin subtitle (tr'd at use-site)
-    "N-Up Layout": "N-Up Layout",
-    "Aktiv": "On",
-    "Zum Ein- oder Ausschalten von N-Up anklicken.": "Click to turn N-Up on or off.",
     "Schnittmarkenmuster": "Crop mark pattern",
-    "Das Schnittmarkenmuster wird im Abschnitt Endformat gewählt.":
-        "Choose the crop mark pattern in the TrimBox section.",
     "Eckmarken mit Schnitthilfen (1 mm)": "Corner marks with 1 mm cutting guides",
     "Eckmarken mit Passkreuzen": "Corner marks with registration crosses",
     "Passkreuze außerhalb der BleedBox helfen, Vorder- und Rückseite zu vergleichen.":
@@ -1152,19 +1141,10 @@ _EN: dict[str, str] = {
         "Cutting guides sit 1 mm outside the TrimBox and may fall inside the bleed.",
     "Für die Hilfslinien rund um die TrimBox mindestens 1,2 mm Platz lassen.":
         "Leave at least 1.2 mm around the TrimBox for the cutting guides.",
-    "Zuschneiden / Skalieren anwenden": "Apply Crop / Scale to each page",
-    "Blattgröße, BleedBox und TrimBox vor dem Anordnen auf jede Seite anwenden.":
-        "Apply the page size, BleedBox and TrimBox to each page before arranging them.",
-    "Blattränder": "Sheet margins",
     "Ohne Auswahl werden alle Seiten angeordnet.": "With no selection, all pages are arranged.",
     "Reihenfolge der Quellseiten": "Source page order",
     "Spalten": "Columns",
     "Zeilen": "Rows",
-    "Horizontaler Abstand": "Horizontal gap",
-    "Vertikaler Abstand": "Vertical gap",
-    "Schnittmarken für das Blatt": "Add sheet crop marks",
-    "Schnittmarken je Motiv": "Add crop marks per piece",
-    "Schnittmarken entlang der Außenkanten des Rasters.": "Add crop marks at the grid's outer edges.",
     "Plugin-Manager": "Plugin Manager",
     "Minimieren": "Minimize",
     "Maximieren": "Maximize",
@@ -1337,9 +1317,6 @@ _EN: dict[str, str] = {
     "Angezeigte Dateien": "Files in view",
     "Alle Seiten zeigen": "Show all pages",
     "Alle Dateien zeigen": "Show all files",
-    "Einzelne Seite zeigen": "Show a single page",
-    "Druckbogen zeigen": "Show the printed sheet",
-    "Druckbogen zeigen (N-Up ist aus)": "Show the printed sheet (N-Up is off)",
     # Start page
     "Datei hier ablegen": "Drop a file here",
     "PDF, Bilder, Office- und PostScript-Dateien": "PDF, images, Office and PostScript files",
@@ -1472,8 +1449,6 @@ _EN: dict[str, str] = {
     "Vorderseite": "Front",
     "Rückseite": "Back",
     "Blatt {p0} / {p1} · {p2}": "Sheet {p0} / {p1} · {p2}",
-    "Wie Quellseite × Raster  (automatisch)": "Match source × grid  (auto)",
-    "Beide Abstände gleich": "Both gaps equal",
 
     # ── Imposition panel (ImposePanel) ────────────────────────────────────────
     "Beim Drucken über die lange Kante wenden.":
@@ -1488,20 +1463,8 @@ _EN: dict[str, str] = {
         "This finished size is stated in the file.",
     "Für Falzmarken über und unter dem Endformat mindestens 2 mm Platz lassen.":
         "Leave at least 2 mm above and below the finished size for fold marks.",
-    "Größe im Raster":
-        "Size in the grid",
     "So viele wie möglich":
         "As many as fit",
-    "Füllt ein gewähltes Ausgabeformat in Originalgröße.":
-        "Fills a chosen output size at original size.",
-    "Motive um 90° drehen":
-        "Turn pieces by 90°",
-    "Die Motive werden auf {p0} % vergrößert.":
-        "The pieces are enlarged to {p0} %.",
-    "Die Motive werden auf {p0} % verkleinert.":
-        "The pieces are reduced to {p0} %.",
-    "Schneiden und Stapeln: Blattreihenfolge beibehalten, schneiden und die Stapel zeilenweise von links nach rechts aufeinanderlegen (erster Stapel oben).":
-        "Cut and stack: keep the sheet order, cut, then place the piles on each other row by row from left to right (first pile on top).",
     "Jede Seite wiederholt":
         "Each page repeated",
     "Schneiden und Stapeln":
@@ -1518,8 +1481,6 @@ _EN: dict[str, str] = {
         "Enlarges smaller pages to the largest one in the document.",
     "Falzmarken hinzufügen":
         "Add fold marks",
-    "Bundzuwachs ausgleichen":
-        "Compensate for creep",
     "Papierdicke":
         "Paper thickness",
     "Gebunden":
@@ -1528,8 +1489,6 @@ _EN: dict[str, str] = {
         "Sections",
     "Ineinander für geheftete Broschüren. Lagen sind für dicke Bücher: Jede wird für sich gefalzt, dann werden alle gebunden.":
         "Inside each other for stapled booklets. Sections are for thick books: each is folded by itself, then all are bound.",
-    "Innere Bögen stehen nach dem Falzen vor und werden schmaler geschnitten. Ihr Inhalt rückt deshalb zum Falz. 80 g/m² sind etwa 0,1 mm.":
-        "After folding, inner sheets stick out and are cut narrower. Their content therefore moves towards the fold. 80 g/m² is about 0.1 mm.",
     "Geheftet":
         "Stapled",
     "1 Bogen je Lage":
@@ -1540,6 +1499,57 @@ _EN: dict[str, str] = {
         "{p0} sections.",
     "Fertiges Heft: {p0}.":
         "Finished booklet: {p0}.",
+    "angepasst": "adjusted",
+    "Einzelne Seite": "Single page",
+    "N-Up": "N-Up",
+    "Viele auf einem Bogen": "Many on one sheet",
+    "Falzen und heften": "Fold and staple",
+    "Gilt auch für N-Up und Broschüre": "Applies to N-Up and the booklet too",
+    "Übernimmt die Seiten aus Zuschneiden / Skalieren, nichts aus der Broschüre":
+        "Takes the pages from Crop / Scale, nothing from the booklet",
+    "Übernimmt die Seiten aus Zuschneiden / Skalieren, nichts aus N-Up":
+        "Takes the pages from Crop / Scale, nothing from N-Up",
+    "Ganzer Druckbogen": "Whole printed sheet",
+    "Setzt nur diesen Druckbogen zurück, nicht die einzelne Seite":
+        "Resets this printed sheet only, not the single page",
+    "Setzt die einzelne Seite zurück, auch für N-Up und Broschüre":
+        "Resets the single page, for N-Up and the booklet too",
+    "Kein Platz für Schnittmarken: Ränder oder einen größeren Bogen wählen.":
+        "No room for cut marks: choose margins or a larger sheet.",
+    "Raster": "Grid",
+    "Anordnung der Seiten": "How the pages lie",
+    "Seiten und Rückseiten": "Pages and backs",
+    "Für die nächsten beiden Optionen unter Papierformat eine feste Größe wählen.":
+        "For the next two options, choose a fixed size under Paper size.",
+    "Die Seiten liegen quer, so passen mehr auf den Bogen.":
+        "The pages lie on their side, so more of them fit on the sheet.",
+    "Seiten ans Raster anpassen": "Fit pages to the grid",
+    "Mindestrand": "Smallest margin",
+    "Bogen in Reihenfolge lassen, schneiden und die Stapel zeilenweise von links nach rechts aufeinanderlegen, der erste oben.":
+        "Keep the sheets in order, cut them, and put the stacks on each other row by row from left to right, the first on top.",
+    "Bleibt auf einem festen Bogen rundum frei, weil viele Drucker nicht bis zur Kante drucken.":
+        "Stays free all around on a fixed sheet, because many printers do not print to the edge.",
+    "Einseitig": "One-sided",
+    "einseitig": "single-sided",
+    "beidseitig": "double-sided",
+    "1 Bogen": "1 sheet",
+    "{p0} Bögen": "{p0} sheets",
+    "{p0} auf {p1}, {p2}, {p3}.": "{p0} on {p1}, {p2}, {p3}.",
+    "1 Platz je Bogen": "1 place per sheet",
+    "{p0} Plätze je Bogen": "{p0} places per sheet",
+    "Fertig geschnitten: {p0}.": "Finished after cutting: {p0}.",
+    "Die Seiten werden auf {p0} % vergrößert.": "The pages are enlarged to {p0} %.",
+    "Die Seiten werden auf {p0} % verkleinert.": "The pages are reduced to {p0} %.",
+    "In N-Up und Broschüre stehen die Marken auf dem Druckbogen. Hier braucht die Seite selbst Platz dafür.":
+        "In N-Up and the booklet, the marks are on the printed sheet. Here the page itself needs room for them.",
+    "Die Seiten passen nicht auf den Bogen. Er braucht mindestens {p0}.":
+        "The pages do not fit on the sheet. It needs at least {p0}.",
+    "Der Beschnitt passt nicht ganz auf den Bogen.":
+        "The bleed does not fit on the sheet completely.",
+    "Innere Bögen stehen nach dem Falzen vor und werden schmaler geschnitten. Mit der Papierdicke rückt ihr Inhalt passend zum Falz, bei 0 bleibt er stehen. 80 g/m² sind etwa 0,1 mm.":
+        "After folding, inner sheets stick out and are cut narrower. With the paper thickness, their content moves towards the fold to match; at 0 it stays. 80 g/m² is about 0.1 mm.",
+    "Mindestrand zu groß — kein Platz für Inhalt.":
+        "Smallest margin too large — no room for content.",
     "Broschüre / Ausschießen": "Booklet / Imposition",
     "Die PDF hat keine Seiten.": "The PDF has no pages.",
     "Ausschießen …": "Imposing …",

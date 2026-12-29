@@ -9,8 +9,8 @@ from pikepdf import Array, Dictionary, Name
 
 from tests.support import _TMP
 from tools.jobs import null_progress
-from tools.panels._press_boxes import PagePreparation, PressBoxes, write_press_boxes
-from tools.panels._booklet import Binding, write_booklet
+from tools.panels._press_boxes import UNCHANGED, PressBoxes, SheetPaper, write_press_boxes
+from tools.panels._booklet import Binding, BookletSheet, write_booklet
 from tools.panels.nup import NUpSettings, write_nup
 from tools.printing import spool
 
@@ -138,8 +138,8 @@ def test_the_back_of_a_sheet_has_its_margins_the_other_way_round():
             page = pdf.add_blank_page(page_size=(100, 60))
             page.obj.Contents = pdf.make_stream(b"0 g 0 0 100 60 re f")
         pdf.save(source)
-    settings = NUpSettings(2, 1, 3, (10, 10, 60, 15), (0, 0), (400, 200), "actual", True, True)
-    write_nup(source, out, [0, 1], 0, settings, null_progress())
+    settings = NUpSettings(2, 1, 3, SheetPaper((-10, -10, -60, -15)), marks="guides")
+    write_nup(source, out, [0, 1], settings, null_progress())
     front, back = (_image(out, side, 800) for side in (0, 1))
     turned = back.transpose(Image.Transpose.FLIP_LEFT_RIGHT)    # as seen through the paper
     values = ImageChops.difference(front, turned).convert("L").histogram()
@@ -154,13 +154,14 @@ def test_marks_are_pure_black_ink_and_the_colour_profile_stays():
             Type=Name.OutputIntent, S=Name.GTS_PDFX,
             OutputConditionIdentifier=pikepdf.String("FOGRA39"))])
         pdf.save(source)
-    write_nup(source, sheet, [0], 0, NUpSettings(
-        1, 1, 0, (30,) * 4, (0, 0), None, "actual", True, True), null_progress())
-    write_booklet(source, booklet, PagePreparation((0,) * 4, None, None, _PLAIN), Binding(),
-                  null_progress())
+    write_nup(source, sheet, [0], NUpSettings(1, 1, paper=SheetPaper((-30,) * 4), marks="guides"),
+              null_progress())
+    write_booklet(source, booklet, UNCHANGED, BookletSheet(SheetPaper((-30,) * 4), "guides"),
+                  Binding(), null_progress())
     for path in (sheet, booklet):
         with pikepdf.open(path) as pdf:
             assert str(pdf.Root.OutputIntents[0].OutputConditionIdentifier) == "FOGRA39"
-    with pikepdf.open(sheet) as pdf:
-        content = pdf.pages[0].Contents.read_bytes()
-    assert b"0 0 0 1 K" in content and b"RG" not in content
+    for path in (sheet, booklet):
+        with pikepdf.open(path) as pdf:
+            content = pdf.pages[0].Contents.read_bytes()
+        assert b"0 0 0 1 K" in content and b"RG" not in content

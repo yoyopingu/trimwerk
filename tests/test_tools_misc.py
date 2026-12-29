@@ -11,6 +11,7 @@ from tools.jobs import null_progress
 from tools.app_state import AppState
 from tools._base import BasePanel
 import pypdfium2 as pdfium
+from tools.panels.nup_sheet import NUpPanel
 from tools.panels.colour_profile import ColourProfilePanel
 from tools.panels.compress import CompressPanel
 from tools.panels.crop_resize import CropResizePanel
@@ -80,7 +81,7 @@ def test_run_async_base():
 
 def test_preview_visibility_guard():
     _open(FX["color"])
-    nup = CropResizePanel(); nup.nup.button.setChecked(True)
+    nup = NUpPanel()
     stack = QStackedWidget(); other = QStackedWidget()
     stack.addWidget(nup); stack.addWidget(other)
     stack.setCurrentWidget(other); stack.resize(900, 600); stack.show(); _app.processEvents()
@@ -889,10 +890,8 @@ def test_the_heavy_tools_hand_their_work_to_a_worker():
     _open(FX["color"])
     handed_off = []
     for cls in (CompressPanel, ColourProfilePanel, PdfxPanel,
-                ImposePanel, CropResizePanel, PageNumbersPanel):
+                ImposePanel, CropResizePanel, NUpPanel, PageNumbersPanel):
         p = cls()
-        if cls is CropResizePanel:
-            p.nup.button.setChecked(True)
         p.save_pdf = lambda *a, **k: os.path.join(_TMP, f"hand_{cls.__name__}.pdf")
         p.open_result = lambda *a, **k: None
         p.log.log = lambda *a, **k: None

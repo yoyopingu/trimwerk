@@ -66,7 +66,7 @@ Imports only point downwards.
    or Qt; no widgets — this is what gets tested when the shop is billed for
    the output), `winspool` and `gdi_output` (the way out on Windows), `prefs`.
 4. **`tools/panels/`** — one module per sidebar tool, over `_shared.py`,
-   `_verify.py`, `_colour.py`, `_cropmarks.py`, `_box_settings.py` (Papierformat, Beschnitt, Endformat of both Layout tools), `_booklet.py` (the opened sheet), `_icc.py`, `_prepress.py`,
+   `_verify.py`, `_colour.py`, `_cropmarks.py`, `_sheet_settings.py` (Papierformat and the drawing of a sheet, for all three Layout tools), `_box_settings.py` (Beschnitt and Endformat, Scale/Crop only), `nup.py` (N-Up without widgets), `_booklet.py` (the opened sheet), `_icc.py`, `_prepress.py`,
    `_imposition.py`, `_grey_scan.py` (what the greyscale tool finds out about a page), `_grey_pages.py` (puts
    grey pages back into their document).
 
@@ -324,9 +324,9 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   (`PdfxOptions` in `tools/panels/pdfx.py`).
 - A tool that is only a form is a slim options column beside the single-page
   viewer (`BasePanel._setup`). It does not get its own preview pane.
-  Crop/Scale (including N-Up) and Broschüre show their output sheets, and
+  Crop/Scale, N-Up and Broschüre show their output sheets, and
   Graustufen its grid. `BasePanel.setup_split_view` supplies the
-  common options column and preview frame for those three. The
+  common options column and preview frame for those four. The
   document tabs lie in the title row (`TitleBar.set_documents`) and the toolbar
   below spans the window. Free space in the title row moves the window; a tab
   does not. The toolbar switches between Preview, Manage Pages and Layout. Crop/Scale and its

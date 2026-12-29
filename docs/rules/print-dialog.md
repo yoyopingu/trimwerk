@@ -150,6 +150,5 @@ The live dialog has moved on purpose. Do not revert these to match the HTML:
   `/NeedAppearances`, and a naive page subset drops `/AcroForm`. Both used
   to print empty boxes.
 
-**N-Up Layout** lives in **Zuschneiden / Skalieren**, and **Broschüre** is the
-other side of Layout. The dialog's imposition is print-time
-only.
+**N-Up** and **Broschüre** are sides of Layout, beside **Zuschneiden / Skalieren**.
+The dialog's imposition is print-time only and takes nothing from them.

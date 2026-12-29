@@ -3,9 +3,10 @@ Controls more than one view uses, so that they look and behave the same there.
 
 What they look like is in the stylesheet, under the object names set here.
 """
-from PyQt6.QtCore import QPoint, QRectF, QSize, Qt
-from PyQt6.QtGui import QColor, QFont, QPainter
-from PyQt6.QtWidgets import QHBoxLayout, QMenu, QPushButton, QSizePolicy, QToolButton, QWidget
+from PyQt6.QtCore import QPoint, QRectF, QSize, Qt, pyqtSignal
+from PyQt6.QtGui import QColor, QFont, QPainter, QPen
+from PyQt6.QtWidgets import (QGridLayout, QHBoxLayout, QMenu, QPushButton, QSizePolicy,
+                             QToolButton, QWidget)
 
 from tools.i18n import tr
 from tools.icons import icon, paint_icon
@@ -143,12 +144,120 @@ class PagesSwitch(_SideSwitch):
         self.pages, self.grey = self.buttons
 
 
-class LayoutSwitch(_SideSwitch):
-    """"Layout": single pages and N-Up, or a booklet."""
+class _TreeButton(QPushButton):
+    """One box of `LayoutTree`: icon, name and purpose, and at the right the
+    size of the page and whether anything is set for it."""
 
-    def __init__(self, book):
-        super().__init__((tr("Zuschneiden / Skalieren"), tr("Broschüre")), int(book))
-        self.crop, self.book = self.buttons
+    def __init__(self, sign, name, purpose):
+        super().__init__()
+        self._sign, self._name, self._purpose = sign, name, purpose
+        self._size, self._state, self._changed = "", "", False
+        self.setCheckable(True)
+        self.setFixedHeight(48)
+        self.setMinimumWidth(1)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAccessibleName(f"{name} · {purpose}")
+
+    def show_page(self, size, changed):
+        self._size, self._changed = size, changed
+        self._state = tr("angepasst") if changed else tr("unverändert")
+        self.setAccessibleDescription(f"{size} · {self._state}")
+        self.update()
+
+    def paintEvent(self, event):
+        here = self.isChecked()
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        width = 2 if here else 1
+        painter.setPen(QPen(QColor(_TV["acc" if here or self.hasFocus() else
+                                       "low" if self.underMouse() else "edge"]), width))
+        painter.setBrush(QColor(_TV["soft" if here else "field"]))
+        inset = width / 2
+        painter.drawRoundedRect(QRectF(self.rect()).adjusted(inset, inset, -inset, -inset), 6, 6)
+        paint_icon(painter, self._sign, QRectF(11, 15.5, 17, 17), _TV["acc" if here else "mid"])
+        left, right = 38, self.width() - 11
+        name, small = QFont(self.font()), QFont(self.font())
+        name.setPixelSize(13)
+        name.setWeight(QFont.Weight.DemiBold)
+        small.setPixelSize(11)
+        end = int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        start = int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        for font, text, colour, note, note_colour, top in (
+                (name, self._name, "ink", self._size, "mid", 7),
+                (small, self._purpose, "low", self._state, "acc" if self._changed else "low", 25)):
+            note_font = QFont(font)
+            note_font.setWeight(QFont.Weight.DemiBold if self._changed and font is small
+                                else QFont.Weight.Normal)
+            painter.setFont(note_font)
+            painter.setPen(QColor(_TV[note_colour]))
+            painter.drawText(QRectF(left, top, right - left, 17), end, note)
+            taken = painter.fontMetrics().horizontalAdvance(note) + 8 if note else 0
+            painter.setFont(font)
+            painter.setPen(QColor(_TV[colour]))
+            room = right - left - taken
+            painter.drawText(QRectF(left, top, room, 17), start, painter.fontMetrics().elidedText(
+                text, Qt.TextElideMode.ElideRight, int(room)))
+        painter.end()
+
+
+class _Branches(QWidget):
+    """The two ways that lead on from the page. The one in use has the colour."""
+
+    def __init__(self, side):
+        super().__init__()
+        self._side = side
+        self.setFixedHeight(16)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        middle, down, bottom = self.width() // 2, self.height() // 2, self.height()
+        ends = {"nup": (self.width() - 8) // 4, "book": self.width() - (self.width() - 8) // 4}
+        # The way in use last: both share the piece below the page.
+        for side in sorted(ends, key=lambda name: name == self._side):
+            used = self._side in (side, "crop")
+            painter.setPen(QPen(QColor(_TV["acc" if used else "edge"]), 2))
+            painter.drawPolyline([QPoint(middle, 0), QPoint(middle, down),
+                                  QPoint(ends[side], down), QPoint(ends[side], bottom)])
+        painter.end()
+
+
+class LayoutTree(QWidget):
+    """The three tools of "Layout", drawn so that it shows which takes over from
+    which: the page on top, and below it two sheets that know nothing of each
+    other. All three carry one, so it does not move when it is used. It says where
+    one is; only the main window changes that."""
+
+    requested = pyqtSignal(str)
+
+    def __init__(self, side):
+        super().__init__()
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        grid = QGridLayout(self)
+        grid.setContentsMargins(0, 0, 0, 2)
+        grid.setHorizontalSpacing(8)
+        grid.setVerticalSpacing(0)
+        self.crop = _TreeButton("crop", tr("Zuschneiden / Skalieren"), tr("Einzelne Seite"))
+        self.nup = _TreeButton("grid", tr("N-Up"), tr("Viele auf einem Bogen"))
+        self.book = _TreeButton("book", tr("Broschüre"), tr("Falzen und heften"))
+        self.crop.setToolTip(tr("Gilt auch für N-Up und Broschüre"))
+        self.nup.setToolTip(tr(
+            "Übernimmt die Seiten aus Zuschneiden / Skalieren, nichts aus der Broschüre"))
+        self.book.setToolTip(tr(
+            "Übernimmt die Seiten aus Zuschneiden / Skalieren, nichts aus N-Up"))
+        grid.addWidget(self.crop, 0, 0, 1, 2)
+        grid.addWidget(_Branches(side), 1, 0, 1, 2)
+        grid.addWidget(self.nup, 2, 0)
+        grid.addWidget(self.book, 2, 1)
+        for column in (0, 1):
+            grid.setColumnStretch(column, 1)
+        for name, button in (("crop", self.crop), ("nup", self.nup), ("book", self.book)):
+            here = name == side
+            button.setChecked(here)
+            button.clicked.connect(lambda _=False, b=button, on=here: b.setChecked(on))
+            button.clicked.connect(lambda _=False, n=name: self.requested.emit(n))
+
+    def show_page(self, size, changed):
+        self.crop.show_page(size, changed)
 
 
 class MenuButton(QPushButton):

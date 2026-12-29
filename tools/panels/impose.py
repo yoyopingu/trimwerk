@@ -12,23 +12,23 @@ What is left is the thing N-Up cannot do: order the pages so the sheets fold
 into a booklet. That is not a layout option, it is the whole tool, so there is
 nothing to choose a mode between.
 
-Papierformat, Beschnitt and Endformat are the sections of Scale/Crop
-(`_box_settings.py`). Here they apply to the opened sheet, two pages side by side
-(`_booklet.py`). Only what a fold needs is added: "Bindung".
+Every page comes as Scale/Crop leaves it. Only what belongs to the printed sheet is
+set here: Papierformat, with the controls of Scale/Crop (`_sheet_settings.py`),
+and "Bindung", what a fold needs. `_booklet.py` puts the pages on the sheet.
 """
 from PyQt6 import sip
-from PyQt6.QtCore import QSignalBlocker, Qt, pyqtSignal
+from PyQt6.QtCore import QSignalBlocker, Qt
 from PyQt6.QtGui import QColor, QPen
 from PyQt6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLabel
-from dataclasses import replace
-from tools._base import BasePanel, make_label
+from tools._base import BasePanel
 from tools.app_state import AppState
-from tools.controls import LayoutSwitch
+from tools.controls import LayoutTree
 from tools.i18n import tr
-from tools.panels._booklet import Binding, Spread, write_booklet
-from tools.panels._box_settings import BoxSettings, flip_edge, hint_label
+from tools.panels._booklet import Binding, BookletSheet, Spread, write_booklet
 from tools.panels._crop_controls import BoxSection, measurement
+from tools.panels._press_boxes import ROUNDING_PT, LayoutProblem, prepared_page
 from tools.panels._shared import MM_TO_PT, PreviewPane, PreviewPageBar, size_text
+from tools.panels._sheet_settings import ImposedSheet, flip_edge, hint_label
 from tools.leased_render import LeasedThumbTask
 from tools.pagebox import is_quarter_turned, transform_rect
 from tools.render.caches import cached_screen_page
@@ -40,7 +40,7 @@ from tools.theme import _TV
 # ══════════════════════════════════════════════════════════════════════════════
 # IMPOSE
 # ══════════════════════════════════════════════════════════════════════════════
-class ImposePanel(BoxSettings, BasePanel):
+class ImposePanel(ImposedSheet, BasePanel):
     TITLE         = "Broschüre / Ausschießen"
     ICON, INK     = "book", "c"
     NEEDS_DOCUMENT = True
@@ -48,13 +48,12 @@ class ImposePanel(BoxSettings, BasePanel):
     RUN_LABEL     = "Broschüre erstellen …"
     SHEET_LANDSCAPE = True      # two upright pages side by side
 
-    crop_requested = pyqtSignal()
-
     def __init__(self, parent=None):
         self._sheet_index = 0
         self._sides = []
         self._spread_key = self._spread = None
-        self._init_boxes()
+        self._page_problems = ()    # what is wrong with the pages themselves
+        self._init_sheet()
         self._finished = None       # opened size and how to turn the sheet over
         self._tasks = {}
         self._generation = 0
@@ -64,11 +63,8 @@ class ImposePanel(BoxSettings, BasePanel):
 
     def _setup(self):
         right = self.setup_split_view()
-        self.use_side_switch(LayoutSwitch(book=True))
-        self._switch.crop.clicked.connect(self.crop_requested)
-        self._summary = make_label("", dim=True)
-        self._footer_rows.insertWidget(0, self._summary)
-        self._build_problem_label()
+        self.use_side_switch(LayoutTree("book"))
+        self._build_summary()
         self._pane = PreviewPane(
             lambda w, h, z: self._render_preview(w, h, z, async_load=True),
             page_step=self._step_sheet, rulers=True,
@@ -80,13 +76,6 @@ class ImposePanel(BoxSettings, BasePanel):
         self._sheet_status = QLabel()
         self._sheet_status.setObjectName('dimLabel')
         self._pane.add_navigation(self._sheet_bar, self._sheet_status)
-        # The same column as on the other side. A booklet has no single page.
-        single = self._pane.navigation.add_tool(
-            "one", tr("Einzelne Seite zeigen"), line_before=True)
-        single.setEnabled(False)
-        sheet = self._pane.navigation.add_tool("grid", tr("Druckbogen zeigen"))
-        sheet.setChecked(True)
-        sheet.clicked.connect(lambda: sheet.setChecked(True))
         self._set_sheet_range()
         right.layout().addWidget(self._pane)
         self._apply_theme()
@@ -107,8 +96,8 @@ class ImposePanel(BoxSettings, BasePanel):
         self._cancel_images()
         self._forget_all_boxes()
         self._sides = []
-        for section in self.sections:
-            section.size_label.setText("—")
+        self._around = None
+        self.media.size_label.setText("—")
         self._sheet_index = 0
         self._set_sheet_range()
         self._pane.refresh()
@@ -126,7 +115,6 @@ class ImposePanel(BoxSettings, BasePanel):
         self._sheet_status.setText(tr('Blatt {p0} / {p1} · {p2}').format(
             p0=self._sheet_index // 2 + 1 if total else 0, p1=total // 2,
             p2=tr('Vorderseite') if self._sheet_index % 2 == 0 else tr('Rückseite')))
-        self._summary.setText(self._summary_text())
 
     def _summary_text(self):
         total = sum(page is not None for side in self._sides for page in side)
@@ -170,16 +158,6 @@ class ImposePanel(BoxSettings, BasePanel):
         self._sheet_bar.setValue(max(0, min(len(self._sides) - 1,
                                           self._sheet_index + direction)))
 
-    def _preview_sources(self):
-        # Resolve the model directly: a flattened snapshot loses the cache keys
-        # of pages already rendered in the viewer and makes large jobs wait.
-        state = AppState.get()
-        model = state.page_model
-        if model is not None:
-            return tuple((*model.page_source(uid, state.current_pdf),
-                          model.get_rotation(uid)) for uid in model.order)
-        return ()
-
     def _image_ready(self, generation, _slot, _image):
         if generation != self._generation or sip.isdeleted(self):
             return
@@ -203,93 +181,77 @@ class ImposePanel(BoxSettings, BasePanel):
         return image
 
     def _current_spread(self, async_load=True):
-        """The opened sheet of this document, or None while it is measured."""
+        """The two pages side by side, or None while they are measured."""
         sources = self._preview_sources()
         boxes = self._boxes_of(sources, async_load) if sources else None
         if not boxes:
             return None
-        key = self._all_boxes_key, self._same_size.isChecked(), self._creep_fit.currentData()
+        preparation, binding = self._page_preparation(), self._binding()
+        key = self._all_boxes_key, preparation, binding
         if key != self._spread_key:
-            self._spread_key, self._spread = key, Spread(boxes, self._binding())
+            problems = []
+            pages = [prepared_page(preparation, size, (bleed, trim), problems)
+                     for size, bleed, trim in boxes]
+            # Where on the page it is wrong shows in Scale/Crop.
+            self._page_problems = tuple(LayoutProblem(text) for text in dict.fromkeys(
+                problem.message for problem in problems))
+            self._spread_key, self._spread = key, Spread(pages, binding)
         return self._spread
-
-    def _current_preview_size(self):
-        try:
-            spread = self._current_spread()
-        except ValueError:
-            return None
-        return spread.size if spread is not None else None
 
     def _binding(self):
         return Binding(self._side.currentData(), self._per_section(),
                        self._same_size.isChecked(),
-                       self._thickness.value() * MM_TO_PT if self._creep.isChecked() else 0,
+                       self._thickness.value() * MM_TO_PT,
                        self._creep_fit.currentData())
 
     def _per_section(self):
         return self._sections_of.currentData()
 
-    def _press_settings(self, **options):
-        return replace(super()._press_settings(**options), fold_marks=self._fold_marks.isChecked())
-
-    def _booklet_preparation(self):
-        return replace(self._page_preparation(), boxes=self._press_settings())
-
-    def _render_preview(self, avail_w, avail_h, zoom, async_load=False):
-        # Drawing finds out what is wrong, so the reason and the button follow it.
-        self._problems = []
-        try:
-            return self._draw_preview(avail_w, avail_h, zoom, async_load)
-        except ValueError as exc:
-            for section in self.sections:
-                section.size_label.setText("—")
-            return None, str(exc)
-        finally:
-            self._show_problems()
+    def _sheet(self):
+        return BookletSheet(self._paper(), self._page_marks(), self._fold_marks.isChecked())
 
     def _draw_preview(self, avail_w, avail_h, zoom, async_load):
         sources = self._preview_sources()
+        self._finished = None
         if not AppState.get().current_pdf or not sources:
-            self._sides, self._finished = [], None
+            self._sides = []
             self._set_sheet_range()
+            self._show_summary("")
             return None, tr('Keine PDF geöffnet')
         spread = self._current_spread(async_load)
         if spread is None:
             self._cancel_images()
             return None, tr('rendert …')
-        binding = self._binding()
+        binding, sheet = self._binding(), self._sheet()
         self._sides = binding.sides(len(sources))
         self._sheet_index = min(self._sheet_index, len(self._sides) - 1)
-        creep = binding.creep(self._sheet_index)
+        self._around = spread.size
         self._sheet_fields_or_page(*spread.size)
-        preparation = self._booklet_preparation()
-        preparation = replace(preparation, boxes=replace(
-            preparation.boxes, pulled=spread.pulled(creep),
-            cut_marks=self._sheet_index == 0))
-        if self._sheet_index % 2:
-            preparation = preparation.back()
-        problems = []
-        (width, height), _, press = preparation.geometry(*spread.size, spread.declared, problems)
+        problems = list(self._page_problems)
+        (width, height), press = sheet.place(spread, self._sheet_index, problems)
         self._problems = problems
         self._sync_media_pct(width, height, *spread.size)
-        self._show_page_box_sizes((width, height), press.bleed, press.trim)
-        self._show_trim_origin(*spread.declared)
+        self.media.set_size(width, height)
         self._finished = (press.trim[2] - press.trim[0], press.trim[3] - press.trim[1],
                           flip_edge(width, height))
         self._set_sheet_range()
+        side = self._sides[self._sheet_index]
+        first = min((page for page in side if page is not None), default=0)
+        self._show_first_page(self._all_boxes[first])
+        self._show_summary(self._summary_text(), self._warning_text(
+            transform_rect(spread.bleed, press.artwork), width, height, sheet.marks))
         self._pane.sheet_size_pt = width, height
         self._media_format.show_size(width, height)
         scale = self._pane.page_scale(self._fit(avail_w, avail_h, width, height), zoom)
         px_w, px_h = max(1, int(width * scale)), max(1, int(height * scale))
-        side = self._sides[self._sheet_index]
         pending = []
 
-        def artwork(painter, sheet_passes, screen):
+        def artwork(painter, _passes, screen):
             for half, page in enumerate(side):
                 if page is None:
                     continue
                 source, size = sources[page], self._all_boxes[page][0]
-                passes = spread.passes(page, half, creep, sheet_passes)
+                passes = spread.passes(page, half, binding.creep(self._sheet_index), press.artwork)
                 if not passes:
                     continue
                 target = screen(transform_rect((0, 0, *size), passes[-1][0]))
@@ -299,8 +261,8 @@ class ImposePanel(BoxSettings, BasePanel):
                     pending.append(page)
                 else:
                     self._pane.draw_artwork(painter, source, size, passes, image, screen)
-            fold = screen(transform_rect((spread.size[0] / 2, 0, spread.size[0] / 2, 0),
-                                         press.artwork)).x()
+            middle = press.artwork[4] + spread.size[0] / 2
+            fold = screen((middle, 0, middle, 0)).x()
             painter.setPen(QPen(QColor(_TV['dim']), 1, Qt.PenStyle.DashLine))
             painter.drawLine(round(fold), 0, round(fold), px_h)
 
@@ -314,6 +276,12 @@ class ImposePanel(BoxSettings, BasePanel):
             info += '  ·  ' + tr('rendert …')
         return result, info
 
+    def _warning_text(self, bleed, width, height, marks):
+        room = min(bleed[0], bleed[1], width - bleed[2], height - bleed[3])
+        if room < -ROUNDING_PT:
+            return tr("Der Beschnitt passt nicht ganz auf den Bogen.")
+        return self._no_room_for_marks(room) if marks else ""
+
     def hideEvent(self, event):
         self._cancel_images()
         super().hideEvent(event)
@@ -326,7 +294,7 @@ class ImposePanel(BoxSettings, BasePanel):
     def build_ui(self, layout):
         layout.setSpacing(3)
         self.binding = BoxSection(tr("Bindung"), "Fold", tr("Falz und Lagen"))
-        self._build_boxes(layout, self.binding)
+        self._build_sections(layout, self.binding)
         form = self.binding.form
         self._side = QComboBox()
         self._side.addItem(tr("Links"), False)
@@ -351,17 +319,13 @@ class ImposePanel(BoxSettings, BasePanel):
         self._same_size.setChecked(True)
         self._same_size.setToolTip(tr("Vergrößert kleinere Seiten auf die größte im Dokument."))
         self._fold_marks = QCheckBox(tr("Falzmarken hinzufügen"))
-        self._creep = QCheckBox(tr("Bundzuwachs ausgleichen"))
-        for option in (self._same_size, self._fold_marks, self._creep):
+        for option in (self._same_size, self._fold_marks):
             option.toggled.connect(self._binding_changed)
             form.addWidget(option)
-        self._thickness = measurement(tr("Papierdicke"), 0.01, 2)
+        self._thickness = measurement(tr("Papierdicke"), 0, 2)
         self._thickness.setDecimals(2)
         self._thickness.setSingleStep(.01)
-        self._thickness.setValue(.1)
-        self._thickness.setEnabled(False)
         self._thickness.valueChanged.connect(self._binding_changed)
-        self._creep.toggled.connect(self._thickness.setEnabled)
         row = QHBoxLayout()
         label = QLabel(tr("Papierdicke"))
         label.setBuddy(self._thickness)
@@ -376,7 +340,6 @@ class ImposePanel(BoxSettings, BasePanel):
         self._creep_fit.setCurrentIndex(self._creep_fit.findData("stretch"))
         self._creep_fit.setEnabled(False)
         self._creep_fit.currentIndexChanged.connect(self._binding_changed)
-        self._creep.toggled.connect(self._creep_fit.setEnabled)
         row = QHBoxLayout()
         label = QLabel(tr("Inhalt skalieren"))
         label.setBuddy(self._creep_fit)
@@ -385,13 +348,15 @@ class ImposePanel(BoxSettings, BasePanel):
         form.addLayout(row)
         form.addWidget(hint_label(tr(
             "Innere Bögen stehen nach dem Falzen vor und werden schmaler geschnitten. "
-            "Ihr Inhalt rückt deshalb zum Falz. 80 g/m² sind etwa 0,1 mm.")))
+            "Mit der Papierdicke rückt ihr Inhalt passend zum Falz, bei 0 bleibt er "
+            "stehen. 80 g/m² sind etwa 0,1 mm.")))
         self._binding_changed()
 
     def _binding_changed(self, *_):
         per = self._per_section()
         self.binding.size_label.setText(
             tr("Geheftet") if per is None else self._sections_of.currentText())
+        self._creep_fit.setEnabled(self._thickness.value() > 0)
         self._cancel_images()
         self._update_preview()
 
@@ -401,10 +366,9 @@ class ImposePanel(BoxSettings, BasePanel):
                 control.setCurrentIndex(value)
         self._same_size.setChecked(True)
         self._fold_marks.setChecked(False)
-        self._creep.setChecked(False)
-        self._thickness.setValue(.1)
+        self._thickness.setValue(0)
         self._creep_fit.setCurrentIndex(self._creep_fit.findData("stretch"))
-        self._reset_boxes()
+        self._reset_sheet()
         self._binding_changed()
         self.log.clear_log()
 
@@ -414,9 +378,9 @@ class ImposePanel(BoxSettings, BasePanel):
         if not out: raise ValueError(tr("Kein Ausgabepfad."))
         # Capture widgets here; page-tree parsing and layout can take a long
         # time for large documents and belong to the owned worker job.
-        preparation, binding = self._booklet_preparation(), self._binding()
+        preparation, sheet, binding = self._page_preparation(), self._sheet(), self._binding()
         self.run_async(
-            lambda report: write_booklet(src, out, preparation, binding, report),
+            lambda report: write_booklet(src, out, preparation, sheet, binding, report),
             on_done=self._impose_done,
             busy_label="Ausschießen …",
             source_paths=(src,),

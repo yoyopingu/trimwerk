@@ -20,6 +20,7 @@ from tools.panels.forms import FormsPanel
 from tools.panels.grayscale import GrayscalePanel
 from tools.panels.export_file import ExportFilePanel
 from tools.panels.impose import ImposePanel
+from tools.panels.nup_sheet import NUpPanel
 from tools.panels.ocr import OcrPanel
 from tools.panels.page_numbers import PageNumbersPanel
 from tools.panels.preflight import PreflightPanel
@@ -31,10 +32,11 @@ from tools.shell.tool_list import ToolButton
 
 
 # Listed in the order a job runs through the shop: arrange the pages, fix what
-# is on them, check them for press, hand the file out. Crop/Scale and the
-# booklet are opened from the toolbar and Graustufen from "Seiten verwalten", not from the list.
+# is on them, check them for press, hand the file out. Crop/Scale, N-Up and
+# the booklet are opened from the toolbar and Graustufen from "Seiten verwalten", not from the list.
 TOOLS = [
     ("Zuschneiden / Skalieren",   CropResizePanel),
+    ("N-Up",                      NUpPanel),
     ("Broschüre / Ausschießen",   ImposePanel),
     ("Seitenzahlen",              PageNumbersPanel),
     ("OCR — Texterkennung",       OcrPanel),
@@ -280,19 +282,25 @@ class MainWindow(QMainWindow):
         # must not silently hide a different sidebar tool after a reorder.
         self._layout_index = len(self._by_nav)
         crop = self._place_tool(CropResizePanel)
+        self._nup_index = len(self._by_nav)
+        nup = self._place_tool(NUpPanel)
         self._booklet_index = len(self._by_nav)
         booklet = self._place_tool(ImposePanel)
+        # Both sheets take the pages as they are set in Scale/Crop.
+        nup.use_page_tool(crop)
+        booklet.use_page_tool(crop)
         # Layout opens on the side that was used last.
         self._layout_side = self._layout_index
-        crop.booklet_requested.connect(lambda: self._switch(self._booklet_index))
-        booklet.crop_requested.connect(lambda: self._switch(self._layout_index))
+        sides = {"crop": self._layout_index, "nup": self._nup_index, "book": self._booklet_index}
+        for panel in (crop, nup, booklet):
+            panel._switch.requested.connect(lambda name: self._switch(sides[name]))
         # Greyscale is the second side of "Seiten verwalten".
         self._grey_index = len(self._by_nav)
         grey = self._place_tool(GrayscalePanel)
         grey.pages_requested.connect(self._show_pages)
         self.viewer.greyscale_requested.connect(self._show_greyscale)
         entries = [(tr(label), cls) for label, cls in TOOLS
-                   if cls not in (CropResizePanel, ImposePanel, GrayscalePanel)]
+                   if cls not in (CropResizePanel, NUpPanel, ImposePanel, GrayscalePanel)]
         entries += [(label.strip() if hasattr(cls, "PLUGIN_ICON") else cls.PLUGIN_NAME, cls)
                     for label, cls in discover_plugins()]
         ink = entries[0][1].INK
@@ -388,7 +396,7 @@ class MainWindow(QMainWindow):
         if idx < 0 or idx >= len(self._by_nav):
             return
         self._nav_index = idx
-        layout = idx in (self._layout_index, self._booklet_index)
+        layout = idx in (self._layout_index, self._nup_index, self._booklet_index)
         if layout:
             self._layout_side = idx
         self.viewer.set_layout_active(layout, tool_open=idx != 0,

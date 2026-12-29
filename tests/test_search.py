@@ -280,10 +280,14 @@ def test_every_view_goes_to_the_place():
         crop = win._by_nav[win._layout_index]
         QTest.keyClick(field.edit, Qt.Key.Key_Return)
         assert crop.shown_position() == viewer.search.current[0]
-        crop.nup.button.setChecked(True)
+        win._switch(win._nup_index)
+        nup = win._by_nav[win._nup_index]
         _spin(10)
         viewer.show_found(4, None)
-        assert crop._sheet_index == 1
+        assert _wait_for(lambda: nup._page_bar.maximum() == 1)
+        viewer.show_found(0, None)
+        viewer.show_found(4, None)
+        assert nup._sheet_index == 1
         win._switch(win._booklet_index)
         booklet = win._by_nav[win._booklet_index]
         assert _wait_for(lambda: booklet._sides)

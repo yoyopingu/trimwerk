@@ -4,14 +4,15 @@ from unittest.mock import patch
 import pikepdf
 import pypdfium2 as pdfium
 from PyQt6.QtGui import QColor, QImage
-from tests.support import FX, _TMP, _app, _open, _sync_async, _wait_for
+from tests.support import FX, _TMP, _app, _dispose, _open, _sync_async, _wait_for
 from tools.app_state import AppState
 from tools.i18n import tr
 from tools.jobs import null_progress
-from tools.panels import _box_settings
-from tools.panels._booklet import Binding, write_booklet
+from tools.panels import _sheet_settings
+from tools.panels._booklet import Binding, BookletSheet, Spread, write_booklet
 from tools.panels._imposition import _booklet_sides
-from tools.panels._press_boxes import PagePreparation, PressBoxes, read_page_boxes
+from tools.panels._press_boxes import (UNCHANGED, PagePreparation, PressBoxes, SheetPaper,
+                                       prepared_page, read_page_boxes)
 from tools.panels.crop_resize import CropResizePanel
 from tools.panels.impose import ImposePanel
 from tools.render.caches import _FullPageCache, _ThumbnailCache
@@ -27,7 +28,7 @@ def test_booklet_export_reads_geometry_in_owned_job():
         panel.require_pdf = lambda: FX['normal']
         panel.save_pdf = lambda *args: output
         panel.run_async = lambda work, **kwargs: captured.update(work=work, options=kwargs)
-        with patch('tools.panels._booklet._write_spreads', side_effect=AssertionError('GUI read')):
+        with patch('tools.panels._booklet._write_sheets', side_effect=AssertionError('GUI read')):
             panel._run_action()
         assert captured['options']['source_paths'] == (FX['normal'],)
         result = captured['work'](null_progress())
@@ -149,11 +150,11 @@ def test_booklet_preview_follows_model_without_snapshot():
             preview, _ = panel._render_preview(600, 500, 1.0)
             assert preview is not None
             assert panel._all_boxes == boxes
-        panel._crop_format.set_format(tr('Benutzerdefiniert (mm)'))
-        panel._crop_format.set_custom_size(900, 100)
+        panel._media_format.set_format(tr('Benutzerdefiniert (mm)'))
+        panel._media_format.set_custom_size(900, 100)
         preview, _ = panel._render_preview(600, 500, 1.0)
         assert preview is not None, 'an impossible sheet must stay in sight'
-        assert not panel._problem_label.isHidden() and 'BleedBox' in panel._problem_label.text()
+        assert not panel._problem_label.isHidden() and '900' not in panel._problem_label.text()
         assert not panel.run_btn.isEnabled()
         panel._reset.click()
         preview, _ = panel._render_preview(600, 500, 1.0)
@@ -192,37 +193,37 @@ def test_booklet_column_says_what_comes_out():
         panel.deleteLater()
 
 
-def test_the_boxes_are_the_ones_of_scale_and_crop():
-    """Same controls, same choices, same defaults but for the orientation, and the
-    same settings give the same geometry on a page as large as the opened sheet."""
+def test_paper_size_is_the_one_of_scale_and_crop_and_the_page_boxes_are_only_there():
     _open(FX['normal'])
     crop, book = CropResizePanel(), ImposePanel()
     try:
-        controls = ('_media_format', '_crop_format', '_trim_format', '_crop_scale', '_mark_pattern')
-        for name in controls:
-            boxes = [getattr(getattr(panel, name), 'combo', getattr(panel, name))
-                     for panel in (crop, book)]
-            texts = [[box.itemText(i) for i in range(box.count())] for box in boxes]
-            assert texts[0] == texts[1] and boxes[0].currentText() == boxes[1].currentText(), name
-        for one, other in zip(crop.sections, book.sections):
-            assert (one.caption.text(), one.tag.text()) == (other.caption.text(), other.tag.text())
-        results = []
-        for panel in (crop, book):
-            panel._media_format.set_format('SRA3')
-            panel._media_format.landscape.setChecked(True)
-            panel._crop_format.set_format('A3')
-            panel._crop_format.landscape.setChecked(True)
-            panel._mirror_bleed.setValue(3)
-            panel._press_marks.setChecked(True)
-            preparation = PagePreparation((0, 0, 0, 0), panel._media_target, panel._crop_target,
-                                          panel._press_settings())
-            page = (0, 0, 1190, 842)
-            results.append(preparation.geometry(1190, 842, (page, page)))
-        assert results[0] == results[1]
+        texts = [[box.itemText(i) for i in range(box.count())]
+                 for box in (panel._media_format.combo for panel in (crop, book))]
+        assert texts[0] == texts[1]
+        assert crop._media_format.combo.currentText() == book._media_format.combo.currentText()
+        assert crop.media.caption.text() == book.media.caption.text()
+        for name in ('_crop_format', '_trim_format', '_mirror_bleed', '_press_marks'):
+            assert hasattr(crop, name) and not hasattr(book, name), name
     finally:
-        for panel in (crop, book):
-            panel.close()
-            panel.deleteLater()
+        _dispose(crop, book)
+
+
+def test_added_bleed_stays_away_from_the_fold():
+    """Bleed added in Scale/Crop is there on the three cut sides. At the fold the
+    finished pages touch, so the neighbour is never covered by it."""
+    source, out = _book('added.pdf', bleed=0, trim=False), os.path.join(_TMP, 'added_out.pdf')
+    boxes = PressBoxes((0,) * 4, (0,) * 4, 'actual', (0, 0), None, trim_declared=True, mirror=12)
+    write_booklet(source, out, PagePreparation((0,) * 4, None, None, boxes), BookletSheet(),
+                  Binding(), null_progress())
+    with pikepdf.open(out) as pdf:
+        for page in pdf.pages:
+            assert [round(float(v)) for v in page.TrimBox] == [12, 12, 212, 162]
+            assert [round(float(v)) for v in page.BleedBox] == [0, 0, 224, 174]
+    picture = _picture(out, 0)
+    red = [x / 4 for x in range(picture.width)
+           if picture.getpixel((x, picture.height // 2)) == (255, 0, 0)]
+    # The two bars, 4 pt each, and no mirrored copy of either.
+    assert 107.5 < min(red) and max(red) < 116.5 and abs(len(red) / 4 - 8) < .8
 
 
 def _book(name, *, pages=8, width=100, height=150, bleed=10, trim=True):
@@ -259,9 +260,7 @@ def _picture(path, page, scale=4):
 
 def test_finished_pages_meet_at_the_fold_and_bleed_stays_outside():
     source, out = _book('fold_source.pdf'), os.path.join(_TMP, 'fold_out.pdf')
-    boxes = PressBoxes((0,) * 4, (0,) * 4, 'actual', (0, 0), None, trim_declared=True)
-    write_booklet(source, out, PagePreparation((0,) * 4, None, None, boxes), Binding(),
-                  null_progress())
+    write_booklet(source, out, UNCHANGED, BookletSheet(), Binding(), null_progress())
     with pikepdf.open(out) as pdf:
         assert len(pdf.pages) == 4
         for page in pdf.pages:
@@ -279,9 +278,7 @@ def test_creep_moves_inner_pages_to_the_fold_and_sections_start_again():
     for per_section, moves in ((None, (0, 2, 4)), (2, (0, 2, 0))):
         binding = Binding(sheets_per_section=per_section, thickness=2, creep_fit='cut')
         source, out = _book('creep.pdf', pages=12, trim=True), os.path.join(_TMP, 'creep_out.pdf')
-        boxes = PressBoxes((0,) * 4, (0,) * 4, 'actual', (0, 0), None, trim_declared=True)
-        write_booklet(source, out, PagePreparation((0,) * 4, None, None, boxes), binding,
-                      null_progress())
+        write_booklet(source, out, UNCHANGED, BookletSheet(), binding, null_progress())
         for sheet, move in enumerate(moves):
             picture = _picture(out, 2 * sheet)
             middle = picture.height // 2
@@ -297,9 +294,9 @@ def test_mirrored_bleed_starts_where_creep_has_moved_the_page():
     scaled = PressBoxes((0,) * 4, (0,) * 4, 'actual', (0, 0), None, trim_declared=True, mirror=6,
                         crop_scale='fit')
     preparations = (PagePreparation((0,) * 4, None, None, boxes),
-                    PagePreparation((0,) * 4, ('size', (412, 312)), ('media', None), scaled))
+                    PagePreparation((0,) * 4, ('size', (212, 312)), ('media', None), scaled))
     for preparation, how in [(p, how) for p in preparations for how in ('stretch', 'fit', 'cut')]:
-        write_booklet(source, out, preparation, Binding(thickness=2, creep_fit=how),
+        write_booklet(source, out, preparation, BookletSheet(), Binding(thickness=2, creep_fit=how),
                       null_progress())
         with pikepdf.open(out) as pdf:
             assert len(pdf.pages) == 4
@@ -321,9 +318,8 @@ def test_creep_keeps_the_whole_page_unless_cutting_is_chosen():
     """The bar at the inner edge of each page must stay at the fold, whole."""
     source = _book('creep_whole.pdf', pages=8, bleed=0, trim=False)
     out = os.path.join(_TMP, 'creep_whole_out.pdf')
-    boxes = PressBoxes((0,) * 4, (0,) * 4, 'actual', (0, 0), None, trim_declared=True)
     for how, bar, top in (('stretch', 7.84, 0), ('fit', 7.84, 1.5), ('cut', 4, 0)):
-        write_booklet(source, out, PagePreparation((0,) * 4, None, None, boxes),
+        write_booklet(source, out, UNCHANGED, BookletSheet(),
                       Binding(thickness=2, creep_fit=how), null_progress())
         picture = _picture(out, 2, 8)       # the inner sheet, moved in by 2 pt
         red = [x for x in range(picture.width)
@@ -334,40 +330,37 @@ def test_creep_keeps_the_whole_page_unless_cutting_is_chosen():
         assert abs(first / 8 - top) < .3, (how, first / 8)
 
 
-def test_creep_scaling_starts_stretched_and_follows_the_tick():
+def test_creep_scaling_starts_stretched_and_waits_for_a_paper_thickness():
     _open(FX['normal'])
-    panel = ImposePanel()
+    crop, panel = CropResizePanel(), ImposePanel()
     try:
         box = panel._creep_fit
         assert [box.itemData(i) for i in range(box.count())] == [
-            panel._crop_scale.itemData(i) for i in range(panel._crop_scale.count())]
+            crop._crop_scale.itemData(i) for i in range(crop._crop_scale.count())]
+        assert panel._thickness.value() == 0 and panel._binding().creep(9) == 0
         assert box.currentData() == 'stretch' and not box.isEnabled()
-        panel._creep.setChecked(True)
+        panel._thickness.setValue(.1)
         assert box.isEnabled()
         box.setCurrentIndex(box.findData('cut'))
         assert panel._binding().creep_fit == 'cut'
         panel._reset_values()
         assert box.currentData() == 'stretch' and not box.isEnabled()
+        assert panel._thickness.value() == 0
     finally:
-        panel.close()
-        panel.deleteLater()
+        _dispose(crop, panel)
 
 
-def test_sheet_and_bleed_start_in_landscape():
+def test_the_sheet_starts_in_landscape():
     _open(FX['normal'])
     panel = ImposePanel()
     try:
         def check():
-            for selector, target in ((panel._media_format, '_media_target'),
-                                     (panel._crop_format, '_crop_target')):
-                selector.set_format('A4')
-                width, height = getattr(panel, target)[1]
-                assert selector.landscape.isChecked() and width > height
-            assert not panel._trim_format.landscape.isChecked()
+            panel._media_format.set_format('A4')
+            width, height = panel._media_target[1]
+            assert panel._media_format.landscape.isChecked() and width > height
 
         check()
         panel._media_format.landscape.setChecked(False)
-        panel._crop_format.landscape.setChecked(False)
         assert panel._media_target[1][0] < panel._media_target[1][1]
         panel._reset_values()
         check()
@@ -393,10 +386,10 @@ def test_cut_marks_are_on_the_outside_of_the_cover_only():
     out = os.path.join(_TMP, 'cover_marks_out.pdf')
     for right, sections in ((False, None), (True, 1)):
         for mirror in (0, 9):
-            boxes = PressBoxes((0,) * 4, (0,) * 4, 'actual', (0, 0), 'registration',
-                               trim_declared=True, mirror=mirror, fold_marks=mirror > 0)
-            preparation = PagePreparation((-30,) * 4, None, None, boxes)
-            write_booklet(source, out, preparation,
+            boxes = PressBoxes((0,) * 4, (0,) * 4, 'actual', (0, 0), None,
+                               trim_declared=True, mirror=mirror)
+            sheet = BookletSheet(SheetPaper((-30,) * 4), 'registration', mirror > 0)
+            write_booklet(source, out, PagePreparation((0,) * 4, None, None, boxes), sheet,
                           Binding(right, sections, thickness=1), null_progress())
             with pikepdf.open(out) as pdf:
                 sizes = {tuple(round(float(v), 2) for v in page.MediaBox) for page in pdf.pages}
@@ -426,7 +419,8 @@ def test_sections_and_right_binding_keep_every_page_once():
 def test_booklet_preview_shows_the_exported_sheet_with_every_setting():
     source = _book('preview_book.pdf', pages=8, width=200, height=280, bleed=9)
     _open(source)
-    panel = ImposePanel()
+    page, panel = CropResizePanel(), ImposePanel()
+    panel.use_page_tool(page)
     out = os.path.join(_TMP, 'preview_book_out.pdf')
     try:
         panel.save_pdf = lambda *a: out
@@ -434,10 +428,9 @@ def test_booklet_preview_shows_the_exported_sheet_with_every_setting():
         _sync_async(panel)
 
         def mirrored():
-            panel._mirror_bleed.setValue(4)
-            panel._press_marks.setChecked(True)
+            page._mirror_bleed.setValue(4)
+            page._press_marks.setChecked(True)
             panel._fold_marks.setChecked(True)
-            panel._creep.setChecked(True)
             panel._thickness.setValue(1)
 
         def shrunk():
@@ -451,17 +444,17 @@ def test_booklet_preview_shows_the_exported_sheet_with_every_setting():
 
         def on_a4():
             panel._media_format.set_format('A4')
-            panel._media_format.landscape.setChecked(True)
-            panel._crop_format.set_format(tr('Wie Blattgröße'))
-            panel._creep.setChecked(True)
+            page._media_format.set_format('A5')
+            page._crop_format.set_format(tr('Wie Blattgröße'))
             panel._thickness.setValue(1)
 
         def bound_right():
             panel._side.setCurrentIndex(1)
             panel._sections_of.setCurrentIndex(panel._sections_of.findData(1))
 
-        with patch.object(_box_settings, 'paint_boxes'):    # guides are not printed
+        with patch.object(_sheet_settings, 'paint_boxes'):    # guides are not printed
             for setup in (lambda: None, mirrored, shrunk, uneven_paper, on_a4, bound_right):
+                page._reset_values()
                 panel._reset_values()
                 setup()
                 panel._render_preview(500, 400, 1.0)
@@ -488,14 +481,12 @@ def test_booklet_preview_shows_the_exported_sheet_with_every_setting():
         with pikepdf.open(out) as pdf:
             assert len(pdf.pages) == 4
     finally:
-        panel.close()
-        panel.deleteLater()
+        _dispose(panel, page)
 
 
 def test_back_of_uneven_paper_lies_behind_its_front():
     source, out = _book('uneven.pdf', pages=4), os.path.join(_TMP, 'uneven_out.pdf')
-    boxes = PressBoxes((0,) * 4, (0,) * 4, 'actual', (0, 0), None, trim_declared=True)
-    write_booklet(source, out, PagePreparation((0, 0, -30, -5), None, None, boxes), Binding(),
+    write_booklet(source, out, UNCHANGED, BookletSheet(SheetPaper((0, 0, -30, -5))), Binding(),
                   null_progress())
     with pikepdf.open(out) as pdf:
         width = float(pdf.pages[0].MediaBox[2])
@@ -504,16 +495,16 @@ def test_back_of_uneven_paper_lies_behind_its_front():
 
 
 def test_fold_marks_need_room_or_say_so():
-    page = (0, 0, 400, 300)
-    boxes = PressBoxes((0,) * 4, (0,) * 4, 'actual', (0, 0), None, fold_marks=True)
+    page = (0, 0, 200, 300)
+    spread = Spread([prepared_page(UNCHANGED, (200, 300), (page, page))] * 4, Binding())
     try:
-        PagePreparation((0,) * 4, None, None, boxes).geometry(400, 300, (page, page))
+        BookletSheet(fold_marks=True).place(spread, 0)
     except ValueError as error:
         assert str(error) == tr('Für Falzmarken über und unter dem Endformat mindestens 2 mm '
                                 'Platz lassen.')
     else:
         raise AssertionError('marks on the finished booklet')
-    size, _, press = PagePreparation((-20,) * 4, None, None, boxes).geometry(400, 300, (page, page))
+    size, press = BookletSheet(SheetPaper((-20,) * 4), fold_marks=True).place(spread, 0)
     assert len(press.marks) == 6 and all(x0 == x1 == 220 for x0, _, x1, _ in press.marks)
     assert all(0 < y < 20 or 320 < y < size[1] for _, a, _, b in press.marks for y in (a, b))
 

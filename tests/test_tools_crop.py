@@ -10,10 +10,10 @@ from PIL import Image
 import pypdfium2 as pdfium
 from tools.panels.crop_resize import CropResizePanel
 import tools.panels.crop_resize as crop_resize
-import tools.panels._box_settings as _box_settings
+import tools.panels._sheet_settings as _sheet_settings
 from tools.i18n import tr
 from tools.panels._cropmarks import _crop_mark_segments
-from tests.support import (FX, MM, _TMP, _ink_margins, _nup,
+from tests.support import (FX, MM, _TMP, _ink_margins, _nup, _nup_panel,
                            _dispose, _open, _open_single_view, _refused, _sync_async, _wait_for)
 
 
@@ -843,12 +843,12 @@ def test_bleedbox_size_fields_adjust_the_declared_bleedbox_when_unchanged():
         assert pm is not None
         assert tuple(field.value() for field in panel._bleed_size) == (91, 61)
         assert panel.trim.size_label.text() == "85 × 55 mm"
-        panel.nup.button.setChecked(True)
-        pm, _ = panel._render_preview(400, 500, 1)
-        assert pm is not None and panel._showing_nup_sheet()
-        assert panel.sheet.size_label.text() == "91 × 61 mm"
-        assert panel.trim.size_label.text() == "85 × 55 mm"
-        panel.nup.button.setChecked(False)
+        nup = _nup_panel(panel)
+        nup.rows.setValue(1)
+        pm, _ = nup._render_preview(400, 500, 1)
+        assert pm is not None and nup.media.size_label.text() == "232 × 87 mm"
+        assert "85 × 55 mm" in nup._summary.text()
+        _dispose(nup)
         out = os.path.join(_TMP, "declared_bleed_size_out.pdf")
         panel.save_pdf = lambda *_: out
         panel.open_result = lambda *_: None
@@ -985,8 +985,8 @@ def test_crop_preview_paints_the_bleedbox_by_default_and_without_trim_overlap():
     panel = CropResizePanel()
     try:
         panel._trim_format.set_format(tr("Abstände zur BleedBox"))
-        with patch.object(_box_settings, "paint_boxes",
-                          wraps=_box_settings.paint_boxes) as paint:
+        with patch.object(_sheet_settings, "paint_boxes",
+                          wraps=_sheet_settings.paint_boxes) as paint:
             pm, _info = panel._render_preview(400, 500, 1)
             assert pm is not None
             boxes = paint.call_args.args[-1]
@@ -995,8 +995,8 @@ def test_crop_preview_paints_the_bleedbox_by_default_and_without_trim_overlap():
 
         for field, value in zip(panel._trim_size, (210, 297)):
             field.setValue(value)
-        with patch.object(_box_settings, "paint_boxes",
-                          wraps=_box_settings.paint_boxes) as paint:
+        with patch.object(_sheet_settings, "paint_boxes",
+                          wraps=_sheet_settings.paint_boxes) as paint:
             pm, _info = panel._render_preview(400, 500, 1)
             assert pm is not None
             boxes = paint.call_args.args[-1]
@@ -1168,7 +1168,7 @@ def test_crop_leaves_consistent_boxes():
         # CropBox starts equal to MediaBox.
         assert abs((mb[2]-mb[0]) - 180) < 1 and abs((mb[3]-mb[1]) - 267) < 1, mb
     # and the cropped file now goes through N-Up centred
-    out2, _ = _nup(out, margins=20.0, name="crop_then_nup.pdf")
+    out2, _ = _nup(out, fmt="A4", fit=True, edge=20.0, name="crop_then_nup.pdf")
     L, R, B, Tp = _ink_margins(out2)
     assert abs(L-R) < 0.4 and abs(B-Tp) < 0.4, f"crop→N-Up not centred: {L:.2f} {R:.2f} {B:.2f} {Tp:.2f}"
 
@@ -1221,19 +1221,12 @@ def test_crop_format_can_be_landscape():
 
 
 def test_querformat_is_off_for_entries_that_are_not_a_sheet():
-    """'Wie Vorlage' in Crop and 'Wie Quellseite × Raster' in N-Up are not paper,
-    so there is nothing to turn and the box says so."""
-    c = CropResizePanel()
-    c._media_format.set_format(tr("Wie Vorlage"))
-    assert not c._media_format.landscape.isEnabled()
-    c._media_format.set_format("A4  (210x297mm)")
-    assert c._media_format.landscape.isEnabled()
-
-    c.nup.button.setChecked(True)
-    c.out_fmt.set_format(tr("Wie Quellseite × Raster  (automatisch)"))
-    assert not c.out_fmt.landscape.isEnabled()
-    c.out_fmt.set_format("A4  (210x297mm)")
-    assert c.out_fmt.landscape.isEnabled()
+    """'Wie Vorlage' is not paper, so there is nothing to turn and the box says so."""
+    for c in (CropResizePanel(), _nup_panel()):
+        c._media_format.set_format(tr("Wie Vorlage"))
+        assert not c._media_format.landscape.isEnabled()
+        c._media_format.set_format("A4  (210x297mm)")
+        assert c._media_format.landscape.isEnabled()
 
 
 def test_a_format_is_effective_without_reading_page_geometry():

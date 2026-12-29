@@ -8,7 +8,7 @@ from reportlab.lib.pagesizes import A4
 from tools.app_state import AppState
 import pypdfium2 as pdfium
 import tools.app as MAIN
-from tests.support import FX, _TMP, _app, _open, _page_labels, _settle, _spin, _wait_for
+from tests.support import FX, _TMP, _app, _nup_panel, _open, _page_labels, _settle, _spin, _wait_for
 
 
 def _pdfium_dims(path, index=0):
@@ -66,11 +66,11 @@ def test_rotation_reaches_the_tools():
     assert image is not None and image.width() > image.height(), \
         "crop preview drew the source page before its rotation"
 
-    crop.nup.button.setChecked(True)
+    nup = _nup_panel()
     displayed = []
-    crop._grid_image = lambda source, size, *_: displayed.append((source, size))
-    crop._render_preview(400, 500, 1.0)
-    assert ((st.current_pdf, 0, 90), (w1, h1)) in displayed, \
+    nup._grid_image = lambda source, size, *_: displayed.append((source, tuple(map(round, size))))
+    nup._render_preview(400, 500, 1.0)
+    assert ((st.current_pdf, 0, 90), (round(w1), round(h1))) in displayed, \
         "N-Up preview measured the unrotated file"
 
 

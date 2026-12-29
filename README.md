@@ -95,13 +95,14 @@ files, is not installed by it. Other ways, and Windows, are under
   printer interface takes RGB only, so CMYK is converted on the way.
 
 **Tools** (listed at the left; an open tool takes the list's place, ← brings it
-back). Three are reached elsewhere: Crop/Scale and Booklet are the two sides of
+back). Four are reached elsewhere: Crop/Scale, N-Up and Booklet make up
 **Layout** in the toolbar, Greyscale is the second side of **Seiten verwalten**.
 
 | Tool | What it does |
 | --- | --- |
-| Zuschneiden / Skalieren | set stock, bleed, finished size and cut marks, with optional N-Up |
-| Broschüre / Ausschießen | booklet imposition: fold order, sections, binding side, creep, fold marks, and the same stock, bleed and finished-size settings |
+| Zuschneiden / Skalieren | set stock, bleed, finished size and cut marks of every page; N-Up and the booklet take them over |
+| N-Up | several pages on one sheet: grid, order, double-sided, as many as fit |
+| Broschüre / Ausschießen | booklet imposition: fold order, sections, binding side, creep, fold marks and sheet size |
 | Seitenzahlen | page numbers |
 | OCR — Texterkennung | make scanned PDFs searchable |
 | Formulare / Reduzieren | fill and flatten AcroForms |
@@ -405,9 +406,9 @@ settings, and touches no widget, which is what lets it be tested directly: it
 is the part that has to be right when the shop is billing for the output.
 
 **`tools/panels/` — the tools.** One module per sidebar entry —
-booklet, compress, crop/scale (with N-Up), page numbers, export, greyscale,
+booklet, compress, crop/scale, N-Up, page numbers, export, greyscale,
 forms, OCR, preflight, PDF/X (a format of export), colour profile — over shared helpers in `_shared.py`,
-`_verify.py`, `_colour.py`, `_cropmarks.py`, `_box_settings.py`, `_booklet.py`, `_icc.py`, `_prepress.py` and
+`_verify.py`, `_colour.py`, `_cropmarks.py`, `_sheet_settings.py`, `_box_settings.py`, `nup.py`, `_booklet.py`, `_icc.py`, `_prepress.py` and
 `_imposition.py`, `_grey_scan.py`, `_grey_pages.py`.
 
 **`tools/shell/` — everything around the documents.** `style` (palette,
@@ -567,48 +568,52 @@ If a setting cannot work, such as a BleedBox larger than the sheet, the page
 stays on show with the part that does not fit marked in red. The reason
 appears above **Run**, which stays off until it is fixed.
 
+### From one page to a printed sheet
+
+**Layout** has three tools. **Crop / Scale** sets the single page. **N-Up** and
+**Booklet** put such pages on a printed sheet and take them over as they are set
+there, at once and without **Run**. They take nothing from each other. The
+drawing at the top of the column shows this, with the size of the page and
+whether it is adjusted. Cut marks from **Finished size** then stand on the sheet.
+
 ### Arrange multiple pages on one sheet
 
-Open **N-Up Layout** inside **Crop / Scale** to turn it on. Click its header
-again to turn it off. Choose standard stock, a custom output size, or automatic sizing from
-the current source page, grid, margins and gutters. N-Up also controls source
-order and placement. Pieces keep their size (**Original size (100 %)**) unless
-another choice is made under **Size in the grid**; the tool then says how much
-they are scaled. If a piece is too large, it reports the required stock size.
-**As many as fit** fills a chosen sheet and turns the pieces if more fit that way.
+Choose **N-Up**. **Paper size** is the whole printed sheet. On **Original size** it
+is as large as the pages together, plus any margins. The pages lie edge to edge
+in their own size; for space between them, add margins under
+**Paper size** in **Crop / Scale**, which also gives the cut marks room.
 
-With **Apply Crop / Scale to each page** enabled, the three upper sections
-prepare each piece before placement. For example, prepare a 216 × 303 mm page
-with A4 trim and place two pieces at 100% on independently sized press stock.
-Clear that checkbox to arrange the original pages from the Page Manager.
+**Grid** sets columns and rows. With a fixed sheet, **As many as fit**
+fills it and turns the pages if more fit that way, and **Fit pages to the grid**
+scales them; the tool says by how much. **Smallest margin** keeps the edge free
+that many printers cannot print on. If the pages do not fit, the tool says which
+sheet they need.
 
-Switch between **Page** and **Sheet** to inspect a piece or navigate the
-imposed sheets. The pattern chosen in **Finished size** applies to both
-N-Up mark options. Piece marks follow individual trim edges and sheet marks
-follow the outside of the grid. Sheet margins and gutters
-start at 0, with all margins and both gutters linked. Marks need room, so
-enter margins for sheet marks and gutters for piece marks.
+**Order** arranges all pages one after the other, repeats each page, or uses
+**Cut and stack**, which deals consecutive page runs into slot piles.
+**Double-sided** works with every order: pages 1 and 2, 3 and 4 … are the front
+and back of the same piece. The tool says over which edge to flip when printing.
+Uneven jobs retain blank padding, including a blank back for an unpaired final page.
+
 The grid uses the Page Manager selection in displayed order. **All PDF pages**
-includes the entire document, as does leaving the selection empty. Run writes
-the assembled PDF in one export.
-
-**Cut and stack** deals consecutive page runs into slot piles. **Double-sided**
-works with every order: pages 1 and 2, 3 and 4 … are the front and back of the
-same piece. The tool says over which edge to flip when printing. Uneven jobs
-retain blank padding, including a blank back for an unpaired final page.
+includes the entire document, as does leaving the selection empty.
 
 ### Make a booklet
 
-**Booklet** has the sections of **Crop / Scale**, with the same meaning. They
-apply to the opened sheet, two pages side by side, because a booklet is cut after
-folding. For an A5 booklet from A4 pages choose A4 as the sheet (landscape is preset) and
-**Same as sheet size** in the bleed section. **Binding** adds what a fold needs: the
-binding side, sections for thick books, fold marks and creep. Cut marks are
-printed on the outside of the cover only. With creep, the
-inner pages are stretched narrower so that nothing is cut off at the fold;
-**Scale content** can instead shrink them or cut them as before. Pages meet at the
-fold with their finished size (TrimBox). If a file has bleed but states no finished
-size, set one with **Crop / Scale** first.
+Choose **Booklet**. For an A5 booklet from A4 pages, choose A5 as the sheet size and
+**Same as sheet size** in the bleed section of **Crop / Scale**, then A4 as the sheet
+of the booklet (landscape is preset).
+
+The finished pages (TrimBox) touch at the fold. Bleed and added paper stay on the
+three outer sides, where the folded booklet is cut. If a file has bleed but states
+no finished size, set one in **Crop / Scale**. Cut marks are
+printed on the outside of the cover only.
+
+**Binding** adds what a fold needs: the binding side, sections for thick books and
+fold marks. Inner sheets stick out after folding and are cut narrower. Enter the
+**Paper thickness** to make up for it (0 is off): the inner pages are stretched
+narrower so that nothing is cut off at the fold; **Scale content** can instead
+shrink them or cut them there.
 
 ### Trim edges
 

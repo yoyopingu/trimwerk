@@ -3,10 +3,19 @@
 Part of the rules in `AGENTS.md`, which apply as well. Paths are from the repository root. The sheets also follow the guides,
 scroll track and keys in `window-and-viewer.md`.
 
-- Broschüre is the second side of Layout in the same way (`LayoutSwitch`,
-  `BasePanel.use_side_switch()`) and not in the tool list either. Layout opens on
-  the side that was used last. A sheet too small for the pages is still drawn;
-  the reason stands above the button, which is off.
+- Layout has three tools and none is in the tool list: Zuschneiden / Skalieren for the
+  single page, N-Up and Broschüre for the printed sheet. `LayoutTree`
+  (`tools/controls.py`, set with `BasePanel.use_side_switch()`) stands at the top of all
+  three in the same place. It opens the others and shows which takes over from which,
+  as the user chose on 2026-12-30. Layout opens on the side that was used last. A sheet
+  too small for the pages is still drawn; the reason stands above the button, which is off.
+- What is set in Scale/Crop carries over to N-Up and Broschüre at once, without Ausführen
+  (`page_preparation()`, `page_marks()`, handed on by `use_page_tool()`). They take nothing
+  from each other. Never give a sheet tool Beschnitt, Endformat, marks or distances of its
+  own: two places for one size confused the user, and space between the pages is paper added
+  in Scale/Crop. The page they take has no extra room for marks, since those stand on the
+  sheet. A problem of the page names Scale/Crop in its message (`prepared_page()`). Reset
+  resets its own tool only.
 - Those sheets zoom like the page view: the anchor, scroll, limits and screen
   DPI rules live once, in `tools/viewer/viewport.py`. A sheet renderer asks
   `PreviewPane.begin_sheet()` which part to allocate (past `MAX_RENDER_PX`
@@ -29,7 +38,7 @@ scroll track and keys in `window-and-viewer.md`.
   scale content into the resulting box. Editing either field selects the custom
   format; an edit started from Unverändert keeps the source BleedBox as its
   resize reference. The absolute override rides on `PressBoxes.bleed_size`,
-  so preview, N-Up preparation and the written box share one geometry. The
+  so the preview, both sheet tools and the written box share one geometry. The
   preview paints the BleedBox outline by default; a TrimBox equal to it is
   not painted over it in green. It writes `/BleedBox`; the output page's
   MediaBox and CropBox stay at the chosen sheet size (never shrink CropBox to
@@ -56,29 +65,21 @@ scroll track and keys in `window-and-viewer.md`.
   fields from the 3 mm inset geometry; editing either field selects Custom and
   centres the absolute size inside BleedBox. There are no per-edge TrimBox
   editors and no add-bleed-to-finished-size option.
-- These three sections, their handlers, their drawing and their problems live once,
-  in `_box_settings.py`, and both Layout tools mix them in. Never give the booklet a
-  box control of its own: `test_the_boxes_are_the_ones_of_scale_and_crop`
-  compares them. One default differs, as the user asked on 2026-12-29: Papierformat
-  and Beschnitt start in Querformat (`SHEET_LANDSCAPE`). In the booklet they apply to the opened sheet
-  (`_booklet.Spread`), which is cut after folding. Its export writes the
-  opened sheets and hands them to `write_press_boxes(backs=True)`.
-- The pages of a booklet meet at the fold with their TrimBox. There is no bleed at
-  the fold; on every side the slug is equally wide, so that the fold stays in the
-  middle. Creep draws the content in to the fold, never the boxes: stretched
-  narrower (preset), shrunk, or moved and cut at the fold (`Binding.creep_fit`,
-  `Spread.pulled()`). The mirrored bleed starts at the drawn-in edge of the content
-  (`PressBoxes.pulled`), or it repeats bare paper. Cut marks go on the outside of the cover
-  only (the first side), as the user asked on 2026-12-29: the folded stack is cut as
-  one. Every sheet is still laid out with them, so all have the same size. Fold marks
-  are on every side. Fold marks belong to the
-  geometry (`PressBoxes.fold_marks`), so preview, export and refusals share them.
-- The design template is ahead of the app here. It shows a proposal that waits for the
-  user's approval: N-Up as a side of its own in Layout, and the page as Scale/Crop
-  leaves it carried over to N-Up and to the booklet, which then have no Beschnitt and
-  Endformat. Four ways to show what is taken over from where (`#inhall`); the user
-  picks one. Creep is the paper thickness alone, 0 is off. Pages narrower than the
-  others lie against the fold there; the app centres them in their half.
+- Papierformat, the drawing of a sheet and its problems live once, in
+  `_sheet_settings.py`, for all three tools; Beschnitt and Endformat in
+  `_box_settings.py`, for Scale/Crop. In the booklet Papierformat starts in Querformat
+  (`SHEET_LANDSCAPE`), as the user asked on 2026-12-29.
+- The pages of a booklet meet at the fold with their TrimBox (`_booklet.Spread`), also a
+  page that is narrower than the others. There is no bleed at the fold, mirrored or not;
+  what lies around the TrimBox counts on the three outer sides, equally wide on all sheets,
+  so that the fold stays in the middle. `BookletSheet.place()` lays the paper around it, for
+  preview and export. Bleed that the paper cuts off is a warning, a cut TrimBox a refusal.
+- Creep is the paper thickness alone, 0 is off. It draws the content in to the fold, never
+  the boxes: stretched narrower (preset), shrunk, or moved and cut at the fold
+  (`Binding.creep_fit`, `Spread.pulled()`). Mirrored bleed is reflected that much further
+  out (`Spread.passes()`), or bare paper shows inside the cut. Cut marks go on
+  the outside of the cover only (the first side), as the user asked on 2026-12-29: the
+  folded stack is cut as one. Fold marks are on every side.
 - "Gespiegelter Beschnitt" is its own always-visible field (default 0), not a
   BleedBox format: `PressBoxes.mirror`, with geometry in `mirrored()`. It adds
   that much outside whatever BleedBox the other controls describe. That box
@@ -88,8 +89,8 @@ scroll track and keys in `window-and-viewer.md`.
   nothing. With the sheet on "Wie Vorlage" the sheet grows only where the added
   bleed needs it, plus 5 mm for cut marks. "Wie Blattgröße" on a fixed sheet
   keeps the total inside the sheet.
-  Slug marks outside the declared BleedBox are never repeated. Page preview,
-  N-Up preview and both exports draw `artwork_passes()`; do not add a second
+  Slug marks outside the declared BleedBox are never repeated. Every
+  preview and export draws `artwork_passes()`; do not add a second
   list. Reflections stay vector. qpdf reads a page form's content lazily: copy
   it before the page draws that form, or the form contains itself and PDFium
   hangs.
@@ -104,31 +105,24 @@ scroll track and keys in `window-and-viewer.md`.
   no more than that rounding (`ROUNDING_PT`) is clamped to it, not refused: a
   595 x 842 pt page reads 210 x 297 mm and has to accept a 210 x 297 trim.
   A TrimBox within that rounding of the BleedBox or mirrored edge is that edge.
-- N-Up is an optional second stage of Scale/Crop with its own paper format,
-  margins, gutters and size in the grid. 100% is the default: the pieces then lie
-  together in the middle, exactly the gutters apart (`_packed_margins()`); the
-  largest page of the job decides, so the preview measures all of them. Other
-  modes state their percentage in red. "So viele wie möglich" is resolved by
-  `NUpSettings.filled()`, in the preview and again in the export. Its header toggles the stage
-  directly and stays independent of the three page preparation headers.
-  The three page preparation
-  sections always describe a single input piece, and N-Up can bypass them.
-  Compose preparation and placement geometry for vector export and the
-  Sheet preview. Page and Sheet share the navigation controls. Read metadata
-  in an owned job and reuse the visible PageModel sources and screen caches.
-- N-Up piece marks align with placed trim. Both N-Up mark options use
-  the TrimBox pattern, independently of its activation checkbox.
-  The full visible page is the fallback if the source declares no boxes.
-  The whole-sheet option marks the grid's perimeter in the stock margins.
-  Blank slots have no piece marks. Corner ticks shorten in narrow gutters.
-  Marks stay clear of neighbouring artwork and remain inside the physical sheet.
+- N-Up (`nup_sheet.py` the panel, `nup.py` the geometry and the file) lays the prepared
+  pages edge to edge at 100 %, the grid in the middle of the sheet. The largest page of the
+  job decides the cells, so the preview measures all of them, in one owned job. "So viele wie
+  möglich" and "Seiten ans Raster anpassen" need a chosen sheet; the first is resolved by
+  `NUpSettings.filled()`, in the preview and again in the export, the second states its
+  percentage in red. Mindestrand counts on a chosen sheet only.
+- N-Up marks align with the placed trim of every piece and use the pattern of Endformat.
+  There are none around the whole grid. The full visible page is the
+  fallback if the source declares no boxes. Blank slots have no marks. Corner ticks shorten
+  where the paper between two pieces is narrow. Marks stay clear of neighbouring artwork and
+  inside the physical sheet; if there is no room for any, the tool says so and still runs.
 - Never put a `cm` in front of a page's content without moving its patterns too:
   gradients and tiles are placed on the page, not by the `cm`
   (`pagebox.apply_visible_transform()` does both). Links and empty fields stay on
   the page and follow it (`_move_annotations()`); only what would leave a mark on
   paper and has no appearance is refused (`_draws_something()`).
 - The back of a double-sided sheet has its left and right margins swapped
-  (`NUpLayout.back()`), or unequal margins put it beside its front.
+  (`NUpLayout.back()`, `BookletSheet.place()`), or unequal margins put it beside its front.
 - Marks are pure black ink (`0 0 0 1 K`), never RGB black, which a printer may
   count as a colour page. N-Up and booklets keep the output intent (`carry_colour()`).
 - N-Up's cut-and-stack source mode puts consecutive page runs

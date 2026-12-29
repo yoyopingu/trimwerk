@@ -8,7 +8,8 @@ from tools.i18n import tr
 from tools.jobs import null_progress
 from tools.panels._press_boxes import write_press_boxes
 from tools.panels.crop_resize import CropResizePanel
-from tests.support import FX, MM, _TMP, _app, _dispose, _open, _refused, _spin
+from tools.panels.impose import ImposePanel
+from tests.support import FX, MM, _TMP, _app, _dispose, _nup_panel, _open, _refused, _spin
 
 
 def _panel():
@@ -126,32 +127,60 @@ def test_every_refusal_of_the_export_is_marked_in_the_preview():
             _dispose(panel)
 
 
-def test_nup_marks_the_piece_or_the_spacing_that_does_not_fit():
-    panel = _panel()
+def test_nup_marks_the_page_or_the_sheet_that_does_not_fit():
+    page = _panel()
+    panel = _nup_panel(page)
     try:
-        panel.nup.button.setChecked(True)
-        panel.cols.setValue(2)
-        _custom(panel.out_fmt, 320, 450)
-        panel.nup_fit.setCurrentIndex(panel.nup_fit.findData("actual"))
-        _refused(panel, "100 %")
-        assert panel._problems[0].areas
-        panel.nup_fit.setCurrentIndex(panel.nup_fit.findData("fit"))
-        panel.gap_h.setValue(400)
-        _refused(panel, tr("Abstände zu groß — kein Platz für Inhalt."))
-        panel.gap_h.setValue(0)
-        panel.nup_sheet_marks.setChecked(True)
-        _refused(panel, tr("Schnittmarken"))
-        panel.nup_sheet_marks.setChecked(False)
+        _custom(panel._media_format, 320, 450)
+        _refused(panel, "420 × 594 mm")
+        # The whole grid is at fault where it leaves the sheet: 50 and 72 mm.
+        assert [round(v / MM) for v in panel._problems[0].areas[0]] == [-50, -72, 0, 522]
+        panel.edge.setValue(5)
+        _refused(panel, "430 × 604 mm")
+        panel.fit.setChecked(True)
+        panel._render_preview(400, 500, 1)
+        assert not panel._problems and panel.run_btn.isEnabled()
+        panel.edge.setValue(200)
+        _refused(panel, tr("Mindestrand zu groß — kein Platz für Inhalt."))
+        panel.edge.setValue(0)
         # A problem of the prepared page lands on its slot, scaled with it.
-        _custom(panel._crop_format, 230, 297)
-        _refused(panel, "BleedBox")
+        _custom(page._crop_format, 230, 297)
+        _refused(panel, tr("Zuschneiden / Skalieren"), "BleedBox")
         area = next(problem for problem in panel._problems if problem.areas).areas[0]
         assert -10 * MM < area[0] < 0 and area[2] < 10 * MM
-        panel.nup_use_preparation.setChecked(False)
+        # Resetting the sheet leaves the page alone, and the other way round.
+        panel._reset.click()
+        _refused(panel, "BleedBox")
+        panel.duplex.setChecked(True)
+        page._reset.click()
+        panel._render_preview(400, 500, 1)
+        assert panel.run_btn.isEnabled() and panel.duplex.isChecked()
+    finally:
+        _dispose(panel, page)
+
+
+def test_booklet_names_the_sheet_it_needs_and_the_tool_that_is_at_fault():
+    page = _panel()
+    panel = ImposePanel()
+    panel.use_page_tool(page)
+    try:
+        panel._media_format.set_format("A4")
+        _refused(panel, "420 × 297 mm")
+        assert panel._problems[0].areas
+        panel._reset.click()
+        _custom(page._crop_format, 230, 297)
+        _refused(panel, tr("Zuschneiden / Skalieren"), "BleedBox")
+        page._reset.click()
         panel._render_preview(400, 500, 1)
         assert panel.run_btn.isEnabled()
+        # Bleed that the paper cuts off is worth a word, but no reason to refuse.
+        page._mirror_bleed.setValue(3)
+        panel._media_format.set_format("A3")
+        panel._render_preview(400, 500, 1)
+        assert panel._warning.text() == tr("Der Beschnitt passt nicht ganz auf den Bogen.")
+        assert panel.run_btn.isEnabled() and not panel._warning.isHidden()
     finally:
-        _dispose(panel)
+        _dispose(panel, page)
 
 
 def test_a_mistyped_size_does_not_shrink_the_page_away():
