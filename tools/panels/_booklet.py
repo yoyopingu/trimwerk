@@ -26,6 +26,9 @@ class Binding:
     sheets_per_section: int = None      # None: all sheets inside each other
     same_size: bool = True              # scale smaller pages up to the largest
     thickness: float = 0                # of the paper in points; 0 for no creep
+    # What keeps a page that creeps to the fold on its half: "stretch" narrows
+    # it, "fit" shrinks it, "cut" moves it and loses what crosses the fold.
+    creep_fit: str = "stretch"
 
     def sides(self, n_pages):
         return _booklet_sides(n_pages, self.sheets_per_section, self.right)
@@ -75,12 +78,21 @@ class Spread:
                  if self._binding.same_size else 1.0)
         return scale, 0, 0, scale, -scale * (x0 + x1) / 2, -scale * (y0 + y1) / 2
 
+    def pulled(self, creep):
+        """(x scale, y scale, shift) that creep gives each half: the scales are
+        about the fold and the middle of the sheet, the shift is to the fold."""
+        if self._binding.creep_fit == "cut":
+            return 1.0, 1.0, creep
+        narrower = (self._cell[0] - creep) / self._cell[0]
+        return narrower, narrower if self._binding.creep_fit == "fit" else 1.0, 0
+
     def place(self, index, half, creep=0):
         """(matrix, clip) of a page on the left (0) or right (1) half."""
         width, height = self.size
-        x = self._slug[0] + self._cell[0] * (half + .5) + (creep if half == 0 else -creep)
+        sx, sy, shift = self.pulled(creep)
+        x = width / 2 + (1 if half else -1) * (self._cell[0] * sx / 2 - shift)
         clip = (0, 0, width / 2, height) if half == 0 else (width / 2, 0, width, height)
-        return _mat_mul(self._centred(index), (1, 0, 0, 1, x, height / 2)), clip
+        return _mat_mul(self._centred(index), (sx, 0, 0, sy, x, height / 2)), clip
 
     def passes(self, index, half, creep, sheet_passes):
         """The page once for every time the opened sheet is drawn."""
@@ -98,10 +110,11 @@ def write_booklet(src, out, preparation: PagePreparation, binding, report):
     with tempfile.TemporaryDirectory(prefix=".trimwerk-booklet-",
                                      dir=os.path.dirname(os.path.abspath(out))) as stage:
         opened = os.path.join(stage, "opened.pdf")
-        placed, sides = _write_spreads(src, opened, binding, report)
+        placed, pulled = _write_spreads(src, opened, binding, report)
+        sides = len(pulled)
         write_press_boxes(opened, out, None, preparation.margins, preparation.media_target,
                           preparation.bleed_target, preparation.boxes, report, backs=True,
-                          creeps=[binding.creep(side) for side in range(sides)])
+                          pulled=pulled)
     return out, tr("Broschüre: {p0} Seiten auf {p1} Blattseiten.").format(p0=placed, p1=sides)
 
 
@@ -141,4 +154,4 @@ def _write_spreads(src, out, binding, report):
         report(tr("Schreibe Datei …"))
         report.check()
         sheets.save(out)
-    return placed, len(sides)
+    return placed, [spread.pulled(binding.creep(number)) for number in range(len(sides))]

@@ -65,8 +65,10 @@ scroll track and keys in `window-and-viewer.md`.
   opened sheets and hands them to `write_press_boxes(backs=True)`.
 - The pages of a booklet meet at the fold with their TrimBox. There is no bleed at
   the fold; on every side the slug is equally wide, so that the fold stays in the
-  middle. Creep moves the content, never the boxes. The mirrored bleed starts at
-  the moved edge of the content (`PressBoxes.creep`), or it repeats bare paper. Fold marks belong to the
+  middle. Creep draws the content in to the fold, never the boxes: stretched
+  narrower (preset), shrunk, or moved and cut at the fold (`Binding.creep_fit`,
+  `Spread.pulled()`). The mirrored bleed starts at the drawn-in edge of the content
+  (`PressBoxes.pulled`), or it repeats bare paper. Fold marks belong to the
   geometry (`PressBoxes.fold_marks`), so preview, export and refusals share them.
 - Only the booklet page of the design template differs from the app: the user asked
   on 2026-12-29 for these sections instead of the ones drawn there.

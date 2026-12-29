@@ -208,7 +208,7 @@ class ImposePanel(BoxSettings, BasePanel):
         boxes = self._boxes_of(sources, async_load) if sources else None
         if not boxes:
             return None
-        key = self._all_boxes_key, self._same_size.isChecked()
+        key = self._all_boxes_key, self._same_size.isChecked(), self._creep_fit.currentData()
         if key != self._spread_key:
             self._spread_key, self._spread = key, Spread(boxes, self._binding())
         return self._spread
@@ -223,7 +223,8 @@ class ImposePanel(BoxSettings, BasePanel):
     def _binding(self):
         return Binding(self._side.currentData(), self._per_section(),
                        self._same_size.isChecked(),
-                       self._thickness.value() * MM_TO_PT if self._creep.isChecked() else 0)
+                       self._thickness.value() * MM_TO_PT if self._creep.isChecked() else 0,
+                       self._creep_fit.currentData())
 
     def _per_section(self):
         return self._sections_of.currentData()
@@ -262,7 +263,8 @@ class ImposePanel(BoxSettings, BasePanel):
         creep = binding.creep(self._sheet_index)
         self._sheet_fields_or_page(*spread.size)
         preparation = self._booklet_preparation()
-        preparation = replace(preparation, boxes=replace(preparation.boxes, creep=creep))
+        preparation = replace(preparation, boxes=replace(
+            preparation.boxes, pulled=spread.pulled(creep)))
         if self._sheet_index % 2:
             preparation = preparation.back()
         problems = []
@@ -365,6 +367,21 @@ class ImposePanel(BoxSettings, BasePanel):
         row.addWidget(label)
         row.addWidget(self._thickness)
         form.addLayout(row)
+        self._creep_fit = QComboBox()
+        for text, key in ((tr("Proportional skalieren"), "fit"),
+                          (tr("Skalieren und beschneiden"), "cut"),
+                          (tr("Skalieren und strecken"), "stretch")):
+            self._creep_fit.addItem(text, key)
+        self._creep_fit.setCurrentIndex(self._creep_fit.findData("stretch"))
+        self._creep_fit.setEnabled(False)
+        self._creep_fit.currentIndexChanged.connect(self._binding_changed)
+        self._creep.toggled.connect(self._creep_fit.setEnabled)
+        row = QHBoxLayout()
+        label = QLabel(tr("Inhalt skalieren"))
+        label.setBuddy(self._creep_fit)
+        row.addWidget(label)
+        row.addWidget(self._creep_fit, 1)
+        form.addLayout(row)
         form.addWidget(hint_label(tr(
             "Innere Bögen stehen nach dem Falzen vor und werden schmaler geschnitten. "
             "Ihr Inhalt rückt deshalb zum Falz. 80 g/m² sind etwa 0,1 mm.")))
@@ -385,6 +402,7 @@ class ImposePanel(BoxSettings, BasePanel):
         self._fold_marks.setChecked(False)
         self._creep.setChecked(False)
         self._thickness.setValue(.1)
+        self._creep_fit.setCurrentIndex(self._creep_fit.findData("stretch"))
         self._reset_boxes()
         self._binding_changed()
         self.log.clear_log()

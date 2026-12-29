@@ -277,7 +277,7 @@ def test_finished_pages_meet_at_the_fold_and_bleed_stays_outside():
 
 def test_creep_moves_inner_pages_to_the_fold_and_sections_start_again():
     for per_section, moves in ((None, (0, 2, 4)), (2, (0, 2, 0))):
-        binding = Binding(sheets_per_section=per_section, thickness=2)
+        binding = Binding(sheets_per_section=per_section, thickness=2, creep_fit='cut')
         source, out = _book('creep.pdf', pages=12, trim=True), os.path.join(_TMP, 'creep_out.pdf')
         boxes = PressBoxes((0,) * 4, (0,) * 4, 'actual', (0, 0), None, trim_declared=True)
         write_booklet(source, out, PagePreparation((0,) * 4, None, None, boxes), binding,
@@ -296,9 +296,11 @@ def test_mirrored_bleed_starts_where_creep_has_moved_the_page():
     boxes = PressBoxes((0,) * 4, (0,) * 4, 'actual', (0, 0), None, trim_declared=True, mirror=6)
     scaled = PressBoxes((0,) * 4, (0,) * 4, 'actual', (0, 0), None, trim_declared=True, mirror=6,
                         crop_scale='fit')
-    for preparation in (PagePreparation((0,) * 4, None, None, boxes),
-                        PagePreparation((0,) * 4, ('size', (412, 312)), ('media', None), scaled)):
-        write_booklet(source, out, preparation, Binding(thickness=2), null_progress())
+    preparations = (PagePreparation((0,) * 4, None, None, boxes),
+                    PagePreparation((0,) * 4, ('size', (412, 312)), ('media', None), scaled))
+    for preparation, how in [(p, how) for p in preparations for how in ('stretch', 'fit', 'cut')]:
+        write_booklet(source, out, preparation, Binding(thickness=2, creep_fit=how),
+                      null_progress())
         with pikepdf.open(out) as pdf:
             assert len(pdf.pages) == 4
             trims = {tuple(round(float(v), 2) for v in page.TrimBox) for page in pdf.pages}
@@ -308,7 +310,47 @@ def test_mirrored_bleed_starts_where_creep_has_moved_the_page():
             for y in (4, picture.height // 2, picture.height - 5):
                 light = [x for x in range(2, picture.width - 2)
                          if min(picture.getpixel((x, y))) > 240]
-                assert not light, (side, y, light[0] / 4, light[-1] / 4)
+                assert not light, (how, side, y, light[0] / 4, light[-1] / 4)
+            for x in (4, picture.width // 4, picture.width - 5):
+                light = [y for y in range(2, picture.height - 2)
+                         if min(picture.getpixel((x, y))) > 240]
+                assert not light, (how, side, x, light[0] / 4, light[-1] / 4)
+
+
+def test_creep_keeps_the_whole_page_unless_cutting_is_chosen():
+    """The bar at the inner edge of each page must stay at the fold, whole."""
+    source = _book('creep_whole.pdf', pages=8, bleed=0, trim=False)
+    out = os.path.join(_TMP, 'creep_whole_out.pdf')
+    boxes = PressBoxes((0,) * 4, (0,) * 4, 'actual', (0, 0), None, trim_declared=True)
+    for how, bar, top in (('stretch', 7.84, 0), ('fit', 7.84, 1.5), ('cut', 4, 0)):
+        write_booklet(source, out, PagePreparation((0,) * 4, None, None, boxes),
+                      Binding(thickness=2, creep_fit=how), null_progress())
+        picture = _picture(out, 2, 8)       # the inner sheet, moved in by 2 pt
+        red = [x for x in range(picture.width)
+               if picture.getpixel((x, picture.height // 2)) == (255, 0, 0)]
+        assert abs(len(red) / 8 - bar) < .4, (how, len(red) / 8)
+        x = picture.width // 4
+        first = next(y for y in range(picture.height) if min(picture.getpixel((x, y))) < 240)
+        assert abs(first / 8 - top) < .3, (how, first / 8)
+
+
+def test_creep_scaling_starts_stretched_and_follows_the_tick():
+    _open(FX['normal'])
+    panel = ImposePanel()
+    try:
+        box = panel._creep_fit
+        assert [box.itemData(i) for i in range(box.count())] == [
+            panel._crop_scale.itemData(i) for i in range(panel._crop_scale.count())]
+        assert box.currentData() == 'stretch' and not box.isEnabled()
+        panel._creep.setChecked(True)
+        assert box.isEnabled()
+        box.setCurrentIndex(box.findData('cut'))
+        assert panel._binding().creep_fit == 'cut'
+        panel._reset_values()
+        assert box.currentData() == 'stretch' and not box.isEnabled()
+    finally:
+        panel.close()
+        panel.deleteLater()
 
 
 def test_sheet_and_bleed_start_in_landscape():
@@ -375,6 +417,11 @@ def test_booklet_preview_shows_the_exported_sheet_with_every_setting():
             panel._creep.setChecked(True)
             panel._thickness.setValue(1)
 
+        def shrunk():
+            mirrored()
+            panel._creep_fit.setCurrentIndex(panel._creep_fit.findData('fit'))
+            panel._thickness.setValue(2)
+
         def uneven_paper():
             panel._crop_edges.fields[0].setValue(20)
             panel._crop_edges.fields[2].setValue(8)
@@ -391,7 +438,7 @@ def test_booklet_preview_shows_the_exported_sheet_with_every_setting():
             panel._sections_of.setCurrentIndex(panel._sections_of.findData(1))
 
         with patch.object(_box_settings, 'paint_boxes'):    # guides are not printed
-            for setup in (lambda: None, mirrored, uneven_paper, on_a4, bound_right):
+            for setup in (lambda: None, mirrored, shrunk, uneven_paper, on_a4, bound_right):
                 panel._reset_values()
                 setup()
                 panel._render_preview(500, 400, 1.0)
