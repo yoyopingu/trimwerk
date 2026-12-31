@@ -1241,7 +1241,7 @@ const closeChoice=(title,html,discard,save,label='Speichern')=>{
   if($('#rememberClose').checked)G.close=action;
   answer(run);
  };
- ask({title,html:html+'<label class="c top"><input type="checkbox" id="rememberClose"><span>Nicht mehr fragen<small>Diese Auswahl gilt künftig für alle Dokumente.</small></span></label>',
+ ask({title,html:html+'<label class="c top"><input type="checkbox" id="rememberClose"><span>Nicht mehr fragen</span></label>',
   b:[['Nicht speichern',choose('discard',discard),'left'],['Abbrechen'],[label,choose('save',save),'pri']],remember:true});
 };
 const leave=(i,then)=>{if(i!=S.tab){park();front(i)}commit();if(!S.dirty)return then();closeChoice(`Änderungen an „${S.name}“ speichern?`,'<p>Ohne Speichern gehen sie beim Schließen verloren.</p>',then,()=>{A.save();if(!S.dirty)then()})};

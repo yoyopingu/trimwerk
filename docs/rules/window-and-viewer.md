@@ -62,6 +62,8 @@ Part of the rules in `AGENTS.md`, which apply as well. Paths are from the reposi
   Stop. Each merge writes into a folder of its own, because the one that was
   stopped may still be writing.
 - Closing the window asks once for all changed documents (`can_close_all()`).
+  Single and batch closes share the remembered save or discard answer. Cancel
+  never sets it. An unapplied draft or unsuccessful save still blocks closing.
 - Keep every picked file in batch order, even a missing or unsupported one.
   Mark problem cards and stop merging or opening separately on input errors.
   Select all affected entries and offer undoable list removal. Never delete

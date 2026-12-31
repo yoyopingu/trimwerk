@@ -298,3 +298,37 @@ def test_crops_written_for_pages_changed_meanwhile_are_dropped():
         assert not tab.model.foreign_src and cutting.column.apply.isEnabled()
         assert "inzwischen" in cutting.column.message.toPlainText()
         assert not view._quick_crop_undo.canUndo()
+
+
+def test_remember_close_only_on_a_decision_and_keep_failed_saves_open():
+    from PyQt6.QtCore import QSettings
+    from tools.ask import Question
+    from tools.shell.settings import AppSettings
+
+    settings = AppSettings.get()
+    store = QSettings(os.path.join(_TMP, "close.ini"), QSettings.Format.IniFormat)
+    store.clear()
+
+    def choose(dialog):
+        dialog.remember.click()
+        dialog.buttons[answer].click()
+
+    with patch.object(settings, "_qs", store), _viewer("remember_a.pdf", "remember_b.pdf") as (viewer, tabs):
+        for tab in tabs:
+            tab.model.order.reverse()
+        with patch.object(Question, "exec", choose):
+            answer = ""
+            assert not viewer.can_close(0)
+            assert settings.close_action() == "ask"
+            answer = "discard"
+            assert viewer.can_close(0)
+        assert settings.close_action() == "discard"
+        assert viewer.can_close_all()
+        assert all(tab.model.is_modified() for tab in tabs)
+        settings.set_close_action("ask")
+        with patch.object(Question, "exec", choose), patch.object(viewer, "_save_current"):
+            answer = "save"
+            assert not viewer.can_close_all()
+        assert settings.close_action() == "save"
+        assert viewer.can_close(0)
+        assert not tabs[0].model.is_modified()

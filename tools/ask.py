@@ -8,14 +8,14 @@ import errno
 import logging
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
+from PyQt6.QtWidgets import QCheckBox, QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
 from tools.i18n import tr
 from tools.message_line import Sign, show_details
 
 
 class Question(QDialog):
-    def __init__(self, parent, heading, text, answers, *, bad=False, details=""):
+    def __init__(self, parent, heading, text, answers, *, bad=False, details="", remember=None):
         super().__init__(parent)
         self.setWindowTitle("Trimwerk")
         self.setObjectName("question")
@@ -37,6 +37,9 @@ class Question(QDialog):
             label.setWordWrap(True)
             label.setMinimumWidth(360)
             words.addWidget(label)
+        if remember:
+            self.remember = QCheckBox(tr("Nicht mehr fragen"))
+            words.addWidget(self.remember)
         top.addLayout(words, 1)
         layout.addLayout(top)
 
@@ -72,15 +75,17 @@ class Question(QDialog):
         self.accept()
 
 
-def ask(parent, heading, text, answers, *, bad=False, details=""):
+def ask(parent, heading, text, answers, *, bad=False, details="", remember=None):
     """The key of the answer picked, or "" if the window was closed with Esc.
 
     `answers` is [(key, label), …]. The last one is the filled button that Enter
     presses. Give "" as the key of the one that changes nothing.
     """
-    question = Question(parent, heading, text, answers, bad=bad, details=details)
+    question = Question(parent, heading, text, answers, bad=bad, details=details, remember=remember)
     try:
         question.exec()
+        if question.answer and remember and question.remember.isChecked():
+            remember(question.answer)
         return question.answer
     finally:
         question.deleteLater()

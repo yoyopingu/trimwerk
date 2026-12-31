@@ -326,3 +326,26 @@ def test_restore_defaults_only_changes_current_section_until_save():
         finally:
             dialog.close()
             dialog.deleteLater()
+
+
+def test_general_close_choice_is_staged_until_saved():
+    from tools.shell.settings import AppSettings
+
+    settings = AppSettings.get()
+    store = QSettings(os.path.join(_TMP, "close_choice.ini"), QSettings.Format.IniFormat)
+    store.clear()
+    with patch.object(settings, "_qs", store):
+        settings.set_close_action("discard")
+        dialog = SettingsWindow(section="general")
+        try:
+            assert dialog._close_actions["discard"].isChecked()
+            dialog.reset_btn.click()
+            assert dialog._close_actions["ask"].isChecked()
+            assert settings.close_action() == "discard"
+            dialog._close_actions["save"].click()
+            assert dialog.save_btn.isEnabled()
+            dialog._save()
+            assert settings.close_action() == "save"
+        finally:
+            dialog.close()
+            dialog.deleteLater()

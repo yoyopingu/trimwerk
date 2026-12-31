@@ -590,6 +590,18 @@ class SettingsWindow(QDialog):
         self._reopen_cb = self._tick(tr("Letzte Datei automatisch öffnen"),
                                      self._s.reopen_last())
         layout.addWidget(self._reopen_cb)
+        self._group(layout, tr("Beim Schließen geänderter Dokumente"))
+        self._close_actions = {}
+        for key, label in (("ask", tr("Jedes Mal fragen")), ("save", tr("Immer speichern")),
+                           ("discard", tr("Nie speichern"))):
+            button = QRadioButton(label)
+            self._close_actions[key] = button
+            if key == "discard":
+                layout.addLayout(_with_note(button, tr("Ungespeicherte Änderungen gehen auch beim Beenden verloren.")))
+            else:
+                layout.addWidget(button)
+            button.toggled.connect(self._sync)
+        self._close_actions[self._s.close_action()].setChecked(True)
         self._group(layout, tr("Sprache"))
         self._language = QComboBox()
         # Each in its own language, to be found by who cannot read the other.
@@ -631,6 +643,7 @@ class SettingsWindow(QDialog):
                 tick.setChecked(True)
         elif section == "general":
             self._reopen_cb.setChecked(False)
+            self._close_actions["ask"].setChecked(True)
             self._language.setCurrentIndex(self._language.findData("de"))
         self._sync()
 
@@ -648,6 +661,7 @@ class SettingsWindow(QDialog):
             "dpi": self._dpi_spin.value(),
             "own": {name: (round(w, 2), round(h, 2)) for name, (w, h) in self._own.items()},
             "hidden": {name for name, tick in self._offered.items() if not tick.isChecked()},
+            "close": next(key for key, button in self._close_actions.items() if button.isChecked()),
             "reopen": self._reopen_cb.isChecked(),
             "language": self._language.currentData(),
         }
@@ -680,6 +694,7 @@ class SettingsWindow(QDialog):
         s.set_pdfx_standard(new["standard"])
         s.set_pdfx_condition(new["condition"])
         s.set_pdfx_image_dpi(new["dpi"])
+        s.set_close_action(new["close"])
         s.set_reopen_last(new["reopen"])
         for name in was["own"].keys() - new["own"].keys():
             paper.set_hidden(name, False)       # or a later one of that name is hidden

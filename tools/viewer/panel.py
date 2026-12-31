@@ -1024,6 +1024,15 @@ class PageViewerPanel(QWidget):
         self._insert_tab(tab, title, index)
         return tab
 
+    def _close_choice(self, heading, text, save_label):
+        settings = AppSettings.get()
+        action = settings.close_action()
+        if action != "ask":
+            return action
+        return ask(self, heading, text,
+                   [("discard", tr("Nicht speichern")), ("", tr("Abbrechen")),
+                    ("save", save_label)], remember=settings.set_close_action)
+
     def can_close(self, idx):
         """Offer to save what closing this tab would lose; False keeps it open."""
         tab = self.tabs.widget(idx)
@@ -1037,10 +1046,10 @@ class PageViewerPanel(QWidget):
             self.switch_to_viewer()
         if draft:
             return False
-        answer = ask(
-            self, tr("Änderungen an „{name}“ speichern?").format(name=self._tab_name(tab)),
+        answer = self._close_choice(
+            tr("Änderungen an „{name}“ speichern?").format(name=self._tab_name(tab)),
             tr("Ohne Speichern gehen sie beim Schließen verloren."),
-            [("discard", tr("Nicht speichern")), ("", tr("Abbrechen")), ("save", tr("Speichern"))])
+            tr("Speichern"))
         if answer == "save":
             self._save_current()
             return not tab.model.is_modified()
@@ -1061,11 +1070,10 @@ class PageViewerPanel(QWidget):
         if len(changed) < 2:
             return True
         names = "\n".join("•  " + self._tab_name(tab) for tab in changed)
-        answer = ask(
-            self, tr("{p0} Dokumente sind nicht gespeichert").format(p0=len(changed)),
+        answer = self._close_choice(
+            tr("{p0} Dokumente sind nicht gespeichert").format(p0=len(changed)),
             names + "\n\n" + tr("Ohne Speichern gehen die Änderungen verloren."),
-            [("discard", tr("Nicht speichern")), ("", tr("Abbrechen")),
-             ("save", tr("Alle speichern"))])
+            tr("Alle speichern"))
         if answer != "save":
             return answer == "discard"
         for tab in changed:

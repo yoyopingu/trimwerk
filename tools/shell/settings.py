@@ -172,6 +172,13 @@ class AppSettings:
         self._qs.setValue("prepress/pdfx_image_dpi", int(val))
 
     # General
+    def close_action(self) -> str:
+        action = self._qs.value("general/close_action", "ask")
+        return action if action in ("save", "discard") else "ask"
+
+    def set_close_action(self, action: str):
+        self._qs.setValue("general/close_action", action)
+
     def reopen_last(self) -> bool:
         return self._qs.value("general/reopen_last", False, type=bool)
 
