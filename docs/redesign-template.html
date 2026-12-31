@@ -192,6 +192,11 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .group:first-child{border:0;margin:0;padding-top:8px}
 .group h3{font-size:13px;font-weight:600;margin-bottom:10px}
 .r{display:grid;grid-template-columns:116px 1fr;align-items:center;gap:10px;margin-bottom:9px}
+#cfg .r:has(>select[data-g]){grid-template-columns:minmax(0,1fr) minmax(0,240px)}
+#cfg .r:has(>select[data-g])>label{white-space:normal;overflow-wrap:anywhere}
+#cfg .r>select[data-g]{width:100%;min-width:0}
+#cfg #g-lang{display:block;width:min(240px,100%);margin-left:auto}
+#cfg .r:has(>select:disabled),#cfg label:has(>input:disabled){opacity:.58}
 .r>label{color:var(--mid);line-height:1.3}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:9px 10px}
 .two label{display:block;color:var(--mid);margin-bottom:3px}
@@ -1272,12 +1277,14 @@ const ICC=[['Standard (generisch)','universell, ohne ICC-Datei'],['ISO Coated v2
 const GLIM={screenDpi:[36,600],ram:[5,80],dpi:[72,2400],nw:[1,5000],nh:[1,5000]};let secLast='look';
 const cfgDirty=()=>JSON.stringify(S.cfg.d)!=S.cfg.was;
 const gnum=(k,u,st)=>`<div class="num"><input id="g-${k}" data-g="${k}" data-n="1" inputmode="numeric" value="${S.cfg.d[k]??S.cfg[k]}"><i>${u}</i><button data-a="cfgs:${k}:${-st}" aria-label="Weniger" tabindex="-1">−</button><button data-a="cfgs:${k}:${st}" aria-label="Mehr" tabindex="-1">+</button></div>`;
-const gchk=(k,t,sub='')=>`<label class="c top"><input type="checkbox" id="g-${k}" data-g="${k}" ${S.cfg.d[k]?'checked':''}><span>${t}${sub?`<small>${sub}</small>`:''}</span></label>`;
+const gchk=(k,t,sub='')=>`<label class="c top"><input type="checkbox" id="g-${k}" data-g="${k}" ${unavailableDisplay(k)} ${S.cfg.d[k]?'checked':''}><span>${t}${sub?`<small>${sub}</small>`:''}</span></label>`;
 const grad=(k,v,t,sub='')=>`<label class="c top"><input type="radio" name="g-${k}" id="g-${k}-${v}" data-g="${k}" value="${v}" ${S.cfg.d[k]==v?'checked':''}><span>${t}${sub?`<small>${sub}</small>`:''}</span></label>`;
 const ramText=p=>{const gb=16*p/100,n=Math.round((gb-Math.min(.25,gb/4))*1024/2.5);return`≈ ${gb.toFixed(1).replace('.',',')} GB von 16 GB, etwa ${n.toLocaleString('de')} Seiten üblicher Größe`};
 /* a small picture of the window says more than the word */
 const mini=(a,b,c,d)=>`<svg viewBox="0 0 160 96"><path fill="${a}" d="M0 0h160v96H0z"/><path fill="${b}" d="M10 5h46v11H10zM0 16h160v80H0z"/><path fill="${c}" d="M46 28h114v68H46z"/><path fill="#fff" d="M82 36h42v60H82z"/><path fill="#ef6b4a" d="M82 36h42v34H82z"/><path fill="#1f4b3a" d="M82 70h42v26H82z"/><rect x="130" y="19" width="24" height="6" rx="2" fill="${d}"/><path stroke="${d}" stroke-width="3" d="M8 36h7M8 48h7M8 60h7"/><path stroke="${c}" stroke-width="3" d="M20 36h18M20 48h14M20 60h18"/></svg>`;
-const displayChoice=(key,title,values)=>row(title,`<select class="f" id="g-${key}" data-g="${key}" aria-label="${title}" style="width:220px">${values.map(v=>`<option ${S.cfg.d[key]===v?'selected':''}>${v}</option>`).join('')}</select>`);
+const unavailableDisplay=k=>['fonts','initialLayout','overprint','blend','smoothZoom','accelerate'].includes(k)
+ ? 'disabled title="Diese Funktion wird von der aktuellen Vorschau nicht unterstützt."':'';
+const displayChoice=(key,title,values)=>row(title,`<select class="f" id="g-${key}" data-g="${key}" aria-label="${title}" ${unavailableDisplay(key)}>${values.map(v=>`<option ${S.cfg.d[key]===v?'selected':''}>${v}</option>`).join('')}</select>`);
 const CFG={
  display:d=>grp('Linien und Bilder',
   gchk('weights','Linienstärken anzeigen','Ausgeschaltet erscheinen alle PDF-Linien einen Bildschirmpixel breit.')+
@@ -1301,7 +1308,7 @@ const CFG={
  perf:d=>grp('Blättern',gchk('pre','Seiten im Hintergrund vorbereiten','Die nächsten Seiten sind dann schon fertig, wenn weitergeblättert wird.'))+grp('Seitenspeicher',row('Höchstens',`<div style="width:150px">${gnum('ram','% RAM',5)}</div>`)+`<p class="hint" id="ramh">${ramText(d.ram)}</p><p class="hint">Mehr Speicher hält mehr Seiten bereit. Bei großen Dokumenten muss Trimwerk sie dann seltener neu zeichnen.</p>`),
  pre:d=>{const c=ICC[d.cond];return grp('PDF/X-Standard',grad('std','x4','PDF/X-4','Für moderne Druckmaschinen. Transparenz bleibt erhalten.')+grad('std','x3','PDF/X-3','Für ältere Systeme. Seiten mit Transparenz werden zu Bildern.'))+grp('Druckbedingung',`<select class="f" id="g-cond" data-g="cond" aria-label="Druckbedingung">${ICC.map((x,i)=>`<option value="${i}" ${i==d.cond?'selected':''}>${x[0]}, ${x[1]}</option>`).join('')}</select><div class="prof"><span class="${!c[2]||c[3]?'ok':'warn'}">${ic(!c[2]||c[3]?'tick':'warn')}</span><p>${!c[2]?'Kein ICC-Profil nötig.':c[3]?`Profil installiert: ${c[2]}`:'Profil fehlt. Bis es installiert ist, exportiert Trimwerk mit generischem CMYK und vermerkt das im Bericht.'}</p><button class="btn" data-a="icc" ${c[2]?'':'disabled'}>Profil installieren …</button></div>`)+grp('Bildauflösung',row('Höchstens',`<div style="width:150px">${gnum('dpi','dpi',50)}</div>`)+'<p class="hint">Bilder darüber werden beim Export verkleinert, kleinere bleiben, wie sie sind. PDF/X-3 wandelt Seiten mit Transparenz in dieser Auflösung um. Höher heißt größere Dateien und längeres Warten.</p>')},
  paper:d=>`<p class="lead0">Angehakte Formate stehen in allen Werkzeugen und beim Drucken zur Auswahl.</p>`+[['Eigene Formate',d.own.map(p=>[p.n,p.w,p.h,1])],...STOCK].map(([t,l],i)=>grp(t,(l.length?`<div class="stock">${l.map(([n,w,h,own])=>`<div><label class="c"><input type="checkbox" data-off="${n}" ${d.off.includes(n)?'':'checked'}><b>${n}</b><small>${w} × ${h} mm</small></label>${own?btn('cfgdel:'+l.findIndex(x=>x[0]==n),'bin',`${n} löschen`):''}</div>`).join('')}</div>`:'<p class="hint">Noch keine.</p>')+(i?'':`<div class="addp"><input class="f" id="g-nn" placeholder="Name" aria-label="Name des neuen Formats" value="${S.cfg.nn}">${gnum('nw','mm',10)}<span>×</span>${gnum('nh','mm',10)}<button class="btn" data-a="cfgadd" ${S.cfg.nn.trim()?'':'disabled'}>Hinzufügen</button></div><p class="hint err" id="adde" role="alert"></p>`))).join(''),
- gen:()=>grp('Programmstart',gchk('reopen','Letzte Datei automatisch öffnen'))+grp('Sprache',`<select class="f" id="g-lang" data-g="lang" aria-label="Sprache" style="width:240px">${['Deutsch','English'].map(x=>`<option ${x==S.cfg.d.lang?'selected':''}>${x}</option>`).join('')}</select><p class="hint">Eine neue Sprache gilt ab dem nächsten Start von Trimwerk.</p>`)};
+ gen:()=>grp('Programmstart',gchk('reopen','Letzte Datei automatisch öffnen'))+grp('Sprache',`<select class="f" id="g-lang" data-g="lang" aria-label="Sprache">${['Deutsch','English'].map(x=>`<option ${x==S.cfg.d.lang?'selected':''}>${x}</option>`).join('')}</select><p class="hint">Eine neue Sprache gilt ab dem nächsten Start von Trimwerk.</p>`)};
 function cfg(){const el=$('#set');el.hidden=!S.cfg||S.over;if(el.hidden){el.innerHTML='';return}
  el.innerHTML=`<div id="cfg" role="dialog" aria-modal="true" aria-label="Einstellungen"><div class="dt">Einstellungen${btn('cfgx','x','Schließen (Esc)')}</div><nav>${SEC.map(([k,i,t])=>`<button data-a="cfg:${k}">${ic(i)}${t}</button>`).join('')}</nav><div class="cb scroll"></div><div class="df"><p id="cfgn"></p><button class="btn" data-a="cfgx">Abbrechen</button><button class="btn pri" data-a="cfgok">Speichern</button></div></div>`;cfgBody()}
 /* only the section is drawn anew: the buttons below stay the same ones */

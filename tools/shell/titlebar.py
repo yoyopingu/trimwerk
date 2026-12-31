@@ -123,7 +123,8 @@ class TitleBar(QWidget):
 
         # Einstellungen
         menu_settings = mb.addMenu(tr("Einstellungen"))
-        for section, label in (("look", tr("Darstellung…")), ("performance", tr("Leistung…")),
+        for section, label in (("look", tr("Darstellung…")),
+                               ("display", tr("Seitenanzeige…")), ("performance", tr("Leistung…")),
                                ("prepress", tr("Druckvorstufe…")), ("paper", tr("Papierformate…")),
                                ("general", tr("Allgemein…")), (None, ""),
                                ("general", tr("Sprache…"))):

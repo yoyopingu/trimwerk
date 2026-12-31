@@ -264,3 +264,34 @@ def test_settings_and_profiles_from_the_old_name_are_taken_over_once():
         system.adopt_old_profiles()
         system.adopt_old_profiles()
         assert os.listdir(os.path.join(system.data_dir(), "icc")) == ["press.icc"]
+
+
+def test_page_display_dropdowns_leave_room_for_labels_and_save_together():
+    from PyQt6.QtWidgets import QLabel
+    from tools.shell.settings import AppSettings
+
+    store = QSettings(os.path.join(_TMP, 'page-display.ini'), QSettings.Format.IniFormat)
+    store.clear()
+    with patch.object(AppSettings.get(), '_qs', store):
+        for language in ('de', 'en'):
+            with patch.object(i18n, '_CURRENT_LANG', language):
+                dialog = SettingsWindow(section="display")
+                try:
+                    dialog.show()
+                    _app.processEvents()
+                    body = dialog._pages.currentWidget().widget()
+                    labels = [label for label in body.findChildren(QLabel)
+                              if isinstance(label.buddy(), QComboBox)]
+                    assert len(labels) >= 5
+                    assert len({label.buddy().x() for label in labels}) == 1
+                    for label in labels:
+                        assert label.geometry().right() < label.buddy().x()
+                        assert label.heightForWidth(label.width()) <= label.height()
+                    dialog._display["detail"].click()
+                    assert AppSettings.get().display_options()["detail"] == (language == "en")
+                    assert dialog.save_btn.isEnabled()
+                    dialog._save()
+                    assert AppSettings.get().display_options()["detail"] == (language == "de")
+                finally:
+                    dialog.close()
+                    dialog.deleteLater()

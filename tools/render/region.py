@@ -56,6 +56,7 @@ _revision = _cached_revision
 # all, it is just a blit at a different offset.
 REGION_MARGIN_PX = 192
 
+_page_labels = {}
 _page_sizes: "dict" = {}
 _PAGE_SIZES_MAX = 512
 # The render worker writes these caches while the GUI reads placeholder sizes.
@@ -93,8 +94,21 @@ def page_size_pt(path, page_index):
     if size is None:
         with page_document(path) as doc:
             size = doc.get_page_size(page_index)
+            # Labels live in the document catalogue. Read them alongside
+            # geometry so the GUI never waits on the PDFium lock.
+            try:
+                label = doc.get_page_label(page_index)
+            except Exception:
+                label = ""
+        _remember(_page_labels, key, label, _PAGE_SIZES_MAX)
         _remember(_page_sizes, key, size, _PAGE_SIZES_MAX)
     return size
+
+
+def cached_page_label(path, page_index):
+    key = (_revision(path), page_index)
+    with _metadata_lock:
+        return _page_labels.get(key, "")
 
 
 def cached_page_size_pt(path, page_index):
@@ -165,7 +179,7 @@ def snap_scale(page_w_pt, page_h_pt, scale):
 
 
 def render_region(path, page_index, scale, px0, py0, w, h, rotation=0,
-                  should_cancel=None):
+                  should_cancel=None, display=None):
     """Render the displayed-space rectangle (px0, py0, w, h) at `scale`.
 
     Coordinates are pixels in the displayed page, whose full size is
@@ -177,7 +191,7 @@ def render_region(path, page_index, scale, px0, py0, w, h, rotation=0,
     page_px_w, page_px_h = page_px_size(page_w_pt, page_h_pt, scale, rotation)
     return render_window(path, page_index, page_px_w, page_px_h,
                          (int(px0), int(py0), max(1, int(w)), max(1, int(h))),
-                         rotation=rotation, should_cancel=should_cancel)
+                         rotation=rotation, should_cancel=should_cancel, display=display)
 
 
 # Character boxes at scale 1, per (path, page). They scale linearly, so the

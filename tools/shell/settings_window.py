@@ -29,9 +29,10 @@ from tools.panels._prepress import standard_of
 from tools.render.queue import apply_performance_settings
 from tools.scrollbar import use_slim_scrollbars
 from tools.shell.settings import (
-    AppSettings, _full_page_cache_bytes, _ram_percent_to_gb, _thumb_cache_bytes,
+    AppSettings, DISPLAY_CHOICES, _full_page_cache_bytes, _ram_percent_to_gb, _thumb_cache_bytes,
 )
 from tools.shell.style import apply_theme_globally
+from tools.system import WINDOWS
 from tools.theme import _TV, tokens
 
 
@@ -113,7 +114,8 @@ def _number(low, high, step, value, unit):
 
 
 class SettingsWindow(QDialog):
-    SECTIONS = (("look", "eye", "Darstellung"), ("performance", "gauge", "Leistung"),
+    SECTIONS = (("look", "eye", "Darstellung"), ("display", "eye", "Seitenanzeige"),
+                ("performance", "gauge", "Leistung"),
                 ("prepress", "press", "Druckvorstufe"), ("paper", "sheets", "Papierformate"),
                 ("general", "gear", "Allgemein"))
 
@@ -144,7 +146,7 @@ class SettingsWindow(QDialog):
         middle.addWidget(self._pages, 1)
         self._nav = {}
         choice = QButtonGroup(self)
-        builders = (self._build_look, self._build_performance, self._build_prepress,
+        builders = (self._build_look, self._build_display, self._build_performance, self._build_prepress,
                     self._build_paper, self._build_general)
         for (key, sign, label), build in zip(self.SECTIONS, builders):
             button = QPushButton(tr(label))
@@ -263,6 +265,87 @@ class SettingsWindow(QDialog):
         tick.setChecked(on)
         tick.toggled.connect(self._sync)
         return tick
+
+    def _build_display(self, layout):
+        values = self._s.display_options()
+        self._display = {}
+        unavailable = tr("Diese Funktion wird von der aktuellen Vorschau nicht unterstützt.")
+
+        def tick(key, label, note="", supported=True):
+            control = self._tick(label, values[key])
+            self._display[key] = control
+            if not supported:
+                control.setEnabled(False)
+                control.setToolTip(unavailable)
+            if note:
+                layout.addLayout(_with_note(control, note))
+            else:
+                layout.addWidget(control)
+
+        def choice(key, label, supported=True):
+            combo = QComboBox()
+            self._display[key] = combo
+            for value in DISPLAY_CHOICES[key]:
+                combo.addItem(tr(value), value)
+            combo.setCurrentIndex(combo.findData(values[key]))
+            combo.currentIndexChanged.connect(self._sync)
+            combo.setFixedWidth(240)
+            if not supported:
+                combo.setEnabled(False)
+                combo.setToolTip(unavailable)
+            row = QHBoxLayout()
+            name = QLabel(label)
+            name.setWordWrap(True)
+            name.setBuddy(combo)
+            row.addWidget(name, 1)
+            row.addWidget(combo)
+            layout.addLayout(row)
+
+        self._group(layout, tr("Linien und Bilder"))
+        tick("weights", tr("Linienstärken anzeigen"),
+             tr("Ausgeschaltet erscheinen alle PDF-Linien einen Bildschirmpixel breit."))
+        tick("thin", tr("Dünne Linien verstärken"),
+             tr("Hält feine Vektorlinien beim Verkleinern sichtbar."))
+        self._display["weights"].toggled.connect(self._display["thin"].setEnabled)
+        self._display["thin"].setEnabled(values["weights"])
+        tick("paths", tr("Vektorgrafiken glätten"))
+        tick("images", tr("Bilder glätten"))
+        tick("detail", tr("Feine Bilddetails betonen"), tr(
+            "Verstärkt beim Verkleinern auch Konturen in Scans und TIFF-Seiten. "
+            "Fotos können dadurch kräftiger wirken."))
+        layout.addWidget(_hint(tr("Diese Einstellungen gelten nur für die Bildschirmansicht.")))
+        self._group(layout, tr("Text"))
+        choice("text", tr("Text glätten"))
+        tick("fonts", tr("Lokale Schriften verwenden"), supported=False)
+        self._group(layout, tr("Beim Öffnen"))
+        choice("layout", tr("Seitenlayout"), supported=False)
+        choice("zoom", tr("Zoom"))
+        self._group(layout, tr("Bildschirmauflösung"))
+        system = QRadioButton(tr("Systemeinstellung verwenden"))
+        custom = QRadioButton(tr("Eigene Auflösung"))
+        self._display["custom"] = custom
+        system.setChecked(not values["custom"])
+        custom.setChecked(values["custom"])
+        custom.toggled.connect(self._sync)
+        layout.addWidget(system)
+        layout.addWidget(custom)
+        dpi = _number(36, 600, 1, values["dpi"], "dpi")
+        self._display["dpi"] = dpi
+        dpi.valueChanged.connect(self._sync)
+        dpi.setEnabled(custom.isChecked())
+        custom.toggled.connect(dpi.setEnabled)
+        layout.addWidget(dpi)
+        self._group(layout, tr("Seiteninhalt"))
+        tick("large", tr("Große Bilder anzeigen"))
+        tick("grid", tr("Transparenzraster anzeigen"))
+        tick("logical", tr("Logische Seitenzahlen verwenden"))
+        tick("size", tr("Seitengröße immer anzeigen"))
+        choice("overprint", tr("Überdruckenvorschau"), supported=False)
+        choice("blend", tr("Transparenzfarbraum"), supported=False)
+        if WINDOWS:
+            self._group(layout, tr("Windows"))
+            tick("smooth", tr("Zoomübergänge glätten"), supported=False)
+            tick("accelerate", tr("2D-Grafikbeschleunigung verwenden"), supported=False)
 
     def _build_performance(self, layout):
         self._group(layout, tr("Blättern"))
@@ -512,7 +595,7 @@ class SettingsWindow(QDialog):
         self._language.setCurrentIndex(self._language.findData(saved_language()))
         self._language.currentIndexChanged.connect(self._sync)
         self._language.setFixedWidth(240)
-        layout.addWidget(self._language)
+        layout.addWidget(self._language, 0, Qt.AlignmentFlag.AlignRight)
         layout.addWidget(_hint(tr("Eine neue Sprache gilt ab dem nächsten Start von Trimwerk.")))
 
     # ── what is chosen, and writing it ───────────────────────────────────────
@@ -520,6 +603,9 @@ class SettingsWindow(QDialog):
     def _values(self):
         return {
             "theme": next(key for key, b in self._themes.items() if b.isChecked()),
+            "display": {key: control.currentData() if isinstance(control, QComboBox)
+                        else control.value() if isinstance(control, QSpinBox)
+                        else control.isChecked() for key, control in self._display.items()},
             "boxes": self._page_boxes.isChecked(),
             "prerender": self._prerender_cb.isChecked(),
             "ram": self._ram_spin.value(),
@@ -549,6 +635,9 @@ class SettingsWindow(QDialog):
             return
         if new["boxes"] != was["boxes"]:
             AppState.get().set_show_page_boxes(new["boxes"])
+        if new["display"] != was["display"]:
+            s.set_display_options(new["display"])
+            AppState.get().display_changed.emit(s.display_options())
         s.set_prerender(new["prerender"])
         s.set_ram_percent(new["ram"])
         apply_performance_settings(prerender=new["prerender"],

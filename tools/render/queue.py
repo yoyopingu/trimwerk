@@ -27,7 +27,7 @@ from tools.render.caches import _FullPageCache, _ThumbnailCache, _same_scale
 from tools.render.document_cache import _stat_key, close_all
 from tools.render.images import (MAX_RENDER_PX, _error_placeholder,
                                  _good_enough, _render_image)
-from tools.render.raster import render_window
+from tools.render.raster import render_window, screen_options
 from tools.render.region import (page_chars, page_px_size, page_size_pt,
                                  render_region, target_scale)
 
@@ -305,6 +305,7 @@ class _RegionRenderTask:
         self._path   = path
         self._orig   = orig
         self._rot    = rot
+        self._display = screen_options()
         self._scale  = scale
         self._rect   = rect          # (px0, py0, w, h) in displayed page pixels
         self._sig    = signals
@@ -322,7 +323,7 @@ class _RegionRenderTask:
             # rather than after the whole thing has been drawn.
             img = render_region(self._path, self._orig, self._scale,
                                 px0, py0, w, h, self._rot,
-                                should_cancel=lambda: not self._active)
+                                display=self._display, should_cancel=lambda: not self._active)
             if img is None and self._active:
                 # As in _PageRenderTask: cancelled is routine, failed is not.
                 # A window that fails is one nobody will ask for again.
@@ -330,7 +331,7 @@ class _RegionRenderTask:
                                 self._path, self._orig)
                 img = render_region(self._path, self._orig, self._scale,
                                     px0, py0, w, h, self._rot,
-                                    should_cancel=lambda: not self._active)
+                                    display=self._display, should_cancel=lambda: not self._active)
                 if img is None:
                     logging.error("region render failed twice for %s page %s",
                                   self._path, self._orig)
@@ -431,6 +432,7 @@ class _PageRenderTask:
         # here would repeat a smooth scale of a multi-megapixel image on the
         # render thread — and delay the render the caller is waiting for by
         # exactly as long as that takes.
+        self._display = screen_options()
         self._stand_in_shown = stand_in_shown
 
     def cancel(self): self._active = False
@@ -496,7 +498,7 @@ class _PageRenderTask:
 
             img = render_window(self._path, self._orig, px_w, px_h,
                                 rotation=self._rot,
-                                should_cancel=lambda: not self._active)
+                                display=self._display, should_cancel=lambda: not self._active)
             if img is None and self._active:
                 # Failed rather than cancelled: nothing else will ask for this
                 # page. Try once at half the size, which is what a bitmap that
@@ -508,7 +510,7 @@ class _PageRenderTask:
                 px_w, px_h = page_px_size(raw_w_pt, raw_h_pt, scale, self._rot)
                 img = render_window(self._path, self._orig, px_w, px_h,
                                     rotation=self._rot,
-                                    should_cancel=lambda: not self._active)
+                                    display=self._display, should_cancel=lambda: not self._active)
                 if img is None and self._active:
                     logging.error("render failed twice for %s page %s",
                                   self._path, self._orig)
@@ -529,7 +531,7 @@ class _PageRenderTask:
 
             # Reusing a bitmap also reuses its character boxes. Do not retain
             # incomplete boxes after a transient text extraction failure.
-            if chars_complete:
+            if chars_complete and self._display is screen_options():
                 _FullPageCache.put(self._path, self._orig, self._rot,
                                    self._aw, self._ah,
                                    (img, page_w_pt, page_h_pt, scale, raw_chars),

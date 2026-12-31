@@ -1436,3 +1436,48 @@ def test_every_render_path_opens_documents_the_same_way():
         f"{exempt} places now opt out of form support; each one renders a "
         "filled form as empty and needs to be worth it")
     return f"every render path goes through open_document() ({exempt} marked exception)"
+
+
+def test_screen_line_weights_are_restored_before_the_next_render():
+    from tools.render.raster import render_window
+
+    path = os.path.join(_TMP, 'preview-strokes.pdf')
+    pdf = canvas.Canvas(path, pagesize=(100, 100))
+    pdf.setLineWidth(.1)
+    pdf.line(0, 20, 90, 20)
+    pdf.setLineWidth(6)
+    pdf.line(0, 60, 90, 60)
+    pdf.save()
+
+    def pixels(**options):
+        image = render_window(path, 0, 100, 100, display=options)
+        return [image.pixelColor(20, y).red() for y in range(100)]
+
+    original = pixels()
+    assert sum(pixels(thin=True)[78:82]) < sum(original[78:82])
+    assert sum(pixels(weights=False)[36:44]) > sum(original[36:44])
+    assert pixels() == original
+    assert pixels(printing=True) == original
+
+
+def test_screen_detail_for_scans_does_not_change_raw_output():
+    from PIL import Image, ImageDraw
+    from reportlab.lib.utils import ImageReader
+    from tools.render.raster import render_window, render_window_raw
+
+    path = os.path.join(_TMP, "display-hatching.pdf")
+    scan = Image.new("RGB", (1100, 1100), "white")
+    pen = ImageDraw.Draw(scan)
+    for x in range(10, 1100, 50):
+        pen.line((x, 0, x, 1100), fill=(175, 175, 175), width=4)
+    pdf = canvas.Canvas(path, pagesize=(100, 100))
+    pdf.drawImage(ImageReader(scan), 0, 0, 100, 100)
+    pdf.save()
+    original = render_window_raw(path, 0, 100, 100)
+    plain = render_window(path, 0, 100, 100)
+    detailed = render_window(path, 0, 100, 100, display={"detail": True})
+    hidden = render_window(path, 0, 100, 100, display={"large": False})
+    assert sum(detailed.pixelColor(x, 50).red() for x in range(100)) < sum(
+        plain.pixelColor(x, 50).red() for x in range(100))
+    assert all(hidden.pixelColor(x, 50).red() == 255 for x in range(100))
+    assert render_window_raw(path, 0, 100, 100) == original

@@ -35,6 +35,7 @@ so there is no coordinate mapping here to get wrong — see :func:`page_px_size`
 in ``tools.render.region`` for how a scale becomes that size.
 """
 
+from contextlib import contextmanager
 import ctypes
 import logging
 
@@ -91,13 +92,102 @@ def _raw_from_bitmap(bitmap):
     return (bytes(bitmap.buffer), bitmap.width, bitmap.height, bitmap.stride)
 
 
+# Replaced as a whole on the GUI thread. Tasks snapshot the options so an
+# in-flight render cannot mix two settings or populate the new screen cache.
+_screen = {}
+
+
+def set_screen_options(options):
+    global _screen
+    _screen = options.copy()
+
+
+def screen_options():
+    return _screen
+
+
+@contextmanager
+def _screen_objects(page, options, width, cancel):
+    """Temporarily adjust strokes under open_page's lock. Restore even on
+    cancellation: the same open page can next be used for printing."""
+    import pypdfium2.raw as pdfium_c
+
+    weights = options.get("weights", True)
+    enhance = weights and options.get("thin", False)
+    hide = not options.get("large", True)
+    changes = []
+    try:
+        if hide or enhance or not weights:
+            # PDFium already gives thin strokes approximately one pixel.
+            # At a pixel boundary that coverage splits over two pale rows.
+            minimum = 1.5 if enhance else 1.0
+            scale = width / max(1, page.get_width())
+            for index in range(pdfium_c.FPDFPage_CountObjects(page)):
+                if index % 256 == 0 and cancel and cancel():
+                    yield False
+                    return
+                obj = pdfium_c.FPDFPage_GetObject(page, index)
+                kind = pdfium_c.FPDFPageObj_GetType(obj)
+                if hide and kind == pdfium_c.FPDF_PAGEOBJ_IMAGE:
+                    w, h = ctypes.c_uint(), ctypes.c_uint()
+                    active = ctypes.c_int()
+                    if (pdfium_c.FPDFImageObj_GetImagePixelSize(obj, w, h)
+                            and w.value * h.value >= 1000000
+                            and pdfium_c.FPDFPageObj_GetIsActive(obj, active) and active.value
+                            and pdfium_c.FPDFPageObj_SetIsActive(obj, False)):
+                        changes.append((pdfium_c.FPDFPageObj_SetIsActive, obj, True))
+                elif kind == pdfium_c.FPDF_PAGEOBJ_PATH and (enhance or not weights):
+                    stroke, fill = ctypes.c_int(), ctypes.c_int()
+                    if not pdfium_c.FPDFPath_GetDrawMode(obj, fill, stroke) or not stroke.value:
+                        continue
+                    size, matrix = ctypes.c_float(), pdfium_c.FS_MATRIX()
+                    if not (pdfium_c.FPDFPageObj_GetStrokeWidth(obj, size)
+                            and pdfium_c.FPDFPageObj_GetMatrix(obj, matrix)):
+                        continue
+                    factor = scale * abs(matrix.a * matrix.d - matrix.b * matrix.c) ** .5
+                    if factor and (not weights or size.value * factor < minimum):
+                        if pdfium_c.FPDFPageObj_SetStrokeWidth(obj, minimum / factor):
+                            changes.append((pdfium_c.FPDFPageObj_SetStrokeWidth, obj, size.value))
+        yield True
+    finally:
+        for restore, obj, previous in reversed(changes):
+            restore(obj, previous)
+
+
+def _screen_image(bitmap, options, x, y):
+    from PIL import Image, ImageChops, ImageFilter
+    from PyQt6.QtGui import QImage
+
+    if not options.get("grid") and not options.get("detail"):
+        return _image_from_bitmap(bitmap)
+    image = bitmap.to_pil()
+    if options.get("grid"):
+        tile = Image.new("RGB", (16, 16), "white")
+        tile.paste((220, 220, 220), (0, 0, 8, 8))
+        tile.paste((220, 220, 220), (8, 8, 16, 16))
+        # Keep the checkerboard anchored to the sheet when panning.
+        backing = Image.new("RGB", image.size)
+        for top in range(-(y % 16), image.height, 16):
+            for left in range(-(x % 16), image.width, 16):
+                backing.paste(tile, (left, top))
+        backing.paste(image, mask=image.getchannel("A"))
+        image = backing
+    if options.get("detail"):
+        # Darken just the fine edges. A symmetric sharpening halo would
+        # brighten the paper beside a pale stroke and lose the stroke again.
+        image = image.convert("RGB")
+        image = ImageChops.darker(image, image.filter(ImageFilter.UnsharpMask(1, 150, 2)))
+    return QImage(image.tobytes(), image.width, image.height, image.width * 3,
+                  QImage.Format.Format_RGB888).copy()
+
+
 def render_window(path, page_index, page_px_w, page_px_h, box=None,
                   rotation=0, should_cancel=None, slice_ms=SLICE_MS,
-                  printing=False):
+                  printing=False, display=None):
     """Rasterise part of a page into a QImage. See _render_window."""
     return _render_window(path, page_index, page_px_w, page_px_h, box,
                           rotation, should_cancel, slice_ms, _image_from_bitmap,
-                          printing)
+                          printing, None if printing else display)
 
 
 def render_window_raw(path, page_index, page_px_w, page_px_h, box=None,
@@ -114,7 +204,7 @@ def render_window_raw(path, page_index, page_px_w, page_px_h, box=None,
 
 
 def _render_window(path, page_index, page_px_w, page_px_h, box,
-                   rotation, should_cancel, slice_ms, finish, printing=False):
+                   rotation, should_cancel, slice_ms, finish, printing=False, display=None):
     """Rasterise part of a page.
 
     `page_px_w`/`page_px_h` are the size of the whole page in displayed pixels
@@ -161,18 +251,30 @@ def _render_window(path, page_index, page_px_w, page_px_h, box,
     # and "Hidden but printable" does the reverse — Acrobat's four
     # Form Field visibility states.
     flags = pdfium_c.FPDF_ANNOT
+    options = display or {}
+    if not options.get("paths", True):
+        flags |= pdfium_c.FPDF_RENDER_NO_SMOOTHPATH
+    if not options.get("images", True):
+        flags |= pdfium_c.FPDF_RENDER_NO_SMOOTHIMAGE
+    if options.get("text") == "Aus":
+        flags |= pdfium_c.FPDF_RENDER_NO_SMOOTHTEXT
+    elif options.get("text") == "LCD-Monitor":
+        flags |= pdfium_c.FPDF_LCD_TEXT
     if printing:
         flags |= pdfium_c.FPDF_PRINTING
     rotate = _quarter_turns(rotation)
 
     try:
-        with open_page(path, page_index) as page:
+        with open_page(path, page_index) as page, _screen_objects(
+                page, options, page_px_h if rotate % 2 else page_px_w, should_cancel) as ready:
+            if not ready:
+                return None
             bitmap = pdfium.PdfBitmap.new_native(
                 w, h, pdfium_c.FPDFBitmap_BGRA, rev_byteorder=False)
             try:
                 # White under the page: a PDF paints no background of its own,
                 # and an uninitialised bitmap shows through wherever it doesn't.
-                bitmap.fill_rect((255, 255, 255, 255), 0, 0, w, h)
+                bitmap.fill_rect((255, 255, 255, 0 if options.get("grid") else 255), 0, 0, w, h)
 
                 budget = max(1, int(slice_ms)) / 1000.0
                 deadline[0] = time.monotonic() + budget
@@ -212,7 +314,7 @@ def _render_window(path, page_index, page_px_w, page_px_h, box,
                 # caller has since lost interest: it costs one copy, and the
                 # caller may still want to cache it. Only an abandoned one
                 # comes back None.
-                return finish(bitmap)
+                return _screen_image(bitmap, options, x, y) if options else finish(bitmap)
             finally:
                 try:
                     bitmap.close()

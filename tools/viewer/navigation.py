@@ -44,6 +44,7 @@ class PageNumberEdit(QLineEdit):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._page = 0
+        self._label = ""
         self._select_timer = QTimer(self)
         self._select_timer.setSingleShot(True)
         self._select_timer.timeout.connect(self.selectAll)
@@ -53,21 +54,23 @@ class PageNumberEdit(QLineEdit):
         self.setToolTip(tr("Seitenzahl eingeben und mit Enter bestätigen"))
         self.setFixedHeight(28)
 
-    def set_page(self, page):
+    def set_page(self, page, label=""):
+        self._label = label
         self._page = page
         # Background renders must not overwrite a number being typed.
         if not self.hasFocus():
-            self.setText(str(page) if page else "")
+            self.setText(label or (str(page) if page else ""))
 
     def focusInEvent(self, event):
         super().focusInEvent(event)
         # Qt places the caret after FocusIn. Select after that click has
         # finished, while subsequent clicks can still position the caret.
+        self.setText(str(self._page))
         self._select_timer.start(0)
 
     def focusOutEvent(self, event):
         self._select_timer.stop()
-        self.setText(str(self._page))
+        self.setText(self._label or str(self._page))
         super().focusOutEvent(event)
 
     def keyPressEvent(self, event):
@@ -75,7 +78,6 @@ class PageNumberEdit(QLineEdit):
             page = int(self.text()) if self.text() else self._page
             self.page_requested.emit(page)
             self.clearFocus()
-            self.setText(str(self._page))
             event.accept()
         elif event.key() == Qt.Key.Key_Escape:
             self.setText(str(self._page))
@@ -177,9 +179,9 @@ class DocumentNavigation(_Column):
             button.setToolTip(f"{button.toolTip()}  ({key_text(keys)})")
         self.set_document(0, 0)
 
-    def set_document(self, page, total):
+    def set_document(self, page, total, label=""):
         Bookmarks.get().poke()
-        self.page.set_page(page)
+        self.page.set_page(page, label)
         self.total.setText(tr("von {p0}").format(p0=total))
         self.previous.setEnabled(page > 1)
         self.next.setEnabled(0 < page < total)
@@ -191,6 +193,8 @@ class DocumentNavigation(_Column):
         # Large manuals still need a readable page count; a fixed two-digit
         # field clips both the current page and the total once they reach 1000.
         width = max(34, self.page.fontMetrics().horizontalAdvance(str(total)) + 14)
+        if label:
+            width = max(width, min(140, self.page.fontMetrics().horizontalAdvance(label) + 14))
         self.page.setFixedWidth(width)
         self.setFixedWidth(max(self.WIDTH, width + 10, self.total.sizeHint().width() + 10))
 

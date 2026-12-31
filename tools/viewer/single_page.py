@@ -30,12 +30,14 @@ from tools.jobs import submit
 from tools.pagebox import read_display_boxes
 from tools.page_numbering import number_label
 from tools.pdf_access import submit_with_unlocked_sources
+from tools.render.raster import set_screen_options, screen_options
+from tools.shell.settings import AppSettings
 from tools.render.caches import _FullPageCache, _ThumbnailCache, _revision
 from tools.render.images import MAX_RENDER_PX, _good_enough
 from tools.render.queue import _PageSignals, _RegionSignals, _at_scale, prerender_enabled, _render_queue, _target_scale
 from tools.leased_render import (LeasedPageTask as _PageRenderTask,
                                  LeasedRegionTask as _RegionRenderTask)
-from tools.render.region import cached_page_size_pt, covers, page_px_size, region_for_viewport, snap_scale
+from tools.render.region import cached_page_label, cached_page_size_pt, covers, page_px_size, region_for_viewport, snap_scale
 from tools.system import memory_kb
 from tools.viewer.canvas import PdfPageCanvas
 from tools.viewer.bookmarks import BookmarkColumn
@@ -108,6 +110,12 @@ class SinglePageView(GuideHost, QWidget):
         self.pdf_path   = None
         self.model      = None
         self._current   = 0
+        self._display = AppSettings.get().display_options()
+        self._opening_zoom = None
+        self._fit_content = False
+        if screen_options() != self._display:
+            set_screen_options(self._display)
+            _FullPageCache.invalidate()
         self._manager_active = False
         self._zoom      = 1.0   # 1.0 = Fit-to-window
         self._physical_size_mode = False
@@ -174,6 +182,8 @@ class SinglePageView(GuideHost, QWidget):
         self._swap_key = None           # the page _last_pm may stand in for, see keep_picture
         self._region_stale = False
         self._setup()
+        self._size_lbl.setVisible(self._display["size"])
+        AppState.get().display_changed.connect(self._display_changed)
         AppState.get().page_boxes_changed.connect(self._set_page_boxes_visible)
         _register_themed(self)
 
@@ -451,7 +461,63 @@ class SinglePageView(GuideHost, QWidget):
         self._scroll_y = 0.0
         self._render()
 
+    def _display_changed(self, options):
+        self._display = options
+        self._size_lbl.setVisible(options["size"])
+        if screen_options() != options:
+            set_screen_options(options)
+            _FullPageCache.invalidate()
+        self._render_gen += 1
+        self._leave_region_mode()
+        self._last_pm = self._last_pm_key = None
+        self._prerender_aim = None
+        self._render()
+
+    def _apply_opening_zoom(self):
+        avail_w, avail_h = self._view.width(), self._view.height()
+        if min(avail_w, avail_h) <= 16:
+            return
+        if self._opening_zoom and self._page_w_pt > 0 and self._page_h_pt > 0:
+            initial, self._opening_zoom = self._opening_zoom, None
+            fit = min((avail_w - 16) / self._page_w_pt, (avail_h - 16) / self._page_h_pt)
+            if initial.endswith("%"):
+                self._zoom = (self._physical_dpi() or 96) / 72 * int(initial[:-1]) / 100 / fit
+            elif initial == "Seitenbreite" or (initial == "Automatisch" and self._page_h_pt > self._page_w_pt):
+                self._zoom = (avail_w - 16) / self._page_w_pt / fit
+            elif initial == "Sichtbarer Bereich":
+                self._fit_content = True
+                self._zoom = 1.0
+            elif initial == "Ganze Seite":
+                self._zoom = 1.0
+
+    def _fit_visible_content(self, image):
+        """Measure the first fitted screen image, avoiding a second PDF scan."""
+        from PIL import Image, ImageChops
+        from PyQt6.QtGui import QImage
+
+        if image.isNull():
+            return False
+        small = image.scaledToWidth(min(1024, image.width()), Qt.TransformationMode.SmoothTransformation)
+        rgb = small.convertToFormat(QImage.Format.Format_RGB888)
+        page = Image.frombytes("RGB", (rgb.width(), rgb.height()),
+                               rgb.constBits().asstring(rgb.sizeInBytes()), "raw", "RGB", rgb.bytesPerLine())
+        bounds = ImageChops.invert(page).getbbox()
+        if not bounds:
+            return False
+        left, top, right, bottom = bounds
+        w, h = self._view.width(), self._view.height()
+        zoom = clamp_zoom(min((w - 16) * rgb.width() / (right - left) / image.width(),
+                              (h - 16) * rgb.height() / (bottom - top) / image.height()))
+        if zoom <= 1.01:
+            return False
+        self._zoom = zoom
+        self._scroll_x = max(0., image.width() * zoom * (left + right) / (2 * rgb.width()) - w / 2)
+        self._scroll_y = max(0., image.height() * zoom * (top + bottom) / (2 * rgb.height()) - h / 2)
+        return True
+
     def _physical_dpi(self):
+        if self._display["custom"]:
+            return self._display["dpi"]
         return physical_dpi(self)
 
     def _sync_physical_size(self):
@@ -1049,6 +1115,10 @@ class SinglePageView(GuideHost, QWidget):
             t.cancel()
         self._prerender_tasks.clear()
 
+        # A tab can be loaded again after a save. Only apply the opening
+        # preference to the first document shown in a new view.
+        if self.pdf_path is None:
+            self._opening_zoom = self._display["zoom"]
         self.pdf_path  = pdf_path
         self.cutting.clear()
         self.model     = model
@@ -1210,7 +1280,7 @@ class SinglePageView(GuideHost, QWidget):
             return
 
         # Update page counter immediately
-        self._navigation.set_document(self._current + 1, n)
+        self._show_page_label(n)
         self.page_changed.emit(self._current + 1)
 
         # The page's dimensions have to be right *before* anything is computed
@@ -1218,6 +1288,7 @@ class SinglePageView(GuideHost, QWidget):
         # that had just been rotated — or not yet rendered at all — was measured
         # as it used to be, and at deep zoom that misplaces the whole window.
         self._ensure_page_dims(src_path, orig, rot)
+        self._apply_opening_zoom()
         self._sync_number_overlay()
         if self._physical_size_mode:
             self._watch_screen()
@@ -1420,11 +1491,28 @@ class SinglePageView(GuideHost, QWidget):
         else:
             self._zoom_lbl.setText(f"{int(self._zoom * 100)}%")
 
+    def _show_page_label(self, total):
+        label = ""
+        if self._display["logical"]:
+            key = self._current_page_key()
+            if key:
+                label = cached_page_label(key[0], key[1])
+                if label == str(key[1] + 1):
+                    label = ""
+        self._navigation.set_document(self._current + 1, total, label)
+
     def _on_page_dimensions(self, gen, page_w_pt, page_h_pt):
         """Size a cold placeholder before the raster work has finished."""
         if gen != self._render_gen or page_w_pt <= 0 or page_h_pt <= 0:
             return
         self._page_w_pt, self._page_h_pt = page_w_pt, page_h_pt
+        if self.model and self._display["logical"]:
+            self._show_page_label(len(self.model.order))
+        if self._opening_zoom:
+            self._apply_opening_zoom()
+            if self._zoom != self._render_zoom:
+                self._render()
+                return
         if self._view._placeholder_page is None:
             return  # keep an available thumbnail or cached stand-in visible
         key = self._current_page_key()
@@ -1449,6 +1537,11 @@ class SinglePageView(GuideHost, QWidget):
         if gen != self._render_gen:
             return   # stale – a newer render is already in flight
 
+        if self._fit_content and not provisional:
+            self._fit_content = False
+            if self._zoom == 1.0 and self._fit_visible_content(image):
+                self._render()
+                return
         pm = QPixmap.fromImage(image)
         if not provisional:
             self._render_task = None

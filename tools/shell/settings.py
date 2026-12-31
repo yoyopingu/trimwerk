@@ -8,6 +8,22 @@ from tools.system import memory_kb
 
 RECENT_FILES = 10
 
+DISPLAY_CHOICES = {
+    "text": ("Aus", "Bildschirm", "LCD-Monitor"),
+    "layout": ("Automatisch", "Einzelseite", "Fortlaufend", "Zwei Seiten", "Zwei Seiten fortlaufend"),
+    "zoom": ("Automatisch", "Ganze Seite", "Seitenbreite", "Sichtbarer Bereich",
+             "50 %", "75 %", "100 %", "125 %", "150 %", "200 %", "400 %"),
+    "overprint": ("Nie", "Nur PDF/X", "Automatisch", "Immer"),
+    "blend": ("Arbeitsfarbraum RGB", "Arbeitsfarbraum CMYK"),
+}
+DISPLAY_DEFAULTS = {
+    "weights": True, "thin": True, "paths": True, "images": True, "detail": False,
+    "text": "Bildschirm", "fonts": True, "layout": "Einzelseite", "zoom": "Ganze Seite",
+    "custom": False, "dpi": 96, "large": True, "grid": False, "logical": True,
+    "size": True, "overprint": "Nur PDF/X", "blend": "Arbeitsfarbraum RGB",
+    "smooth": True, "accelerate": True,
+}
+
 
 def _total_ram_kb() -> int:
     """Total physical RAM in KB, or 4 GB when the system does not say."""
@@ -88,6 +104,18 @@ class AppSettings:
 
     def set_theme(self, val: str):
         self._qs.setValue("appearance/theme", val)
+
+    def display_options(self):
+        options = {}
+        for key, default in DISPLAY_DEFAULTS.items():
+            value = self._qs.value("display/" + key, default, type=type(default))
+            options[key] = value if value in DISPLAY_CHOICES.get(key, (value,)) else default
+        options["dpi"] = _bounded_setting(self._qs, "display/dpi", 96, 36, 600)
+        return options
+
+    def set_display_options(self, options):
+        for key, value in options.items():
+            self._qs.setValue("display/" + key, value)
 
     # Performance
     # Rendering speed preset: "balanced" | "fast" | "max"
