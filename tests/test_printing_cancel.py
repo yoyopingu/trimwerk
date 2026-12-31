@@ -161,6 +161,7 @@ def test_the_print_window_steps_aside_and_returns_with_its_settings():
     from tools.printing import dialog
     tab, dlg = _print_dialog()
     seen = []
+    diagnostic = "no answer\n" + "printer diagnostic " * 30 + "end"
     try:
         assert _wait_for(dlg._preview.ready_for_print)
         dlg.printer_combo.setCurrentIndex(dlg.printer_combo.findData(dialog.PDF_PRINTER))
@@ -173,15 +174,16 @@ def test_the_print_window_steps_aside_and_returns_with_its_settings():
             deliver = submit.call_args.kwargs["on_data"]
             deliver(("status", (tr("Sende an Drucker…"),)))
             seen.append(dlg._job_progress.value())
-            deliver(("failed", ("no answer",)))
+            deliver(("failed", (diagnostic,)))
             seen.append((dlg.isVisible(), dlg._progress, dlg.reverse_check.isChecked(),
-                         dlg.status_lbl.text()))
+                         dlg._print_error.isVisible(), dlg._print_error._details.isVisible(),
+                         dlg._print_error.toPlainText()))
             QTimer.singleShot(0, dlg.reject)
 
         with mock.patch.object(dialog, "submit") as submit:
             QTimer.singleShot(0, send)
             dlg.exec()      # goes on while the window is hidden, ends when it is closed
-        assert seen == [(False, True), 95, (True, None, True, "no answer")], seen
+        assert seen == [(False, True), 95, (True, None, True, True, True, diagnostic)], seen
     finally:
         dlg.close()
         dlg.deleteLater()

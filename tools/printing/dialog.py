@@ -17,6 +17,7 @@ from tools.i18n import tr
 from tools.jobs import cancel_owner, submit
 from tools.pdf_access import submit_with_unlocked_sources
 from tools.paper import MM_TO_PT, size_pt
+from tools.message_line import MessageLine
 from tools.printing import prefs, printers, qt_output
 from tools.printing.content import DOCUMENT
 from tools.printing.handling import FIXED
@@ -424,6 +425,8 @@ class PrintDialog(QDialog):
         rl.addWidget(pages)
         rl.addWidget(handling)
         rl.addStretch(1)
+        self._print_error = MessageLine()
+        outer.addWidget(self._print_error)
         outer.addWidget(self._action_bar)
 
         self._settings_touched = False
@@ -1505,6 +1508,7 @@ class PrintDialog(QDialog):
     def _do_print(self):
         if self._printing:
             return
+        self._print_error.clear_log()
         pages = self._get_pages()
         if pages is None:
             return
@@ -1677,7 +1681,10 @@ class PrintDialog(QDialog):
             return          # the cancel handler owns the dialog now
         self._print_reporter = None
         self._close_progress()
-        self.status_lbl.setText(msg)
+        # The dim footer shares space with the buttons and can clip diagnostics.
+        # Keep the error above it even when printer discovery updates the footer.
+        self.status_lbl.clear()
+        self._print_error.log(msg.strip() or tr("Druckfehler:"), error=True)
         self._set_printing(False)   # keep the dialog open so the user can retry
         self._step_back()
         # Enter must not send the job a second time: a printer that did not
