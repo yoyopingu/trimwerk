@@ -750,3 +750,59 @@ def test_the_epub_viewport_describes_the_svg_next_to_it():
             "the viewport does not describe the SVG beside it"
         assert _number(svg.attrib['height']) == _number(shown['height']), \
             "the viewport does not describe the SVG beside it"
+
+
+def test_vector_export_rejects_skipped_drawing_even_when_converter_succeeds():
+    with tempfile.TemporaryDirectory(dir=_TMP) as folder:
+        source = os.path.join(folder, 'drawing.pdf')
+        c = canvas.Canvas(source, pagesize=(4000, 100))
+        c.setFillColorRGB(1, 0, 0)
+        c.rect(3900, 10, 80, 80, fill=1, stroke=0)
+        c.showPage()
+        c.save()
+        fmt = next(f for f in export_formats() if f.key == 'tiff')
+        for codec in ('raw', 'tiff_deflate', 'tiff_lzw'):
+            out = os.path.join(folder, codec + '.tiff')
+            export_document(((source, 0, 0),), out, fmt, null_progress(), dpi=72,
+                            compression=codec)
+            with Image.open(out) as page:
+                assert page.getpixel((3940, 50)) == (255, 0, 0)
+
+        c = canvas.Canvas(source, pagesize=(4000, 100))
+        c.addLiteral('/MissingArtwork Do')
+        c.save()
+        for key in ('tiff', 'png', 'svg', 'epub'):
+            fmt = next(f for f in export_formats() if f.key == key)
+            out = os.path.join(folder, 'drawing.' + key)
+            target = Path(output_paths(out, fmt, 1)[0])
+            target.write_bytes(b'old')
+            try:
+                export_document(((source, 0, 0),), out, fmt, null_progress(), dpi=72)
+            except RuntimeError as error:
+                assert 'MissingArtwork' in str(error), error
+            else:
+                raise AssertionError(key)
+            assert target.read_bytes() == b'old'
+
+
+def test_tiff_rejects_a_valid_file_with_missing_artwork():
+    with tempfile.TemporaryDirectory(dir=_TMP) as folder:
+        source = _fixture(folder)
+        out = Path(folder, 'print.tiff')
+        out.write_bytes(b'old')
+        fmt = next(f for f in export_formats() if f.key == 'tiff')
+        save = Image.Image.save
+
+        def omit_artwork(image, path, *args, **kwargs):
+            if args == ('TIFF',):
+                image.paste('white', (0, 0, 40, 40))
+            return save(image, path, *args, **kwargs)
+
+        with patch.object(Image.Image, 'save', omit_artwork):
+            try:
+                export_document(((source, 0, 0),), str(out), fmt, null_progress(), dpi=72)
+            except RuntimeError:
+                pass
+            else:
+                raise AssertionError('published changed pixels')
+        assert out.read_bytes() == b'old'

@@ -6,6 +6,7 @@ LibreOffice's explicit Writer/Impress/Draw PDF importers choose the right model.
 """
 import base64
 import contextlib
+import hashlib
 import io
 import os
 import re
@@ -132,11 +133,16 @@ def _program(name):
 
 def _run(report, command, timeout=300, **options):
     result = report.run(command, timeout=timeout, **options)
-    if result.returncode:
-        detail = result.stderr
-        if isinstance(detail, bytes):
-            detail = detail.decode('utf-8', errors='replace')
-        raise RuntimeError(tr('Konvertierung fehlgeschlagen:\n{p0}').format(p0=str(detail)[-1000:]))
+    # Poppler can skip a drawing operation yet return success and a valid
+    # file. Syntax warnings alone are common even on intact shop documents.
+    detail = result.stderr or ''
+    if isinstance(detail, bytes):
+        detail = detail.decode('utf-8', errors='replace')
+    errors = [line for line in detail.splitlines()
+              if re.match(r'^(?:Syntax|Internal|I/O|Config|Command Line) Error\b|^(?:Error|Unimplemented Feature):', line)]
+    if result.returncode or errors:
+        raise RuntimeError(tr('Konvertierung fehlgeschlagen:\n{p0}').format(
+            p0=(errors[0] if errors else detail)[-1000:]))
     report.check()
 
 
@@ -254,8 +260,21 @@ def _snapshot(sources, path, report, *, crop_to_visible=True, document=None):
         writer.close()
 
 
+def _pixel_digest(image, report):
+    # A poster can fill memory on its own. Compare strips without allocating
+    # another page-sized byte string or retaining all frames.
+    digest = hashlib.sha256()
+    rows = max(1, 1024 * 1024 // image.width)
+    for top in range(0, image.height, rows):
+        report.check()
+        with image.crop((0, top, image.width, min(top + rows, image.height))) as strip:
+            digest.update(strip.tobytes())
+    return image.size, image.mode, digest.digest()
+
+
 def _images(src, targets, fmt, dpi, stage, report, count, quality, compression):
     program = _program('pdftoppm')
+    expected = []
 
     def frames():
         for i in range(count):
@@ -268,7 +287,13 @@ def _images(src, targets, fmt, dpi, stage, report, count, quality, compression):
                               '-singlefile', '-cropbox', '-r', str(dpi), '-png'], src, prefix)
             try:
                 with Image.open(prefix + '.png') as raw:
+                    if fmt.key == 'tiff' and raw.mode == fmt.image_mode:
+                        expected.append(_pixel_digest(raw, report))
+                        yield raw
+                        continue
                     with raw.convert(fmt.image_mode) as image:
+                        if fmt.key == 'tiff':
+                            expected.append(_pixel_digest(image, report))
                         yield image
             finally:
                 with contextlib.suppress(OSError):
@@ -280,6 +305,15 @@ def _images(src, targets, fmt, dpi, stage, report, count, quality, compression):
             first = next(images)
             first.save(targets[0], 'TIFF', save_all=True, append_images=images,
                        compression=compression or 'tiff_deflate', dpi=(dpi, dpi))
+            first.close()
+            with Image.open(targets[0]) as saved:
+                if len(expected) != count or saved.n_frames != count:
+                    raise RuntimeError(tr('Konvertierung fehlgeschlagen:\n{p0}').format(p0=fmt.label))
+                for index, original in enumerate(expected):
+                    report.check()
+                    saved.seek(index)
+                    if _pixel_digest(saved, report) != original:
+                        raise RuntimeError(tr('Konvertierung fehlgeschlagen:\n{p0}').format(p0=fmt.label))
         else:
             for image, target in zip(images, targets):
                 kwargs = {'dpi': (dpi, dpi)}
