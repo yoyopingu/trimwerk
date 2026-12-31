@@ -526,7 +526,10 @@ const TOOLS=[['hash','Seitenzahlen','m','Auf jede Seite stempeln'],['scan','OCR 
 const tile=t=>`<span class="tile t${t[2]}">${ic(t[0])}</span>`;
 /* the sizes tools/paper.py ships with, as whole millimetres */
 const STOCK=[['ISO A',[['A0',841,1189],['A1',594,841],['A2',420,594],['A3',297,420],['A4',210,297],['A5',148,210],['A6',105,148]]],['Rohbogen',[['SRA3',320,450],['SRA4',225,320],['RA3',305,430],['RA4',215,305]]],['ISO B',[['B3',353,500],['B4',250,353],['B5',176,250]]],['Nordamerika',[['Letter',216,279],['Legal',216,356],['Tabloid',279,432],['Executive',184,267],['Folio',216,330]]]];
-const G={frames:false,pre:true,ram:25,std:'x4',cond:1,dpi:600,off:['A0','A1','A2','A6','RA3','RA4','B3','B4','B5','Letter','Legal','Tabloid','Executive','Folio'],own:[{n:'Plakat Stadt',w:500,h:700}],reopen:false,lang:'Deutsch'};
+const G={frames:false,weights:true,thin:true,paths:true,images:true,detail:false,
+ textAA:'Bildschirm',fonts:true,large:true,grid:false,logical:true,pageSize:true,
+ blend:'Arbeitsfarbraum RGB',overprint:'Nur PDF/X',resolution:'System',screenDpi:96,initialZoom:'Ganze Seite',
+ initialLayout:'Einzelseite',smoothZoom:true,accelerate:true,pre:true,ram:25,std:'x4',cond:1,dpi:600,off:['A0','A1','A2','A6','RA3','RA4','B3','B4','B5','Letter','Legal','Tabloid','Executive','Folio'],own:[{n:'Plakat Stadt',w:500,h:700}],reopen:false,lang:'Deutsch'};
 const PAPER={'Wie Vorlage':[210,297]},papers=()=>{for(const k in PAPER)if(k!='Wie Vorlage')delete PAPER[k];STOCK.forEach(g=>g[1].forEach(([n,w,h])=>PAPER[n]=[w,h]));G.own.forEach(p=>PAPER[p.n]=[p.w,p.h])};papers();
 /* what the dropdowns offer; a hidden size that is in use stays in its own list */
 const sizes=k=>Object.keys(PAPER).filter(n=>n!='Wie Vorlage'&&(!G.off.includes(n)||F[k]==n));
@@ -1264,9 +1267,9 @@ const saveBad=()=>ask({k:'bad',title:`„${S.name}“ wurde nicht gespeichert`,t
 
 /* ---- settings: one window, its sections on the left. Nothing changes before
    Speichern, and that button is grey until there is something to save. */
-const SEC=[['look','eye','Darstellung'],['perf','gauge','Leistung'],['pre','press','Druckvorstufe'],['paper','sheets','Papierformate'],['gen','gear','Allgemein']];
+const SEC=[['look','eye','Darstellung'],['display','eye','Seitenanzeige'],['perf','gauge','Leistung'],['pre','press','Druckvorstufe'],['paper','sheets','Papierformate'],['gen','gear','Allgemein']];
 const ICC=[['Standard (generisch)','universell, ohne ICC-Datei'],['ISO Coated v2 (FOGRA39)','gestrichenes Papier, EU-Offset-Standard','ISOcoated_v2_eci.icc',1],['PSO Coated v3 (FOGRA51)','modernes gestrichenes Papier, Premium-Offset','PSOcoated_v3.icc'],['PSO Uncoated v3 (FOGRA52)','ungestrichenes Papier, Bücher und Briefbögen','PSOuncoated_v3_FOGRA52.icc'],['U.S. Web Coated (SWOP) v2','US-Rollenoffset, Magazine','USWebCoatedSWOP.icc'],['Coated GRACoL 2006','US-Bogenoffset, gestrichenes Papier','GRACoL2006_Coated1v2.icc']];
-const GLIM={ram:[5,80],dpi:[72,2400],nw:[1,5000],nh:[1,5000]};let secLast='look';
+const GLIM={screenDpi:[36,600],ram:[5,80],dpi:[72,2400],nw:[1,5000],nh:[1,5000]};let secLast='look';
 const cfgDirty=()=>JSON.stringify(S.cfg.d)!=S.cfg.was;
 const gnum=(k,u,st)=>`<div class="num"><input id="g-${k}" data-g="${k}" data-n="1" inputmode="numeric" value="${S.cfg.d[k]??S.cfg[k]}"><i>${u}</i><button data-a="cfgs:${k}:${-st}" aria-label="Weniger" tabindex="-1">−</button><button data-a="cfgs:${k}:${st}" aria-label="Mehr" tabindex="-1">+</button></div>`;
 const gchk=(k,t,sub='')=>`<label class="c top"><input type="checkbox" id="g-${k}" data-g="${k}" ${S.cfg.d[k]?'checked':''}><span>${t}${sub?`<small>${sub}</small>`:''}</span></label>`;
@@ -1274,7 +1277,26 @@ const grad=(k,v,t,sub='')=>`<label class="c top"><input type="radio" name="g-${k
 const ramText=p=>{const gb=16*p/100,n=Math.round((gb-Math.min(.25,gb/4))*1024/2.5);return`≈ ${gb.toFixed(1).replace('.',',')} GB von 16 GB, etwa ${n.toLocaleString('de')} Seiten üblicher Größe`};
 /* a small picture of the window says more than the word */
 const mini=(a,b,c,d)=>`<svg viewBox="0 0 160 96"><path fill="${a}" d="M0 0h160v96H0z"/><path fill="${b}" d="M10 5h46v11H10zM0 16h160v80H0z"/><path fill="${c}" d="M46 28h114v68H46z"/><path fill="#fff" d="M82 36h42v60H82z"/><path fill="#ef6b4a" d="M82 36h42v34H82z"/><path fill="#1f4b3a" d="M82 70h42v26H82z"/><rect x="130" y="19" width="24" height="6" rx="2" fill="${d}"/><path stroke="${d}" stroke-width="3" d="M8 36h7M8 48h7M8 60h7"/><path stroke="${c}" stroke-width="3" d="M20 36h18M20 48h14M20 60h18"/></svg>`;
+const displayChoice=(key,title,values)=>row(title,`<select class="f" id="g-${key}" data-g="${key}" aria-label="${title}" style="width:220px">${values.map(v=>`<option ${S.cfg.d[key]===v?'selected':''}>${v}</option>`).join('')}</select>`);
 const CFG={
+ display:d=>grp('Linien und Bilder',
+  gchk('weights','Linienstärken anzeigen','Ausgeschaltet erscheinen alle PDF-Linien einen Bildschirmpixel breit.')+
+  gchk('thin','Dünne Linien verstärken','Hält feine Vektorlinien beim Verkleinern sichtbar.')+
+  gchk('paths','Vektorgrafiken glätten')+
+  gchk('images','Bilder glätten')+
+  gchk('detail','Feine Bilddetails betonen','Verstärkt beim Verkleinern auch Konturen in Scans und TIFF-Seiten. Fotos können dadurch kräftiger wirken.')+
+  '<p class="hint">Diese Einstellungen gelten nur für die Bildschirmansicht.</p>')+
+  grp('Text',displayChoice('textAA','Text glätten',['Aus','Bildschirm','LCD-Monitor'])+gchk('fonts','Lokale Schriften verwenden'))+
+  grp('Beim Öffnen',displayChoice('initialLayout','Seitenlayout',['Automatisch','Einzelseite','Fortlaufend','Zwei Seiten','Zwei Seiten fortlaufend'])+
+  displayChoice('initialZoom','Zoom',['Automatisch','Ganze Seite','Seitenbreite','Sichtbarer Bereich','50 %','75 %','100 %','125 %','150 %','200 %','400 %']))+
+  grp('Bildschirmauflösung',grad('resolution','System','Systemeinstellung verwenden')+
+  grad('resolution','Eigene','Eigene Auflösung')+
+  (d.resolution=='Eigene'?row('Auflösung',gnum('screenDpi','dpi',1)):''))+
+  grp('Seiteninhalt',gchk('large','Große Bilder anzeigen')+gchk('grid','Transparenzraster anzeigen')+
+  gchk('logical','Logische Seitenzahlen verwenden')+gchk('pageSize','Seitengröße immer anzeigen')+
+  displayChoice('overprint','Überdruckenvorschau',['Nie','Nur PDF/X','Automatisch','Immer'])+displayChoice('blend','Transparenzfarbraum',['Arbeitsfarbraum RGB','Arbeitsfarbraum CMYK']))+
+  (S.os=='win'?grp('Windows',gchk('smoothZoom','Zoomübergänge glätten')+gchk('accelerate','2D-Grafikbeschleunigung verwenden')):''),
+
  look:d=>grp('Farbschema',`<div class="themes">${[['light','Hell',mini('#e5e5e1','#fcfcfa','#d5d5d2','#0b70ab')],['dark','Dunkel',mini('#30302e','#454543','#767674','#5bbcf0')]].map(([v,t,m])=>`<label class="theme"><input type="radio" name="g-theme" id="g-theme-${v}" data-g="theme" value="${v}" ${d.theme==v?'checked':''}>${m}<span>${t}</span></label>`).join('')}</div>`)+grp('Vorschau',gchk('frames','PDF-Seitenrahmen anzeigen','Zeichnet Endformat und Beschnitt als farbige Linien über die Seite. Gedruckt werden sie nicht.')),
  perf:d=>grp('Blättern',gchk('pre','Seiten im Hintergrund vorbereiten','Die nächsten Seiten sind dann schon fertig, wenn weitergeblättert wird.'))+grp('Seitenspeicher',row('Höchstens',`<div style="width:150px">${gnum('ram','% RAM',5)}</div>`)+`<p class="hint" id="ramh">${ramText(d.ram)}</p><p class="hint">Mehr Speicher hält mehr Seiten bereit. Bei großen Dokumenten muss Trimwerk sie dann seltener neu zeichnen.</p>`),
  pre:d=>{const c=ICC[d.cond];return grp('PDF/X-Standard',grad('std','x4','PDF/X-4','Für moderne Druckmaschinen. Transparenz bleibt erhalten.')+grad('std','x3','PDF/X-3','Für ältere Systeme. Seiten mit Transparenz werden zu Bildern.'))+grp('Druckbedingung',`<select class="f" id="g-cond" data-g="cond" aria-label="Druckbedingung">${ICC.map((x,i)=>`<option value="${i}" ${i==d.cond?'selected':''}>${x[0]}, ${x[1]}</option>`).join('')}</select><div class="prof"><span class="${!c[2]||c[3]?'ok':'warn'}">${ic(!c[2]||c[3]?'tick':'warn')}</span><p>${!c[2]?'Kein ICC-Profil nötig.':c[3]?`Profil installiert: ${c[2]}`:'Profil fehlt. Bis es installiert ist, exportiert Trimwerk mit generischem CMYK und vermerkt das im Bericht.'}</p><button class="btn" data-a="icc" ${c[2]?'':'disabled'}>Profil installieren …</button></div>`)+grp('Bildauflösung',row('Höchstens',`<div style="width:150px">${gnum('dpi','dpi',50)}</div>`)+'<p class="hint">Bilder darüber werden beim Export verkleinert, kleinere bleiben, wie sie sind. PDF/X-3 wandelt Seiten mit Transparenz in dieser Auflösung um. Höher heißt größere Dateien und längeres Warten.</p>')},
@@ -1290,7 +1312,7 @@ const setG=(k,v)=>{v=clampG(k,v);if(k in S.cfg.d)S.cfg.d[k]=v;else S.cfg[k]=v;co
 function cfgInput(t){const c=S.cfg,k=t.dataset.g;if(!c)return;
  if(t.dataset.off){c.d.off=t.checked?c.d.off.filter(n=>n!=t.dataset.off):[...c.d.off,t.dataset.off].sort();return cfgFoot()}
  if(t.id=='g-nn'||!k)return;if(t.dataset.n){const v=parseFloat(t.value.replace(',','.'));return setG(k,isNaN(v)?c.d[k]??c[k]:v)}
- c.d[k]=t.type=='checkbox'?t.checked:k=='cond'?+t.value:t.value;k=='cond'?cfgBody(1):cfgFoot()}
+ c.d[k]=t.type=='checkbox'?t.checked:k=='cond'?+t.value:t.value;['cond','resolution'].includes(k)?cfgBody(1):cfgFoot()}
 const cfgOpen=k=>{shut();if(S.print)return;S.cfg={sec:k,nn:'',nw:320,nh:450};S.cfg.d=JSON.parse(JSON.stringify({...G,theme:S.theme=='light'?'light':'dark',off:[...G.off].sort()}));S.cfg.was=JSON.stringify(S.cfg.d);cfg();$(`#cfg [data-a="cfg:${k}"]`).focus()};
 const cfgClose=()=>{S.cfg=null;cfg();$('.mainmenu')?.focus()};
 function cfgSave(){if(!S.cfg||!cfgDirty())return;const{theme,...d}=S.cfg.d,lang=d.lang!=G.lang;Object.assign(G,d);S.theme=theme;papers();
@@ -1589,7 +1611,7 @@ function all(){const d=document.documentElement;d.dataset.theme=S.theme=='light'
 let tt;const toast=t=>{const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,2200)};
 const snap=()=>{S.undo.push(S.pages.map(p=>({...p})));S.redo=[];S.dirty=true};
 const swap=(a,b)=>{if(!a.length)return;b.push(S.pages);S.pages=a.pop();S.sel=new Set([...S.sel].filter(i=>S.pages.some(p=>p.id==i)));S.page=Math.min(S.page,Math.max(0,S.pages.length-1));S.dirty=true;all()};
-const MENU={Datei:[['Datei öffnen …','Strg+O'],['Mehrere Dateien öffnen …','','jump:files'],0,['Speichern','Strg+S','save'],['Speichern unter …','Strg+Umschalt+S'],0,['Beenden','Strg+Q','quit']],Einstellungen:[['Darstellung …','Strg+,','cfg:look'],['Leistung …','','cfg:perf'],['Druckvorstufe …','','cfg:pre'],['Papierformate …','','cfg:paper'],['Allgemein …','','cfg:gen'],0,['Sprache …','','cfg:gen']],
+const MENU={Datei:[['Datei öffnen …','Strg+O'],['Mehrere Dateien öffnen …','','jump:files'],0,['Speichern','Strg+S','save'],['Speichern unter …','Strg+Umschalt+S'],0,['Beenden','Strg+Q','quit']],Einstellungen:[['Darstellung …','Strg+,','cfg:look'],['Seitenanzeige …','','cfg:display'],['Leistung …','','cfg:perf'],['Druckvorstufe …','','cfg:pre'],['Papierformate …','','cfg:paper'],['Allgemein …','','cfg:gen'],0,['Sprache …','','cfg:gen']],
  Dateien:[['Alle auswählen','Strg+A','f:all'],['Auswahl aufheben','Strg+D','f:none'],['Auswahl umkehren','','f:inv'],0,['PDF-Dateien','','f:pdf'],['Dateien zum Umwandeln','','f:conv']],Sortieren:[['Nach Name (1, 2, 10)','','f:name'],['Nach Änderungsdatum','','f:day'],['Nach Art','','f:kind'],0,['Reihenfolge umkehren','','f:rev']],
  'Auswählen':[['Alle auswählen','Strg+A','pick:all'],['Auswahl aufheben','Strg+D','pick:none'],['Auswahl umkehren','','pick:inv'],0,['Hochformatseiten','','pick:port'],['Querformatseiten','','pick:land'],0,['Ungerade Seiten','','pick:odd'],['Gerade Seiten','','pick:even'],['Jede n-te Seite …','','asknth']],
  Hilfe:[['Fehlerprotokoll anzeigen','','logs'],0,['Über Trimwerk','']]};
