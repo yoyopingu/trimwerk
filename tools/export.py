@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from xml.etree import ElementTree
 
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, PngImagePlugin, TiffImagePlugin
 from pypdf import PdfReader, PdfWriter
 
 from tools.i18n import tr
@@ -286,7 +286,10 @@ def _images(src, targets, fmt, dpi, stage, report, count, quality, compression):
             _poppler(report, [program, '-f', str(i + 1), '-l', str(i + 1),
                               '-singlefile', '-cropbox', '-r', str(dpi), '-png'], src, prefix)
             try:
-                with Image.open(prefix + '.png') as raw:
+                # Only open our own fresh renderer output directly. Image.open
+                # rejects ordinary poster sizes at press DPI. Changing the
+                # global pixel limit would also affect concurrent image imports.
+                with PngImagePlugin.PngImageFile(prefix + '.png') as raw:
                     if fmt.key == 'tiff' and raw.mode == fmt.image_mode:
                         expected.append(_pixel_digest(raw, report))
                         yield raw
@@ -306,12 +309,18 @@ def _images(src, targets, fmt, dpi, stage, report, count, quality, compression):
             first.save(targets[0], 'TIFF', save_all=True, append_images=images,
                        compression=compression or 'tiff_deflate', dpi=(dpi, dpi))
             first.close()
-            with Image.open(targets[0]) as saved:
+            with TiffImagePlugin.TiffImageFile(targets[0]) as saved:
                 if len(expected) != count or saved.n_frames != count:
                     raise RuntimeError(tr('Konvertierung fehlgeschlagen:\n{p0}').format(p0=fmt.label))
                 for index, original in enumerate(expected):
                     report.check()
                     saved.seek(index)
+                    if (saved.size, saved.mode) != original[:2]:
+                        raise RuntimeError(tr('Konvertierung fehlgeschlagen:\n{p0}').format(p0=fmt.label))
+                    # Pillow checks the limit again when allocating a TIFF
+                    # frame. Allocate only the dimensions we just rendered.
+                    if Image.MAX_IMAGE_PIXELS and saved.width * saved.height > Image.MAX_IMAGE_PIXELS:
+                        saved.im = Image.new(saved.mode, saved.size).im
                     if _pixel_digest(saved, report) != original:
                         raise RuntimeError(tr('Konvertierung fehlgeschlagen:\n{p0}').format(p0=fmt.label))
         else:

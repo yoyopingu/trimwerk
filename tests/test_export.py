@@ -806,3 +806,19 @@ def test_tiff_rejects_a_valid_file_with_missing_artwork():
             else:
                 raise AssertionError('published changed pixels')
         assert out.read_bytes() == b'old'
+
+
+def test_poster_export_keeps_image_import_limits():
+    with tempfile.TemporaryDirectory(dir=_TMP) as folder:
+        source = _fixture(folder)
+        sources = ((source, 0, 0), (source, 1, 0))
+        fmt = next(f for f in export_formats() if f.key == 'tiff')
+        for codec in ('raw', 'tiff_deflate', 'tiff_lzw'):
+            out = os.path.join(folder, codec + '.tiff')
+            with patch.object(Image, 'MAX_IMAGE_PIXELS', 100):
+                export_document(sources, out, fmt, null_progress(), dpi=72, compression=codec)
+                assert Image.MAX_IMAGE_PIXELS == 100
+            with Image.open(out) as page:
+                assert page.getpixel((5, 5)) == (255, 0, 0)
+                page.seek(1)
+                assert page.getpixel((5, 5)) == (0, 0, 255)
