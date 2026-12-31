@@ -75,7 +75,7 @@ class PdfTab(PdfTabBase):
         a pre-render for a document nobody is looking at any more went on holding
         the one render thread — and the pdfium lock with it — while the tab the
         user switched to waited behind it."""
-        self.single.stop_background_work()
+        self.single.close_document()
         self.single.links.close()
         if self._manage_panel is not None:
             self._manage_panel.grid.stop_thumbnail_work()

@@ -309,7 +309,7 @@ def test_character_cache_retries_failed_and_incomplete_reads():
         def get_textpage(self): return TextPage()
 
     @contextmanager
-    def open_test_page(path, page):
+    def open_test_page(path, page, *, wanted=None):
         attempts.append(1)
         if len(attempts) == 1:
             raise OSError('temporary read failure')
@@ -1060,6 +1060,64 @@ def test_closing_a_tab_releases_the_parsed_document():
     finally:
         vp.deleteLater(); _app.processEvents()
         dc.close_all()
+
+
+def test_cancel_during_parse_cannot_register_a_closed_document():
+    import shutil
+    from unittest.mock import patch
+    from tools.render import document_cache as dc
+    from tools.render.queue import _PageRenderTask
+
+    path = shutil.copyfile(FX["normal"], os.path.join(_TMP, "cancel_open.pdf"))
+    task = _PageRenderTask(0, path, 0, 0, 700, 900, 1)
+    original = dc.open_document
+    opened = []
+
+    def close_during_parse(source):
+        doc = original(source)
+        opened.append(doc)
+        task.cancel()
+        dc.release(path)
+        return doc
+
+    try:
+        with patch.object(dc, "open_document", close_during_parse):
+            task.run()
+        assert len(opened) == 1 and not opened[0].raw
+        assert path not in dc.stats()["paths"]
+        os.remove(path)
+    finally:
+        dc.release(path)
+
+
+def test_late_redraw_after_closing_a_rendered_tab_leaves_file_deletable():
+    import shutil
+    from PyQt6.QtCore import QTimer
+    from tools.render import document_cache as dc
+    from tools.render.caches import _FullPageCache
+    from tools.render.queue import _render_queue
+
+    path = shutil.copyfile(FX["normal"], os.path.join(_TMP, "settled_close.pdf"))
+    vp, view = _open_single_view(path)
+    try:
+        def idle():
+            with _render_queue._cond:
+                return not _render_queue._heap and _render_queue._running is None
+
+        assert _settle(vp, lambda: path in dc.stats()["paths"] and idle())
+        # A resize can queue a redraw before the deferred deletion of the tab.
+        # Evict the bitmap so a cache hit cannot mask an unwanted new checkout.
+        _FullPageCache.evict_tab(path)
+        QTimer.singleShot(0, view._render)
+        vp._close_tab(vp.tabs.currentIndex())
+        _spin(5)
+        assert _settle(vp, idle)
+        assert path not in dc.stats()["paths"]
+        os.remove(path)  # Windows refuses this while PDFium holds the file.
+    finally:
+        vp.deleteLater()
+        _app.processEvents()
+        dc.release(path)
 
 
 def test_hidden_view_does_not_schedule_speculative_renders():

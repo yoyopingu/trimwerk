@@ -61,6 +61,9 @@ Part of the rules in `AGENTS.md`, which apply as well. Paths are from the reposi
 - While files are converted, "Dateien öffnen" is locked and its message line has
   Stop. Each merge writes into a folder of its own, because the one that was
   stopped may still be writing.
+- Closing a PDF tab stops queued redraws as well as running tasks. Pass the
+  task's cancellation state to document and page checkouts: a parse finishing
+  after release can otherwise lock a closed file again on Windows.
 - Closing the window asks once for all changed documents (`can_close_all()`).
   Single and batch closes share the remembered save or discard answer. Cancel
   never sets it. An unapplied draft or unsuccessful save still blocks closing.

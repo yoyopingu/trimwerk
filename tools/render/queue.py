@@ -24,7 +24,7 @@ from PyQt6.QtGui import QImage
 from tools.gui_release import give_back
 from tools.pagebox import is_quarter_turned
 from tools.render.caches import _FullPageCache, _ThumbnailCache, _same_scale
-from tools.render.document_cache import _stat_key, close_all
+from tools.render.document_cache import Unwanted, _stat_key, close_all
 from tools.render.images import (MAX_RENDER_PX, _error_placeholder,
                                  _good_enough, _render_image)
 from tools.render.raster import render_window, screen_options
@@ -94,7 +94,7 @@ class _ThumbTask:
             width = self._w
             if is_quarter_turned(self._rot):
                 try:
-                    pw, ph = page_size_pt(self._path, self._pidx)
+                    pw, ph = page_size_pt(self._path, self._pidx, wanted=lambda: self._active)
                     width = max(1, round(self._w * ph / pw))
                 except Exception:
                     # _render_image supplies the numbered error placeholder.
@@ -221,6 +221,8 @@ class _RenderQueue:
                 self._running = holder[0]     # set while lock is held
             try:
                 holder[0].run()
+            except Unwanted:
+                pass  # The tab cancelled the task during document checkout.
             except Exception:
                 logging.exception("RenderQueue task error")
                 # Views retain task objects to suppress duplicate requests. A
@@ -338,7 +340,8 @@ class _RegionRenderTask:
             if img is None or not self._active:
                 return
             try:
-                chars = page_chars(self._path, self._orig, self._scale, self._rot)
+                chars = page_chars(self._path, self._orig, self._scale, self._rot,
+                                   wanted=lambda: self._active)
             except Exception:
                 chars = []
             if self._sig is not None and self._active:
@@ -474,7 +477,7 @@ class _PageRenderTask:
         # Geometry, pixels and text extraction may span a file replacement.
         # Never label their result as belonging to a later revision.
         try:
-            raw_w_pt, raw_h_pt = page_size_pt(self._path, self._orig)
+            raw_w_pt, raw_h_pt = page_size_pt(self._path, self._orig, wanted=lambda: self._active)
             # The bitmap comes out of pdfium already turned by self._rot, so a
             # quarter turn swaps the page's width and height. Everything
             # downstream — the fit, the zoom percentage, the "Masse" readout —
@@ -514,9 +517,11 @@ class _PageRenderTask:
                 if img is None and self._active:
                     logging.error("render failed twice for %s page %s",
                                   self._path, self._orig)
-                    self._emit(_render_image(self._path, self._orig,
-                                             max(1, self._aw - 16), self._rot),
-                               page_w_pt, page_h_pt, scale, [], False)
+                    fallback = _render_image(self._path, self._orig,
+                                             max(1, self._aw - 16), self._rot,
+                                             should_cancel=lambda: not self._active)
+                    if fallback is not None and self._active:
+                        self._emit(fallback, page_w_pt, page_h_pt, scale, [], False)
                     return
             if img is None or not self._active:
                 return
@@ -527,7 +532,8 @@ class _PageRenderTask:
             # Python looping over 15,000 characters to recompute coordinates
             # that only needed multiplying.
             raw_chars, chars_complete = page_chars(
-                self._path, self._orig, scale, self._rot, with_status=True)
+                self._path, self._orig, scale, self._rot, with_status=True,
+                wanted=lambda: self._active)
 
             # Reusing a bitmap also reuses its character boxes. Do not retain
             # incomplete boxes after a transient text extraction failure.
@@ -542,7 +548,10 @@ class _PageRenderTask:
         except Exception:
             if self._sig is not None and self._active:
                 img = _render_image(self._path, self._orig,
-                                    max(1, self._aw - 16), self._rot)
+                                    max(1, self._aw - 16), self._rot,
+                                    should_cancel=lambda: not self._active)
+                if img is None or not self._active:
+                    return
                 self._sig.ready.emit(self._gen, img, 0, 0, 0.0, 0.0, 1.0, [], False)
 
 

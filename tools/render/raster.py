@@ -40,7 +40,7 @@ import ctypes
 import logging
 
 
-from tools.render.document_cache import open_page
+from tools.render.document_cache import Unwanted, open_page
 
 # How long a render slice may run before the pause callback is asked again.
 # The cancel latency; also the granularity at which the GIL is handed back.
@@ -259,7 +259,12 @@ def _render_window(path, page_index, page_px_w, page_px_h, box,
     rotate = _quarter_turns(rotation)
 
     try:
-        with open_page(path, page_index) as page, _screen_objects(
+        # A tab can close while PDFium parses the file. Check cancellation
+        # again when registering it, under the same lock as release().
+        def wanted():
+            return should_cancel is None or not should_cancel()
+
+        with open_page(path, page_index, wanted=wanted) as page, _screen_objects(
                 page, options, page_px_h if rotate % 2 else page_px_w, should_cancel) as ready:
             if not ready:
                 return None
@@ -316,6 +321,8 @@ def _render_window(path, page_index, page_px_w, page_px_h, box,
                     bitmap.close()
                 except Exception:
                     logging.debug("raster: bitmap close failed", exc_info=True)
+    except Unwanted:
+        return None
     except Exception:
         logging.exception("raster: rendering %s page %s failed", path, page_index)
         return None

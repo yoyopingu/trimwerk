@@ -79,7 +79,7 @@ def _remember(cache, key, value, cap):
     return value
 
 
-def page_size_pt(path, page_index):
+def page_size_pt(path, page_index, *, wanted=None):
     """(width, height) in points before the page manager's turn. Cached — the viewer asks
     for this on every render and it never changes for a given file revision.
 
@@ -92,7 +92,7 @@ def page_size_pt(path, page_index):
     with _metadata_lock:
         size = _page_sizes.get(key)
     if size is None:
-        with page_document(path) as doc:
+        with page_document(path, wanted=wanted) as doc:
             size = doc.get_page_size(page_index)
             # Labels live in the document catalogue. Read them alongside
             # geometry so the GUI never waits on the PDFium lock.
@@ -187,7 +187,8 @@ def render_region(path, page_index, scale, px0, py0, w, h, rotation=0,
     failed or `should_cancel` asked for it to stop.
     """
     from tools.render.raster import render_window
-    page_w_pt, page_h_pt = page_size_pt(path, page_index)
+    page_w_pt, page_h_pt = page_size_pt(
+        path, page_index, wanted=lambda: not (should_cancel and should_cancel()))
     page_px_w, page_px_h = page_px_size(page_w_pt, page_h_pt, scale, rotation)
     return render_window(path, page_index, page_px_w, page_px_h,
                          (int(px0), int(py0), max(1, int(w)), max(1, int(h))),
@@ -266,7 +267,7 @@ def shown_box(matrix, left, bottom, right, top):
     return min(xs), min(ys), max(xs), max(ys)
 
 
-def page_chars(path, page_index, scale, rotation=0, *, with_status=False):
+def page_chars(path, page_index, scale, rotation=0, *, with_status=False, wanted=None):
     """Character boxes in displayed page-pixel space, relative to the page's
     top-left. With `with_status`, also return whether extraction completed."""
     key = (_revision(path), page_index)
@@ -277,7 +278,7 @@ def page_chars(path, page_index, scale, rotation=0, *, with_status=False):
     if unit is None:
         unit = []
         try:
-            with open_page(path, page_index) as page:
+            with open_page(path, page_index, wanted=wanted) as page:
                 textpage = None
                 try:
                     matrix = shown_matrix(page)
@@ -313,7 +314,7 @@ def page_chars(path, page_index, scale, rotation=0, *, with_status=False):
         # two numbers that never change cost a full FPDF_LoadPage on every pan
         # of a rotated page — 351 ms a step on the poster this was measured on,
         # for a width and a height already in a dict.
-        page_w_pt, page_h_pt = page_size_pt(path, page_index)
+        page_w_pt, page_h_pt = page_size_pt(path, page_index, wanted=wanted)
         scaled = _rotate_char_boxes(scaled, r, page_w_pt * scale, page_h_pt * scale)
     return (scaled, complete) if with_status else scaled
 

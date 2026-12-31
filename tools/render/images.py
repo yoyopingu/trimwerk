@@ -106,7 +106,8 @@ def _render_image(pdf_path, page_index, width, rotation=0, should_cancel=None,
     separately, so a transient failure does not become a permanent cache hit.
     """
     try:
-        w_pt, h_pt = page_size_pt(pdf_path, page_index)
+        w_pt, h_pt = page_size_pt(pdf_path, page_index,
+                                 wanted=lambda: not (should_cancel and should_cancel()))
         scale = width / w_pt
         px_w, px_h = page_px_size(w_pt, h_pt, scale, rotation)
         img = render_window(pdf_path, page_index, px_w, px_h,

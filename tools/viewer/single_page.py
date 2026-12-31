@@ -116,6 +116,7 @@ class SinglePageView(GuideHost, QWidget):
         if screen_options() != self._display:
             set_screen_options(self._display)
             _FullPageCache.invalidate()
+        self._closed = False
         self._manager_active = False
         self._zoom      = 1.0   # 1.0 = Fit-to-window
         self._physical_size_mode = False
@@ -1152,6 +1153,12 @@ class SinglePageView(GuideHost, QWidget):
         if self.pdf_path and self._prerender_aim is None and not self._manager_active:
             self._size_retry_timer.start(0)
 
+    def close_document(self):
+        # A queued singleShot can still run before the tab is deleted, even
+        # after all the timers and current renders have been cancelled.
+        self._closed = True
+        self.stop_background_work()
+
     def stop_background_work(self):
         """Cancel every render this view has outstanding and stop it asking for
         more. Called when the tab closes; safe to call twice."""
@@ -1186,7 +1193,7 @@ class SinglePageView(GuideHost, QWidget):
         if not self.isVisible():
             self._prerender_aim = None
             return
-        if self._manager_active or not prerender_enabled():
+        if self._closed or self._manager_active or not prerender_enabled():
             return
         if not self.pdf_path or not self.model:
             return
@@ -1259,7 +1266,7 @@ class SinglePageView(GuideHost, QWidget):
             self._render()
 
     def _render(self):
-        if self._manager_active or not self.pdf_path or not self.model:
+        if self._closed or self._manager_active or not self.pdf_path or not self.model:
             return
         self._size_retry_timer.stop()
         n = len(self.model.order)
