@@ -154,52 +154,23 @@ def _screen_objects(page, options, width, cancel):
             restore(obj, previous)
 
 
-def _image_reduction(page, width):
-    """Only compensate a downsampled image sheet. Applying the same filter to
-    vector paths would amplify the renderer's minimum stroke width again."""
-    import pypdfium2.raw as pdfium_c
-
-    if pdfium_c.FPDFPage_CountObjects(page) != 1:
-        return 1.
-    obj = pdfium_c.FPDFPage_GetObject(page, 0)
-    if pdfium_c.FPDFPageObj_GetType(obj) != pdfium_c.FPDF_PAGEOBJ_IMAGE:
-        return 1.
-    w, h = ctypes.c_uint(), ctypes.c_uint()
-    if not pdfium_c.FPDFImageObj_GetImagePixelSize(obj, w, h):
-        return 1.
-    sheet_area = width * width * page.get_height() / max(1., page.get_width())
-    return (w.value * h.value / max(1., sheet_area)) ** .5
-
-
-def _screen_image(bitmap, options, x, y, reduction):
-    from PIL import Image, ImageChops, ImageFilter
+def _screen_image(bitmap, options, x, y):
+    if not options.get("grid"):
+        return _image_from_bitmap(bitmap)
+    from PIL import Image
     from PyQt6.QtGui import QImage
 
-    if not options.get("grid") and reduction <= 1:
-        return _image_from_bitmap(bitmap)
     image = bitmap.to_pil()
-    if options.get("grid"):
-        tile = Image.new("RGB", (16, 16), "white")
-        tile.paste((220, 220, 220), (0, 0, 8, 8))
-        tile.paste((220, 220, 220), (8, 8, 16, 16))
-        # Keep the checkerboard anchored to the sheet when panning.
-        backing = Image.new("RGB", image.size)
-        for top in range(-(y % 16), image.height, 16):
-            for left in range(-(x % 16), image.width, 16):
-                backing.paste(tile, (left, top))
-        backing.paste(image, mask=image.getchannel("A"))
-        image = backing
-    if reduction > 1:
-        # A two-pixel pen shrunk tenfold covers only a fifth of a pixel.
-        # Estimate its ink coverage before reduction, limiting the gain
-        # and protecting flat areas (including solid grey backgrounds).
-        image = image.convert("RGB")
-        grey = image.convert("L")
-        edge = ImageChops.subtract(grey.filter(ImageFilter.BoxBlur(3)), grey)
-        mask = edge.point(lambda diff: min(255, diff * 85))
-        gain = min(6., 1 + (reduction - 1) * .55)
-        ink = image.point(lambda value: round(255 * (value / 255) ** gain))
-        image = Image.composite(ink, image, mask)
+    tile = Image.new("RGB", (16, 16), "white")
+    tile.paste((220, 220, 220), (0, 0, 8, 8))
+    tile.paste((220, 220, 220), (8, 8, 16, 16))
+    # Keep the checkerboard anchored to the sheet when panning.
+    backing = Image.new("RGB", image.size)
+    for top in range(-(y % 16), image.height, 16):
+        for left in range(-(x % 16), image.width, 16):
+            backing.paste(tile, (left, top))
+    backing.paste(image, mask=image.getchannel("A"))
+    image = backing
     return QImage(image.tobytes(), image.width, image.height, image.width * 3,
                   QImage.Format.Format_RGB888).copy()
 
@@ -339,10 +310,7 @@ def _render_window(path, page_index, page_px_w, page_px_h, box,
                 # comes back None.
                 if not options:
                     return finish(bitmap)
-                reduction = 1.
-                if options.get("detail"):
-                    reduction = _image_reduction(page, page_px_h if rotate % 2 else page_px_w)
-                return _screen_image(bitmap, options, x, y, reduction)
+                return _screen_image(bitmap, options, x, y)
             finally:
                 try:
                     bitmap.close()

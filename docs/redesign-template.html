@@ -531,7 +531,7 @@ const TOOLS=[['hash','Seitenzahlen','m','Auf jede Seite stempeln'],['scan','OCR 
 const tile=t=>`<span class="tile t${t[2]}">${ic(t[0])}</span>`;
 /* the sizes tools/paper.py ships with, as whole millimetres */
 const STOCK=[['ISO A',[['A0',841,1189],['A1',594,841],['A2',420,594],['A3',297,420],['A4',210,297],['A5',148,210],['A6',105,148]]],['Rohbogen',[['SRA3',320,450],['SRA4',225,320],['RA3',305,430],['RA4',215,305]]],['ISO B',[['B3',353,500],['B4',250,353],['B5',176,250]]],['Nordamerika',[['Letter',216,279],['Legal',216,356],['Tabloid',279,432],['Executive',184,267],['Folio',216,330]]]];
-const G={frames:false,weights:true,thin:true,paths:true,images:true,detail:false,
+const G={frames:false,weights:true,thin:true,paths:true,images:true,
  textAA:'Bildschirm',fonts:true,large:true,grid:false,logical:true,pageSize:true,
  blend:'Arbeitsfarbraum RGB',overprint:'Nur PDF/X',resolution:'System',screenDpi:96,initialZoom:'Ganze Seite',
  initialLayout:'Einzelseite',smoothZoom:true,accelerate:true,pre:true,ram:25,std:'x4',cond:1,dpi:600,off:['A0','A1','A2','A6','RA3','RA4','B3','B4','B5','Letter','Legal','Tabloid','Executive','Folio'],own:[{n:'Plakat Stadt',w:500,h:700}],reopen:false,lang:'Deutsch'};
@@ -1291,7 +1291,6 @@ const CFG={
   gchk('thin','Dünne Linien verstärken','Hält feine Vektorlinien beim Verkleinern sichtbar.')+
   gchk('paths','Vektorgrafiken glätten')+
   gchk('images','Bilder glätten')+
-  gchk('detail','Feine Bilddetails betonen','Verstärkt beim Verkleinern auch Konturen in Scans und TIFF-Seiten. Fotos können dadurch kräftiger wirken.')+
   '<p class="hint">Diese Einstellungen gelten nur für die Bildschirmansicht.</p>')+
   grp('Text',displayChoice('textAA','Text glätten',['Aus','Bildschirm','LCD-Monitor'])+gchk('fonts','Lokale Schriften verwenden'))+
   grp('Beim Öffnen',displayChoice('initialLayout','Seitenlayout',['Automatisch','Einzelseite','Fortlaufend','Zwei Seiten','Zwei Seiten fortlaufend'])+

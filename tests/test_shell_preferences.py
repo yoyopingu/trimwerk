@@ -287,11 +287,11 @@ def test_page_display_dropdowns_leave_room_for_labels_and_save_together():
                     for label in labels:
                         assert label.geometry().right() < label.buddy().x()
                         assert label.heightForWidth(label.width()) <= label.height()
-                    dialog._display["detail"].click()
-                    assert AppSettings.get().display_options()["detail"] == (language == "en")
+                    dialog._display["grid"].click()
+                    assert AppSettings.get().display_options()["grid"] == (language == "en")
                     assert dialog.save_btn.isEnabled()
                     dialog._save()
-                    assert AppSettings.get().display_options()["detail"] == (language == "de")
+                    assert AppSettings.get().display_options()["grid"] == (language == "de")
                 finally:
                     dialog.close()
                     dialog.deleteLater()

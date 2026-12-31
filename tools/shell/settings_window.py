@@ -310,9 +310,6 @@ class SettingsWindow(QDialog):
         self._display["thin"].setEnabled(values["weights"])
         tick("paths", tr("Vektorgrafiken glätten"))
         tick("images", tr("Bilder glätten"))
-        tick("detail", tr("Feine Bilddetails betonen"), tr(
-            "Verstärkt beim Verkleinern auch Konturen in Scans und TIFF-Seiten. "
-            "Fotos können dadurch kräftiger wirken."))
         layout.addWidget(_hint(tr("Diese Einstellungen gelten nur für die Bildschirmansicht.")))
         self._group(layout, tr("Text"))
         choice("text", tr("Text glätten"))

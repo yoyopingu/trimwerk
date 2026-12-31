@@ -74,8 +74,6 @@ _EN: dict[str, str] = {
     "Hält feine Vektorlinien beim Verkleinern sichtbar.": "Keeps fine vector lines visible when zooming out.",
     "Vektorgrafiken glätten": "Smooth line art",
     "Bilder glätten": "Smooth images",
-    "Feine Bilddetails betonen": "Enhance fine image details",
-    "Verstärkt beim Verkleinern auch Konturen in Scans und TIFF-Seiten. Fotos können dadurch kräftiger wirken.": "Emphasises contours in scans and TIFF pages when zooming out. Photos may also look stronger.",
     "Text glätten": "Smooth text",
     "Lokale Schriften verwenden": "Use local fonts",
     "Beim Öffnen": "When opening",

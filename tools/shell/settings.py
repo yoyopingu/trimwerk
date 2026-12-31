@@ -17,7 +17,7 @@ DISPLAY_CHOICES = {
     "blend": ("Arbeitsfarbraum RGB", "Arbeitsfarbraum CMYK"),
 }
 DISPLAY_DEFAULTS = {
-    "weights": True, "thin": True, "paths": True, "images": True, "detail": False,
+    "weights": True, "thin": True, "paths": True, "images": True,
     "text": "Bildschirm", "fonts": True, "layout": "Einzelseite", "zoom": "Ganze Seite",
     "custom": False, "dpi": 96, "large": True, "grid": False, "logical": True,
     "size": True, "overprint": "Nur PDF/X", "blend": "Arbeitsfarbraum RGB",

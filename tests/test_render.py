@@ -1457,11 +1457,10 @@ def test_screen_line_weights_are_restored_before_the_next_render():
     assert sum(pixels(thin=True)[78:82]) < sum(original[78:82])
     assert sum(pixels(weights=False)[36:44]) > sum(original[36:44])
     assert pixels() == original
-    assert pixels(detail=True) == original
     assert pixels(printing=True) == original
 
 
-def test_screen_detail_for_scans_does_not_change_raw_output():
+def test_hiding_large_images_does_not_change_raw_output():
     from PIL import Image, ImageDraw
     from reportlab.lib.utils import ImageReader
     from tools.render.raster import render_window, render_window_raw
@@ -1476,16 +1475,7 @@ def test_screen_detail_for_scans_does_not_change_raw_output():
     pdf.save()
     original = render_window_raw(path, 0, 100, 100)
     plain = render_window(path, 0, 100, 100)
-    detailed = render_window(path, 0, 100, 100, display={"detail": True})
     hidden = render_window(path, 0, 100, 100, display={"large": False})
-    # Merely changing the pixels isn't enough. The faint hatch must be
-    # noticeably stronger at page fit, and left alone at native resolution.
-    def ink(image):
-        return sum(255 - image.pixelColor(x, 50).red() for x in range(100))
-
-    assert ink(detailed) > 2 * ink(plain) > 0
-    native = render_window(path, 0, 1100, 1100, box=(0, 0, 100, 100))
-    assert native == render_window(path, 0, 1100, 1100, box=(0, 0, 100, 100),
-                                   display={"detail": True})
+    assert any(plain.pixelColor(x, 50).red() < 255 for x in range(100))
     assert all(hidden.pixelColor(x, 50).red() == 255 for x in range(100))
     assert render_window_raw(path, 0, 100, 100) == original
