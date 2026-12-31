@@ -155,10 +155,10 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 #rail hr{width:22px;border:0;border-top:1px solid var(--line);margin:8px 0}
 #rail .t{height:28px;width:34px;border-radius:var(--r)}#rail .t:hover:not(:disabled){background:var(--hover);color:var(--ink)}
 .foot.line1{border-top:1px solid var(--line)}
-:is(#msg,#pmsg){color:var(--ink);flex:none;position:relative;display:flex;gap:9px;align-items:center;min-height:44px;padding:8px 10px 8px 18px;border-top:1px solid var(--line);line-height:1.4}:is(#msg,#pmsg)[hidden]{display:none}
-:is(#msg,#pmsg) span{flex:1}:is(#msg,#pmsg)>svg.i{flex:none;align-self:flex-start;margin-top:1px}:is(#msg,#pmsg).ok>svg.i{color:var(--ok)}:is(#msg,#pmsg).bad>svg.i{color:var(--bad)}:is(#msg,#pmsg).info>svg.i{color:var(--info)}:is(#msg,#pmsg) .ib{width:28px;height:28px;flex:none}:is(#msg,#pmsg) .ib svg.i{width:14px;height:14px}
-:is(#msg,#pmsg) button:not(.ib){height:28px;padding:0 10px;border-radius:var(--r);color:var(--mid)}:is(#msg,#pmsg) button:not(.ib):hover{background:var(--hover);color:var(--ink)}
-:is(#msg,#pmsg) u{position:absolute;left:0;top:-1px;height:2px;background:var(--acc)}.spin{width:15px;height:15px;border-radius:50%;border:2px solid var(--edge);border-top-color:var(--acc);animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(1turn)}}
+:is(#msg,#pmsg,#docmsg){color:var(--ink);flex:none;position:relative;display:flex;gap:9px;align-items:center;min-height:44px;padding:8px 10px 8px 18px;border-top:1px solid var(--line);line-height:1.4}:is(#msg,#pmsg,#docmsg)[hidden]{display:none}
+:is(#msg,#pmsg,#docmsg) span{flex:1}:is(#msg,#pmsg,#docmsg)>svg.i{flex:none;align-self:flex-start;margin-top:1px}:is(#msg,#pmsg,#docmsg).ok>svg.i{color:var(--ok)}:is(#msg,#pmsg,#docmsg).bad>svg.i{color:var(--bad)}:is(#msg,#pmsg,#docmsg).info>svg.i{color:var(--info)}:is(#msg,#pmsg,#docmsg) .ib{width:28px;height:28px;flex:none}:is(#msg,#pmsg,#docmsg) .ib svg.i{width:14px;height:14px}
+:is(#msg,#pmsg,#docmsg) button:not(.ib){height:28px;padding:0 10px;border-radius:var(--r);color:var(--mid)}:is(#msg,#pmsg,#docmsg) button:not(.ib):hover{background:var(--hover);color:var(--ink)}
+:is(#msg,#pmsg,#docmsg) u{position:absolute;left:0;top:-1px;height:2px;background:var(--acc)}.spin{width:15px;height:15px;border-radius:50%;border:2px solid var(--edge);border-top-color:var(--acc);animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(1turn)}}
 /* the report of the check */
 .info{color:var(--info)}.sum{display:flex;gap:11px;align-items:center;padding:8px 0 2px}.sum svg.i{width:24px;height:24px}.sum.bad svg.i{color:var(--bad)}.sum.ok svg.i{color:var(--ok)}.sum b{font-size:15px;font-weight:600;color:var(--ink)}.sum small{display:block;font-size:12px;font-weight:400;color:var(--mid)}
 .stale{margin-top:10px;padding:8px 11px;border-radius:var(--r);background:var(--hover);color:var(--mid)}
@@ -393,6 +393,7 @@ svg.p{display:block;background:#fff}
 .sti{display:grid;place-items:center;height:32px}.sti svg.i{width:32px;height:32px}.sti .spin{width:28px;height:28px}.bad .sti,.gone .sti{color:var(--bad)}.stw #pw{width:100%;margin-top:14px;height:34px}.stw p.bad{margin-top:4px}
 .bar{height:4px;background:var(--line)}.stw .bar{margin:14px 0 4px}.bar u{display:block;height:100%;background:var(--acc)}.pairs{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:16px}
 .tabic.bad,.tabic.gone{color:var(--bad)}.tabic.lock{color:var(--mid)}.tabic svg.i{width:17px;height:17px}
+#docmsg{background:var(--panel);border-bottom:1px solid var(--line);border-top:0}
 #pmsg{grid-column:1/3}#dlg[hidden]{display:none}#jobw{width:420px}#jobw .dt{height:44px}@media(max-width:1100px){#status .tightdoc{display:none}}.jb{padding:18px 20px 22px}.jb p{margin-bottom:12px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.fst.bad svg.i{color:var(--bad)}.fn small.err{color:var(--bad)!important;font-weight:600}[data-theme=dark] .files .fn small.err{color:#ffc4bd!important}
 #strip select{height:28px;padding:0 8px;border-radius:6px;background:#383836;color:#fff;border:0;max-width:180px;font:inherit}
 
@@ -456,7 +457,7 @@ svg.p{display:block;background:#fff}
 <main id="app">
   <header id="title"></header>
   <div id="bar"></div>
-  <div id="body"><aside id="side"></aside><div id="brand"><svg viewBox="0 0 64 64"><rect width="64" height="64" rx="13" fill="#e0357f"/><path d="M31 7C24 18 14 26 14 38L47.5 25C43 19 36 13 31 7z" fill="#fcfcfb"/><path d="M18 43.5L51.5 30.5C57 44 48 57 35.5 57C27 57 20 52 18 43.5z" fill="#1d1d1c"/></svg> Trimwerk <small>v0</small></div><section id="stage"><div id="said" role="status" hidden></div><div id="view"></div></section><div id="track" role="scrollbar" aria-orientation="vertical" aria-label="Dokument"><i></i><b hidden></b></div><aside id="bm" aria-label="Lesezeichen" hidden></aside><nav id="rail" aria-label="Werkzeuge, Seite und Zoom"></nav><footer id="status"></footer></div>
+  <div id="body"><aside id="side"></aside><div id="brand"><svg viewBox="0 0 64 64"><rect width="64" height="64" rx="13" fill="#e0357f"/><path d="M31 7C24 18 14 26 14 38L47.5 25C43 19 36 13 31 7z" fill="#fcfcfb"/><path d="M18 43.5L51.5 30.5C57 44 48 57 35.5 57C27 57 20 52 18 43.5z" fill="#1d1d1c"/></svg> Trimwerk <small>v0</small></div><section id="stage"><div id="docmsg" hidden></div><div id="said" role="status" hidden></div><div id="view"></div></section><div id="track" role="scrollbar" aria-orientation="vertical" aria-label="Dokument"><i></i><b hidden></b></div><aside id="bm" aria-label="Lesezeichen" hidden></aside><nav id="rail" aria-label="Werkzeuge, Seite und Zoom"></nav><footer id="status"></footer></div>
   <div id="veil" hidden></div><div id="set" hidden></div><div id="ask" hidden></div><div id="pop" class="menu" hidden></div><div id="ftip" role="status" hidden></div><div id="toast" role="status" hidden></div>
 </main>
 <script>
@@ -1150,7 +1151,7 @@ let shots=0;
    front lives in S, the others wait in DOCS. A tab with S.files is not a
    document but a list of files to sort, then merge or open one by one. */
 const OWN=['name','mode','tool','pages','sel','undo','redo','page','sheet','ns','dirty','report','rep','mem','grey','from','cuts','csame','cundo','credo','gpin','gpage','glay','lback','lfwd','bm','side','zoom','fit','w','files','fsel','flast','st','said'];
-const fresh=o=>({name:'',mode:'view',tool:null,pages:[],sel:new Set(),undo:[],redo:[],page:0,sheet:0,dirty:false,report:null,rep:false,mem:{},grey:false,from:null,cuts:{},csame:false,cundo:[],credo:[],gpin:[],gpage:{},glay:[],lback:[],lfwd:[],bm:null,side:'crop',ns:0,zoom:1,fit:false,w:220,files:null,fsel:new Set(),flast:null,st:null,said:null,...o});
+const fresh=o=>({problem:null,name:'',mode:'view',tool:null,pages:[],sel:new Set(),undo:[],redo:[],page:0,sheet:0,dirty:false,report:null,rep:false,mem:{},grey:false,from:null,cuts:{},csame:false,cundo:[],credo:[],gpin:[],gpage:{},glay:[],lback:[],lfwd:[],bm:null,side:'crop',ns:0,zoom:1,fit:false,w:220,files:null,fsel:new Set(),flast:null,st:null,said:null,...o});
 S.name='Stadtgarten_Programm.pdf';S.files=null;S.st=null;S.said=null;S.ask=null;S.job=null;S.fsel=new Set();S.flast=null;
 const DOCS=[{},fresh({name:'Visitenkarten_Bogen.pdf',pages:[7,8].map(i=>mk(i))})];
 const park=()=>{commit();if(S.halt){S.halt();toast('Umwandeln abgebrochen')}quiet();if(S.mode=='start')return;S.mem[key()]={zoom:S.zoom,w:S.w,fit:S.fit,top:$('#view').scrollTop,left:$('#view').scrollLeft};if(DOCS[S.tab])DOCS[S.tab]=Object.fromEntries(OWN.map(k=>[k,S[k]]))};
@@ -1217,6 +1218,12 @@ const openFiles=()=>{const i=DOCS.findIndex((d,i)=>i==S.tab?S.files:d.files);if(
    the tool in use, a small window only where something has to be decided, and
    the page area where a document cannot be shown (yet). */
 const DETAIL={
+ pdf:'PrintContentError: page 3 — invalid /Annots array. PDF preparation stopped before handoff.',
+ driver:'DocumentPropertiesW: ERROR_INVALID_PRINTER_NAME (1801)',
+ target:'Source and destination: Stadtgarten_Programm.pdf',
+ move:'FileNotFoundError: [Errno 2] /media/kunden/Flyer_alt.pdf',
+ result:'PdfError: Ergebnis.pdf: unexpected end of file',
+ install:'PermissionError: [Errno 13] Permission denied: plugins/Passmarken.py',
  gs:'FileNotFoundError: [Errno 2] No such file or directory: \'gs\'',
  disk:'OSError: [Errno 28] No space left on device: \'/media/kunden/Stadtgarten_Programm.tif\'',
  save:'PermissionError: [Errno 13] Permission denied: \'/media/kunden/Stadtgarten_Programm.pdf\'',
@@ -1231,7 +1238,19 @@ function asks(){const el=$('#ask'),m=S.ask;el.hidden=!m||S.over;if(!m||S.over){e
  el.innerHTML=`<div class="askw${m.wide?' wide':''}" role="alertdialog" aria-modal="true" aria-labelledby="askt" aria-describedby="askp"><div class="askb"><span class="${m.k||'plain'}">${ic(m.i||'warn')}</span><div><h2 id="askt">${m.title}</h2><div id="askp">${m.text?`<p>${m.text}</p>`:''}${m.html||''}</div></div></div><div class="df">${m.b.map(([t,,k],i)=>`<button class="btn${k=='pri'?' pri':''}" data-a="ans:${i}" ${k=='left'?'style="margin-right:auto"':''}>${t}</button>`).join('')}</div></div>`;
  (el.querySelector('.pri')||el.querySelector('.df .btn:last-child')).focus()}
 const answer=f=>{S.ask=null;asks();if(f)f();if(!S.ask&&back)$(`#app [data-a="${back}"]`)?.focus()};
-const details=(k,then)=>ask({k:'info',i:'note',title:'Technische Details',text:'Für die Fehlersuche. Dasselbe steht im Fehlerprotokoll.',html:`<pre>${DETAIL[k]}</pre>`,wide:1,b:[['Protokollordner öffnen',()=>{A.demo();if(then)then()},'left'],['Kopieren',()=>{toast('Bericht kopiert');if(then)then()}],['Schließen',then||null,'pri']]});
+function details(k,then){
+ const text=DETAIL[k];
+ ask({k:'info',i:'note',title:'Technische Details',html:'<pre tabindex="0"></pre>',wide:1,
+  b:[['Protokollordner öffnen',A.logs,'left'],['Kopieren'],['Schließen',then,'pri']]});
+ const box=$('#ask pre');
+ box.textContent=text;
+ const copy=$('#ask [data-a="ans:1"]');
+ copy.removeAttribute('data-a');
+ copy.onclick=async()=>{
+  try{await navigator.clipboard.writeText(text);copy.textContent='Kopiert'}
+  catch{const range=document.createRange();range.selectNodeContents(box);window.getSelection().removeAllRanges();window.getSelection().addRange(range);copy.textContent='Strg+C'}
+ };
+}
 const docAt=i=>i==S.tab?S:DOCS[i];
 /* asked in the tab it is about, so the pages in question are in view */
 const closeChoice=(title,html,discard,save,label='Speichern')=>{
@@ -1271,8 +1290,24 @@ function sendJob(){const n=S.sides,pdf=F.printer=='In PDF drucken',bad=S.fail=='
  const step=()=>{if(++i<=n)return job({k:'busy',t:`${F.hand=='size'?'Seite':'Bogen'} ${i} von ${n} wird vorbereitet …`,p:.9*i/n});clearInterval(press);job({k:'busy',t:pdf?'PDF wird geschrieben …':`Wird an „${F.printer}“ übergeben …`,p:.95,late:!pdf});
   press=setTimeout(()=>{if(bad)return job({k:'bad',t:`„${F.printer}“ antwortet nicht. Bitte erst am Drucker nachsehen, ob der Auftrag angekommen ist. Sonst wird vielleicht doppelt gedruckt.`,more:'print'});S.job=null;S.print=false;all();toast(pdf?'PDF gespeichert':`An „${F.printer}“ gesendet`)},1100)};step();press=setInterval(step,130)}
 /* what can be tried from the bar above the template */
-const plain=()=>{answer();S.cfg=null;cfg();clearInterval(press);S.job=null;S.fail=null;S.over=false;A.jump('view')};
+const plain=()=>{S.problem=null;S.silent=false;answer();S.cfg=null;cfg();clearInterval(press);S.job=null;S.fail=null;S.over=false;A.jump('view')};
+function printProblem(t,more){
+ A.print();
+ job({k:'bad',t,more});
+ $('#dlg .df [data-a="closeprint"]').focus();
+}
+function fileProblem(title,text,key){
+ const again=()=>ask({k:'bad',title,text,b:[['Details',()=>details(key,again),'left'],['Schließen',null,'pri']]});
+ again();
+}
 const SIT={
+ pdferror:['PDF lässt sich nicht drucken',()=>{F.printer='Farbdrucker Theke';printProblem('Seite 3 enthält eine fehlerhafte Liste von Anmerkungen. Der Auftrag wurde nicht gesendet. Bitte eine korrigierte PDF anfordern.','pdf')}],
+ drivererror:['Druckereigenschaften nicht verfügbar',()=>{S.os='win';F.printer='Farbdrucker Theke';printProblem('Die Druckereigenschaften lassen sich nicht öffnen. Bitte prüfen, ob der Drucker noch installiert ist.','driver')}],
+ target:['In PDF drucken – Quelldatei gewählt',()=>{F.printer='In PDF drucken';printProblem('Die geöffnete PDF kann nicht überschrieben werden. Bitte beim Drucken einen anderen Dateinamen wählen.','target')}],
+ move:['Seiten verschieben fehlgeschlagen',()=>{A.jump('manage');S.problem={k:'bad',t:'Die Seiten konnten nicht verschoben werden. „Flyer_alt.pdf“ fehlt. Alle Seiten sind noch hier.',more:'move'};documentMessage()}],
+ result:['Ergebnis lässt sich nicht öffnen',()=>{S.problem={k:'bad',t:'„Ergebnis.pdf“ lässt sich nicht öffnen. Bitte die Einstellungen prüfen und das Werkzeug erneut ausführen.',more:'result'};documentMessage()}],
+ exporterror:['Speichern unter – Laufwerk voll',()=>fileProblem('Export fehlgeschlagen','Auf dem Laufwerk ist kein Platz mehr. Bitte Speicherplatz freigeben oder ein anderes Laufwerk wählen.','disk')],
+ install:['Erweiterung nicht installiert',()=>fileProblem('Erweiterung nicht installiert','Der Ordner für Erweiterungen ist schreibgeschützt. Bitte die Schreibrechte für den Ordner prüfen.','install')],
  close:['Tab mit Änderungen schließen',()=>{snap();S.pages[0].rot=(S.pages[0].rot+90)%360;all();A.close(S.tab)}],
  quit:['Trimwerk beenden, zwei Dokumente geändert',()=>{while(DOCS.filter(d=>!d.files&&!d.st).length<2)addDocs([{name:'Visitenkarten_Bogen.pdf',pages:[7,8].map(i=>mk(i))}]);let n=0;DOCS.forEach((_,i)=>{const d=docAt(i);if(!d.files&&!d.st&&n++<2)d.dirty=true});all();bye()}],
  load:['Große Datei öffnen',()=>addState('Großplakat.pdf',{k:'load',p:0},[1])],
@@ -1292,7 +1327,7 @@ const SIT={
  disk:['Kein Platz beim Exportieren',()=>{A.tool('out');S.fail='disk';A.run()}],
  save:['Speichern nicht möglich',()=>{snap();S.fail='save';all();A.save()}],
  crash:['Unerwarteter Fehler',()=>A.crash()]};
-const saveBad=()=>ask({k:'bad',title:`„${S.name}“ wurde nicht gespeichert`,text:'Die Datei oder ihr Ordner ist schreibgeschützt. Die bisherige Datei ist unverändert, die Änderungen sind hier noch offen.',b:[['Details',()=>details('save',saveBad),'left'],['Abbrechen'],['Speichern unter …',()=>A.demo(),'pri']]});
+const saveBad=()=>ask({k:'bad',wide:1,title:`„${S.name}“ wurde nicht gespeichert`,text:'Die Datei oder ihr Ordner ist schreibgeschützt. Die bisherige Datei ist unverändert, die Änderungen sind hier noch offen.',b:[['Details',()=>details('save',saveBad),'left'],['Abbrechen'],['Speichern unter …',()=>A.demo(),'pri']]});
 
 /* ---- settings: one window, its sections on the left. Nothing changes before
    Speichern, and that button is grey until there is something to save. */
@@ -1473,6 +1508,10 @@ const MINW=84;
 /* The result opens in a tab of its own, and the column that converted it is gone
    from sight. So what it has to say stands above the pages of the result. With a
    warning it stays until it is closed; without one it goes by itself. */
+function documentMessage(){
+ const message=['manage','view'].includes(S.mode)&&!S.st&&!S.files?S.problem:null;
+ $('#docmsg').outerHTML=line(message,'docmsg',null,'dismissProblem');
+}
 const said=()=>{const d=$('#said'),m=!empty()&&!S.st&&['view','manage'].includes(S.mode)?S.said:null;d.hidden=!m;
  d.innerHTML=m?`<div class="ok">${ic('tick')}<span>${m.t}</span>${btn('unsay','x','Meldung schließen')}</div>`+m.warn.map(([t,n])=>`<div>${ic('warn')}<span>${t}</span>${n==null?'':`<button data-a="saidgo:${n}">Zeigen</button>`}</div>`).join(''):''};
 const greyResult=(stay=[],warn=[])=>{const turn=(p,i)=>!stay.includes(i),n=S.pages.filter((p,i)=>goesGrey(p)&&turn(p,i)).length,x=S.pages.filter(textTurns).length;
@@ -1639,7 +1678,7 @@ function drvOk(){const v=k=>$('#d-'+k).value,was={ori:F.ori=='land'?'Querformat'
  F.duplex=v('dup')!='Aus';if(F.duplex)F.edge=EDGES[SIDES.indexOf(v('dup'))-1];F.tray=v('tray')=='Automatisch'?TRAYS[0]:v('tray');
  if(v('col')=='Graustufen')F.color='Graustufen';else if(F.color=='Graustufen')F.color='Farbe';F.copies=Math.max(1,Math.min(999,parseInt(v('cop'))||1));F.staple=v('sta');
  S.job={k:'info',t:'Die Druckereigenschaften gelten für diesen Auftrag.'};drvShut()}
-function all(){const d=document.documentElement;d.dataset.theme=S.theme=='light'||S.over?'light':'dark';d.dataset.acc=S.acc;d.classList.toggle('embed',EMBED);strip();over();asks();if(S.over){cfg();return}chrome();side();stage();status();print()}
+function all(){const d=document.documentElement;d.dataset.theme=S.theme=='light'||S.over?'light':'dark';d.dataset.acc=S.acc;d.classList.toggle('embed',EMBED);strip();over();asks();if(S.over){cfg();return}chrome();side();stage();documentMessage();status();print()}
 
 let tt;const toast=t=>{const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,2200)};
 const snap=()=>{S.undo.push(S.pages.map(p=>({...p})));S.redo=[];S.dirty=true};
@@ -1708,7 +1747,7 @@ const A={
  /* each further click goes to the next page of the note */
  greynote:k=>{const l=S.pages.map((p,i)=>i).filter(i=>(k=='lost'?losesColour:isPale)(S.pages[i]));S.gn=l.find(i=>i>(S.gk==k?S.gn:-1))??l[0];S.gk=k;moveTo(cards()[S.gn])},
  greyreset:()=>{S.pages.forEach(p=>setGrey(p));S.from=null;side();stage();status()},
- convert:()=>greyResult(),unsay:()=>{S.said=null;stage()},saidgo:i=>{if(S.mode=='view')goPage(+i);else moveTo(cards()[i])},
+ convert:()=>greyResult(),dismissProblem:()=>{S.problem=null;documentMessage()},unsay:()=>{S.said=null;stage()},saidgo:i=>{if(S.mode=='view')goPage(+i);else moveTo(cards()[i])},
  /* click: grey, Ctrl: colour, the same again: automatic. Shift: first and last page of a range */
  greyclick:(id,e)=>{const v=e.ctrlKey||e.metaKey?0:1,i=S.pages.findIndex(p=>p.id==id),p=S.pages[i];
   if(!e.shiftKey){S.from=null;if(isGrey(p))toast(`Seite ${i+1} ist schon grau`);setGrey(p,byHand(p)===v?null:v)}
@@ -1768,8 +1807,11 @@ let held=null;
 addEventListener('pointerdown',e=>held=e.target.closest?.('[data-a]'),true);
 addEventListener('pointerup',e=>{const h=held;held=null;if(!h||h.isConnected)return;const b=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-a]');if(b&&b.dataset.a==h.dataset.a)b.click()},true);
 /* a question goes first: no key may reach what is behind it */
-addEventListener('keydown',e=>{if(S.over)return;if(S.ask){const b=[...document.querySelectorAll('#ask button, #ask input')],i=b.indexOf(document.activeElement);e.stopImmediatePropagation();
-  if(t.id=='rememberClose'&&e.key==' ')return;if(e.key=='Escape'){e.preventDefault();answer(S.ask.b.length==1?null:S.ask.b.find(x=>x[0]=='Schließen')?.[1])}else if(e.key=='Tab'){e.preventDefault();b[(i+(e.shiftKey?-1:1)+b.length)%b.length].focus()}else if(e.key!='Enter'&&e.key!=' ')e.preventDefault();else if(i<0){e.preventDefault();b.at(-1).click()}return}
+addEventListener('keydown',e=>{if(S.over)return;if(S.ask){const t=e.target,b=[...document.querySelectorAll('#ask button, #ask input, #ask pre')],i=b.indexOf(document.activeElement);e.stopImmediatePropagation();
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()=='c')return;
+  if(t.tagName=='PRE'&&['ArrowUp','ArrowDown','PageUp','PageDown'].includes(e.key))return;
+  if(t.id=='rememberClose'&&e.key==' ')return;
+  if(e.key=='Escape'){e.preventDefault();answer(S.ask.b.length==1?null:S.ask.b.find(x=>x[0]=='Schließen')?.[1])}else if(e.key=='Tab'){e.preventDefault();b[(i+(e.shiftKey?-1:1)+b.length)%b.length].focus()}else if(e.key!='Enter'&&e.key!=' ')e.preventDefault();else if(i<0){e.preventDefault();b.at(-1).click()}return}
  if(S.cfg){const t=e.target,b=[...document.querySelectorAll('#cfg button:not(:disabled):not([tabindex]),#cfg input,#cfg select')],i=b.indexOf(document.activeElement);e.stopImmediatePropagation();
   if(e.key=='Escape'){e.preventDefault();cfgClose()}else if(e.key=='Tab'){if(i<0||(e.shiftKey?i==0:i==b.length-1)){e.preventDefault();b[e.shiftKey?b.length-1:0].focus()}}
   else if(e.key=='Enter'&&t.tagName!='BUTTON'){e.preventDefault();if(/^g-n[nwh]$/.test(t.id)){cfgInput(t);cfgAdd()}else{if(t.tagName=='INPUT')cfgInput(t);cfgSave()}}
