@@ -1165,30 +1165,40 @@ const isFiles=()=>S.mode=='files',fpicked=()=>S.files.filter(f=>S.fsel.has(f.id)
 const pagesOf=f=>f.err?'nicht umgewandelt':f.kind=='PDF'||f.done?`${f.src.length} ${f.src.length==1?'Seite':'Seiten'}`:'wird umgewandelt';
 /* Images show themselves, Office files only what they are: Trimwerk knows their
    pages once they are converted. */
-function face1(f){if(f.kind=='JPEG')return`<svg class="p wide" viewBox="0 0 210 140">${land(0,140,C.b,130)}</svg>`;
+function face1(f){
+ if(f.err)return `<div class="p" style="display:grid;place-items:center;height:85%;aspect-ratio:210/297;border:2px dashed var(--bad);color:var(--bad)"><span style="transform:scale(2.4)">${ic('warn')}</span></div>`;
+ if(f.kind=='JPEG')return`<svg class="p wide" viewBox="0 0 210 140">${land(0,140,C.b,130)}</svg>`;
  if(['PDF','TIFF'].includes(f.kind))return pg({src:f.src[0],rot:0});const[c,t]={Word:['#2b6cb0','W'],Excel:['#2f855a','X'],PowerPoint:['#c05621','P']}[f.kind];
  return`<svg class="p" viewBox="0 0 210 297"><path fill="#fff" d="M0 0h210v297H0z"/>${lines(30,150,150,16,'#d9d9d5')}<rect x="30" y="38" width="76" height="76" rx="10" fill="${c}"/><text x="68" y="95" font-size="52" font-weight="700" fill="#fff" text-anchor="middle" font-family="Inter,Noto Sans,sans-serif">${t}</text></svg>`}
 function filesSide(){
- const n=S.files.length,k=S.fsel.size,conv=S.files.filter(f=>f.kind!='PDF').length,one=k==1?fpicked()[0]:null,busy=S.msg?.k=='busy',at0=S.files.findIndex(f=>S.fsel.has(f.id)),at1=S.files.findLastIndex(f=>S.fsel.has(f.id));F.fpick=filesText();
+ const n=S.files.length,k=S.fsel.size,conv=S.files.filter(f=>!f.err&&f.kind!='PDF').length,one=k==1?fpicked()[0]:null,busy=S.msg?.k=='busy',at0=S.files.findIndex(f=>S.fsel.has(f.id)),at1=S.files.findLastIndex(f=>S.fsel.has(f.id));F.fpick=filesText();
  const a=(x,i,t,key,on)=>`<button class="act${x=='del'?' dng':''}" data-a="f:${x}" ${on?'':'disabled'}>${ic(i)}${t}${key?`<kbd>${key}</kbd>`:''}</button>`,h=(t,x)=>t+`<small>${x}</small>`;
  return`<div class="head flat"><h2>Dateien öffnen</h2></div><fieldset class="scroll" ${busy?'disabled':''}>${grp('Auswahl',`<div class="pickf">${txt('fpick','z. B. 1, 3, 5-8')}${btn('f:none','x','Auswahl aufheben (Strg+D)',0,!k)}</div><button class="btn dd" data-a="menu:Dateien">Auswählen${ic('right')}</button>`)}
  ${grp('Reihenfolge',a('up','ahead','Weiter nach vorn','',k&&at0>0)+a('down','behind','Weiter nach hinten','',k&&at1<n-1)+`<button class="btn dd" data-a="menu:Sortieren" style="margin-top:4px" ${n>1?'':'disabled'}>Sortieren${ic('right')}</button>`)}
  ${grp('Bearbeiten',a('copy','copy','Kopieren','Strg+C',k)+a('cut','cutt','Ausschneiden','Strg+X',k)+a('del','bin','Aus der Liste nehmen','Entf',k))}
  ${grp(h('Einfügen',k?'nach der Auswahl':'am Ende'),a('more','folder','Weitere Dateien …','',1)+a('paste','paste','Kopierte Dateien','Strg+V',FCLIP.length))}
- ${grp('Datei',`<dl class="finfo"><dt>Name</dt><dd title="${one?one.name:''}">${one?one.name:'–'}</dd><dt>Art</dt><dd>${one?one.kind:'–'}</dd><dt>Seiten</dt><dd>${one?one.kind=='PDF'?one.src.length:'nach dem Umwandeln':'–'}</dd><dt>Größe</dt><dd>${one?kbs(one.kb):'–'}</dd></dl>`)}</fieldset>
+ ${grp('Datei',`<dl class="finfo"><dt>Name</dt><dd title="${one?one.name:''}">${one?one.name:'–'}</dd><dt>Art</dt><dd>${one?one.kind:'–'}</dd><dt>Seiten</dt><dd>${one?one.err?'–':one.kind=='PDF'?one.src.length:'nach dem Umwandeln':'–'}</dd><dt>Größe</dt><dd>${one?kbs(one.kb):'–'}</dd></dl>`)}</fieldset>
  ${msg()}<div class="foot col"><p>${n} ${n==1?'Datei':'Dateien'}${conv?`, ${conv} ${conv==1?'wird':'werden'} umgewandelt`:''}</p><button class="btn pri wide" data-a="f:merge" title="Alle Dateien in dieser Reihenfolge zu einem Dokument verbinden (Eingabe)" ${busy||n<2?'disabled':''}>Zusammenführen</button><div class="pair"><button class="btn" data-a="f:apart" title="Jede Datei in einem eigenen Tab öffnen" ${busy||!n?'disabled':''}>Einzeln öffnen</button><button class="btn" data-a="f:close" title="Tab schließen, nichts öffnen" ${busy?'disabled':''}>Abbrechen</button></div></div>`}
-const filesGrid=()=>`<div class="grid files" style="--w:${S.w}px">${S.files.map((f,i)=>`<div class="card${S.fsel.has(f.id)?' sel':''}" draggable="${S.msg?.k!='busy'}" tabindex="0" role="button" aria-label="Datei ${i+1}, ${f.name}" title="${f.name}" data-a="fcard:${f.id}"><div class="ph${f.kind=='PDF'&&f.src.length>1?' many':''}">${face1(f)}${f.state||f.err?`<i class="fst ${f.err?'bad':f.state}">${f.err?ic('warn'):f.state=='ok'?ic('tick'):'<i class="spin"></i>'}</i>`:''}</div><span class="fn"><b>${i+1}</b><q>${f.name}</q>${S.w<130?'':`<small class="${f.err?'err':''}">${f.kind}, ${pagesOf(f)}</small>`}</span></div>`).join('')}</div>`;
+const filesGrid=()=>`<div class="grid files" style="--w:${S.w}px">${S.files.map((f,i)=>`<div class="card${S.fsel.has(f.id)?' sel':''}" draggable="${S.msg?.k!='busy'}" tabindex="0" role="button" aria-label="Datei ${i+1}, ${f.name}" title="${f.name}${f.err?': '+f.err:''}" data-a="fcard:${f.id}"><div class="ph${f.kind=='PDF'&&f.src.length>1?' many':''}">${face1(f)}${f.state&&!f.err?`<i class="fst ${f.state}">${f.state=='ok'?ic('tick'):'<i class="spin"></i>'}</i>`:''}</div><span class="fn"><b>${i+1}</b><q>${f.name}</q>${S.w<130&&!f.err?'':`<small class="${f.err?'err':''}">${f.err||f.kind+', '+pagesOf(f)}</small>`}</span></div>`).join('')}</div>`;
 let FCLIP=[];
 const fset=(list,sel)=>{S.undo.push({files:S.files,fsel:S.fsel});S.redo=[];S.files=list;if(sel)S.fsel=new Set(sel);S.fsel=new Set([...S.fsel].filter(i=>list.some(f=>f.id==i)));all()};
 const fswap=(a,b)=>{if(!a.length||S.msg?.k=='busy')return;b.push({files:S.files,fsel:S.fsel});Object.assign(S,a.pop());all()};
 const forder=l=>l.some((f,i)=>f!==S.files[i])&&fset(l);
 /* convert one after the other; the list is locked meanwhile, and stopping
    leaves it as it was */
-function convert(verb,then){const l=S.files.filter(f=>f.kind!='PDF'),clean=()=>{S.files.forEach(f=>delete f.state);S.halt=null};S.files.forEach(f=>delete f.err);let i=0;quiet();const tick=()=>{l.slice(0,i).forEach(f=>{f.state=f.broken?'bad':'ok';if(f.broken)f.err=1});if(i==l.length){clean();quiet();return sorted()}l[i].state='run';S.msg={k:'busy',t:`${l[i].name} wird umgewandelt …`,p:(i+.5)/l.length};side();stage();status();i++;S.halt=clean};
- /* never leave a file out in silence: first say which one, then go on or not */
- const sorted=()=>{const bad=S.files.filter(f=>f.err),good=S.files.filter(f=>!f.err),n=bad.length,names=bad.map(f=>`<li><b>${f.name}</b><small>beschädigt oder kein gültiges Dokument</small></li>`).join('');if(!n)return then(good);
-  S.fsel=new Set(bad.map(f=>f.id));const stay=()=>{S.msg={k:'bad',t:`${bad[0].name}${n>1?` und ${n-1} weitere`:''} ließ${n>1?'en':''} sich nicht umwandeln.`,more:'conv'};all()};stay();
-  ask({k:'bad',title:n==1?'Eine Datei ließ sich nicht umwandeln':`${n} Dateien ließen sich nicht umwandeln`,html:`<ul>${names}</ul>`,b:good.length?[['Zurück zur Liste'],[verb(good.length),()=>{quiet();then(good)},'pri']]:[['Zurück zur Liste',null,'pri']]})};
+function fileProblems(){
+ const bad=S.files.filter(f=>f.err);
+ if(!bad.length)return false;
+ S.fsel=new Set(bad.map(f=>f.id));
+ quiet();all();
+ ask({k:'bad',title:bad.length==1?'Eine Datei kann nicht verarbeitet werden':bad.length+' Dateien können nicht verarbeitet werden',
+ html:`<ul>${bad.map(f=>`<li><b>${f.name}</b><small>${f.err}. ${f.fix}</small></li>`).join('')}</ul><p>Nehmen Sie ${bad.length==1?'die markierte Datei':'die markierten Dateien'} aus der Liste und versuchen Sie es erneut. Die Originale bleiben erhalten.</p>`,
+ b:[['Zurück zur Liste'],['Aus der Liste nehmen',FA.del,'pri']]});
+ return true
+}
+function convert(then){if(fileProblems())return;
+ const l=S.files.filter(f=>f.kind!='PDF'),clean=()=>{S.files.forEach(f=>delete f.state);S.halt=null};let i=0;quiet();const tick=()=>{l.slice(0,i).forEach(f=>{f.state=f.broken?'bad':'ok';if(f.broken){f.err='Umwandlung fehlgeschlagen';f.fix='Öffnen Sie die Datei in Word und exportieren Sie sie als PDF.'}});if(i==l.length){clean();quiet();return sorted()}l[i].state='run';S.msg={k:'busy',t:`${l[i].name} wird umgewandelt …`,p:(i+.5)/l.length};side();stage();status();i++;S.halt=clean};
+ const sorted=()=>{if(!fileProblems())then(S.files)};
  if(!l.length)return then(S.files);tick();clock=setInterval(tick,650)}
 const FA={
  none:()=>{S.fsel=new Set();side();stage();status()},all:()=>{S.fsel=new Set(S.files.map(f=>f.id));side();stage();status()},inv:()=>{S.fsel=new Set(S.files.filter(f=>!S.fsel.has(f.id)).map(f=>f.id));side();stage();status()},pdf:()=>{S.fsel=new Set(S.files.filter(f=>f.kind=='PDF').map(f=>f.id));side();stage();status()},conv:()=>{FA.pdf();FA.inv()},
@@ -1196,8 +1206,8 @@ const FA={
  name:()=>forder([...S.files].sort((a,b)=>a.name.localeCompare(b.name,'de',{numeric:true}))),day:()=>forder([...S.files].sort((a,b)=>a.day-b.day)),kind:()=>forder([...S.files].sort((a,b)=>a.kind.localeCompare(b.kind))),rev:()=>forder([...S.files].reverse()),
  copy:()=>{if(!S.fsel.size)return;FCLIP=fpicked();side();toast(`${FCLIP.length} ${FCLIP.length==1?'Datei':'Dateien'} kopiert`)},cut:()=>{if(!S.fsel.size)return;FCLIP=fpicked();FA.del()},del:()=>S.fsel.size&&fset(S.files.filter(f=>!S.fsel.has(f.id)),[]),
  put:l=>{const i=S.files.findLastIndex(f=>S.fsel.has(f.id));fset(S.files.toSpliced(i<0?S.files.length:i+1,0,...l),l.map(f=>f.id))},paste:()=>FCLIP.length&&FA.put(FCLIP.map(f=>({...f,id:++fid}))),more:()=>FA.put(MORE()),
- merge:()=>S.files.length>1&&convert(n=>n==1?'Nur die andere öffnen':`Ohne sie zusammenführen`,good=>{const n=good.length,p=good.flatMap(f=>f.src.map(i=>mk(i))),t=S.tab;DOCS[t]=fresh({name:'zusammengeführt.pdf',pages:p,dirty:true});front(t);toast(`${n} ${n==1?'Datei geöffnet':'Dateien zusammengeführt'}, ${p.length} Seiten`)}),
- apart:()=>S.files.length&&convert(()=>'Die übrigen öffnen',good=>{const l=good.map(f=>fresh({name:f.name.replace(/\.\w+$/,'.pdf'),pages:f.src.map(i=>mk(i)),dirty:f.kind!='PDF'})),t=S.tab;DOCS.splice(t,1,...l);front(t);toast(`${l.length} ${l.length==1?'Datei':'Dateien'} geöffnet`)}),
+ merge:()=>S.files.length>1&&convert(good=>{const n=good.length,p=good.flatMap(f=>f.src.map(i=>mk(i))),t=S.tab;DOCS[t]=fresh({name:'zusammengeführt.pdf',pages:p,dirty:true});front(t);toast(`${n} ${n==1?'Datei geöffnet':'Dateien zusammengeführt'}, ${p.length} Seiten`)}),
+ apart:()=>S.files.length&&convert(good=>{const l=good.map(f=>fresh({name:f.name.replace(/\.\w+$/,'.pdf'),pages:f.src.map(i=>mk(i)),dirty:f.kind!='PDF'})),t=S.tab;DOCS.splice(t,1,...l);front(t);toast(`${l.length} ${l.length==1?'Datei':'Dateien'} geöffnet`)}),
  close:()=>closeTab(S.tab)};
 const openFiles=()=>{const i=DOCS.findIndex((d,i)=>i==S.tab?S.files:d.files);if(S.tab<0||S.mode=='start')S.tab=S.tab<0?-1:S.tab;if(i>=0){if(i==S.tab)return;park();return front(i)}addDocs([{name:'Dateien öffnen',mode:'files',files:SAMPLE()}])};
 
@@ -1258,6 +1268,9 @@ const SIT={
  lock:['Datei mit Passwort (1234)',()=>{addState('Vertrag_Druckerei.pdf',{k:'lock'},[9]);$('#pw').focus()}],
  bad:['Beschädigte Datei',()=>addState('Flyer_Sommerfest.pdf',{k:'bad'})],
  gone:['Datei nicht mehr da',()=>addState('Speisekarte.pdf',{k:'gone'})],
+ format:['Nicht unterstütztes Dateiformat',()=>{openFiles();const [cover,,word,program]=SAMPLE();
+ S.files=[cover,{name:'Logo.zip',kind:'ZIP',kb:96,day:0,id:++fid,err:'Format nicht unterstützt',fix:'Entpacken Sie das ZIP-Archiv und fügen Sie die benötigten Dateien hinzu.'},word,program];S.fsel=new Set();all()}],
+ missing:['Datei nicht mehr vorhanden',()=>{openFiles();S.files=SAMPLE().slice(0,3);Object.assign(S.files[1],{err:'Datei nicht gefunden',fix:'Fügen Sie die Datei von ihrem neuen Speicherort hinzu.'});S.fsel=new Set();all()}],
  conv:['Umwandeln schlägt bei einer Datei fehl',()=>{openFiles();const f={name:'Flyer_alt.docx',kind:'Word',kb:12,src:[1],day:0,id:++fid,broken:1};S.files=[...S.files.filter(f=>!f.broken).slice(0,2),f,...S.files.filter(f=>!f.broken).slice(2)];S.fsel=new Set();all();FA.merge()}],
  grey:['In Graustufen umgewandelt, mit Hinweisen',()=>{S.mode='manage';S.grey=true;F.gtext='Schwarzen Text rein schwarz';greyResult([2],[['Seite 3 blieb farbig: Beim Umwandeln wäre sie beschädigt worden.',2],['Die digitale Unterschrift gilt für die neue Datei nicht mehr.']])}],
  greyok:['In Graustufen umgewandelt, ohne Hinweise',()=>{S.mode='manage';S.grey=true;greyResult()}],
