@@ -424,20 +424,13 @@ class MainWindow(QMainWindow):
         self.viewer.focus_page_view()
 
     def _open_dialog(self):
-        # Every open path offers the same formats. This dialog used to filter to
-        # *.pdf even though the viewer converts images and Office documents on
-        # open, so the app hid files it was perfectly able to handle.
-        from tools.multi_open import file_dialog_filter
-        path, _ = QFileDialog.getOpenFileName(
-            self, tr("Datei öffnen"), "", file_dialog_filter())
-        if path:
-            self._switch(0)
-            self.viewer.open_file(path)
+        self._open_multi_dialog(tr("Datei öffnen"))
 
-    def _open_multi_dialog(self):
+    def _open_multi_dialog(self, title=None):
+        # A singular picker can discard all but one file on multi-selection.
         from tools.multi_open import file_dialog_filter
         paths, _ = QFileDialog.getOpenFileNames(
-            self, tr("Mehrere Dateien öffnen"), "", file_dialog_filter())
+            self, title or tr("Mehrere Dateien öffnen"), "", file_dialog_filter())
         if len(paths) == 1:
             # Keep the viewer's diagnostic when a selected file disappeared
             # or came from the unrestricted file filter.

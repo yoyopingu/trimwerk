@@ -1011,8 +1011,8 @@ def test_document_tab_plus_opens_files_and_follows_the_last_tab():
                        win.viewer._save_btn, win.viewer._print_btn):
             assert button.isVisible() and not button.isEnabled()
 
-        with patch.object(QFileDialog, "getOpenFileName", side_effect=[
-                (FX["normal"], ""), (FX["single"], ""), ("", "")]) as dialog:
+        with patch.object(QFileDialog, "getOpenFileNames", side_effect=[
+                ([FX["normal"]], ""), ([FX["single"]], ""), ([], "")]) as dialog:
             plus.click()
             assert tabs.count() == 1
             check_plus_position()

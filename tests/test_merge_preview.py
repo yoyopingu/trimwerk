@@ -208,6 +208,28 @@ def test_merge_view_reorders_and_removes():
     assert len(g.get_paths()) == 3 and paths[3] not in g.get_paths()
 
 
+def test_start_page_opens_the_whole_selection_in_merge_preview():
+    from unittest.mock import patch
+    from PyQt6.QtWidgets import QFileDialog
+    from tools.viewer.merge import MergeOrderWidget
+
+    paths = [FX["single"], FX["normal"]]
+    win = MAIN.MainWindow()
+    try:
+        win.show()
+        assert win.viewer.tabs.count() == 0
+        with patch.object(QFileDialog, "getOpenFileNames", return_value=(paths, "")), \
+             patch.object(QFileDialog, "getOpenFileName", return_value=(paths[0], "")):
+            win.viewer._start_page.sheet.button.click()
+        preview = win.viewer.tabs.currentWidget()
+        assert isinstance(preview, MergeOrderWidget)
+        assert preview._grid.get_paths() == paths
+    finally:
+        win.close()
+        win.deleteLater()
+        _app.processEvents()
+
+
 def test_merge_tab_end_to_end():
     """Open the merge tab, reorder, confirm — the result must be one PDF in the
     order shown, replacing the merge tab."""
@@ -887,6 +909,7 @@ def test_open_dialogs_offer_every_supported_format():
     QFileDialog.getOpenFileNames = staticmethod(lambda *a, **k: (seen.append(a[3]), ([], ""))[1])
     try:
         class _W:
+            _open_multi_dialog = MAIN.MainWindow._open_multi_dialog
             _switch = lambda self, i: None
             viewer  = None
         MAIN.MainWindow._open_dialog(_W())
