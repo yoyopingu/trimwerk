@@ -1284,8 +1284,22 @@ let press=0;
 function job(m){S.job=m;const d=$('#pmsg'),w=$('#dlg');if(!d)return;const on=m?.k=='busy',sc=w.querySelector('.scroll');let p=$('#jobw');
  if(on){if(!p){S.jtop=sc.scrollTop;w.hidden=true;w.insertAdjacentHTML('afterend','<div id="jobw" class="askw" role="dialog" aria-modal="true" aria-label="Drucken"><div class="dt">Drucken</div><div class="jb"><p role="status"></p><div class="bar"><u></u></div></div><div class="df"><button class="btn" data-a="jobstop">Abbrechen</button></div></div>');p=$('#jobw');p.querySelector('.btn').focus()}
   p.querySelector('p').textContent=m.t;p.querySelector('u').style.width=m.p*100+'%';const b=p.querySelector('.btn');b.disabled=!!m.late;b.title=m.late?'Der Auftrag ist schon unterwegs und lässt sich hier nicht mehr abbrechen':'';return}
- d.outerHTML=line(m,'pmsg','jobstop','jobhush');if(p){p.remove();w.hidden=false;sc.scrollTop=S.jtop;/* after a failure Enter must not send the job a second time */
-  w.querySelector(`.df [data-a="${m?.k=='bad'?'closeprint':'doprint'}"]`).focus()}}
+ const failed=m?.k=='bad';
+ if(failed)S.job=null;
+ d.outerHTML=line(S.job,'pmsg','jobstop','jobhush');
+ if(p){p.remove();w.hidden=false;sc.scrollTop=S.jtop}
+ if(failed){
+  const title={pdf:'Druckauftrag nicht gesendet',print:'Druckauftrag nicht bestätigt',driver:'Druckereigenschaften nicht verfügbar',target:'PDF nicht gespeichert'}[m.more];
+  // Keep the settings in place while the error replaces the progress window.
+  const veil=$('#veil');
+  veil.hidden=true;
+  fileProblem(title,m.t,m.more,()=>{
+   veil.hidden=false;
+   // Enter must not send a possibly accepted job twice.
+   $('#dlg .df [data-a="closeprint"]').focus();
+  });
+ }else if(p)w.querySelector('.df [data-a="doprint"]').focus()
+}
 function sendJob(){const n=S.sides,pdf=F.printer=='In PDF drucken',bad=S.fail=='print';S.fail=null;let i=0;clearInterval(press);
  const step=()=>{if(++i<=n)return job({k:'busy',t:`${F.hand=='size'?'Seite':'Bogen'} ${i} von ${n} wird vorbereitet …`,p:.9*i/n});clearInterval(press);job({k:'busy',t:pdf?'PDF wird geschrieben …':`Wird an „${F.printer}“ übergeben …`,p:.95,late:!pdf});
   press=setTimeout(()=>{if(bad)return job({k:'bad',t:`„${F.printer}“ antwortet nicht. Bitte erst am Drucker nachsehen, ob der Auftrag angekommen ist. Sonst wird vielleicht doppelt gedruckt.`,more:'print'});S.job=null;S.print=false;all();toast(pdf?'PDF gespeichert':`An „${F.printer}“ gesendet`)},1100)};step();press=setInterval(step,130)}
@@ -1294,14 +1308,13 @@ const plain=()=>{S.problem=null;S.silent=false;answer();S.cfg=null;cfg();clearIn
 function printProblem(t,more){
  A.print();
  job({k:'bad',t,more});
- $('#dlg .df [data-a="closeprint"]').focus();
 }
-function fileProblem(title,text,key){
- const again=()=>ask({k:'bad',title,text,b:[['Details',()=>details(key,again),'left'],['Schließen',null,'pri']]});
+function fileProblem(title,text,key,close){
+ const again=()=>ask({k:'bad',title,text,esc:close,b:[['Details',()=>details(key,again),'left'],[close?'Zurück zum Druckdialog':'Schließen',close,'pri']]});
  again();
 }
 const SIT={
- pdferror:['PDF lässt sich nicht drucken',()=>{F.printer='Farbdrucker Theke';printProblem('Seite 3 enthält eine fehlerhafte Liste von Anmerkungen. Der Auftrag wurde nicht gesendet. Bitte eine korrigierte PDF anfordern.','pdf')}],
+ pdferror:['PDF lässt sich nicht drucken',()=>{F.printer='Farbdrucker Theke';printProblem('Seite 3 enthält eine fehlerhafte Liste von Anmerkungen. Bitte eine korrigierte PDF anfordern.','pdf')}],
  drivererror:['Druckereigenschaften nicht verfügbar',()=>{S.os='win';F.printer='Farbdrucker Theke';printProblem('Die Druckereigenschaften lassen sich nicht öffnen. Bitte prüfen, ob der Drucker noch installiert ist.','driver')}],
  target:['In PDF drucken – Quelldatei gewählt',()=>{F.printer='In PDF drucken';printProblem('Die geöffnete PDF kann nicht überschrieben werden. Bitte beim Drucken einen anderen Dateinamen wählen.','target')}],
  move:['Seiten verschieben fehlgeschlagen',()=>{A.jump('manage');S.problem={k:'bad',t:'Die Seiten konnten nicht verschoben werden. „Flyer_alt.pdf“ fehlt. Alle Seiten sind noch hier.',more:'move'};documentMessage()}],
@@ -1811,7 +1824,7 @@ addEventListener('keydown',e=>{if(S.over)return;if(S.ask){const t=e.target,b=[..
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()=='c')return;
   if(t.tagName=='PRE'&&['ArrowUp','ArrowDown','PageUp','PageDown'].includes(e.key))return;
   if(t.id=='rememberClose'&&e.key==' ')return;
-  if(e.key=='Escape'){e.preventDefault();answer(S.ask.b.length==1?null:S.ask.b.find(x=>x[0]=='Schließen')?.[1])}else if(e.key=='Tab'){e.preventDefault();b[(i+(e.shiftKey?-1:1)+b.length)%b.length].focus()}else if(e.key!='Enter'&&e.key!=' ')e.preventDefault();else if(i<0){e.preventDefault();b.at(-1).click()}return}
+  if(e.key=='Escape'){e.preventDefault();answer(S.ask.esc||S.ask.b.find(x=>x[0]=='Schließen')?.[1])}else if(e.key=='Tab'){e.preventDefault();b[(i+(e.shiftKey?-1:1)+b.length)%b.length].focus()}else if(e.key!='Enter'&&e.key!=' ')e.preventDefault();else if(i<0){e.preventDefault();b.at(-1).click()}return}
  if(S.cfg){const t=e.target,b=[...document.querySelectorAll('#cfg button:not(:disabled):not([tabindex]),#cfg input,#cfg select')],i=b.indexOf(document.activeElement);e.stopImmediatePropagation();
   if(e.key=='Escape'){e.preventDefault();cfgClose()}else if(e.key=='Tab'){if(i<0||(e.shiftKey?i==0:i==b.length-1)){e.preventDefault();b[e.shiftKey?b.length-1:0].focus()}}
   else if(e.key=='Enter'&&t.tagName!='BUTTON'){e.preventDefault();if(/^g-n[nwh]$/.test(t.id)){cfgInput(t);cfgAdd()}else{if(t.tagName=='INPUT')cfgInput(t);cfgSave()}}
