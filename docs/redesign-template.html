@@ -535,6 +535,7 @@ const G={frames:false,weights:true,thin:true,paths:true,images:true,
  textAA:'Bildschirm',fonts:true,large:true,grid:false,logical:true,pageSize:true,
  blend:'Arbeitsfarbraum RGB',overprint:'Nur PDF/X',resolution:'System',screenDpi:96,initialZoom:'Ganze Seite',
  initialLayout:'Einzelseite',smoothZoom:true,accelerate:true,pre:true,ram:25,std:'x4',cond:1,dpi:600,off:['A0','A1','A2','A6','RA3','RA4','B3','B4','B5','Letter','Legal','Tabloid','Executive','Folio'],own:[{n:'Plakat Stadt',w:500,h:700}],reopen:false,lang:'Deutsch'};
+const cfgDefaults={...G,theme:"light",off:[...G.off].sort()};
 const PAPER={'Wie Vorlage':[210,297]},papers=()=>{for(const k in PAPER)if(k!='Wie Vorlage')delete PAPER[k];STOCK.forEach(g=>g[1].forEach(([n,w,h])=>PAPER[n]=[w,h]));G.own.forEach(p=>PAPER[p.n]=[p.w,p.h])};papers();
 /* what the dropdowns offer; a hidden size that is in use stays in its own list */
 const sizes=k=>Object.keys(PAPER).filter(n=>n!='Wie Vorlage'&&(!G.off.includes(n)||F[k]==n));
@@ -1322,7 +1323,7 @@ const CFG={
  paper:d=>`<p class="lead0">Angehakte Formate stehen in allen Werkzeugen und beim Drucken zur Auswahl.</p>`+[['Eigene Formate',d.own.map(p=>[p.n,p.w,p.h,1])],...STOCK].map(([t,l],i)=>grp(t,(l.length?`<div class="stock">${l.map(([n,w,h,own])=>`<div><label class="c"><input type="checkbox" data-off="${n}" ${d.off.includes(n)?'':'checked'}><b>${n}</b><small>${w} × ${h} mm</small></label>${own?btn('cfgdel:'+l.findIndex(x=>x[0]==n),'bin',`${n} löschen`):''}</div>`).join('')}</div>`:'<p class="hint">Noch keine.</p>')+(i?'':`<div class="addp"><input class="f" id="g-nn" placeholder="Name" aria-label="Name des neuen Formats" value="${S.cfg.nn}">${gnum('nw','mm',10)}<span>×</span>${gnum('nh','mm',10)}<button class="btn" data-a="cfgadd" ${S.cfg.nn.trim()?'':'disabled'}>Hinzufügen</button></div><p class="hint err" id="adde" role="alert"></p>`))).join(''),
  gen:()=>grp('Programmstart',gchk('reopen','Letzte Datei automatisch öffnen'))+grp('Sprache',`<select class="f" id="g-lang" data-g="lang" aria-label="Sprache">${['Deutsch','English'].map(x=>`<option ${x==S.cfg.d.lang?'selected':''}>${x}</option>`).join('')}</select><p class="hint">Eine neue Sprache gilt ab dem nächsten Start von Trimwerk.</p>`)};
 function cfg(){const el=$('#set');el.hidden=!S.cfg||S.over;if(el.hidden){el.innerHTML='';return}
- el.innerHTML=`<div id="cfg" role="dialog" aria-modal="true" aria-label="Einstellungen"><div class="dt">Einstellungen${btn('cfgx','x','Schließen (Esc)')}</div><nav>${SEC.map(([k,i,t])=>`<button data-a="cfg:${k}">${ic(i)}${t}</button>`).join('')}</nav><div class="cb scroll"></div><div class="df"><p id="cfgn"></p><button class="btn" data-a="cfgx">Abbrechen</button><button class="btn pri" data-a="cfgok">Speichern</button></div></div>`;cfgBody()}
+ el.innerHTML=`<div id="cfg" role="dialog" aria-modal="true" aria-label="Einstellungen"><div class="dt">Einstellungen${btn('cfgx','x','Schließen (Esc)')}</div><nav>${SEC.map(([k,i,t])=>`<button data-a="cfg:${k}">${ic(i)}${t}</button>`).join('')}</nav><div class="cb scroll"></div><div class="df"><button class="btn" data-a="cfgreset" title="Nur diesen Bereich zurücksetzen">Standardwerte wiederherstellen</button><p id="cfgn"></p><button class="btn" data-a="cfgx">Abbrechen</button><button class="btn pri" data-a="cfgok">Speichern</button></div></div>`;cfgBody()}
 /* only the section is drawn anew: the buttons below stay the same ones */
 function cfgBody(keep){const b=$('#cfg .cb'),t=keep?b.scrollTop:0,id=document.activeElement?.id;b.innerHTML=CFG[S.cfg.sec](S.cfg.d);b.scrollTop=t;if(keep&&id)document.getElementById(id)?.focus();document.querySelectorAll('#cfg nav button').forEach(x=>{const on=x.dataset.a=='cfg:'+S.cfg.sec;x.classList.toggle('on',on);on?x.setAttribute('aria-current','true'):x.removeAttribute('aria-current')});cfgFoot()}
 function cfgFoot(live){const on=live||cfgDirty();$('#cfg [data-a="cfgok"]').disabled=!on;$('#cfgn').textContent=on?'Geändert, noch nicht gespeichert':''}
@@ -1650,6 +1651,16 @@ const A={
  findocr:()=>{findClose();if(S.mode!='view')A.mode('view');A.tool('scan')},fopen:()=>findOpen(),findx:()=>findClose(),hit:d=>{const n=Q.hits.length;if(!n)return;Q.i=(Q.i+ +d+n)%n;Q.from=Q.hits[Q.i].n;toHit();$('#fq').focus()},
  nop:()=>{},e:(k,v,ev)=>E[k](v,ev),lside:k=>swapView(()=>{S.side=k;if(!$('#side'))return;}),layreset:k=>{layReset(k);S.box=k=='crop'?'media':'sheet';all()},thumb:d=>{const w=parseInt($('#view .grid').style.getPropertyValue('--w')),n=seen()[0];S.fit=false;S.w=Math.max(MINW,Math.min(340,w+ +d));stage();$('#view').scrollTop=n?cards()[n]:0;status()},
  fit:()=>{const v=$('#view');if(S.fit=!S.fit)S.before=v.scrollTop;stage();v.scrollTop=S.fit?0:S.before;status()},
+ cfgreset:()=>{
+  const {sec,d}=S.cfg;
+  for(const field of document.querySelectorAll('#cfg .cb [data-g]')){
+   const key=field.dataset.g;
+   if(key in d)d[key]=cfgDefaults[key];
+  }
+  if(sec=='display')d.screenDpi=cfgDefaults.screenDpi;
+  if(sec=='paper')d.off=[...cfgDefaults.off];
+  cfgBody();
+ },
  cfg:k=>{if(!S.cfg)return cfgOpen(k);S.cfg.sec=k;cfgBody()},cfgx:()=>cfgClose(),cfgok:()=>cfgSave(),cfgadd:()=>cfgAdd(),icc:()=>iccAsk(),cfgs:(k,d)=>setG(k,(S.cfg.d[k]??S.cfg[k])+ +d),cfgdel:i=>{const n=S.cfg.d.own[i].n;S.cfg.d.own.splice(i,1);S.cfg.d.off=S.cfg.d.off.filter(x=>x!=n);cfgBody(1)},
  ans:i=>answer(S.ask.b[i][1]),more:k=>details(k),st:k=>ST[k](),quit:()=>bye(),logs:()=>toast('Hier öffnet Trimwerk den Ordner mit dem Protokoll'),
  crash:()=>ask({k:'bad',title:'In Trimwerk ist ein Fehler aufgetreten',text:'Die Dokumente sind noch offen. Zur Sicherheit jetzt speichern und Trimwerk neu starten.',b:[['Details',()=>details('crash',A.crash),'left'],['Schließen',null,'pri']]}),
