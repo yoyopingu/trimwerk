@@ -552,6 +552,9 @@ class PdfPageCanvas(GuideSurface, QWidget):
             if e.button() != Qt.MouseButton.LeftButton:
                 return
             if self.text_drag is not None:
+                # Fast drags can finish between mouse moves.
+                self.text_drag.drag_to(
+                    e.position(), bool(e.modifiers() & Qt.KeyboardModifier.ShiftModifier))
                 held, self.text_drag = self.text_drag, None
                 if not held.end_drag() and held is self.text_group:
                     if e.modifiers() & (Qt.KeyboardModifier.ShiftModifier

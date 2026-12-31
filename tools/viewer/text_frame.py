@@ -645,6 +645,9 @@ class TextFrame(QGraphicsView):
             event.accept()          # X11 would paste its selection, formatted
         elif self._press is not None:
             part = self._press[1]
+            if part in ("text", "frame"):
+                straight = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+                self.drag_to(self._canvas_point(event), straight)
             if not self.end_drag():
                 if part == "text":
                     self.command.emit("edit")

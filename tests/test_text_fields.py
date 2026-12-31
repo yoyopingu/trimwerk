@@ -122,7 +122,7 @@ class _Editor:
 
     def drag(self, widget, start, end):
         QTest.mousePress(widget, LEFT, pos=start)
-        for part in (.4, 1):
+        for part in (.4, .9):
             QTest.mouseMove(widget, start + (end - start) * part)
         QTest.mouseRelease(widget, LEFT, pos=end)
         self.idle()
@@ -179,6 +179,22 @@ def test_typing_happens_on_the_page_and_a_click_beside_it_applies():
         editor.idle()
         assert "Headline" in editor.texts() and single._quick_crop_undo.count() == 1
         assert single._navigation.pen.isChecked()
+    finally:
+        editor.close()
+
+
+def test_retyping_an_emptied_field_keeps_the_page_font_size():
+    editor = _Editor(_source("field_retype.pdf"))
+    try:
+        field = editor.field
+        QTest.mouseClick(editor.single._view, LEFT, pos=editor.at(42, 105))
+        editor.idle()
+        size = field.document().begin().begin().fragment().charFormat().font().pixelSize()
+        field.selectAll()
+        QTest.keyClick(field, Qt.Key.Key_Backspace)
+        assert not field.toPlainText()
+        QTest.keyClicks(field, "Hello")
+        assert field.document().begin().begin().fragment().charFormat().font().pixelSize() == size
     finally:
         editor.close()
 

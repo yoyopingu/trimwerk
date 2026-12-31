@@ -462,8 +462,11 @@ class PageTextEditor(QWidget):
                 size, ink = self.details[source]
                 marks = info["marks"][source] if info.get("marks") else ()
                 cursor.insertText(text, self._format(source, family, bold, italic, size, ink, *marks))
+            # After the last letter is deleted Qt takes the insertion font
+            # from the block. The application font is tiny at PDF layout scale.
+            first = QTextCursor(document)
+            first.setBlockCharFormat(self._changed(first.charFormat(), {}))
             if index == NEW:
-                cursor.setBlockCharFormat(self._format(0, *self.runs[0][1:], *self.details[0]))
                 cursor.setCharFormat(cursor.blockCharFormat())
                 self.input.setTextCursor(cursor)
             self._set_paragraphs(cursor, align=style["align"], leading=style["leading"], gap=style["gap"])
