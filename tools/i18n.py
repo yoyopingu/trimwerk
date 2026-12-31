@@ -838,6 +838,19 @@ _EN: dict[str, str] = {
     "Office & Text": "Office & Text",
     "Alle Dateien": "All files",
     "Datei nicht gefunden": "File not found",
+    "Eine Datei kann nicht verarbeitet werden": "One file cannot be processed",
+    "{p0} Dateien können nicht verarbeitet werden": "{p0} files cannot be processed",
+    "Nehmen Sie die markierte Datei aus der Liste und versuchen Sie es erneut.":
+        "Remove the marked file from the list and try again.",
+    "Nehmen Sie die markierten Dateien aus der Liste und versuchen Sie es erneut.":
+        "Remove the marked files from the list and try again.",
+    "Die Originale bleiben erhalten.": "The original files are kept.",
+    "Umwandlung fehlgeschlagen": "Conversion failed",
+    "Bitte die PDF zuerst mit dem Passwort öffnen und eine entsperrte Kopie hinzufügen.":
+        "Open the PDF with its password first and add an unlocked copy.",
+    "Die Datei enthält keine Seiten.": "The file has no pages.",
+    "PDF nicht lesbar": "Unreadable PDF",
+    "Weitere Dateien siehe Details.": "See Details for the other files.",
     "Format nicht unterstützt": "Format not supported",
     'Trimwerk kann "{p0}" nicht öffnen.': 'Trimwerk cannot open "{p0}".',
     "Ergebnis konnte nicht geöffnet werden": "Could not open result",

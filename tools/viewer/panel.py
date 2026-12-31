@@ -26,9 +26,9 @@ from tools.controls import IconButton, SegmentButton, Segments
 from tools.icons import icon
 from tools.export import export_formats, resolve_export, output_paths, export_document
 from tools.jobs import Cancelled, Progress, cancel_owner, submit
+from tools.multi_open import input_problem
 from tools.pdf_access import (discard_unlocked_copy, is_locked, lease_unlocked_copies,
                               release_unlocked_copies, unlock_to_temp)
-from tools.multi_open import classify
 from tools.render.caches import (_FullPageCache, _ThumbnailCache, _set_active,
                                  cached_screen_page)
 from tools.render.document_cache import release
@@ -672,7 +672,10 @@ class PageViewerPanel(QWidget):
         """Files dragged in from the file manager, onto any part of the window
         below the title or onto the tabs."""
         paths = [url.toLocalFile() for url in event.mimeData().urls() if url.isLocalFile()]
-        paths = [path for path in paths if os.path.isfile(path) and classify(path)]
+        paths = [path for path in paths if path and not os.path.isdir(path)]
+        if len(paths) == 1 and input_problem(paths[0]) and not isinstance(
+                self.tabs.currentWidget(), MergeOrderWidget):
+            return False
         if not paths:
             return False
         # A copy: the file manager must not take its file for moved away.
@@ -1212,8 +1215,6 @@ class PageViewerPanel(QWidget):
                 AppState.get().status_message.emit(
                     tr('Die Datei existiert nicht mehr:\n{p0}').format(p0=missing))
                 return None
-        else:
-            file_paths = [p for p in file_paths if os.path.isfile(p)]
         if not file_paths:
             return
         logging.debug(f"show_merge_tab: {len(file_paths)} Dateien: {file_paths}")
@@ -1256,29 +1257,23 @@ class PageViewerPanel(QWidget):
         widget.stop_requested.connect(_on_stop)
         return widget
 
-    def _start_conversion(self, file_paths, merge_widget, on_done, go_on):
-        """Convert the picked files to PDF in the merge tab's own temp dir and
-        hand the results to `on_done(pdfs)`. Shared by merge and open-separately.
-
-        If some could not be converted, ask first: a document quietly missing
-        pages is worse than none. `go_on(count)` names the button that goes on
-        with the others.
-
-        tools/jobs.py owns the job, and it is tied to the merge tab so closing
-        the tab stops it.
-        """
+    def _start_conversion(self, file_paths, merge_widget, on_done, *, merge=False):
+        """Keep the original order until every input has succeeded. Even one
+        omitted file can turn an apparently complete print job into a misprint."""
         from tools.multi_open import convert_files
         folder = merge_widget.tmp_dir
 
         def done(result):
             pdfs, failures = result
-            pdfs = [path for path in pdfs if path]
-            if failures and not self._go_on_without(failures, len(pdfs), merge_widget, go_on):
+            if failures:
+                self._file_problems(merge_widget, failures)
                 return
             on_done(pdfs)
 
-        self._run_conversion(merge_widget, "convert-files",
-                             lambda job: convert_files(file_paths, folder, job), done)
+        def work(job):
+            return convert_files(file_paths, folder, job, merge)
+
+        self._run_conversion(merge_widget, "convert-files", work, done)
 
     def _run_conversion(self, merge_widget, name, work, on_done):
         def error(exc):
@@ -1288,26 +1283,37 @@ class PageViewerPanel(QWidget):
         submit(work, owner=merge_widget, name=name,
                on_progress=merge_widget.show_progress, on_done=on_done, on_error=error)
 
-    def _go_on_without(self, failures, others, merge_widget, go_on):
-        """Say which files could not be converted, and ask whether to go on."""
+    def _file_problems(self, merge_widget, failures):
+        """Keep the affected cards selected so removal is explicit and undoable."""
         detail = "\n\n".join(f"{path}\n{reason}" for path, reason in failures)
         logging.error("conversion failed:\n%s", detail)
-        count = len(failures)
         self.tabs.setCurrentWidget(merge_widget)
-        merge_widget.select_paths([path for path, _reason in failures])
+        merge_widget.mark_problems(dict(failures))
         lines = []
-        for path, reason in failures:
+        # Keep the buttons on screen for large batches. Details lists every path.
+        for path, reason in failures[:5]:
             lines.append("•  " + os.path.basename(path))
-            lines.extend(reason.strip().splitlines()[:1])
-        answers = [("", tr("Zurück zur Liste"))]
-        if others:
-            answers.append(("go on", go_on(others)))
-        heading = (tr("Eine Datei ließ sich nicht umwandeln") if count == 1 else
-                   tr("{p0} Dateien ließen sich nicht umwandeln").format(p0=count))
-        if ask(self, heading, "\n".join(lines), answers, bad=True, details=detail) == "go on":
-            return True
-        self._conversion_failed(merge_widget, heading + ".\n" + detail)
-        return False
+            lines.append(reason.strip().splitlines()[0][:180])
+        if len(failures) > 5:
+            lines.append(tr("Weitere Dateien siehe Details."))
+        count = len(failures)
+        heading = (tr("Eine Datei kann nicht verarbeitet werden") if count == 1 else
+                   tr("{p0} Dateien können nicht verarbeitet werden").format(p0=count))
+        lines.append("")
+        lines.append(tr("Nehmen Sie die markierte Datei aus der Liste und versuchen Sie es erneut.")
+                     if count == 1 else
+                     tr("Nehmen Sie die markierten Dateien aus der Liste und versuchen Sie es erneut."))
+        lines.append(tr("Die Originale bleiben erhalten."))
+        answer = ask(self, heading, "\n".join(lines),
+                     [("", tr("Zurück zur Liste")), ("remove", tr("Aus der Liste nehmen"))],
+                     bad=True, details=detail)
+        if sip.isdeleted(merge_widget) or self.tabs.indexOf(merge_widget) < 0:
+            return
+        merge_widget.set_busy(False)
+        if answer == "remove":
+            merge_widget._remove()
+        else:
+            merge_widget.log.log(heading + ".\n" + detail, error=True)
 
     def _conversion_failed(self, merge_widget, message):
         """Nothing came of it — put the tab back the way it was so the
@@ -1334,24 +1340,17 @@ class PageViewerPanel(QWidget):
             self._update_toolbar()
 
         def converted(pdfs):
-            if len(pdfs) == 1:          # the only one that could be converted
-                self._open_converted_files(pdfs, merge_widget)
-                return
             self._run_conversion(merge_widget, "merge-files",
                                  lambda job: merge_documents(pdfs, target, job), merged)
 
-        self._start_conversion(
-            file_paths, merge_widget, converted,
-            lambda others: tr("Nur die andere öffnen") if others == 1
-            else tr("Ohne sie zusammenführen"))
+        self._start_conversion(file_paths, merge_widget, converted, merge=True)
 
     def _do_convert_and_open(self, file_paths, merge_widget):
         """"Einzeln öffnen" — same conversion as the merge, but every file
         becomes its own tab instead of one combined document."""
         self._start_conversion(
             file_paths, merge_widget,
-            lambda pdfs: self._open_converted_files(pdfs, merge_widget),
-            lambda _others: tr("Die übrigen öffnen"))
+            lambda pdfs: self._open_converted_files(pdfs, merge_widget))
 
     def _open_converted_files(self, pdfs, merge_widget):
         self._remove_tab(merge_widget)

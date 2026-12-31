@@ -99,8 +99,8 @@ def main():
              if os.path.isfile(a) or not a.startswith("-")]
     # On Windows the rest of the selection, see main.py.
     named = collect(named)
-    files = [a for a in named if os.path.isfile(a)]
-    missing = [a for a in named if not os.path.isfile(a)]
+    missing = named if len(named) == 1 and not os.path.isfile(named[0]) else []
+    files = [] if missing else named
     try:
         if _forward_to_running_instance(named):
             return

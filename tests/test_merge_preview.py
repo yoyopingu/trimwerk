@@ -1274,8 +1274,50 @@ def test_merge_preview_has_no_rotate_button():
     assert hasattr(PageGrid, "rotate_selected")
 
 
+def test_mixed_selection_keeps_problem_cards_and_blocks_partial_output():
+    from unittest.mock import patch
+    from tools.viewer.merge import MergeOrderWidget
+
+    with tempfile.TemporaryDirectory() as folder:
+        archive = os.path.join(folder, "Grüße.zip")
+        missing = os.path.join(folder, "missing.pdf")
+        damaged = os.path.join(folder, "damaged.pdf")
+        for path in (archive, damaged):
+            with open(path, "wb") as stream:
+                stream.write(b"broken")
+        win = MAIN.MainWindow()
+        try:
+            win.show()
+            win._open_multi([FX["single"], archive])
+            preview = win.viewer.tabs.currentWidget()
+            assert isinstance(preview, MergeOrderWidget)
+            grid = preview._grid
+            assert grid.get_paths() == [FX["single"], archive]
+            assert grid._cards[1].problem and not grid._cards[0].problem
+            win._open_forwarded([missing, FX["normal"], archive, damaged])
+            assert grid._cards[2].problem and grid._cards[4].problem
+            with patch("tools.viewer.panel.ask", return_value="") as asked:
+                preview._do_open_separately()
+                assert _settle(win.viewer, lambda: asked.called and not preview._busy)
+                assert win.viewer.tabs.count() == 1
+                assert grid._selected == {1, 2, 4, 5}
+                assert "Grüße.zip" in asked.call_args.args[2]
+                assert "missing.pdf" in asked.call_args.args[2]
+                assert "damaged.pdf" in asked.call_args.args[2]
+            with patch("tools.viewer.panel.ask", return_value="remove") as remove:
+                preview._confirm()
+                assert _settle(win.viewer, lambda: remove.called and not preview._busy)
+                assert "damaged.pdf" in remove.call_args.args[2]
+                assert grid.get_paths() == [FX["single"], FX["normal"]]
+                assert os.path.isfile(archive) and os.path.isfile(damaged)
+        finally:
+            win.close()
+            win.deleteLater()
+            _app.processEvents()
+
+
 def test_preview_reports_files_it_could_not_convert():
-    """A file that fails to convert is dropped from the merge. The user has to
+    """A file that fails to convert stays in the merge list. The user has to
     be told which one, or they get a document quietly missing pages — the
     removed chooser dialog was the only thing that ever showed those errors."""
     from unittest.mock import patch
@@ -1298,7 +1340,15 @@ def test_preview_reports_files_it_could_not_convert():
     assert widget._grid._selected == {1}, "the file in question is selected"
     assert "broken.png" in widget.log.toPlainText()
 
-    with patch("tools.viewer.panel.ask", return_value="go on"):
+    assert widget._grid._cards[1].problem
+    with patch("tools.viewer.panel.ask", return_value="remove") as remove:
+        widget._confirm()
+        assert _settle(vp, lambda: remove.called and not widget._busy)
+        assert widget._grid.get_paths() == [paths[0], paths[2]]
+        assert os.path.isfile(broken)
+        widget._undo()
+        assert widget._grid.get_paths() == paths
+        widget._redo()
         widget._confirm()
         assert _settle(vp, lambda: not any(isinstance(vp.tabs.widget(i), MergeOrderWidget)
                                            for i in range(vp.tabs.count()))), \

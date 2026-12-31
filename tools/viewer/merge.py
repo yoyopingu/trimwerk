@@ -12,7 +12,7 @@ import re
 from PIL import Image
 from PyQt6 import sip
 from PyQt6.QtCore import QLocale, QMimeData, QRectF, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import (QColor, QDrag, QFont, QFontMetrics, QImage, QKeySequence, QPainter, QPixmap,
+from PyQt6.QtGui import (QColor, QDrag, QFont, QFontMetrics, QImage, QKeySequence, QPainter, QPen, QPixmap,
                          QShortcut)
 from PyQt6.QtWidgets import (QApplication, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
                              QLabel, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
@@ -21,7 +21,9 @@ from tools._base import make_separator
 from tools.app_state import AppState
 from tools.controls import CommandRow
 from tools.i18n import tr
+from tools.icons import paint_icon
 from tools.input_formats import IMAGE_EXTS
+from tools.multi_open import input_problem
 from tools.jobs import submit
 from tools.message_line import MessageLine
 from tools.preview_status import PreviewStatusBar
@@ -104,7 +106,7 @@ class FileCard(QFrame):
     dragging = False          # inside QDrag.exec, so not to be deleted
 
     def __init__(self, pos, path, pixmap=None, parent=None,
-                 card_w=CARD_W, card_h=CARD_H, pages=None):
+                 card_w=CARD_W, card_h=CARD_H, pages=None, problem=""):
         super().__init__(parent)
         self.pos         = pos
         self.display_pos = pos       # same attribute name PageCard uses
@@ -121,8 +123,11 @@ class FileCard(QFrame):
         self._pixmap = None
         self._pages = pages                 # None until they are counted
         self._caption = os.path.basename(path)
-        self.setToolTip(path)
-        if pixmap is not None:
+        self.problem = problem
+        self.setToolTip(path + ("\n" + problem if problem else ""))
+        if problem:
+            self.setAccessibleName(self._caption + ", " + problem)
+        elif pixmap is not None:
             self.set_pixmap(pixmap)
         else:
             self._load_local_preview()
@@ -145,10 +150,20 @@ class FileCard(QFrame):
 
     def paintEvent(self, _e):
         paint_card(self, self._pixmap, "", self._card_w, self._card_h, self._selected,
-                   page_index=0 if _extension(self.path) == ".pdf" else None,
-                   stacked=(self._pages or 0) > 1)
+                   page_index=0 if not self.problem and _extension(self.path) == ".pdf" else None,
+                   stacked=not self.problem and (self._pages or 0) > 1)
         if self._caption:
             painter = QPainter(self)
+            if self.problem:
+                colour = QColor(_TV["bad"])
+                box = QRectF(0, 0, self._card_w * .78, self._card_h * .78)
+                box.moveCenter(QRectF(self.rect()).center())
+                box.translate(0, -(CARD_CAPTION + CARD_NOTE + CARD_SPACING) / 2)
+                painter.setPen(QPen(colour, 2, Qt.PenStyle.DashLine))
+                painter.drawRect(box)
+                sign = QRectF(0, 0, 38, 38)
+                sign.moveCenter(box.center())
+                paint_icon(painter, "warn", sign, colour)
             self._paint_caption(painter)
             painter.end()
 
@@ -177,13 +192,15 @@ class FileCard(QFrame):
         painter.drawText(QRectF(left + number_w, top, name_w, CARD_CAPTION), middle, name)
         font.setPixelSize(max(9, size - 1))
         painter.setFont(font)
-        painter.setPen(QColor(_TV["dim"]))
+        painter.setPen(QColor(_TV["bad" if self.problem else "dim"]))
         note = QFontMetrics(font).elidedText(
             self.note(), Qt.TextElideMode.ElideRight, self._card_w)
         painter.drawText(QRectF(0, top + CARD_CAPTION - 2, area.width(), CARD_NOTE),
                          Qt.AlignmentFlag.AlignCenter, note)
 
     def note(self):
+        if self.problem:
+            return self.problem
         kind = file_kind(self.path)[0]
         if _extension(self.path) != ".pdf":
             return tr("{p0}, wird umgewandelt").format(p0=kind)
@@ -287,6 +304,7 @@ class FileGrid(CardGrid):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self._paths          = list(paths)
+        self.problems = {}
         self.page_counts     = {}         # path -> pages, 0 if it cannot be read
         self._cards          = []
         self._selected       = set()
@@ -332,11 +350,13 @@ class FileGrid(CardGrid):
             old_cards = self._cards[:]
             old_pm = {c.path: c.pixmap() for c in old_cards
                       if c.pixmap() and not c.pixmap().isNull()}
+            self.problems = {path: self.problems.get(path) or input_problem(path)
+                             for path in dict.fromkeys(self._paths)}
             self._cards = []
             render_w = self._render_w()
             for i, path in enumerate(self._paths):
                 pm = None
-                if os.path.splitext(path)[1].lower() == ".pdf":
+                if not self.problems[path] and _extension(path) == ".pdf":
                     cached = (_ThumbnailCache.get((path, 0, 0, render_w))
                               or _ThumbnailCache.get_any(path, 0, 0))
                     if cached is not None:
@@ -344,7 +364,7 @@ class FileGrid(CardGrid):
                     else:
                         pm = old_pm.get(path)
                 card = FileCard(i, path, pm, self, self._card_w, self._card_h,
-                                pages=self.page_counts.get(path))
+                                pages=self.page_counts.get(path), problem=self.problems[path])
                 card.clicked.connect(self._on_click)
                 card.set_selected(i in self._selected)
                 self._cards.append(card)
@@ -378,7 +398,7 @@ class FileGrid(CardGrid):
     def _maybe_schedule(self, cidx, gen):
         if cidx >= len(self._cards): return
         card = self._cards[cidx]
-        if os.path.splitext(card.path)[1].lower() != ".pdf": return
+        if card.problem or _extension(card.path) != ".pdf": return
         render_w = self._render_w()
         cached = _ThumbnailCache.get((card.path, 0, 0, render_w))
         if cached is not None:
@@ -934,6 +954,17 @@ class MergeOrderWidget(QWidget):
         self._pick({place for place, path in enumerate(self._grid.get_paths())
                     if wanted(place, path)})
 
+    def mark_problems(self, reasons):
+        self._grid.problems = {}
+        for path in reasons:
+            problem = input_problem(path)
+            if not problem:
+                problem = tr("PDF nicht lesbar") if _extension(path) == ".pdf" else tr("Umwandlung fehlgeschlagen")
+            self._grid.problems[path] = problem
+        self._grid._rebuild()
+        self.select_paths(reasons)
+        self._on_order_changed()
+
     def select_paths(self, paths):
         wanted = set(paths)
         self._select_where(lambda _place, path: path in wanted)
@@ -1002,7 +1033,9 @@ class MergeOrderWidget(QWidget):
 
     def _on_order_changed(self):
         paths = self._grid.get_paths()
-        count, others = len(paths), sum(_extension(path) != ".pdf" for path in paths)
+        count = len(paths)
+        others = sum(_extension(path) != ".pdf" and not self._grid.problems[path]
+                     for path in paths)
         text = tr("1 Datei") if count == 1 else tr("{p0} Dateien").format(p0=count)
         if others:
             text += ", " + (tr("1 wird umgewandelt") if others == 1
@@ -1060,6 +1093,8 @@ class MergeOrderWidget(QWidget):
             pages = tr("nach dem Umwandeln")
             if _extension(path) == ".pdf":
                 pages = self._grid.page_counts.get(path, "…") or "?"
+            if self._grid.problems[path]:
+                pages = "–"
             facts = [os.path.basename(path), file_kind(path)[0], str(pages), _size_text(path)]
         for label, text in zip(self._facts, facts):
             label.setText(text)
@@ -1068,7 +1103,8 @@ class MergeOrderWidget(QWidget):
     def _count_pages(self, paths):
         """In a job: a large file would stop the window."""
         new = [path for path in dict.fromkeys(paths) if _extension(path) == ".pdf"
-               and path not in self._grid.page_counts and path not in self._counting]
+               and not self._grid.problems[path] and path not in self._grid.page_counts
+               and path not in self._counting]
         if not new:
             return
         self._counting.update(new)

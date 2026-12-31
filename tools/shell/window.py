@@ -115,12 +115,12 @@ class MainWindow(QMainWindow):
         landing right behind the good one is what left the window merely
         blinking in the task bar instead of coming forward."""
         # A file asked for by name that is not there gets a tab that says so.
-        missing = [p for p in paths if not os.path.isfile(p)]
-        paths = [p for p in paths if os.path.isfile(p)]
+        # A batch keeps its positions even if a file vanished during delivery.
+        missing = paths if len(paths) == 1 and not os.path.isfile(paths[0]) else []
         self._raise_to_front(activation_token)
         if missing:
             QTimer.singleShot(0, lambda: self.open_missing(missing))
-        if not paths:
+        if not paths or missing:
             return
         # Let the raise reach the compositor before anything slow runs. Opening
         # a non-PDF shells out to LibreOffice for seconds on this very thread,
@@ -137,12 +137,10 @@ class MainWindow(QMainWindow):
         # Check at delivery time, after the compositor raise, so the focused
         # tab is the destination even when several merge previews are open.
         from tools.viewer.merge import MergeOrderWidget
-        from tools.multi_open import classify
         tabs = getattr(self.viewer, "tabs", None)
         current = tabs.currentWidget() if tabs is not None else None
         if isinstance(current, MergeOrderWidget):
-            files = [p for p in paths if classify(p)]
-            if current.append_paths(files):
+            if current.append_paths(paths):
                 self._switch(0)
                 return
         if len(paths) == 1:
@@ -188,8 +186,6 @@ class MainWindow(QMainWindow):
         and stacked up one merge tab per click, and confirming a second merge
         while the first was still converting destroyed a running QThread —
         an instant abort. The preview is the only step now."""
-        from tools.multi_open import classify
-        files = [f for f in files if os.path.isfile(f) and classify(f)]
         if not files:
             return
         self._switch(0)

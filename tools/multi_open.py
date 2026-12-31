@@ -54,9 +54,20 @@ def classify(path):
     if ext in POSTSCRIPT_EXTS: return "postscript"
     return None
 
+def input_problem(path):
+    if not os.path.isfile(path):
+        return tr("Datei nicht gefunden")
+    if not classify(path):
+        return tr("Format nicht unterstützt")
+    return ""
+
+
 def convert_to_pdf(path, out_dir, report=None):
     report = report or null_progress()
     report.check()
+    problem = input_problem(path)
+    if problem:
+        raise RuntimeError(problem)
     kind = classify(path)
     if kind == "pdf":
         return path
@@ -64,8 +75,6 @@ def convert_to_pdf(path, out_dir, report=None):
         with open(path, 'rb') as source:
             if source.read(1024).lstrip().startswith(b'%PDF-'):
                 return path  # PDF-compatible Illustrator: preserve it directly.
-    if kind is None:
-        raise RuntimeError(tr("Nicht unterstützt: {p0}").format(p0=os.path.basename(path)))
     # Same-name inputs must not overwrite each other, and a stale PDF must not
     # disguise a failed conversion. Every input gets a fresh output directory.
     work_dir = os.path.abspath(tempfile.mkdtemp(prefix="input-", dir=out_dir))
@@ -242,7 +251,7 @@ def _concat_pdf_bytes(blobs):
         return buf.getvalue()
 
 
-def convert_files(paths, out_dir, job=None):
+def convert_files(paths, out_dir, job=None, validate_merge=False):
     """Convert each path to PDF in `out_dir`. Returns (pdfs, failures).
 
     `pdfs` has one entry per input — the converted path, or None where it
@@ -254,6 +263,8 @@ def convert_files(paths, out_dir, job=None):
     to stop between files. This was a QThread subclass whose lifetime the caller
     had to guarantee by hand; a plain function has no lifetime to get wrong.
     """
+    from pypdf import PdfReader
+    from pypdf.errors import PdfReadError
     pdfs, failures = [], []
     for path in paths:
         if job is not None and job.cancelled:
@@ -261,11 +272,25 @@ def convert_files(paths, out_dir, job=None):
         if job is not None:
             job.report(tr("Verarbeite: {p0}").format(p0=os.path.basename(path)))
         try:
-            pdfs.append(convert_to_pdf(path, out_dir, Progress(job) if job is not None else None))
+            pdf = convert_to_pdf(path, out_dir, Progress(job) if job is not None else None)
+            # PDF inputs pass straight through conversion. Check them while
+            # we can still identify the source card. Separate tabs can ask for
+            # a password, whereas the merge worker cannot.
+            with PdfReader(pdf, strict=False) as reader:
+                if reader.is_encrypted and not reader.decrypt(""):
+                    if validate_merge:
+                        raise ValueError(tr(
+                            "Bitte die PDF zuerst mit dem Passwort öffnen und eine entsperrte Kopie hinzufügen."))
+                elif not len(reader.pages):
+                    raise ValueError(tr("Die Datei enthält keine Seiten."))
+            pdfs.append(pdf)
         except Cancelled:
             raise
         except Exception as e:
-            failures.append((path, str(e)))
+            reason = str(e).strip() or type(e).__name__
+            if isinstance(e, PdfReadError):
+                reason = tr("Die Datei ist beschädigt oder keine gültige PDF.\n{p0}").format(p0=reason)
+            failures.append((path, reason))
             pdfs.append(None)
     if job is not None and job.cancelled:
         raise Cancelled()
