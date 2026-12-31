@@ -466,6 +466,8 @@ _EN: dict[str, str] = {
     "Kopieren  (hier behalten)": "Copy  (keep here)",
     "Verschieben  (hier entfernen)": "Move  (remove here)",
     "{p0} Seite(n) in neuen Tab verschoben.": "Moved {p0} page(s) into a new tab.",
+    "Standardwerte wiederherstellen": "Restore defaults",
+    "Nur diesen Bereich zurücksetzen": "Reset this section only",
     "Speichern": "Save",
 
     # ── Print dialog ──────────────────────────────────────────────────────────

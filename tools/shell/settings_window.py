@@ -29,7 +29,7 @@ from tools.panels._prepress import standard_of
 from tools.render.queue import apply_performance_settings
 from tools.scrollbar import use_slim_scrollbars
 from tools.shell.settings import (
-    AppSettings, DISPLAY_CHOICES, _full_page_cache_bytes, _ram_percent_to_gb, _thumb_cache_bytes,
+    AppSettings, DISPLAY_CHOICES, DISPLAY_DEFAULTS, _full_page_cache_bytes, _ram_percent_to_gb, _thumb_cache_bytes,
 )
 from tools.shell.style import apply_theme_globally
 from tools.system import WINDOWS
@@ -166,6 +166,11 @@ class SettingsWindow(QDialog):
         row = QHBoxLayout(foot)
         row.setContentsMargins(20, 12, 20, 12)
         row.setSpacing(8)
+        self.reset_btn = QPushButton(tr("Standardwerte wiederherstellen"))
+        self.reset_btn.setObjectName("secondaryBtn")
+        self.reset_btn.setToolTip(tr("Nur diesen Bereich zurücksetzen"))
+        self.reset_btn.clicked.connect(self._restore_defaults)
+        row.addWidget(self.reset_btn)
         self._changed_note = _hint()
         row.addWidget(self._changed_note, 1)
         self.cancel_btn = QPushButton(tr("Abbrechen"))
@@ -320,6 +325,7 @@ class SettingsWindow(QDialog):
         self._group(layout, tr("Bildschirmauflösung"))
         system = QRadioButton(tr("Systemeinstellung verwenden"))
         custom = QRadioButton(tr("Eigene Auflösung"))
+        self._system_resolution = system
         self._display["custom"] = custom
         system.setChecked(not values["custom"])
         custom.setChecked(values["custom"])
@@ -596,6 +602,37 @@ class SettingsWindow(QDialog):
         layout.addWidget(_hint(tr("Eine neue Sprache gilt ab dem nächsten Start von Trimwerk.")))
 
     # ── what is chosen, and writing it ───────────────────────────────────────
+
+    def _restore_defaults(self):
+        # Change the draft controls so Cancel and Save work like manual edits.
+        section = self.SECTIONS[self._pages.currentIndex()][0]
+        if section == "look":
+            self._themes["light"].setChecked(True)
+            self._page_boxes.setChecked(False)
+        elif section == "display":
+            self._system_resolution.setChecked(True)
+            for key, control in self._display.items():
+                default = DISPLAY_DEFAULTS[key]
+                if isinstance(control, QComboBox):
+                    control.setCurrentIndex(control.findData(default))
+                elif isinstance(control, QSpinBox):
+                    control.setValue(default)
+                elif isinstance(control, QCheckBox):
+                    control.setChecked(default)
+        elif section == "performance":
+            self._prerender_cb.setChecked(True)
+            self._ram_spin.setValue(25)
+        elif section == "prepress":
+            self._standards["x4"].setChecked(True)
+            self._cond_combo.setCurrentIndex(0)
+            self._dpi_spin.setValue(600)
+        elif section == "paper":
+            for tick in self._offered.values():
+                tick.setChecked(True)
+        elif section == "general":
+            self._reopen_cb.setChecked(False)
+            self._language.setCurrentIndex(self._language.findData("de"))
+        self._sync()
 
     def _values(self):
         return {

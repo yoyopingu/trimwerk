@@ -295,3 +295,34 @@ def test_page_display_dropdowns_leave_room_for_labels_and_save_together():
                 finally:
                     dialog.close()
                     dialog.deleteLater()
+
+
+def test_restore_defaults_only_changes_current_section_until_save():
+    from tools.shell.settings import AppSettings, DISPLAY_DEFAULTS
+
+    store = QSettings(os.path.join(_TMP, "restore.ini"), QSettings.Format.IniFormat)
+    store.clear()
+    settings = AppSettings.get()
+    with patch.object(settings, "_qs", store):
+        settings.set_display_options(dict(DISPLAY_DEFAULTS, custom=True, dpi=144, grid=True))
+        dialog = SettingsWindow(section="display")
+        try:
+            dialog._ram_spin.setValue(45)
+            dialog.reset_btn.click()
+            assert dialog._values()["display"] == {
+                key: DISPLAY_DEFAULTS[key] for key in dialog._display}
+            assert dialog._ram_spin.value() == 45
+            assert settings.display_options()["grid"]
+            dialog.show_section("performance")
+            dialog.reset_btn.click()
+            assert dialog._ram_spin.value() == 25
+            dialog.show_section("paper")
+            own = dialog._own.copy()
+            dialog.reset_btn.click()
+            assert dialog._own == own
+            assert not dialog._values()["hidden"]
+            dialog.cancel_btn.click()
+            assert settings.display_options()["grid"]
+        finally:
+            dialog.close()
+            dialog.deleteLater()

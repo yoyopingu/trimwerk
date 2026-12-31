@@ -535,7 +535,7 @@ const G={frames:false,weights:true,thin:true,paths:true,images:true,
  textAA:'Bildschirm',fonts:true,large:true,grid:false,logical:true,pageSize:true,
  blend:'Arbeitsfarbraum RGB',overprint:'Nur PDF/X',resolution:'System',screenDpi:96,initialZoom:'Ganze Seite',
  initialLayout:'Einzelseite',smoothZoom:true,accelerate:true,pre:true,ram:25,std:'x4',cond:1,dpi:600,off:['A0','A1','A2','A6','RA3','RA4','B3','B4','B5','Letter','Legal','Tabloid','Executive','Folio'],own:[{n:'Plakat Stadt',w:500,h:700}],reopen:false,lang:'Deutsch'};
-const cfgDefaults={...G,theme:"light",off:[...G.off].sort()};
+const cfgDefaults={...G,theme:"light",cond:0};
 const PAPER={'Wie Vorlage':[210,297]},papers=()=>{for(const k in PAPER)if(k!='Wie Vorlage')delete PAPER[k];STOCK.forEach(g=>g[1].forEach(([n,w,h])=>PAPER[n]=[w,h]));G.own.forEach(p=>PAPER[p.n]=[p.w,p.h])};papers();
 /* what the dropdowns offer; a hidden size that is in use stays in its own list */
 const sizes=k=>Object.keys(PAPER).filter(n=>n!='Wie Vorlage'&&(!G.off.includes(n)||F[k]==n));
@@ -1658,7 +1658,7 @@ const A={
    if(key in d)d[key]=cfgDefaults[key];
   }
   if(sec=='display')d.screenDpi=cfgDefaults.screenDpi;
-  if(sec=='paper')d.off=[...cfgDefaults.off];
+  if(sec=='paper')d.off=[];
   cfgBody();
  },
  cfg:k=>{if(!S.cfg)return cfgOpen(k);S.cfg.sec=k;cfgBody()},cfgx:()=>cfgClose(),cfgok:()=>cfgSave(),cfgadd:()=>cfgAdd(),icc:()=>iccAsk(),cfgs:(k,d)=>setG(k,(S.cfg.d[k]??S.cfg[k])+ +d),cfgdel:i=>{const n=S.cfg.d.own[i].n;S.cfg.d.own.splice(i,1);S.cfg.d.off=S.cfg.d.off.filter(x=>x!=n);cfgBody(1)},
