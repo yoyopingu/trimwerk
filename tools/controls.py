@@ -210,14 +210,21 @@ class _Branches(QWidget):
 
     def paintEvent(self, event):
         painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         middle, down, bottom = self.width() // 2, self.height() // 2, self.height()
-        ends = {"nup": (self.width() - 8) // 4, "book": self.width() - (self.width() - 8) // 4}
-        # The way in use last: both share the piece below the page.
-        for side in sorted(ends, key=lambda name: name == self._side):
-            used = self._side in (side, "crop")
+        left_end = (self.width() - 8) // 4
+        right_end = self.width() - left_end
+        # The trunk from Crop is shared by every layout mode and always active:
+        # draw it once so overlapping strokes never double-blend its edges
+        # (matches docs/redesign-template.html where trunk is always .on/acc).
+        painter.setPen(QPen(QColor(_TV["acc"]), 2))
+        painter.drawLine(QPoint(middle, 0), QPoint(middle, down))
+        for end_x, used in (
+                (left_end, self._side in ("nup", "crop")),
+                (right_end, self._side in ("book", "crop"))):
             painter.setPen(QPen(QColor(_TV["acc" if used else "edge"]), 2))
-            painter.drawPolyline([QPoint(middle, 0), QPoint(middle, down),
-                                  QPoint(ends[side], down), QPoint(ends[side], bottom)])
+            painter.drawPolyline([QPoint(middle, down), QPoint(end_x, down),
+                                  QPoint(end_x, bottom)])
         painter.end()
 
 

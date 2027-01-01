@@ -1035,3 +1035,40 @@ def test_booklet_does_one_thing():
     p = ImposePanel()
     for gone in ("mode", "cols", "rows_spin", "norm_target", "out_fmt", "norm_check"):
         assert not hasattr(p, gone), f"{gone} survived"
+
+
+def test_layout_tree_branches_paint_clean_trunk_and_branch_strokes():
+    """Shared trunk stroked once, single branch strokes: background stays clean
+    beside the 2 px trunk and trunk colour is uniform on all three sides."""
+    from PyQt6.QtGui import QImage, QPainter, QColor, QPalette
+    from tools.controls import _Branches
+    from tools.theme import _TV
+
+    for side in ("crop", "nup", "book"):
+        w = _Branches(side)
+        w.resize(400, 16)
+        bg = w.palette().color(QPalette.ColorRole.Window)
+        img = QImage(w.width(), w.height(), QImage.Format.Format_ARGB32)
+        img.fill(bg)
+        painter = QPainter(img)
+        w.render(painter)
+        painter.end()
+
+        middle, down = w.width() // 2, w.height() // 2
+        left_end = (w.width() - 8) // 4
+        right_end = w.width() - left_end
+        acc = QColor(_TV["acc"])
+        edge = QColor(_TV["edge"])
+
+        for y in range(1, down - 1):
+            painted = [x for x in range(middle - 5, middle + 6) if img.pixelColor(x, y) != bg]
+            assert painted == [middle - 1, middle], (side, y, painted)
+            assert img.pixelColor(middle - 1, y) == acc and img.pixelColor(middle, y) == acc
+
+        for end_x, used in ((left_end, side in ("nup", "crop")),
+                            (right_end, side in ("book", "crop"))):
+            y = down + 4
+            painted = [x for x in range(end_x - 4, end_x + 5) if img.pixelColor(x, y) != bg]
+            assert painted == [end_x - 1, end_x], (side, end_x, painted)
+            want = acc if used else edge
+            assert img.pixelColor(end_x - 1, y) == want and img.pixelColor(end_x, y) == want
