@@ -7,12 +7,13 @@ Part of the rules in `AGENTS.md`, which apply as well. Paths are from the reposi
   or fails; then Abbrechen has the focus, so that Enter does not send it twice.
   `PrintDialog.exec()` runs a loop of its own, because Qt's returns when a dialog
   is hidden and the caller would delete it under the running job.
-- A failure replaces progress with a separate question before the settings
-  return. Details holds the full diagnostic. Distinguish preparation failure,
-  PDF output failure and unconfirmed printer handoff: check the queue before
-  retrying an unconfirmed job. The same window handles a failed driver window
-  or a PDF destination that would overwrite a source. Never resize the print
-  dialog to fit an error.
+- A failure replaces progress with a separate error window before the
+  settings return. Use the shared [error controls](error-messages.md) for
+  the explanation and copyable Details. Distinguish preparation failure,
+  PDF output failure and unconfirmed printer handoff. For an unconfirmed
+  handoff, tell the operator to check the queue before retrying. Keep the
+  original dialog size and settings. Use the same error window for
+  failed driver properties and PDF destinations that would overwrite a source.
 - The print progress popup tracks preparation and handoff. Page events carry
   document page numbers (or output sheet numbers for imposed layouts).
   Ghostscript and pdfium do not supply a within-page percentage; the text says
@@ -20,7 +21,21 @@ Part of the rules in `AGENTS.md`, which apply as well. Paths are from the reposi
   the popup; it cannot report physical printer progress. Cancellation and
   handoff are atomic: cancel before handoff prevents `lp` and destination
   publication; after handoff the UI refuses to claim cancellation. An
-  unconfirmed `lp` handoff never retries automatically through Qt.
+  unconfirmed handoff must never be retried automatically, including via Qt.
+  Follow [background work](background-work.md) for worker ownership and
+  [Windows](windows.md) for the point at which the driver can start printing.
+
+## Paper size and orientation
+
+- Do not guess a paper size. Unknown or "leave it to the printer" is `None` /
+  empty, and the job sends no `media` option. Guessing A4 is how an SRA3 job
+  printed an A4 area. Poster, N-Up and booklet are the exception that needs a
+  real sheet: they refuse to print until the operator selects a resolvable
+  stock from the paper dropdown (on Windows the sheet is the driver's).
+  Queue-only sizes keep their measured dimensions as a `Custom.…` key.
+  Never fall back to the source size for imposed output.
+
+## Controls and output paths
 
 `docs/print-dialog-concept.html` is the original arrangement (preview left,
 settings right, text tabs for Größe / Poster / Mehrere / Broschüre, no Page
@@ -59,8 +74,8 @@ The live dialog has moved on purpose. Do not revert these to match the HTML:
   rotation (observed on the C70). Keep `pdfAutoRotate=false` and
   `landscape=false`.
   Apply all fixed percentages before Ghostscript so it cannot clip first.
-  Unknown paper keeps displayed page axes and sends no guessed media or
-  orientation to CUPS. Fit and Shrink still apply there: CUPS does them, or
+  For unknown stock keep displayed page axes and omit CUPS orientation.
+  Fit and Shrink still apply there: CUPS does them, or
   the Qt path once the device's own sheet is known. The Qt fallback leaves the device's paper size alone
   and sets the first page orientation before `QPainter.begin`.
 - Custom stock dimensions may be entered landscape-first. Normalize their
@@ -81,7 +96,8 @@ The live dialog has moved on purpose. Do not revert these to match the HTML:
   `AdjustToMinimumContentsLengthWithIcon` so the longest printer name does
   not force the dialog off the screen. The page-range field may shrink; it
   is not fixed at 148 px.
-- The preview is a composite pixmap. Do not rasterize the imposed poster /
+- Follow [the render rules](background-work.md) for cache separation.
+  The preview is a composite pixmap. Do not rasterize the imposed poster /
   n-up / booklet PDF inside the preview worker. That double render, in the
   same process as the printing tests, trips the heap fault. The spooler
   prints the real PDF from `handling.py`.
@@ -149,9 +165,9 @@ The live dialog has moved on purpose. Do not revert these to match the HTML:
   their names on the dialog.
 - Tests reach into the dialog by attribute name (`scale_fit`, `printer_combo`,
   `paper_combo`, `handling`, …). Grep `tests/` before renaming one.
-- Hidden layers are not printed: every step that puts pages into a new PDF carries over
-  which layers are off (`pagebox.keep_layers()`, `carry_layers()` in
-  `tools/pdf_layers.py`). `test_hidden_layers_are_not_printed` goes through all of them.
+- Preserve hidden layers at every step that creates a PDF. Follow the
+  [layer rules](saving-and-export.md) for both PDF libraries.
+  `test_hidden_layers_are_not_printed` checks the whole print path.
 - Form fields: `prepare_print_pdf` in `content.py`. Ghostscript ignores
   `/NeedAppearances`, and a naive page subset drops `/AcroForm`. Both used
   to print empty boxes.

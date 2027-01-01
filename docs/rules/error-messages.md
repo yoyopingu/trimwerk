@@ -22,20 +22,27 @@ Keep ordinary errors visible until dismissed or replaced by the next relevant
 operation. A timed status, progress label, disabled button or log entry alone
 can leave the operator guessing. Avoid a second popup for an error already
 shown by the caller. Reuse the shared widgets for the warning sign, colours,
-spacing and buttons. A new presentation needs design approval in
-`docs/redesign-template.html` first.
+spacing and buttons. Follow the [GUI approval process](../../AGENTS.md) for a
+new presentation.
+
+- A tool speaks through `self.log`, the line above its button
+  (`tools/message_line.py`): the last message only, the rest behind "Details".
+  It is hidden while there is nothing to say. Stop sits in it. The run button
+  keeps its name while running.
+- A tool that has something to say about its result hands it to `open_result()` as
+  `notes`: the tool's column is out of sight once the result is open. `ResultStrip`
+  shows them above the pages of that tab. With a warning it stays until closed.
 
 ## What the operator sees
 
 - Lead with the outcome. Give the affected file, page or printer when known,
   then a short reason and a safe next action. Claim that an original is intact
   or a job was never sent only when the code can establish that.
-- For an unconfirmed print handoff, tell the operator to check the queue
-  before retrying. Never resend automatically. The error window replaces
-  progress. Dismissing it restores the settings at their previous size with
-  focus on Cancel.
-- Translate German source text with `tr()` and add the English entry in
-  `tools/i18n.py`. Use plain text for filenames and external diagnostics.
+- For print warnings and the return to settings, follow the
+  [print dialog rules](print-dialog.md). For incomplete file restoration, see
+  [saving and recovery](saving-and-export.md). Keep the backup paths in Details.
+- Follow the [translation rules](../../AGENTS.md#internationalization).
+  Use plain text for filenames and external diagnostics.
   Keep raw exceptions, command output and tracebacks in the copyable
   **Details** view (`tools.message_line.show_details`). Keep the full text
   when the visible explanation is shortened.
@@ -43,15 +50,13 @@ spacing and buttons. A new presentation needs design approval in
   default for Enter. The empty key `""`, Escape and closing the window must
   leave the operation unchanged. Opening Details must preserve the choice
   and the current settings.
-- Deliver worker errors on the GUI thread through the existing job callbacks
-  or signals. Ignore late results after cancellation, retry or owner deletion.
-  Treat cancellation separately from failure.
+- Follow [background work](background-work.md) for callback delivery and
+  stale results. A failed rollback still needs attention after cancellation.
 
 ## Check before committing
 
-Exercise the failing action through its normal entry point. Check light and
-dark themes, a small window and a long diagnostic. Verify that Details copies
-the complete text, dismissal returns focus safely, and retry starts only one
-operation. Test the failure path and its effect on existing files or settings.
+Exercise the failing action through its normal entry point. Use the
+[UI review checklist](../../AGENTS.md#ui-review-checklist). Verify that Details
+copies the complete text. Check the effect on existing files and settings.
 In automated tests, answer or patch the shared question explicitly. An
 unanswered question fails the test so it cannot hang.

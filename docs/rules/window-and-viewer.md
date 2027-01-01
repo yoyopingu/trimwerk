@@ -2,6 +2,15 @@
 
 Part of the rules in `AGENTS.md`, which apply as well. Paths are from the repository root.
 
+- The document tabs lie in the title row (`TitleBar.set_documents`) and the toolbar
+  below spans the window. Free space in the title row moves the window; a tab
+  does not. The toolbar switches between Preview, Manage Pages and Layout. Crop/Scale and its
+  output-sheet rulers live in Layout. A tool switch swaps
+  the workspace below them without moving the document tabs or their pages.
+  The tab strip shows a pointer preview and insertion marker for page and
+  file card drops. Commit the new tab at the advertised slot, and only remove
+  pages from the source once the destination PDF tab has opened.
+  Holding Ctrl at drop time copies pages and leaves the source model intact.
 - The page manager's options column lives inside its document tab. Keep the tabs
   attached when changing views. The grid materializes only viewport cards
   and shares one action strip among them. Rotate and drag edits use the
@@ -15,8 +24,12 @@ Part of the rules in `AGENTS.md`, which apply as well. Paths are from the reposi
   (`tools/shell/interrupt.py`); a second one ends Trimwerk at once.
 - `MainWindow` clamps its minimum size to the screen, restores its geometry, and
   names the document in front in its title. Closing while `running_work()` or a
-  tool job is under way asks first. A file named but not there reaches
-  `open_file()`, which shows it in a `WaitingTab`.
+  tool job is under way asks first.
+- `PageViewerPanel._open()` returns `None` if the document is not ready.
+  `open_file()` must handle that case. Use `WaitingTab` (`tools/viewer/waiting.py`)
+  for a missing, locked, damaged or converting file. Follow [error messages](error-messages.md)
+  for recovery actions. Replace the tab in place when ready. If the operator
+  has switched tabs, keep the current tab in front.
 - Links and bookmarks are read with pdfium in jobs (`tools/render/links.py`),
   followed by `tools/viewer/links.py`. Targets count in the file they were read
   from and are mapped to positions through `PageModel.home`. A cut or edited page
@@ -59,14 +72,11 @@ Part of the rules in `AGENTS.md`, which apply as well. Paths are from the reposi
   Both grids draw their cards with `paint_card()`; a file card has a second line
   with its kind and pages. Pages are counted in a job, never on a click.
 - While files are converted, "Dateien öffnen" is locked and its message line has
-  Stop. Each merge writes into a folder of its own, because the one that was
-  stopped may still be writing.
-- Closing a PDF tab stops queued redraws as well as running tasks. Pass the
-  task's cancellation state to document and page checkouts: a parse finishing
-  after release can otherwise lock a closed file again on Windows.
-- Closing the window asks once for all changed documents (`can_close_all()`).
-  Single and batch closes share the remembered save or discard answer. Cancel
-  never sets it. An unapplied draft or unsuccessful save still blocks closing.
+  Stop. Follow the [retry rules](background-work.md) for separate conversion
+  folders. A stopped merge may still be writing.
+- When closing a tab, follow [background work](background-work.md) for pending
+  redraws, resource leases and cancellation. Follow [saving and recovery](saving-and-export.md)
+  for single and batch close decisions.
 - Keep every picked file in batch order, even a missing or unsupported one.
   Mark problem cards and stop merging or opening separately on input errors.
   Select all affected entries and offer undoable list removal. Never delete
@@ -101,10 +111,8 @@ Part of the rules in `AGENTS.md`, which apply as well. Paths are from the reposi
   all four inks; only a soft mask keeps it (`mix_in_ink()`). Before Ghostscript each
   mask gets greys of its own (`_tell_masks_apart()`), or it leaves some out and parts of
   the page vanish. They cannot be put in afterwards. Tone curves (`/TR`) are applied by Ghostscript and do not stay in the file.
-- Which layers are hidden stands in the catalogue. Everything that copies pages to a new
-  PDF calls `carry_layers()` (pikepdf) or `pagebox.keep_layers()` (pypdf), or hidden
-  layers are printed. Around Ghostscript the layers are numbered and joined again
-  (`tools/pdf_layers.py`), because it writes new ones.
+- Follow [the document writing rules](saving-and-export.md) when copying PDF
+  layers, including through Ghostscript.
 - With a font that is not in the file Ghostscript can write other letters than it reads.
   Pages with such a font are compared as Ghostscript draws them (`garbled()`), and one
   that changed stays in colour. If Ghostscript leaves an unreadable file, every page gets
@@ -116,9 +124,7 @@ Part of the rules in `AGENTS.md`, which apply as well. Paths are from the reposi
   inside a transparency group that mixes in RGB, where K would be split into four
   colours. Text that needs only black ink already is not a change. Light text stays
   light. A pattern or an unreadable colour is left alone and reported.
-- A tool that has something to say about its result hands it to `open_result()` as
-  `notes`: the tool's column is out of sight once the result is open. `ResultStrip`
-  shows them above the pages of that tab. With a warning it stays until closed.
+- For notes on a tool's result, follow [error messages](error-messages.md).
 - The caption of a page says why: how much is coloured, that only its text is, that a
   grey page loses colour or that its text gets pale (`GrayscalePanel._caption`). Colour
   is lost where at least 0.02 % of the page is clearly coloured (`_LOST_COLOUR`), which
@@ -144,7 +150,8 @@ Part of the rules in `AGENTS.md`, which apply as well. Paths are from the reposi
   keys go through `_ViewerKeyFilter` in `tools/viewer/panel.py`, which only picks
   the view on screen; what they do is `command_key()` and `page_key()` of
   `SinglePageView` and `PreviewPane`. A new key goes into both, and into the list
-  behind F1 (`tools/shell/shortcut_list.py`).
+  behind F1 (`tools/shell/shortcut_list.py`). See [keyboard actions](../../AGENTS.md#keyboard-actions)
+  for modifiers, popups and tool focus.
 - F5, F6 and F7 press the toolbar buttons Preview, Manage Pages and Layout. Such a
   key or button goes to its view and stays there when used again; it never toggles.
 - `MainWindow._switch()` sets the active
