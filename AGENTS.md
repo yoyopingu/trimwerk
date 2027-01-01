@@ -356,6 +356,11 @@ is one process per module for that reason. `--one-process` reproduces it on
 purpose. The runner calls `os._exit` so Qt/pdfium teardown cannot turn a
 green run into a non-zero status.
 
+An isolated module has 180 seconds by default (`--module-timeout SECONDS` to
+override). The runner prints its name before launch, captures its output in
+temporary files, and reports timeouts and crashes separately. Partial PASS
+lines are diagnostic only and do not count toward the totals.
+
 Printing tests were split into behavior modules because piling `PrintDialog`s,
 tab switches and pdfium renders into one process can fault. The isolated
 `test_printing_dialog` module can still crash intermittently, including after

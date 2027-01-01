@@ -6,6 +6,7 @@ Trimwerk regression suite — runs without pytest.
     python3 tests/run.py zoom render   modules matching either name
     python3 tests/run.py pdfx::test_images_come_down_to_press_resolution
     python3 tests/run.py --timings      per-test and per-module timings
+    python3 tests/run.py --module-timeout 300   per-module timeout (default 180s)
     python3 tests/run.py --one-process everything in a single process
 
 pytest works too, and is the nicer way to run one test or read a failure:
@@ -29,9 +30,12 @@ next person to look at it has the reproduction to hand.
 """
 import faulthandler
 import importlib
+import math
 import os
 import pathlib
+import re
 import shutil
+import signal
 import subprocess
 import tempfile
 import sys
@@ -41,6 +45,8 @@ import traceback
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 HERE = pathlib.Path(__file__).parent
+DEFAULT_MODULE_TIMEOUT = 180
+_SUMMARY_RE = re.compile(r"^([0-9]{1,12}) passed, ([0-9]{1,12}) failed$")
 
 
 def _selection(patterns):
@@ -69,55 +75,213 @@ def _selection(patterns):
     return chosen
 
 
+def _validate_timeout(timeout_s):
+    """A module timeout must be a finite, positive number of seconds."""
+    try:
+        value = float(timeout_s)
+    except (TypeError, ValueError):
+        raise ValueError(f"module timeout must be a finite positive number: {timeout_s!r}")
+    if not math.isfinite(value) or value <= 0:
+        raise ValueError(f"module timeout must be a finite positive number: {timeout_s!r}")
+    return value
+
+
+def _cleanup_root(root):
+    # A program the child started, and that outlived it, may still have a
+    # file here. That is no reason to skip all modules that come after.
+    for _attempt in range(10):
+        shutil.rmtree(root, ignore_errors=True)
+        if not os.path.exists(root):
+            break
+        time.sleep(0.2)
+    else:
+        print(f"  (left behind: {root})", flush=True)
+
+
 def _run_child(args, **options):
     # The child exits with live native workers. Only after it has exited can
     # we safely remove its private fixtures, preview files and settings.
+    # Used by --one-process, which wants live terminal output and no timeout.
     root = tempfile.mkdtemp(prefix="trimwerk_")
     try:
         return subprocess.run(
             [sys.executable, "-u", __file__, "--worker", *args],
-            env=dict(os.environ, TMPDIR=root, TEMP=root, TMP=root), **options)
+            env=dict(os.environ, TMPDIR=root, TEMP=root, TMP=root,
+                     PYTHONFAULTHANDLER="1"), **options)
     finally:
-        # A program the child started, and that outlived it, may still have a
-        # file here. That is no reason to skip all modules that come after.
-        for _attempt in range(10):
-            shutil.rmtree(root, ignore_errors=True)
-            if not os.path.exists(root):
-                break
-            time.sleep(0.2)
-        else:
-            print(f"  (left behind: {root})")
+        _cleanup_root(root)
 
 
-def isolated(selection, timings=False):
-    """One child process per module. Returns the exit code."""
-    passed = failed = crashed = 0
+def _kill_process_tree(proc):
+    """End a hung worker and its descendants before their logs are read."""
+    if os.name == "nt":
+        # Windows leaves children running when the parent ends, and once the
+        # parent is gone taskkill cannot walk from it to them: taskkill first.
+        try:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                           capture_output=True, timeout=15, check=False)
+        except Exception:
+            pass
+    else:
+        # Workers start their own session, so pgid == proc.pid covers every
+        # descendant that stayed in the group. A survivor outside the group
+        # cannot block us: its output went to a regular file, not a pipe.
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            pass
+    if proc.poll() is None:
+        try:
+            proc.kill()
+        except OSError:
+            pass
+    try:
+        proc.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        pass
+
+
+def _run_isolated_module(args, timeout_s):
+    """Run one worker into regular files with a timeout.
+
+    Returns (returncode, timed_out, stdout_text, stderr_text). Regular files
+    never block waiting for a grandchild-held pipe EOF after os._exit, and the
+    parent waits only on the child's own PID.
+    """
+    root = pathlib.Path(tempfile.mkdtemp(prefix="trimwerk_"))
+    out_path = root / "stdout.log"
+    err_path = root / "stderr.log"
+    try:
+        env = dict(os.environ, TMPDIR=str(root), TEMP=str(root), TMP=str(root),
+                   PYTHONFAULTHANDLER="1", PYTHONIOENCODING="utf-8")
+        popen_kwargs = {}
+        if os.name == "posix":
+            popen_kwargs["start_new_session"] = True
+        with open(out_path, "wb") as f_out, open(err_path, "wb") as f_err:
+            proc = subprocess.Popen(
+                [sys.executable, "-u", __file__, "--worker", *args],
+                stdin=subprocess.DEVNULL, stdout=f_out, stderr=f_err,
+                env=env, **popen_kwargs)
+            timed_out = False
+            try:
+                returncode = proc.wait(timeout=timeout_s)
+            except subprocess.TimeoutExpired:
+                _kill_process_tree(proc)
+                timed_out = True
+            except BaseException:
+                _kill_process_tree(proc)
+                raise
+        if timed_out:
+            returncode = proc.returncode
+        # Child redirected by PYTHONIOENCODING writes UTF-8; native crashes can
+        # still cut a UTF-8 sequence in half, so decoding must never raise.
+        try:
+            out = out_path.read_bytes().decode("utf-8", errors="replace")
+        except OSError:
+            out = ""
+        try:
+            err = err_path.read_bytes().decode("utf-8", errors="replace")
+        except OSError:
+            err = ""
+        return returncode, timed_out, out, err
+    finally:
+        # Logs are read above, before rmtree removes their directory.
+        _cleanup_root(root)
+
+
+def _summary_of(stdout_text):
+    """Return (passed, failed) from the authoritative final summary line, or None.
+
+    Only the last non-empty stdout line counts: tests themselves can print
+    summary-shaped lines, so an earlier match is not the module's verdict.
+    """
+    for line in reversed(stdout_text.splitlines()):
+        if line.strip():
+            match = _SUMMARY_RE.match(line.strip())
+            if match:
+                return int(match.group(1)), int(match.group(2))
+            return None
+    return None
+
+
+def _last_test_hint(stdout_text):
+    """Best clue to the test a timed-out worker last reported on."""
+    lines = [line.strip() for line in stdout_text.splitlines() if line.strip()]
+    for line in reversed(lines):
+        done = re.match(r"^(?:PASS|FAIL)\s+(\S+)", line)
+        if done:
+            return done.group(1)
+        header = re.search(r"test_\w+", line)
+        if header:
+            return header.group(0)
+    return lines[-1][:200] if lines else ""
+
+
+def _write_stderr_tail(err):
+    if not err:
+        return
+    tail = err[-12000:]
+    sys.stdout.write(tail)
+    if not tail.endswith("\n"):
+        sys.stdout.write("\n")
+
+
+def isolated(selection, timings=False, timeout_s=DEFAULT_MODULE_TIMEOUT):
+    """One child process per module under timeout_s. Returns the exit code.
+
+    Only an authoritative final summary line consistent with exit status 0 or 1
+    (rc 0 means failed == 0, rc 1 means failed > 0) enters passed/failed. Crashed
+    and timed-out modules still have their partial output echoed, but count as
+    crashed/timed out modules instead of partial passes, and make exit non-zero.
+    """
+    timeout_s = _validate_timeout(timeout_s)
+    passed = failed = crashed = timed_out = 0
     for stem, names in selection.items():
         args = [stem] if names is None else [f"{stem}::{name}" for name in sorted(names)]
-        start = time.perf_counter()
         if timings:
             args.insert(0, "--timings")
-        r = _run_child(args, capture_output=True, text=True)
+        # Flushed before spawn so a hung module is already named in CI output.
+        print(f"=== {stem} ===", flush=True)
+        start = time.perf_counter()
+        returncode, did_timeout, out, err = _run_isolated_module(args, timeout_s)
         elapsed = time.perf_counter() - start
-        sys.stdout.write(r.stdout)
-        module_failed = 0
-        for line in r.stdout.splitlines():
-            if line.strip().endswith("failed") and " passed, " in line:
-                p, f = line.split(" passed, ")
-                passed += int(p.strip())
-                module_failed = int(f.split()[0])
-                failed += module_failed
-        # An ordinary assertion failure exits 1 after its summary. A signal or
-        # a child that dies before the summary is a separate native crash.
-        if r.returncode != 0 and module_failed == 0:
-            crashed += 1
-            sys.stdout.write(f"  !! {stem} exited {r.returncode}\n{r.stderr[-12000:]}\n")
+        sys.stdout.write(out)
+        if out and not out.endswith("\n"):
+            sys.stdout.write("\n")
+        if did_timeout:
+            timed_out += 1
+            sys.stdout.write(f"  !! {stem} TIMED OUT after {timeout_s:g}s\n")
+            hint = _last_test_hint(out)
+            if hint:
+                sys.stdout.write(f"  last test: {hint}\n")
+            _write_stderr_tail(err)
+        else:
+            summary = _summary_of(out) if returncode in (0, 1) else None
+            consistent = (
+                summary is not None
+                and ((returncode == 0 and summary[1] == 0)
+                     or (returncode == 1 and summary[1] > 0))
+            )
+            if consistent:
+                passed += summary[0]
+                failed += summary[1]
+            else:
+                # An ordinary assertion failure exits 1 with failed > 0 after
+                # its summary. A signal, timeout or missing/inconsistent summary
+                # is a module crash, not a set of passing tests.
+                crashed += 1
+                sys.stdout.write(f"  !! {stem} exited {returncode}\n")
+                _write_stderr_tail(err)
         if timings:
             print(f"  MODULE {stem}: {elapsed:.3f}s wall")
         sys.stdout.flush()
-    print(f"\n{passed} passed, {failed} failed"
-          + (f", {crashed} module(s) crashed" if crashed else ""))
-    return 0 if not (failed or crashed) else 1
+    summary_line = f"{passed} passed, {failed} failed"
+    if crashed:
+        summary_line += f", {crashed} module(s) crashed"
+    if timed_out:
+        summary_line += f", {timed_out} module(s) timed out"
+    print(f"\n{summary_line}", flush=True)
+    return 0 if not (failed or crashed or timed_out) else 1
 
 
 def main(selection, timings=False):
@@ -126,8 +290,8 @@ def main(selection, timings=False):
     from tests import support
     from PyQt6.QtCore import QEvent
 
-    # App startup redirects faults to a temporary file. Keep diagnostics
-    # available to the parent even after it removes the workspace.
+    # App startup redirects faults to a temporary file. Point faulthandler at
+    # stderr so the parent captures native stacks in its per-module stderr log.
     faulthandler.enable(file=sys.stderr, all_threads=True)
     passed = failed = 0
     for stem, selected_names in selection.items():
@@ -164,31 +328,60 @@ def main(selection, timings=False):
                 failed += 1
         if timings:
             print(f"  TESTS {stem}: {time.perf_counter() - import_start:.3f}s including import")
-    print(f"\n{passed} passed, {failed} failed")
-    sys.stdout.flush()
     # Stop what is still running in the background, as the app does when it is
     # closed. Ghostscript would go on writing into a folder the parent deletes.
     from tools.jobs import cancel_all
     cancel_all()
+    # Print the summary after shutdown cleanup so a cancel_all() failure cannot
+    # leave a summary behind that disagrees with how the worker actually ended.
+    print(f"\n{passed} passed, {failed} failed")
+    sys.stdout.flush()
     # Skip Qt / daemon-thread teardown, which segfaults harmlessly on the way
     # out and would turn a green run into a non-zero exit.
     os._exit(0 if failed == 0 else 1)
 
 
 if __name__ == "__main__":
-    args = sys.argv[1:]
+    raw_args = sys.argv[1:]
+    patterns = []
+    flags = []
+    timeout_s = DEFAULT_MODULE_TIMEOUT
+    i = 0
+    while i < len(raw_args):
+        arg = raw_args[i]
+        value_text = None
+        if arg == "--module-timeout":
+            if i + 1 >= len(raw_args):
+                print("--module-timeout needs SECONDS", file=sys.stderr)
+                raise SystemExit(2)
+            value_text = raw_args[i + 1]
+            i += 1
+        elif arg.startswith("--module-timeout="):
+            value_text = arg.split("=", 1)[1]
+        if value_text is not None:
+            try:
+                timeout_s = _validate_timeout(float(value_text))
+            except ValueError:
+                print(f"invalid --module-timeout: {value_text}", file=sys.stderr)
+                raise SystemExit(2)
+        elif arg.startswith("--"):
+            flags.append(arg)
+        else:
+            patterns.append(arg)
+        i += 1
     try:
-        selection = _selection([a for a in args if not a.startswith("--")])
-        unknown = [a for a in args if a.startswith("--") and a not in
+        unknown = [a for a in flags if a not in
                    ("--one-process", "--timings", "--worker")]
         if unknown:
             raise ValueError(f"unknown option: {', '.join(unknown)}")
+        selection = _selection(patterns)
     except ValueError as exc:
         print(exc, file=sys.stderr)
         raise SystemExit(2)
-    if "--worker" in args:
-        main(selection, "--timings" in args)
-    elif "--one-process" in args:
-        raise SystemExit(_run_child(args).returncode)
+    if "--worker" in flags:
+        main(selection, "--timings" in flags)
+    elif "--one-process" in flags:
+        # Intentional heap-fault reproduction: keep live output and no timeout.
+        raise SystemExit(_run_child(raw_args).returncode)
     else:
-        raise SystemExit(isolated(selection, "--timings" in args))
+        raise SystemExit(isolated(selection, "--timings" in flags, timeout_s=timeout_s))
