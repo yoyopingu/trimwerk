@@ -382,17 +382,25 @@ Four layers, and imports only ever point downwards.
 | `raster.py` | One page, one bitmap, through pdfium's progressive API — so a render that is no longer wanted stops in milliseconds instead of finishing. |
 | `region.py` | What to render for a viewport, and the whole-pixel geometry both sides agree on. Past a certain zoom the viewer renders only the window on screen. |
 | `search.py` | The text of a page with its places, read once, and what is found in it. |
+| `links.py` | Page link annotations and bookmarks read by pdfium. |
+| `form_appearances.py` | Recovers a filled text widget whose saved appearance is still blank. |
+| `placeholder.py` | The page number shown wherever source pixels have not arrived yet. |
 | `white_edge.py` | Where a page has something on it, on a clean page and on a scan. |
 | `images.py` | Whole-page renders, and the arithmetic of what scale to render at. |
 | `caches.py` | The thumbnail and full-page LRUs, evicted by what the user is looking at rather than by age. |
 | `queue.py` | One worker, a priority heap, and the render tasks. A page turn preempts the thumbnail in flight. |
 
 **`tools/viewer/` — showing it.** One module per part: `model`, `canvas`,
-`single_page`, `page_editing`, `page_colour`, `page_grid`, `manage`, `merge`,
-`tab`, `panel`, `options_column` (shared by the page manager and the sort view),
-`navigation` (the column at the right edge), `search`, `links`, `bookmarks` (with
-`bookmark_presenter`), `rulers`, `shortcuts`, `text_frame` and `text_group` (the
-pen mode's text), `cutting` (with `cut_column` and `cut_frame`: trimming edges),
+`single_page`, `page_editing` (pen mode), `page_colour`, `page_grid`, `manage`,
+`merge`, `tab` (with `tab_base`), `panel`, `document_tabs` (selector and tab rows
+sharing one model), `start_page` (before a file is open), `options_column`
+(shared by the page manager and the sort view), `navigation` (the column at the
+right edge), `search` (with `search_marks`), `links`, `bookmarks` (with
+`bookmark_presenter`), `rulers` (with `dimensions` for guide distances), `shortcuts`,
+`scrollbar` (compatibility path for the slim scrollbar), `viewport` (zoom, scroll
+and document-track rules shared with sheet previews), `box_overlay` (screen-only
+outlines), `text_frame`, `text_group` and `text_editor` (the pen mode's text),
+`cutting` (with `cut_column` and `cut_frame`: trimming edges),
 `waiting` (the tab of a document that cannot be shown yet, or not at all)
 and `result_strip` (what a tool has to say about its result, above the pages).
 
@@ -403,13 +411,16 @@ printer will produce it; `spool` is the sending through Ghostscript and lp;
 `qt_output` the way through Qt. On Windows `winspool` asks the printer's driver
 and `gdi_output` draws the pages on it. `spool` takes a path, a page model and the
 settings, and touches no widget, which is what lets it be tested directly: it
-is the part that has to be right when the shop is billing for the output.
+is the part that has to be right when the shop is billing for the output. Other parts: `job` (a `PrintRequest` captured from the dialog and its worker), `handling` (poster, n-up and booklet PDFs, no Qt), `content` (Comments & Forms — what of the interactive layer prints), `prefs` (what the dialog remembers between runs) and `progress` (measured print preparation progress without widgets).
 
-**`tools/panels/` — the tools.** One module per sidebar entry —
-booklet, compress, crop/scale, N-Up, page numbers, export, greyscale,
-forms, OCR, preflight, PDF/X (a format of export), colour profile — over shared helpers in `_shared.py`,
-`_verify.py`, `_colour.py`, `_cropmarks.py`, `_sheet_settings.py`, `_box_settings.py`, `nup.py`, `_booklet.py`, `_icc.py`, `_prepress.py` and
-`_imposition.py`, `_grey_scan.py`, `_grey_pages.py`.
+**`tools/panels/` — the tools.** One module per sidebar/Layout entry: `compress`,
+`grayscale`, `colour_profile`, `crop_resize`, `nup_sheet`, `impose`, `forms`,
+`ocr`, `preflight`, `page_numbers`, `export_file`, and `pdfx` (the PDF/X export
+format of `export_file`, not a separate sidebar tool) — over shared helpers
+`_shared`, `_verify`, `_colour`, `_cropmarks`, `_sheet_settings`, `_box_settings`,
+`_crop_controls`, `nup` (N-Up without widgets), `_booklet`, `_icc`, `_prepress`,
+`_press_boxes`, `_imposition`, `_images`, `_grey_scan`, `_grey_grid`, `_grey_pages`
+and `_report` (what the press check found and the column that shows it).
 
 **`tools/shell/` — everything around the documents.** `style` (palette,
 stylesheets, window icon), `settings` (persisted preferences),
@@ -419,7 +430,7 @@ border: main menu, document tabs, window buttons), `window` (`MainWindow`),
 (a second launch hands its files to the running window), `launches` (puts the
 files of a selection opened in the Windows Explorer back together), and `inputs` (click a
 number field and its value is selected, ready to be typed over — one event
-filter on the application rather than a subclass per field). `tools/app.py` is
+filter on the application rather than a subclass per field), `resize_grips` (frameless window resize grips), `interrupt` (terminal Ctrl+C closes like Ctrl+Q), `shortcut_list` (the F1 shortcut list) and `crash_report` (failure/crash details dialog). `tools/app.py` is
 the entry point; `main.py` at the root is a launcher for running from a
 checkout, and is deliberately not installed.
 
@@ -450,6 +461,18 @@ And the rest of `tools/`:
 | `pdf_text.py`, `pdf_objects.py`, `text_stamp.py`, `fonts.py` | Editing and stamping what is on a page. |
 | `page_numbering.py` | Page-number text and placement, shared by preview and export. |
 | `pageverify.py` | Worker process that compares a converted page with its original. |
+| `version.py` | The single source of `VERSION` (pyproject, window, log, installers). |
+| `controls.py` | Shared controls (`SegmentButton`, `IconButton`, `LayoutTree` and tree buttons). |
+| `icons.py` | Every icon as SVG paths; follows theme and greys out disabled. |
+| `ask.py` | The small question/confirmation dialog (`ask()`). |
+| `message_line.py` | Tool message line above the run button with Details and log link. |
+| `preview_status.py` | `PreviewStatusBar` under previews and columns. |
+| `scrollbar.py` | The slim scrollbar of document and tool views. |
+| `thumbnail_size.py` | Default thumbnail geometry shared by page and tool grids. |
+| `tool_tile.py` | A tool's coloured tile in the list and beside an open tool's title. |
+| `brand.py` | `AppBrand`, the mark at the foot of options columns. |
+| `font_picker.py` | Searchable font list drawn in each face. |
+| `gui_release.py` | `give_back()` returns Qt objects to the thread that owns them. |
 | `plugin_manager.py` | Discovers `BasePanel` subclasses in `plugins/`, and the panel for installing them. |
 
 Drop a `.py` file defining a `BasePanel` subclass with a `PLUGIN_NAME` into

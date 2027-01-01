@@ -150,8 +150,7 @@ Part of the rules in `AGENTS.md`, which apply as well. Paths are from the reposi
   keys go through `_ViewerKeyFilter` in `tools/viewer/panel.py`, which only picks
   the view on screen; what they do is `command_key()` and `page_key()` of
   `SinglePageView` and `PreviewPane`. A new key goes into both, and into the list
-  behind F1 (`tools/shell/shortcut_list.py`). See [keyboard actions](../../AGENTS.md#keyboard-actions)
-  for modifiers, popups and tool focus.
+  behind F1 (`tools/shell/shortcut_list.py`). See [keyboard actions](#keyboard-actions) for modifiers, popups and tool focus.
 - F5, F6 and F7 press the toolbar buttons Preview, Manage Pages and Layout. Such a
   key or button goes to its view and stays there when used again; it never toggles.
 - `MainWindow._switch()` sets the active
@@ -187,3 +186,66 @@ Part of the rules in `AGENTS.md`, which apply as well. Paths are from the reposi
 - The white edge is found in `tools/render/white_edge.py`. A clean page and a scan are
   judged differently: on a clean one a hairline counts, on a scan dust and the shadow
   along the edge do not. The limits there are guesses tested on made-up scans.
+## Tool column and form layout
+
+- The tool list (`TOOLS` in `tools/shell/window.py`) has no group headings; a
+  line separates one kind of work from the next. Tools with `NEEDS_DOCUMENT`
+  stay visible and disabled while no document is open.
+  The status bar shows the filename once. Keep it out of tool columns.
+  An open tool replaces the list. The back arrow in its fixed header returns.
+  Layout comes from the toolbar and has no back arrow. PDF/X is a format of
+  the export tool, not a tool of its own
+  (`PdfxOptions` in `tools/panels/pdfx.py`).
+- A tool that is only a form is a slim options column beside the single-page
+  viewer (`BasePanel._setup`). It does not get its own preview pane.
+  Crop/Scale, N-Up and Broschüre show their output sheets, and
+  Graustufen its grid. `BasePanel.setup_split_view` supplies the
+  common options column and preview frame for those four.
+- Title row, switching tools and dropping tabs are in the top bullets of this
+  guide. `QGroupBox` treats `&` as a mnemonic (write `&&` to show `&`).
+- `PaperFormatSelector` (`tools/panels/_shared.py`) always shows its size
+  fields. They are grey and say how large the sheet is (`show_size()`), until
+  "Benutzerdefiniert (mm)" is chosen. That brings back the size typed in last,
+  so write other values after choosing it. All size lists come from
+  `tools/paper.py` (no local size table; unknown print media sizes follow
+  [print media](print-dialog.md)).
+
+## Settings window
+
+- All settings are in one window (`tools/shell/settings_window.py`), one page per
+  section. Nothing is written before Speichern, own paper sizes included; only an
+  ICC profile is installed at once. A new setting goes into `_values()` and
+  `_save()`, or the button stays grey when it changes (dirty state compares
+  `_values() != _was`).
+- Enter (keypad Enter too) in one of the new-paper-size fields (`_paper_name`,
+  `_paper_w`, `_paper_h`) commits the spin text with `interpretText()` and clicks
+  Add (`_add_paper()` if enabled), consuming the key (`eventFilter` returns True)
+  — it must not press Speichern and close the window with the size still in the
+  fields. This does not conflict with tool Enter routing ([Keyboard actions](#keyboard-actions)):
+  settings is a modal dialog (so tool window shortcuts are inactive there) and
+  the row's event filter consumes Enter before any default button sees it.
+- Language selection saves the next launch's preference via `set_language`; on
+  save the status bar says `Gespeichert. Die Sprache wechselt beim nächsten Start.`.
+  Keep the current session and its translation language (`_CURRENT_LANG`) and
+  numeric `QLocale` intact; never restart or close the app when a language is
+  selected (`QLocale.setDefault` runs only in `load_language()` at startup).
+
+## Keyboard actions
+
+- View key routing goes through `tools/viewer/shortcuts.py` for thumbnail grids
+  and `_ViewerKeyFilter` in `tools/viewer/panel.py` for the views on screen (see
+  the search-field `ShortcutOverride` note above, which keeps Enter for search
+  instead of running the open tool).
+- Enter and keypad Enter run the visible tool's primary action, including
+  when its shared page preview has focus. `BasePanel` owns these window
+  shortcuts (`WindowShortcut` on the panel itself); hidden tools and modal
+  dialogs must not trigger them. Respect
+  the Run button's disabled state and disable shortcut auto-repeat. The
+  ordinary viewer retains Enter page navigation when no tool is active.
+- Enter commits an edited spin box value (`interpretText()`) before running;
+  otherwise a typed sheet size launched with the previous value still in the
+  field. Settings' new-paper row has its own separate Enter rule above
+  (adds the row, never saves-and-closes).
+- Test Ctrl with `plain_control()`: on Windows AltGr arrives as Ctrl+Alt. An open
+  menu or dropdown keeps its keys (`activePopupWidget()`), as a dialog does. Write
+  the names of keys with `key_text()`, or the German interface says "Ctrl".

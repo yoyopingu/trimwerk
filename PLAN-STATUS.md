@@ -90,7 +90,7 @@ plan_sha256: e2d44601879d4720d34dab76f8f898ca9d74d6c00a9fd70339db5286d48bfc81
 | `P1-04` | `0917221` | GS caller suites (`gs_pool` 24, `pdfx` 44, `tools_misc` 39, `tools_nup` 38, `input_formats` 14, `tools_colour` 56 after custom-ICC test added — all PASS; `hygiene` 21 PASS; printing/orientation/spool/handling/grey suites 78/78 PASS). Real GS 10.08.1 before/after pixel diff 0 on spool and CMYK; fixed custom-directory ICC failure under SAFER via `gs_permit_file_read()` and locked with regression test. | 2027-01-01 |
 | `P2-01` | `5b18962` | `python3 tests/run.py tools_colour pure_black grey prepress pdfx hygiene` → 181 passed, 0 failed (`tools_colour` 61 incl. 5 new P2-01 tests: `/N` 4/3/1/missing/5 matrix + image CS, report benign/uncertainty rules, real-GS `_to_cmyk` ICCBased-CMYK self-verification, `spot_inks` nested Forms & DeviceN & cancel hook, bilingual `page_colour` label via `tr(describe(...))`; `pure_black` 26; `grey_pages` 13 + `grey_panel` 12; `prepress_images` 4; `pdfx` 44; `hygiene` 21). Status bar prefix `"Farbprofil:"` unchanged (deferred to `TB-5` per spec). | 2027-01-01 |
 | `P7-01` | `51259f1` | `python3 tests/run.py pagebox_rules visible_page prepress pdfx hygiene` → 89 passed, 0 failed (5 `pagebox_rules` incl. 3 new UserUnit tests; 15 `visible_page`; 4 `prepress_images`; 44 `pdfx`; 21 `hygiene` — our scope-exact unused-import check caught leftover `math` import in `preflight.py`, removed). Also ran `grey_pages` → 13 passed, 0 failed. Single validator `pagebox.page_user_unit` now used by `_prepress.py`, `pdfx.py` and `preflight.py` (`_prepress._page_user_unit` deleted). | 2027-01-01 |
-| `P7-09` | COMMIT_SHA_PLACEHOLDER | `python3 tests/run.py export` → 31 passed, 0 failed (incl. new `test_epub_user_unit_viewport_and_svg_match_physical_points` testing `UserUnit=2.5` + CropBox and `UserUnit=0.5` + `/Rotate=90`; all pre-existing EPUB tests pass unchanged). | 2027-01-01 |
+| `P7-09` | `596e909` | `python3 tests/run.py export` → 31 passed, 0 failed (incl. new `test_epub_user_unit_viewport_and_svg_match_physical_points` testing `UserUnit=2.5` + CropBox and `UserUnit=0.5` + `/Rotate=90`; all pre-existing EPUB tests pass unchanged). | 2027-01-01 |
 | `P1-11` | `5a1de7b` | `python3 tests/run.py plan_integrity hygiene` → 14 passed, 0 failed (5 `test_plan_integrity` + 9 `test_hygiene`) | 2027-01-01 |
 | `P5-01` | `b3ff513` | `python3 tests/run.py packaging hygiene` → 12 passed, 0 failed (3 `test_packaging` + 9 `test_hygiene`); local clean venv wheel install smoke outside checkout passed offscreen (`MainWindow` constructed, `tools` verified from venv); YAML parsed OK. GitHub CI run still requires owner push to `testing` (§10-D.1). | 2027-01-01 |
 | `P6-08` | `60b8017` | Local Pillow 13: `python3 tests/run.py hygiene tools_misc tools_colour tools_nup pdfx render` (after test typo fix: `tools_misc` 39/39 PASS, others 191 PASS, hygiene 10 PASS) + `python3 tests/run.py printing_forms print_handling printing_imposition_output printing_bitmap_output printing_bitmap_colour` (42/42) + `python3 tests/run.py printing_dialog` (8/8). Real floor venv (`python3 -m venv --system-site-packages /tmp/opencode/pillow113` + `Pillow==11.3.0`, `PIL.__version__ == 11.3.0`): `python tests/run.py tools_misc printing_forms pdfx printing_bitmap_colour tools_colour` → **151 passed, 0 failed**. | 2027-01-01 |
@@ -125,6 +125,25 @@ plan_sha256: e2d44601879d4720d34dab76f8f898ca9d74d6c00a9fd70339db5286d48bfc81
 ---
 
 ## Decision log
+
+- **2027-01-01 — `P7-09` environment fact vs spec premise (poppler 26.12.0):**
+  Spec assumed poppler `pdftocairo -svg -origpagesizes` honours `/UserUnit` (`500pt` for raw 200
+  at 2.5). Measured locally on poppler 26.12.0 (and `pdfinfo`): poppler ignores `/UserUnit` and
+  emits raw `width="200pt" viewBox="0 0 200 400"`. Implemented so SVG root `width`/`height` is set
+  to exact physical `raw*unit` points via `_svg_points(svg, physical)` (untouched `viewBox` scales
+  internal raw coordinates by `unit` in physical points), and viewport meta uses that exact
+  `(svg_w, svg_h)`. Result: viewport == SVG root size == `raw*unit` by construction regardless of
+  poppler's `/UserUnit` behaviour, and byte-identical for `/UserUnit=1` (existing tests unchanged).
+  Follow-up note: on poppler 26.12, earlier poppler versions may differ — keep SVG-derived check.
+- **2027-01-01 — `P1-12` rule relocation mapping (nothing deleted without a home):**
+  - AGENTS `UI` tool-list `TOOLS` / `NEEDS_DOCUMENT` / status-bar filename / open-tool back arrow /
+    Layout toolbar / PDF/X format bullet → `docs/rules/window-and-viewer.md` `## Tool column and form layout` (anchor `#tool-column-and-form-layout`).
+  - AGENTS `UI` slim form tool / `setup_split_view` preview tools bullet → same section `#tool-column-and-form-layout`.
+  - AGENTS `UI` `PaperFormatSelector` size-fields bullet → same section `#tool-column-and-form-layout` (label corrected to code's `"Benutzerdefiniert (mm)"`).
+  - AGENTS `Settings` `_values()`/`_save()` / ICC install / Enter new-paper row bullet → `docs/rules/window-and-viewer.md` `## Settings window` (`#settings-window`), merged explicitly with tool Enter rule so they are documented non-conflicting (code verified in `settings_window.py:eventFilter` and `BasePanel._enter_pressed`).
+  - AGENTS `Settings` language next-launch / session intact bullet → `#settings-window` (plus `QLocale` `load_language`-only rule from `P9-06`).
+  - AGENTS `Keyboard actions` Enter routing / spinbox commit / `plain_control` / popups / `key_text` bullets → `docs/rules/window-and-viewer.md` `## Keyboard actions` (`#keyboard-actions`); cross-linked to existing search-field `ShortcutOverride` and settings Enter rules; `window-and-viewer.md` self-link updated from `../../AGENTS.md#keyboard-actions` to `#keyboard-actions`.
+  - Kept in `AGENTS.md` as global policy: UI `setEnabled` greying, paper from `tools/paper.py`, `_TV`/`TOKENS`/icons/neutral greys, `tools/controls.py`, tick-arrow images, `Stylesheets` QSS traps, concise Settings/Keyboard summaries + links. Headings `### UI`, `### Settings`, `### Keyboard actions` retained so all `#ui`/`#settings`/`#keyboard-actions` links stay valid.
 
 - **2027-01-01 — `D-01` — recommended default applied: Ghostscript minimum version 9.55.0 (`MIN_GHOSTSCRIPT_VERSION = (9, 55, 0)`)** (pending owner review, 2027-01-01, by agent).
   - Distro evidence: Debian 12 bookworm ships GS **10.0.0**, Ubuntu 24.04 ships **10.02.0** (CI builds 10.08.1 only for PDF/X-4's 10.07.1 floor). `-dSAFER` default and `--permit-file-read` both date to GS 9.50; 9.55.0 blocks pre-SAFER RHEL/Rocky/Alma 8 GS 9.27 while keeping Debian 12 and Ubuntu 24.04 GS-backed tools working. PDF/X-4 keeps its own 10.07.1 gate (`pdfx.py`).

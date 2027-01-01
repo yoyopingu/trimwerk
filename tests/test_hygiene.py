@@ -688,6 +688,144 @@ def test_layer_ratchet_cycle_and_import_resolution_helpers_unit():
     assert ("tools.render.document_cache", False) in edges
 
 
+def _on_disk_arch_modules():
+    out = {}
+    for group in ("render", "viewer", "printing", "panels", "shell"):
+        out[group] = {p.stem for p in (TOOLS / group).glob("*.py") if p.name != "__init__.py"}
+    out["top"] = {p.name for p in TOOLS.glob("*.py") if p.name != "__init__.py"}
+    return out
+
+
+def _architecture_parity_errors(ag_text, readme_text, on_disk):
+    """Pure parity check of AGENTS.md and README.md Architecture module lists.
+
+    Checks both directions for AGENTS.md (no named module missing from disk, no
+    module on disk missing from its group's list, exact top-level tools/*.py
+    set equality in first table column, no duplicate top-level entries) and
+    completeness + no stale bare .py names for README.md. Parameterized by text
+    and on_disk mapping so negative tests need no file changes.
+    """
+    errors = []
+
+    def section(text, heading):
+        body = text.split(heading, 1)[1].split("\n## ", 1)[0]
+        return body
+
+    try:
+        a_arch = section(ag_text, "## Architecture")
+        r_arch = section(readme_text, "## Architecture")
+    except IndexError as exc:
+        return [f"Missing Architecture heading: {exc}"]
+
+    groups = ("render", "viewer", "printing", "panels", "shell")
+    markers = []
+    for g in groups:
+        m = f"**`tools/{g}/`**"
+        pos = a_arch.find(m)
+        if pos == -1:
+            errors.append(f"AGENTS.md Architecture is missing `{g}` group header")
+        else:
+            markers.append((g, pos))
+    if len(markers) == len(groups):
+        table_pos = a_arch.find("| Module |")
+        for idx, (g, pos) in enumerate(markers):
+            end = markers[idx + 1][1] if idx + 1 < len(markers) else table_pos
+            chunk = a_arch[pos:end if end != -1 else None]
+            named = set()
+            for tok in re.findall(r"`([^`]+)`", chunk):
+                stem = None
+                if tok.endswith(".py") and "/" not in tok:
+                    stem = tok[:-3]
+                elif "/" not in tok and re.fullmatch(r"[a-z_][a-z0-9_]*", tok):
+                    stem = tok
+                if stem is not None:
+                    named.add(stem)
+                    if stem not in on_disk[g]:
+                        errors.append(
+                            f"AGENTS.md {g} list names non-existent module `{tok}`")
+            missing = sorted(on_disk[g] - named)
+            if missing:
+                errors.append(
+                    f"AGENTS.md {g} list is missing module(s): " + ", ".join(missing))
+
+    top_list = []
+    for line in a_arch.splitlines():
+        if not line.startswith("| "):
+            continue
+        cells = line.split("|")
+        if len(cells) < 3 or cells[1].strip() in ("Module", "---") or set(cells[1].strip()) <= {"-", " "}:
+            continue
+        for tok in re.findall(r"`([^`]+\.py)`", cells[1]):
+            if "/" not in tok or (tok.startswith("tools/") and tok.count("/") == 1):
+                top_list.append(tok.rsplit("/", 1)[-1])
+    if len(top_list) != len(set(top_list)):
+        dupes = sorted({t for t in top_list if top_list.count(t) > 1})
+        errors.append("AGENTS.md top-level table repeats module(s): " + ", ".join(dupes))
+    top_set = set(top_list)
+    if top_set != on_disk["top"]:
+        miss = sorted(on_disk["top"] - top_set)
+        extra = sorted(top_set - on_disk["top"])
+        if miss:
+            errors.append("AGENTS.md top-level table missing files: " + ", ".join(miss))
+        if extra:
+            errors.append("AGENTS.md top-level table names non-existent files: " + ", ".join(extra))
+
+    # README completeness: every module stem mentioned in Architecture, and
+    # no stale bare `name.py` first-column names pointing at no top-level file.
+    mentioned = set()
+    for tok in re.findall(r"`([^`]+)`", r_arch):
+        mentioned.add(tok)
+        if tok.endswith(".py"):
+            mentioned.add(tok.rsplit("/", 1)[-1][:-3])
+    for g in groups:
+        miss = sorted(on_disk[g] - mentioned)
+        if miss:
+            errors.append(f"README.md Architecture missing {g} module(s): " + ", ".join(miss))
+    top_part = r_arch.split("And the rest of `tools/`:", 1)[-1]
+    for line in top_part.splitlines():
+        if not line.startswith("| "):
+            continue
+        cells = line.split("|")
+        if len(cells) < 3 or cells[1].strip() in ("Module", "---") or set(cells[1].strip()) <= {"-", " "}:
+            continue
+        for tok in re.findall(r"`([^`]+\.py)`", cells[1]):
+            if "/" not in tok and tok not in on_disk["top"] and tok != "main.py":
+                errors.append(f"README.md top table names non-existent file `{tok}`")
+    return errors
+
+
+def test_architecture_lists_match_module_tree():
+    ag_text = (REPO / "AGENTS.md").read_text(encoding="utf-8")
+    readme_text = (REPO / "README.md").read_text(encoding="utf-8")
+    on_disk = _on_disk_arch_modules()
+    errors = _architecture_parity_errors(ag_text, readme_text, on_disk)
+    assert not errors, "architecture doc/tree drift:\n  " + "\n  ".join(errors)
+
+    # Negative tests on synthetic string variants (files untouched):
+    # 1. Removing a module from an AGENTS group bullet is flagged.
+    broken1 = ag_text.replace("`placeholder`", "placeholder", 1)
+    assert broken1 != ag_text
+    errs = _architecture_parity_errors(broken1, readme_text, on_disk)
+    assert any("render" in e and "placeholder" in e and "missing" in e for e in errs), errs
+
+    # 2. Adding a stale module name to AGENTS render list is flagged.
+    broken2 = ag_text.replace("`document_cache`", "`ghost_module_xyz`", 1)
+    errs = _architecture_parity_errors(broken2, readme_text, on_disk)
+    assert any("ghost_module_xyz" in e for e in errs), errs
+
+    # 3. Top-level table missing or extra row fails set equality.
+    broken3 = ag_text.replace("| `tools/version.py` |", "| `tools/fake_top_xyz.py` |", 1)
+    errs = _architecture_parity_errors(broken3, readme_text, on_disk)
+    assert any("fake_top_xyz.py" in e for e in errs) and any(
+        "missing files" in e and "version.py" in e for e in errs), errs
+
+    # 4. README missing module mention is flagged.
+    broken4 = readme_text.replace("`form_appearances.py`", "`x_appearances`", 1)
+    assert broken4 != readme_text
+    errs = _architecture_parity_errors(ag_text, broken4, on_disk)
+    assert any("README.md" in e and "form_appearances" in e for e in errs), errs
+
+
 def _gs_argv_missing_base(src):
     """Line numbers of `[gs_bin, ...]` argv literals lacking `gs_base_flags()`
     (or all three SAFER/BATCH/NOPAUSE literals)."""

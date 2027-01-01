@@ -49,54 +49,94 @@ shrink-only in `tests/test_hygiene.py` (`_KNOWN_UPWARD_IMPORTS` for cross-packag
 edges and `_KNOWN_TOPLEVEL_BRIDGES` for top-level modules importing subpackages):
 remove entries as layering tasks clean them up; never add new ones.
 
-1. **`tools/render/`** — PDF → pixels. Depends on nothing above it.
-   `document_cache` (pooled documents + the process-wide pdfium lock),
-   `raster`, `region`, `search`, `links`, `white_edge`, `images`, `caches`, `queue` (one worker; a page turn
-   preempts thumbnails).
-2. **`tools/viewer/`** — `model`, `canvas`, `single_page`,
-   `page_editing` (the pen mode of that page), `page_colour`, `page_grid`,
-   `manage` (in-memory page-manager edits), `merge`, `tab`, `tab_base`,
-   `search`, `search_marks`, `links`, `bookmarks`, `bookmark_presenter`, `cutting`, `cut_column`, `cut_frame`,
-   `panel`, `rulers`, `shortcuts`, `navigation`, `options_column`, `document_tabs`,
-   `start_page`, `waiting`, `result_strip`, `box_overlay`, `text_frame`, `text_group`,
-   `text_editor`.
-3. **`tools/printing/`** — `dialog` (what / on what / how), `panes` (its groups
-   of controls; each knows only its own), `printers` (which queues exist and
-   what they can do: every question to CUPS or Qt about a printer),
-   `qt_output` (page images through `QPrinter`), `preview` (draws the sheet), `handling` (poster, n-up, booklet PDFs; no Qt), `content`
-   (Comments & Forms), `job` (a `PrintRequest` captured from the dialog, and
-   the worker that carries it out; no widgets), `spool` (Ghostscript + `lp`,
-   or Qt; no widgets — this is what gets tested when the shop is billed for
-   the output), `winspool` and `gdi_output` (the way out on Windows), `prefs`.
-4. **`tools/panels/`** — one module per sidebar tool, over `_shared.py`,
-   `_verify.py`, `_colour.py`, `_cropmarks.py`, `_sheet_settings.py` (Papierformat and the drawing of a sheet, for all three Layout tools), `_box_settings.py` (Beschnitt and Endformat, Scale/Crop only), `nup.py` (N-Up without widgets), `_booklet.py` (the opened sheet), `_icc.py`, `_prepress.py`,
-   `_imposition.py`, `_grey_scan.py` (what the greyscale tool finds out about a page), `_grey_pages.py` (puts
-   grey pages back into their document).
+`tests/test_hygiene.py` keeps every list below complete against the files on disk.
 
-**`tools/shell/`** — `style`, `settings`, `settings_window`, `titlebar`, `tool_list`, `shortcut_list`,
-`resize_grips`, `interrupt`, `window`, `instance`, `launches`, `inputs`, `crash_report`.
+1. **`tools/render/`** — PDF → pixels. Depends on nothing above it.
+   `document_cache` (pooled documents + process-wide pdfium lock), `raster` (one page, one progressive bitmap), `region` (viewport region and whole-pixel geometry), `search` (page text and search places)
+   `links` (pdfium link annotations and bookmarks), `white_edge` (ink extent on clean pages and scans), `images` (whole-page renders and scale arithmetic), `caches` (thumbnail and full-page LRUs)
+   `queue` (single render worker; page turn preempts thumbnails), `form_appearances` (recover a filled text widget whose saved appearance is blank), `placeholder` (page number shown until source pixels arrive)
+
+2. **`tools/viewer/`** — Viewer, page manager, merge and previews.
+   `model` (page order, home, source and rotations), `canvas` (page canvas widget), `single_page` (single-page view), `page_editing` (the pen mode of a page)
+   `page_colour` (colour-space label under the page), `page_grid` (page manager grid of cards), `manage` (in-memory page-manager edits), `merge` (file sort and merge preview)
+   `tab` (document tab), `tab_base` (marker base for tab widgets), `search` (viewer document search), `search_marks` (search hit highlights for page-drawing views)
+   `links` (following links and the way back), `bookmarks` (bookmark column and shared open state), `bookmark_presenter` (fills the column of the view on screen), `cutting` (Rand abschneiden decisions)
+   `cut_column` (cutting options column), `cut_frame` (cut frame on the canvas), `panel` (the viewer panel and view switching), `rulers` (rulers and shared guides)
+   `shortcuts` (thumbnail-grid shortcuts), `navigation` (column at the right edge of each view), `options_column` (head/scroll/foot options column shared by manager and sort), `document_tabs` (document selector and document tab rows sharing one model)
+   `start_page` (start page shown before a file is open), `waiting` (tab for missing, locked, damaged or converting files), `result_strip` (tool result notes above the pages), `box_overlay` (screen-only outlines shared by document and Crop/Scale previews)
+   `dimensions` (guide distances as technical dimension lines), `scrollbar` (compatibility path for the shared slim scrollbar), `viewport` (shared zoom, scroll and document-track rules), `text_frame` (text box on a page)
+   `text_group` (text group on a page), `text_editor` (page text editing panel)
+
+3. **`tools/printing/`** — Print dialog, preview, imposition and spooling.
+   `dialog` (what / on what / how), `panes` (its groups of controls; each knows only its own), `printers` (which queues exist and what they can do: every question to CUPS or Qt about a printer), `qt_output` (page images through QPrinter)
+   `preview` (draws the sheet), `handling` (poster, n-up, booklet PDFs; no Qt), `content` (Comments & Forms: what of the interactive layer goes on paper), `job` (a PrintRequest captured from the dialog, and the worker that carries it out; no widgets)
+   `spool` (Ghostscript + lp, or Qt; no widgets — this is what gets tested when the shop is billed for the output), `winspool` (Windows driver settings through winspool), `gdi_output` (the way out on Windows through GDI), `prefs` (what the print dialog remembers between runs)
+   `progress` (measured print preparation progress, independent of the dialog)
+
+4. **`tools/panels/`** — Sidebar/Layout tool panels over shared helpers.
+   `compress` (Komprimieren), `grayscale` (Graustufen), `colour_profile` (Farbprofil / CMYK), `crop_resize` (Zuschneiden / Skalieren)
+   `nup_sheet` (N-Up panel), `impose` (Broschüre / Ausschießen), `forms` (Formulare / Reduzieren), `ocr` (OCR)
+   `preflight` (Druckvorstufenprüfung), `page_numbers` (Seitenzahlen), `export_file` (Datei exportieren — shares Save As converters), `pdfx` (PDF/X export options — a format of export, not a sidebar tool of its own)
+   `_shared` (shared panel widgets and helpers, incl. PaperFormatSelector), `_verify` (page-intact verification of converted files), `_colour` (pixel histogram colour analysis), `_cropmarks` (cut mark geometry and streams)
+   `_sheet_settings` (Papierformat and sheet drawing for all three Layout tools), `_box_settings` (Beschnitt and Endformat, Scale/Crop only), `_crop_controls` (option sections and measurement editors in Scale/Crop), `nup` (N-Up layout arithmetic without widgets)
+   `_booklet` (the opened booklet sheet), `_icc` (CMYK ICC profile choices and lookup), `_prepress` (prepress measurements shared by preflight and PDF/X), `_press_boxes` (shared press-box geometry for prepared pages)
+   `_imposition` (imposition flattening helpers without panel widgets), `_images` (pre-GS CMYK image separation), `_grey_scan` (what the greyscale tool finds out about a page), `_grey_grid` (the pages as the greyscale view shows them)
+   `_grey_pages` (puts grey pages back into their document), `_report` (what the press check found and the column that shows it)
+
+5. **`tools/shell/`** — Window, styles, settings, shortcuts and single-instance.
+   `style` (stylesheet, theme application and icon helper), `settings` (persisted preferences), `settings_window` (the one settings window), `titlebar` (frameless window title row and document tabs)
+   `tool_list` (the left tool list), `shortcut_list` (the F1 keyboard shortcut overview), `resize_grips` (frameless window resize grips), `interrupt` (Ctrl+C in the terminal closing the window)
+   `window` (MainWindow), `instance` (single-instance handoff of files to a running window), `launches` (putting files of one Explorer launch together), `inputs` (select-all-on-click behaviour for number fields)
+   `crash_report` (dialog for a failure and native-crash report of previous run)
+
+Top-level `tools/` modules:
 
 | Module | What it is |
 | --- | --- |
+| `tools/_base.py` | `BasePanel`, base of every sidebar tool. `ensure_view_snapshot()` / `displayed_pdf()` flatten the page manager into a temp PDF. |
 | `tools/app.py` | Real entry point. Logging is installed before the panels import. Root `main.py` is only a dev launcher. |
 | `tools/app_state.py` | Current document, page model, page, and the signals tools subscribe to. |
-| `tools/_base.py` | `BasePanel`. `ensure_view_snapshot()` / `displayed_pdf()` flatten the page manager into a temp PDF. |
-| `tools/jobs.py` | Background jobs other than PDF raster work. Owned, cancellable, waited for at shutdown. Raster tasks use `tools/render/queue.py`. |
-| `tools/system.py` | What Linux and Windows do differently outside printing: folders, finding programs, process checks. Standard library only. |
-| `tools/theme.py` | Every colour, once, in `TOKENS` (the names of `docs/redesign-template.html`). Live palette `_TV`: mutated in place; do not rebind it. |
+| `tools/ask.py` | Question / confirmation dialog (`ask()`). |
+| `tools/brand.py` | `AppBrand`, the mark at the foot of options columns. |
+| `tools/colorspace.py` | Colour spaces of a page and `spot_inks()` plate inventory, one open per document. ICCBased classified by stream `/N`. |
+| `tools/controls.py` | Shared widgets (`SegmentButton`, `IconButton`, `_Branches`, `LayoutTree` etc.). |
+| `tools/document_data.py` | Bookmarks, title, attachments, page numbering and named targets kept when pages are written anew. |
+| `tools/export.py` | Save As and Export File format catalog and converters. |
+| `tools/font_picker.py` | The searchable font list shared by the tools. |
+| `tools/fonts.py` | The one font catalog every tool offers and writes from. No Qt. |
+| `tools/ghostscript.py` | Finding and running Ghostscript, `gs_base_flags()` and minimum version check, one conversion on several cores. |
+| `tools/gui_release.py` | `give_back()` returning Qt objects to the thread that owns them before last release. |
+| `tools/i18n.py` | `tr()`, `N_()`, `key_text()`, language load/save. `_EN` table lives in `i18n_en.py`. |
+| `tools/i18n_en.py` | Pure `_EN` translation table (re-exported by `i18n.py` as `_EN`). German source strings are keys. |
 | `tools/icons.py` | Every icon, as SVG paths. `icon()` follows the theme and greys out by itself. |
-| `tools/i18n.py`, `tools/i18n_en.py` | `tr()` in `i18n.py`; `_EN` table in `i18n_en.py` (re-exported as `_EN`). German source strings are the keys. |
-| `tools/paper.py` | The one paper-size table. Hiding a size removes it from dropdowns but it still resolves. |
-| `tools/colorspace.py` | Colour spaces of a page, one open per document, not per page. |
-| `tools/ghostscript.py` | Finding and running Ghostscript, one conversion on several cores. |
-| `tools/pdf_access.py` | Opening PDFs that have a password. |
-| `tools/source_lifetime.py`, `tools/leased_render.py` | Who owns temporary PDFs that background readers still use. |
+| `tools/input_formats.py` | Accepted input extensions from real Pillow readers, PDF-exporting Office import filters and GS PS/EPS. |
+| `tools/jobs.py` | Background jobs other than PDF raster work. Owned, cancellable, waited for at shutdown. Raster tasks use `tools/render/queue.py`. |
+| `tools/leased_render.py` | Render queue tasks holding source leases and generation tokens. |
+| `tools/logging_setup.py` | Log files, exception hooks, Qt message handler and faulthandler. Qt-free. |
+| `tools/message_line.py` | Tool message line above the run button, with Details and log link. |
+| `tools/multi_open.py` | Shared converter from images, Office and PostScript inputs to PDF for single and batch opens. |
 | `tools/page_numbering.py` | Page-number text and placement, shared by preview and export. |
-| `tools/pdf_text.py`, `tools/text_stamp.py` | MuPDF work, always in a child process. |
-| `tools/pure_black.py` | Black before and spot plates after a grey conversion by Ghostscript, and the text of pages that stay in colour. `tools/pdf_function.py` works out the colour of a spot. |
-| `tools/pdf_layers.py` | Hidden layers stay hidden when pages move to another PDF or through Ghostscript. |
+| `tools/pagebox.py` | Page boxes, rotations, `/UserUnit` helpers and the one place that writes the page manager's pages (Qt-free). |
 | `tools/pageverify.py` | Worker process comparing a converted page with its original. Imports nothing from the app. |
-
+| `tools/paper.py` | The one paper-size table. Hiding a size removes it from dropdowns but it still resolves. |
+| `tools/pdf_access.py` | Opening PDFs that have a password; leasing unlocked copies to background jobs. |
+| `tools/pdf_function.py` | Colour of a spot colourant for prepress black/plate handling. |
+| `tools/pdf_layers.py` | Hidden layers stay hidden when pages move to another PDF or through Ghostscript. |
+| `tools/pdf_objects.py` | The images and drawings of a page as movable elements (pen mode). |
+| `tools/pdf_text.py` | MuPDF text/search work, always in a child process. |
+| `tools/plugin_manager.py` | Discovers `BasePanel` subclasses in `plugins/`, and the panel for installing them. |
+| `tools/preview_status.py` | `PreviewStatusBar`, the status strip under previews and columns. |
+| `tools/publish.py` | `publish_staged()` and `replace_file()` — atomic, permission-preserving publication and Windows-safe replacement. |
+| `tools/pure_black.py` | Black before and spot plates after a grey conversion by Ghostscript, and text on pages that stay in colour. |
+| `tools/scrollbar.py` | Slim scrollbar used on document and tool views. |
+| `tools/source_lifetime.py` | Leases and cleanup of temporary snapshot PDFs used by background readers. |
+| `tools/system.py` | What Linux and Windows do differently outside printing: folders, finding programs, process checks. Standard library only. |
+| `tools/temp_ownership.py` | Conservative ownership checks and exit-time cleanup for sensitive temp documents. |
+| `tools/text_stamp.py` | Text stamping through MuPDF, in a child process. |
+| `tools/theme.py` | Every colour, once, in `TOKENS`. Live palette `_TV`: mutated in place; do not rebind it. |
+| `tools/thumbnail_size.py` | Default thumbnail geometry shared by page and tool grids. |
+| `tools/tool_tile.py` | A tool's coloured tile in the tool list and beside the title of an open one. |
+| `tools/version.py` | The one place that states VERSION (`0` until declared finished). |
 The program was called Folio until December 2026. The old name stays where saved
 work depends on it: the marks `/FolioStyle`, `/FolioField`, `/FolioObject` and
 `/FolioLogicalText` in PDFs, `PDF_PRINTER`, the code that takes over old settings
@@ -252,64 +292,35 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
 
 ### UI
 
-- The tool list (`TOOLS` in `tools/shell/window.py`) has no group headings; a
-  line separates one kind of work from the next. Tools with `NEEDS_DOCUMENT`
-  stay visible and disabled while no document is open.
-  The status bar shows the filename once. Keep it out of tool columns.
-  An open tool replaces the list. The back arrow in its fixed header returns.
-  Layout comes from the toolbar and has no back arrow. PDF/X is a format of
-  the export tool, not a tool of its own
-  (`PdfxOptions` in `tools/panels/pdfx.py`).
-- A tool that is only a form is a slim options column beside the single-page
-  viewer (`BasePanel._setup`). It does not get its own preview pane.
-  Crop/Scale, N-Up and Broschüre show their output sheets, and
-  Graustufen its grid. `BasePanel.setup_split_view` supplies the
-  common options column and preview frame for those four.
-- See [window and viewer](docs/rules/window-and-viewer.md) for title row,
-  switching tools and dropping tabs.
-- Use the [displayed document](docs/rules/saving-and-export.md) for panel
-  operations and previews.
 - What cannot be used right now is greyed out with `setEnabled` and keeps its
   place. Do not hide a control because it has nothing to do.
-- Paper sizes come from `tools/paper.py`. No local size table.
-  See [print media](docs/rules/print-dialog.md) for unknown sizes.
-- `PaperFormatSelector` always shows its size fields. They are grey and say how
-  large the sheet is (`show_size()`), until "Benutzerdefiniert" is chosen. That
-  brings back the size typed in last, so write other values after it.
-- See [error messages](docs/rules/error-messages.md) for tool messages,
-  waiting documents and recovery dialogs.
+- Paper sizes come from `tools/paper.py`. No local size table. See
+  [print media](docs/rules/print-dialog.md) for unknown sizes.
+- Use the [displayed document](docs/rules/saving-and-export.md) for panel
+  operations and previews, and [error messages](docs/rules/error-messages.md)
+  for tool messages, waiting documents and recovery dialogs.
 - Switches and flat icon buttons come from `tools/controls.py`.
-- New widgets use `_TV` / `apply_theme_globally`.
-  Colours come from `TOKENS`, icons from `tools/icons.py`; a view defines
-  neither. Greys stay neutral, so that they do not tint how a page is judged.
-- The tick and the arrows in the stylesheet are files in `tools/shell/images/`.
-  After changing their colours run `python3 packaging/draw_images.py`.
+- New widgets use `_TV` / `apply_theme_globally`. Colours come from `TOKENS`,
+  icons from `tools/icons.py`; a view defines neither. Greys stay neutral, so
+  that they do not tint how a page is judged.
+- The tick and the arrows in the stylesheet are files in `tools/shell/images/`
+  (shipped in wheels per `pyproject.toml` `package-data`). After changing their
+  colours run `python3 packaging/draw_images.py`.
+- Tool list layout, form/split tool columns, `PaperFormatSelector` size fields,
+  title row and tool switching: [tool column and form rules](docs/rules/window-and-viewer.md#tool-column-and-form-layout).
 - How the redesign was built and why: `docs/archive/redesign-implementation.md`.
 
 ### Settings
 
-- All settings are in one window (`tools/shell/settings_window.py`), one page per
-  section. Nothing is written before Speichern, own paper sizes included; only an
-  ICC profile is installed at once. A new setting goes into `_values()` and
-  `_save()`, or the button stays grey when it changes. Enter in the row of a new
-  paper size adds it instead of saving.
-- Language selection saves the next launch's preference; the status bar
-  says so. Keep the current session and its translation language intact; never
-  restart or close the app when a language is selected.
+Settings live in one window, are written only on Speichern (except ICC install),
+and language choice applies on next launch — details in
+[Settings window](docs/rules/window-and-viewer.md#settings-window). Session
+language and its `QLocale` never change mid-session when choosing a language.
 
 ### Keyboard actions
 
-- See [window and viewer](docs/rules/window-and-viewer.md) for view routing.
-- Enter and keypad Enter run the visible tool's primary action, including
-  when its shared page preview has focus. `BasePanel` owns these window
-  shortcuts; hidden tools and modal dialogs must not trigger them. Respect
-  the Run button's disabled state and disable shortcut auto-repeat. The
-  ordinary viewer retains Enter page navigation when no tool is active.
-  Enter commits an edited spin box value before running; otherwise a typed
-  sheet size launched with the previous value still in the field.
-- Test Ctrl with `plain_control()`: on Windows AltGr arrives as Ctrl+Alt. An open
-  menu or dropdown keeps its keys (`activePopupWidget()`), as a dialog does. Write
-  the names of keys with `key_text()`, or the German interface says "Ctrl".
+Enter/Enter pad primary-action routing, spin-box commit before running, Ctrl via
+`plain_control()`, popups and `key_text()`: [Keyboard actions](docs/rules/window-and-viewer.md#keyboard-actions).
 
 ### Stylesheets
 
