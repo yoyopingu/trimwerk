@@ -619,6 +619,25 @@ _EN: dict[str, str] = {
     "Seite wird an den Drucker übergeben…": "Sending page to printer…",
     "GS-Pfad fehlgeschlagen — Versuche Qt-Fallback…":
         "GS path failed — trying Qt fallback…",
+    "Druckauftrag nicht gesendet": "Print job not sent",
+    "Druckauftrag nicht bestätigt": "Print job unconfirmed",
+    "PDF nicht gespeichert": "PDF not saved",
+    "Zurück zum Druckdialog": "Back to print settings",
+    "Druckereigenschaften nicht verfügbar": "Printer properties unavailable",
+    "Die Druckereigenschaften lassen sich nicht öffnen. "
+    "Bitte prüfen, ob der Drucker noch installiert ist.":
+        "Could not open printer properties. Check whether the printer is still installed.",
+    "Die geöffnete PDF kann nicht überschrieben werden. "
+    "Bitte beim Drucken einen anderen Dateinamen wählen.":
+        "The open PDF cannot be overwritten. Choose another filename when printing.",
+    "Bitte zuerst am Drucker oder in der Druckerwarteschlange prüfen, "
+    "ob der Auftrag angekommen ist. Sonst wird vielleicht doppelt gedruckt.":
+        "Check the printer or print queue first to see whether the job arrived. "
+        "Sending it again could print it twice.",
+    "Die PDF enthält eine fehlerhafte Liste von Anmerkungen. "
+    "Bitte eine korrigierte PDF anfordern.":
+        "The PDF has a malformed list of annotations. Ask for a corrected PDF.",
+    "Seite {page}: {reason}": "Page {page}: {reason}",
     "Druckfehler:": "Print error:",
     "Seiten zusammenstellen… ({count})": "Collecting pages… ({count})",
     "Ghostscript: Normalisierung und Skalierung…":
@@ -1219,6 +1238,18 @@ _EN: dict[str, str] = {
     "Minimieren": "Minimize",
     "Maximieren": "Maximize",
     "Schließen": "Close",
+    "Technische Details": "Technical details",
+    "Protokollordner öffnen": "Open log folder",
+    "Plugin nicht installiert": "Plugin not installed",
+    "Bitte die Zugriffsrechte für die Datei und den Plugin-Ordner prüfen.":
+        "Check access permissions for the file and the plugin folder.",
+    "Export fehlgeschlagen": "Export failed",
+    "Die Dateien konnten nicht verschoben werden.": "Could not move the files.",
+    "Die Seiten konnten nicht verschoben werden.": "Could not move the pages.",
+    "Die Seiten konnten nicht kopiert werden.": "Could not copy the pages.",
+    "„{name}“ lässt sich nicht öffnen. Bitte die Einstellungen prüfen "
+    "und das Werkzeug erneut ausführen.":
+        "Could not open “{name}”. Check the settings and run the tool again.",
     "Details": "Details",
     "Meldung schließen": "Dismiss message",
     "Wird ausgeführt …": "Working …",

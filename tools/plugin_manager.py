@@ -7,6 +7,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt, QUrl
 from PyQt6.QtGui import QDesktopServices
 from tools._base import BasePanel, make_label
+from tools.ask import file_problem
 from tools.i18n import tr
 
 PLUGIN_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "plugins")
@@ -126,8 +127,8 @@ class PluginManagerPanel(BasePanel):
         try:
             _install_plugin(src, dest)
         except Exception as e:
-            self.log.log(tr('Installation fehlgeschlagen: {p0}').format(p0=e), error=True)
-            QMessageBox.warning(self, tr("Installation fehlgeschlagen"), str(e))
+            file_problem(self, tr("Plugin nicht installiert"), e,
+                         tr("Bitte die Zugriffsrechte für die Datei und den Plugin-Ordner prüfen."))
             return
         self.log.log(tr("Installiert. Nach Neustart aktiv."))
         self._refresh()

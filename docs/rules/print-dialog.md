@@ -7,9 +7,12 @@ Part of the rules in `AGENTS.md`, which apply as well. Paths are from the reposi
   or fails; then Abbrechen has the focus, so that Enter does not send it twice.
   `PrintDialog.exec()` runs a loop of its own, because Qt's returns when a dialog
   is hidden and the caller would delete it under the running job.
-- Show a failed job in the message line above the action bar until dismissal
-  or retry. Keep the full diagnostic available through Details when shortened.
-  Printer status updates must never replace it.
+- A failure replaces progress with a separate question before the settings
+  return. Details holds the full diagnostic. Distinguish preparation failure,
+  PDF output failure and unconfirmed printer handoff: check the queue before
+  retrying an unconfirmed job. The same window handles a failed driver window
+  or a PDF destination that would overwrite a source. Never resize the print
+  dialog to fit an error.
 - The print progress popup tracks preparation and handoff. Page events carry
   document page numbers (or output sheet numbers for imposed layouts).
   Ghostscript and pdfium do not supply a within-page percentage; the text says

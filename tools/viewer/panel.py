@@ -20,7 +20,7 @@ from PyQt6.QtGui import QKeySequence, QShortcut
 from tools import system
 from tools.shell.settings import AppSettings
 from tools.app_state import AppState
-from tools.ask import ask, plain_reason
+from tools.ask import ask, file_problem, plain_reason
 from tools.i18n import key_text, tr
 from tools.controls import IconButton, SegmentButton, Segments
 from tools.icons import icon
@@ -728,7 +728,7 @@ class PageViewerPanel(QWidget):
                                                   require_all=True)
             except Exception as exc:
                 logging.exception("file-card drop could not open a destination")
-                AppState.get().status_message.emit(tr('Fehler: {p0}').format(p0=exc))
+                owner.log.show_problem(tr("Die Dateien konnten nicht verschoben werden."), exc)
                 return False
             if destination is None:
                 return False
@@ -1017,9 +1017,16 @@ class PageViewerPanel(QWidget):
             tab = PdfTab(path)
         except Exception as e:
             logging.exception("result tab failed: %s", path)
-            QMessageBox.critical(
-                self, tr("Ergebnis konnte nicht geöffnet werden"),
-                tr('{p0}\n\n{p1}').format(p0=os.path.basename(path), p1=e))
+            source = self.tabs.currentWidget()
+            text = tr("„{name}“ lässt sich nicht öffnen. Bitte die Einstellungen prüfen "
+                      "und das Werkzeug erneut ausführen.").format(name=os.path.basename(path))
+            if isinstance(source, PdfTab):
+                source.document_message.show_problem(text, e)
+            elif isinstance(source, MergeOrderWidget):
+                source.log.show_problem(text, e)
+            else:
+                ask(self, tr("Ergebnis konnte nicht geöffnet werden"), text,
+                    [("", tr("Schließen"))], bad=True, details=str(e))
             return
         self._insert_tab(tab, title, index)
         return tab
@@ -1220,9 +1227,7 @@ class PageViewerPanel(QWidget):
         if require_all:
             missing = next((p for p in file_paths if not os.path.isfile(p)), None)
             if missing is not None:
-                AppState.get().status_message.emit(
-                    tr('Die Datei existiert nicht mehr:\n{p0}').format(p0=missing))
-                return None
+                raise FileNotFoundError(tr('Die Datei existiert nicht mehr:\n{p0}').format(p0=missing))
         if not file_paths:
             return
         logging.debug(f"show_merge_tab: {len(file_paths)} Dateien: {file_paths}")
@@ -1444,7 +1449,7 @@ class PageViewerPanel(QWidget):
         try:
             path, fmt = resolve_export(chosen_path, selected_filter)
         except ValueError as e:
-            QMessageBox.warning(self, tr("Speichern als"), str(e))
+            file_problem(self, tr("Speichern als"), e)
             return
         if fmt.key != 'pdf':
             self._export_current(tab, path, fmt, uids,
@@ -1453,8 +1458,8 @@ class PageViewerPanel(QWidget):
         if uids and os.path.realpath(path) in tab.source_files():
             # The tab goes on showing the whole document, which would then
             # consist of these pages only, with no way back to the others.
-            QMessageBox.warning(self, title, tr(
-                "Bitte eine andere Zieldatei als die Quelldatei wählen."))
+            ask(self, title, tr("Bitte eine andere Zieldatei als die Quelldatei wählen."),
+                [("", tr("Schließen"))], bad=True, details=path)
             return
         if not self._may_replace(path, confirmed=(path == chosen_path)):
             return
@@ -1569,7 +1574,7 @@ class PageViewerPanel(QWidget):
         def error(exc):
             if alive() and not isinstance(exc, Cancelled):
                 progress.hide()
-                QMessageBox.warning(self, tr('Speichern als'), str(exc))
+                file_problem(self, tr('Export fehlgeschlagen'), exc)
 
         def report(message):
             if alive():

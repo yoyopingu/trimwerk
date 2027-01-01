@@ -158,6 +158,8 @@ def test_the_popup_cancel_button_stops_the_job():
 
 def test_the_print_window_steps_aside_and_returns_with_its_settings():
     from PyQt6.QtCore import QTimer
+    from PyQt6.QtWidgets import QDialog, QPushButton
+    from tools.ask import Question
     from tools.printing import dialog
     tab, dlg = _print_dialog()
     seen = []
@@ -168,22 +170,34 @@ def test_the_print_window_steps_aside_and_returns_with_its_settings():
         dlg._ask_print_pdf_path = lambda: os.path.join(_TMP, "aside.pdf")
         dlg.reverse_check.setChecked(True)
 
+        def inspect(question):
+            more = next(b for b in question.findChildren(QPushButton) if b.text() == tr("Details"))
+            with mock.patch("tools.ask.show_details") as details:
+                more.click()
+                seen.append((dlg.isVisible(), dlg._progress, details.call_args.args[1],
+                             question.buttons[""].text()))
+            QTimer.singleShot(0, question.reject)
+            return QDialog.exec(question)
+
         def send():
+            size = dlg.size()
             dlg._do_print()
             seen.append((dlg.isVisible(), dlg._progress.isVisible()))
             deliver = submit.call_args.kwargs["on_data"]
             deliver(("status", (tr("Sende an Drucker…"),)))
             seen.append(dlg._job_progress.value())
             deliver(("failed", (diagnostic,)))
-            seen.append((dlg.isVisible(), dlg._progress, dlg.reverse_check.isChecked(),
-                         dlg._print_error.isVisible(), dlg._print_error._details.isVisible(),
-                         dlg._print_error.toPlainText()))
+            seen.append((dlg.isVisible(), dlg.size() == size, dlg.reverse_check.isChecked(),
+                         dlg.focusWidget() is dlg.cancel_btn))
             QTimer.singleShot(0, dlg.reject)
 
-        with mock.patch.object(dialog, "submit") as submit:
+        with mock.patch.object(dialog, "submit") as submit, \
+                mock.patch.object(Question, "exec", inspect):
             QTimer.singleShot(0, send)
             dlg.exec()      # goes on while the window is hidden, ends when it is closed
-        assert seen == [(False, True), 95, (True, None, True, True, True, diagnostic)], seen
+        assert seen == [(False, True), 95,
+                        (False, None, diagnostic, tr("Zurück zum Druckdialog")),
+                        (True, True, True, True)], seen
     finally:
         dlg.close()
         dlg.deleteLater()
@@ -310,12 +324,16 @@ def test_unconfirmed_lp_handoff_never_retries_through_qt():
             reporter.begin_handoff()
             raise RuntimeError("response lost")
 
-        with mock.patch.object(job_mod, "print_via_gs", side_effect=lose_response), \
+        with mock.patch("tools.printing.dialog.ask") as warning, \
+                mock.patch.object(job_mod, "print_via_gs", side_effect=lose_response), \
                 mock.patch.object(job_mod, "prerender_for_qt") as fallback, \
                 mock.patch.object(shutil, "which", return_value="/usr/bin/lp"):
             dlg._do_print()
             assert _wait_for(lambda: bool(failed), timeout=20)
             fallback.assert_not_called()
+            assert warning.call_args.args[1] == tr("Druckauftrag nicht bestätigt")
+            assert "Druckerwarteschlange" in warning.call_args.args[2]
+            assert warning.call_args.kwargs["details"] == failed[0]
         assert not finished
         assert "Druckerwarteschlange" in failed[0], failed[0]
     finally:

@@ -19,10 +19,11 @@ def test_result_status_is_emitted_only_when_the_result_opens():
     messages = []
     state.status_message.connect(messages.append)
     try:
-        with patch('tools.viewer.panel.PdfTab', side_effect=ValueError('bad PDF')), \
-             patch('tools.viewer.panel.QMessageBox.critical') as error:
+        with patch('tools.viewer.panel.PdfTab._load', side_effect=ValueError('bad PDF')), \
+             patch('tools.viewer.panel.ask') as error:
             state.open_result('missing.pdf', 'Failed result')
         error.assert_called_once()
+        assert error.call_args.kwargs['details'] == 'bad PDF'
         assert not messages, 'failed result was reported as opened'
         state.open_result(FX['single'], 'Opened result')
         assert any('Opened result' in message for message in messages)
@@ -582,6 +583,8 @@ def test_file_card_drop_keeps_source_if_any_file_disappears_or_open_fails():
             source._grid._update_selection()
             os.unlink(missing)
             assert not viewer._drop_card_on_tab_bar(source._grid._cards[0])
+            assert source.log.isVisible() and source.log._details.isVisible()
+            assert missing in source.log.toPlainText()
             assert source._grid.get_paths() == [present, missing]
             assert viewer.tabs.count() == 1 and not source._history
 
@@ -643,12 +646,11 @@ def test_page_tab_drop_keeps_source_if_destination_cannot_open():
     uid = tab.model.order[1]
     tab.model.selected = {uid}
     before = list(tab.model.order)
-    real_open = vp._open_result_tab
-    vp._open_result_tab = lambda path, title, **kwargs: None
-    try:
+    from unittest.mock import patch
+    with patch("tools.viewer.panel.PdfTab._load", side_effect=ValueError("broken result")):
         assert not vp._drop_card_on_tab_bar(tab._manage_panel.grid._cards[1])
-    finally:
-        vp._open_result_tab = real_open
+    assert tab.document_message.isVisible() and tab.document_message._details.isVisible()
+    assert "broken result" in tab.document_message.toPlainText()
     assert tab.model.order == before and tab.model.selected == {uid}
     assert vp.tabs.count() == 1
     _dispose(vp)

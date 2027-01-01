@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (QApplication, QFileDialog, QHBoxLayout, QInputDialo
                              QLineEdit, QMessageBox, QProgressDialog, QPushButton,
                              QVBoxLayout, QWidget)
 from tools.app_state import AppState
+from tools.ask import file_problem
 from tools.controls import CommandRow, IconButton, PagesSwitch
 from tools.export import export_pdf_parts
 from tools.i18n import tr
@@ -504,7 +505,9 @@ class ManagePanel(OptionsColumn):
                     os.unlink(path)
                 except OSError:
                     pass
-            self.status.setText(tr('Fehler: {p0}').format(p0=e))
+            self.tab.document_message.show_problem(
+                tr("Die Seiten konnten nicht verschoben werden.") if move else
+                tr("Die Seiten konnten nicht kopiert werden."), e)
             return False
 
     def _swap_source(self, new_path):
@@ -694,8 +697,8 @@ class ManagePanel(OptionsColumn):
 
         def error(exc):
             if alive() and not isinstance(exc, Cancelled):
-                self.status.setText(tr('Fehler: {p0}').format(p0=exc))
-                QMessageBox.warning(self, tr('Speichern als'), str(exc))
+                progress.hide()
+                file_problem(self, tr('Export fehlgeschlagen'), exc)
 
         def finished():
             if not sip.isdeleted(progress):

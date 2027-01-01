@@ -30,6 +30,7 @@ import tempfile
 
 from tools.ghostscript import unlink
 from tools.i18n import tr
+from tools.pagebox import MalformedAnnotations
 from tools.render.document_cache import PDFIUM_LOCK, open_document as _open_pdf
 
 
@@ -122,9 +123,7 @@ def _iter_annots(page):
     import pikepdf
     if (not isinstance(annots, pikepdf.Array)
             or any(not isinstance(annot, pikepdf.Dictionary) for annot in annots)):
-        raise PrintContentError(tr(
-            "Der ausgewählte Seiteninhalt konnte nicht für den Druck "
-            "vorbereitet werden."))
+        raise PrintContentError(MalformedAnnotations.message())
     return list(annots)
 
 

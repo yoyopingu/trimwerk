@@ -220,14 +220,40 @@ def add_turned_page(writer, page, rotation):
     return added
 
 
+class MalformedAnnotations(ValueError):
+    """The annotation array is broken before any form collision can be checked."""
+
+    @staticmethod
+    def message():
+        from tools.i18n import tr
+        return tr("Die PDF enthält eine fehlerhafte Liste von Anmerkungen. "
+                  "Bitte eine korrigierte PDF anfordern.")
+
+    def __init__(self):
+        super().__init__(self.message())
+
+
 def _page_form_names(page, seen_trees=None):
     """Find names in field trees cloned through this page's widgets.
 
     Cloning a widget also clones its parent and siblings, even when those
     siblings are on unselected pages. Parent names are catalog entries too.
     """
-    for reference in page.get('/Annots', ()):
+    from pypdf.generic import ArrayObject, DictionaryObject
+    from tools.i18n import tr
+
+    # This check runs before the printer's annotation preparation. A broken
+    # entry must not look like a PDF without fields or leak a Python error.
+    annotations = page.get('/Annots')
+    if annotations is None:
+        return
+    annotations = annotations.get_object()
+    if not isinstance(annotations, ArrayObject):
+        raise MalformedAnnotations()
+    for reference in annotations:
         node = reference.get_object()
+        if not isinstance(node, DictionaryObject):
+            raise MalformedAnnotations()
         if node.get('/Subtype') != '/Widget':
             continue
         widget_id = id(node)
@@ -236,7 +262,6 @@ def _page_form_names(page, seen_trees=None):
             node = node.get_object()
             identity = id(node)
             if identity in visited:
-                from tools.i18n import tr
                 raise ValueError(tr('Die Formularstruktur konnte nicht sicher gelesen werden.'))
             visited.add(identity)
             parent = node.get('/Parent')
@@ -249,7 +274,6 @@ def _page_form_names(page, seen_trees=None):
         if seen_trees is not None:
             if id(node) in seen_trees:
                 if widget_id not in seen_trees[id(node)]:
-                    from tools.i18n import tr
                     raise ValueError(tr('Die Formularstruktur konnte nicht sicher gelesen werden.'))
                 continue
 
@@ -275,7 +299,6 @@ def _page_form_names(page, seen_trees=None):
                 yield mapped
             stack.extend((child, qualified, mapped) for child in field.get('/Kids', ()))
         if widget_id not in visited:
-            from tools.i18n import tr
             raise ValueError(tr('Die Formularstruktur konnte nicht sicher gelesen werden.'))
         if seen_trees is not None:
             seen_trees[id(node)] = visited

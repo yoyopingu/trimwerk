@@ -266,7 +266,7 @@ def test_save_as_routes_formats_honours_selection_and_keeps_pdf_tab():
             fmt = next(f for f in export_formats() if f.key == 'png')
             with patch('tools.viewer.panel.QFileDialog.getSaveFileName', return_value=(out, fmt.dialog_filter())) as picker, \
                  patch('tools.viewer.panel.QInputDialog.getInt', return_value=(72, True)), \
-                 patch('tools.viewer.panel.QMessageBox.warning') as warning:
+                 patch('tools.viewer.panel.file_problem') as warning:
                 viewer._save_as_current()
                 assert _wait_for(lambda: getattr(tab, '_export_job', None) and tab._export_job.is_finished)
                 _app.processEvents()

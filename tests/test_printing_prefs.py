@@ -206,9 +206,10 @@ def test_switching_and_saving_keep_the_dialog_honest():
                 patch.object(ask, "question",
                              return_value=ask.StandardButton.No) as question:
             picker.return_value = (tab.pdf_path, "")
-            assert dlg._ask_print_pdf_path() is None
-            assert dlg.status_lbl.text() == tr(
-                "Bitte eine andere Zieldatei als die Quelldatei wählen.")
+            with patch.object(dialog, "ask") as problem:
+                assert dlg._ask_print_pdf_path() is None
+                assert problem.call_args.args[1] == tr("PDF nicht gespeichert")
+                assert problem.call_args.kwargs["details"] == tab.pdf_path
             assert not question.called
             picker.return_value = (taken, "")
             assert dlg._ask_print_pdf_path() is None and question.called

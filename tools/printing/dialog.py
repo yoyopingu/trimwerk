@@ -13,11 +13,11 @@ from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
                              QProgressBar, QMessageBox)
 from PyQt6.QtCore import QEventLoop, Qt, QTimer, pyqtSignal
 from tools.app_state import AppState
+from tools.ask import ask
 from tools.i18n import tr
 from tools.jobs import cancel_owner, submit
 from tools.pdf_access import submit_with_unlocked_sources
 from tools.paper import MM_TO_PT, size_pt
-from tools.message_line import MessageLine
 from tools.printing import prefs, printers, qt_output
 from tools.printing.content import DOCUMENT
 from tools.printing.handling import FIXED
@@ -425,8 +425,6 @@ class PrintDialog(QDialog):
         rl.addWidget(pages)
         rl.addWidget(handling)
         rl.addStretch(1)
-        self._print_error = MessageLine()
-        outer.addWidget(self._print_error)
         outer.addWidget(self._action_bar)
 
         self._settings_touched = False
@@ -915,8 +913,11 @@ class PrintDialog(QDialog):
                 self._print_request([], None), int(self.winId()))
         except OSError as exc:
             logging.warning("driver window", exc_info=True)
-            self.status_lbl.setText(tr(
-                "Die Druckereigenschaften konnten nicht geöffnet werden: {p0}").format(p0=exc))
+            self._print_problem(
+                tr("Druckereigenschaften nicht verfügbar"),
+                tr("Die Druckereigenschaften lassen sich nicht öffnen. "
+                   "Bitte prüfen, ob der Drucker noch installiert ist."),
+                f"{type(exc).__name__}: {exc}")
             return
         if answer is None or _is_gone(self):
             return
@@ -1231,8 +1232,10 @@ class PrintDialog(QDialog):
             # The open tab addresses its pages by their index in this file.
             # Writing the print output over it swaps them for flattened,
             # reordered or missing ones, and the original is gone.
-            self.status_lbl.setText(
-                tr("Bitte eine andere Zieldatei als die Quelldatei wählen."))
+            self._print_problem(
+                tr("PDF nicht gespeichert"),
+                tr("Die geöffnete PDF kann nicht überschrieben werden. "
+                   "Bitte beim Drucken einen anderen Dateinamen wählen."), path)
             return None
         return path
 
@@ -1508,7 +1511,6 @@ class PrintDialog(QDialog):
     def _do_print(self):
         if self._printing:
             return
-        self._print_error.clear_log()
         pages = self._get_pages()
         if pages is None:
             return
@@ -1563,7 +1565,7 @@ class PrintDialog(QDialog):
                 owner=self, name="print-job", on_data=deliver)
         except Exception as exc:
             logging.exception("could not start print preparation")
-            self._on_print_failed(tr("Druckfehler:") + "\n" + str(exc))
+            self._on_print_failed(str(exc) or type(exc).__name__)
 
     def _show_print_progress(self):
         """A small window takes the place of this one while the job is sent."""
@@ -1603,6 +1605,9 @@ class PrintDialog(QDialog):
         progress_layout.addLayout(progress_buttons)
         self._progress.setMinimumWidth(420)
         self._progress.show()
+        self._step_aside()
+
+    def _step_aside(self):
         if self.isVisible():
             self._place = self.pos()
             self._stepped_aside = True
@@ -1676,20 +1681,42 @@ class PrintDialog(QDialog):
         self.status_lbl.setText(tr("Druckauftrag abgebrochen."))
         self._step_back()
 
+    def _print_problem(self, heading, reason, details):
+        # Keep the settings and their geometry intact. The operator must see
+        # the outcome before Enter can act on the print controls again.
+        self._step_aside()
+        ask(self, heading, reason, [("", tr("Zurück zum Druckdialog"))],
+            bad=True, details=details)
+        if not _is_gone(self) and not self._closing:
+            self._step_back()
+            self.cancel_btn.setFocus()
+
     def _on_print_failed(self, msg):
         if self._print_cancelled:
             return          # the cancel handler owns the dialog now
+        reporter = self._print_reporter
         self._print_reporter = None
         self._close_progress()
-        # The dim footer shares space with the buttons and can clip diagnostics.
-        # Keep the error above it even when printer discovery updates the footer.
         self.status_lbl.clear()
-        self._print_error.log(msg.strip() or tr("Druckfehler:"), error=True)
-        self._set_printing(False)   # keep the dialog open so the user can retry
-        self._step_back()
-        # Enter must not send the job a second time: a printer that did not
-        # answer may have taken it all the same.
-        self.cancel_btn.setFocus()
+        self._set_printing(False)
+        # Both the worker and the GUI-thread Qt path can lose confirmation.
+        # A file destination never needs a warning about duplicate prints.
+        details = msg.strip() or tr("Druckfehler:")
+        if self._is_pdf_printer():
+            heading = tr("PDF nicht gespeichert")
+        elif reporter and reporter.handoff_started and msg != tr("Druckauftrag abgebrochen."):
+            self._print_problem(
+                tr("Druckauftrag nicht bestätigt"),
+                tr("Bitte zuerst am Drucker oder in der Druckerwarteschlange prüfen, "
+                   "ob der Auftrag angekommen ist. Sonst wird vielleicht doppelt gedruckt."),
+                details)
+            return
+        else:
+            heading = tr("Druckauftrag nicht gesendet")
+        reason = details.splitlines()[0]
+        if len(reason) > 260:
+            reason = reason[:260].rstrip() + " …"
+        self._print_problem(heading, reason, details)
 
     def _finish(self, pages, copies, skipped, dropped=None):
         # A cancelled job delivers no result; this guard is for the race

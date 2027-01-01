@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (QApplication, QDialog, QHBoxLayout, QLabel, QPlainT
 from tools.controls import IconButton
 from tools.i18n import tr
 from tools.icons import paint_icon
+from tools.shell.crash_report import open_log_folder
 from tools.theme import _TV
 
 # A message longer than this would push the options out of the column.
@@ -26,7 +27,7 @@ _SIGNS = {"ok": ("tick", "ok"), "bad": ("warn", "bad"), "info": ("note", "info")
 def show_details(parent, text, title=None):
     """The full text of a message, to read and to copy."""
     dialog = QDialog(parent)
-    dialog.setWindowTitle(title or tr("Details"))
+    dialog.setWindowTitle(title or tr("Technische Details"))
     layout = QVBoxLayout(dialog)
     layout.setContentsMargins(20, 20, 20, 20)
     layout.setSpacing(14)
@@ -34,6 +35,11 @@ def show_details(parent, text, title=None):
     box.setReadOnly(True)
     layout.addWidget(box)
     row = QHBoxLayout()
+    folder = QPushButton(tr("Protokollordner öffnen"))
+    folder.setObjectName("quietBtn")
+    folder.clicked.connect(lambda: open_log_folder(dialog))
+    row.addWidget(folder)
+    row.addStretch()
     copy = QPushButton(tr("Kopieren"))
     copy.setObjectName("secondaryBtn")
     copy.clicked.connect(lambda: QApplication.clipboard().setText(text))
@@ -42,7 +48,6 @@ def show_details(parent, text, title=None):
     close.clicked.connect(dialog.accept)
     close.setDefault(True)
     row.addWidget(copy)
-    row.addStretch()
     row.addWidget(close)
     layout.addLayout(row)
     dialog.resize(640, 380)
@@ -110,6 +115,7 @@ class MessageLine(QWidget):
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self._said = []
         self._running = False
+        self._diagnostic = ""
         # What a plain message means: a note, or the good end of a run.
         self.good = "info"
 
@@ -152,6 +158,12 @@ class MessageLine(QWidget):
         else:
             self.hide()
 
+    def show_problem(self, message, details):
+        """Keep even a short diagnostic accessible without crowding the page."""
+        self.clear_log()
+        self._diagnostic = str(details)
+        self.log(message, error=True)
+
     def log(self, msg, error=False):
         text = str(msg).strip()
         if not text:
@@ -179,15 +191,20 @@ class MessageLine(QWidget):
         self._fit()
 
     def _needs_details(self):
-        return self._cut or any(text.startswith("Traceback") for text, _kind in self._said)
+        return self._cut or bool(self._diagnostic) or any(
+            text.startswith("Traceback") for text, _kind in self._said)
 
     def clear_log(self):
+        self._diagnostic = ""
         self._said.clear()
         if not self._running:
             self.hide()
 
     def toPlainText(self):
-        return "\n".join(text for text, _kind in self._said)
+        messages = [text for text, _kind in self._said]
+        if self._diagnostic:
+            messages.append(self._diagnostic)
+        return "\n".join(messages)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

@@ -20,7 +20,7 @@ from tools.ghostscript import ghostscript_binary, unlink
 from tools.i18n import tr
 from tools.render.document_cache import PDFIUM_LOCK as _pdfium_lock
 from tools.render.document_cache import open_document as _open_pdf
-from tools.printing.content import DOCUMENT, prepare_print_pdf
+from tools.printing.content import DOCUMENT, PrintContentError, prepare_print_pdf
 from tools.printing.handling import FIT, FIXED, SHRINK, size_orientation, size_scale
 from tools.printing.progress import page_update
 from tools.publish import publish_staged
@@ -607,7 +607,8 @@ def write_subset_pdf(pdf_path, model, pages, dest_path, *, page_progress=None,
                      progress=None):
     """Write a subset of pages (with rotations) to dest_path."""
     from pypdf import PdfReader, PdfWriter
-    from tools.pagebox import add_turned_page, check_form_field_collisions, keep_layers
+    from tools.pagebox import (MalformedAnnotations, add_turned_page,
+                               check_form_field_collisions, keep_layers)
     readers = {}
     def _rdr(p):
         if p not in readers:
@@ -636,7 +637,12 @@ def write_subset_pdf(pdf_path, model, pages, dest_path, *, page_progress=None,
                 # PDFium regenerates appearances from the subset's form
                 # catalog. Same-name fields from different PDFs can otherwise
                 # make both pages print the first document's value.
-                check_form_field_collisions(page, src_path, field_owners, seen_field_trees)
+                try:
+                    check_form_field_collisions(page, src_path, field_owners, seen_field_trees)
+                except MalformedAnnotations as exc:
+                    # The raster fallback would read the same broken annotations.
+                    raise PrintContentError(tr("Seite {page}: {reason}").format(
+                        page=pos + 1, reason=exc)) from exc
                 page_update(page_progress, "collect", pages, index, stage, 1)
         if not writer.pages:
             raise RuntimeError(tr("Keine Seiten konnten gelesen werden (Datei beschädigt?)."))

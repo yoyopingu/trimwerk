@@ -192,8 +192,13 @@ class PrintJob:
                     "ist nicht bestätigt. Bitte die Druckerwarteschlange "
                     "prüfen, bevor der Auftrag erneut gesendet wird.\n") + str(exc))
             else:
-                self._failed(tr("Druckfehler:") + "\n" + "\n".join(
-                    [*self._errors, str(exc)]))
+                # Keep the translated cause first. A failed fallback and the
+                # underlying PDF library error belong in the copyable details.
+                diagnostic = [str(exc).strip() or type(exc).__name__, *self._errors]
+                if exc.__cause__ is not None:
+                    cause = exc.__cause__
+                    diagnostic.append(f"{type(cause).__name__}: {cause}")
+                self._failed("\n".join(diagnostic))
 
     # ── What goes back to the dialog ─────────────────────────────────────────
 

@@ -72,9 +72,10 @@ def test_selected_pages_cannot_replace_the_document_they_come_from():
     with _viewer("subset_source.pdf") as (viewer, [tab]):
         viewer._toggle_manage()
         tab.model.selected = {tab.model.order[0]}
-        with _picking(tab.pdf_path), patch.object(QMessageBox, "warning") as warning:
+        with _picking(tab.pdf_path), patch("tools.viewer.panel.ask") as warning:
             viewer._save_as_current()
         warning.assert_called_once()
+        assert warning.call_args.kwargs["details"] == tab.pdf_path
         assert len(_page_labels(tab.pdf_path)) == len(tab.model.order) == 5
 
 

@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QVBoxLayout, QFrame, QScro
 from PyQt6.QtCore import Qt, pyqtSignal, QTimer
 from tools.app_state import AppState
 from tools.i18n import tr
+from tools.message_line import MessageLine
 from tools.pagebox import write_view_pages
 from tools.publish import publish_staged
 from tools.temp_ownership import is_temporary_document
@@ -62,6 +63,8 @@ class PdfTab(PdfTabBase):
         self.single = SinglePageView()
         self.single.page_changed.connect(self._on_page_changed)
         self._stack.addWidget(self.single)
+        self.document_message = MessageLine()
+        self.single.above_page.insertWidget(0, self.document_message)
         self._result_strip = ResultStrip(self._show_uid)
         self.single.above_page.insertWidget(0, self._result_strip)
         self._manage_widget = None
@@ -199,6 +202,7 @@ class PdfTab(PdfTabBase):
         self._on_manage_exit = on_exit
         self.single.set_manager_active(True)
         self._above_grid.insertWidget(0, self._result_strip)
+        self._above_grid.insertWidget(0, self.document_message)
         self._stack.setCurrentWidget(self._manage_view)
         AppState.get().history_changed.emit()
         self._update_manage_status()
@@ -228,6 +232,7 @@ class PdfTab(PdfTabBase):
     def _leave_manage_view(self):
         self.single.set_manager_active(False)
         self.single.above_page.insertWidget(0, self._result_strip)
+        self.single.above_page.insertWidget(0, self.document_message)
         self._stack.setCurrentWidget(self.single)
         AppState.get().history_changed.emit()
         self._manage_status.hide()

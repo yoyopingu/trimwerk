@@ -306,6 +306,8 @@ def test_silent_form_flatten_failure_uses_stored_appearance_fallback():
 def test_malformed_annotation_collection_stops_print_preparation():
     import pikepdf
     from tools.printing.content import PrintContentError, _iter_annots, prepare_print_pdf
+    from tools.printing.spool import build_print_pdf
+    from tools.viewer.model import PageModel
 
     src = os.path.join(_TMP, "malformed_print_annots.pdf")
     out = os.path.join(_TMP, "malformed_print_annots_output.pdf")
@@ -329,9 +331,17 @@ def test_malformed_annotation_collection_stops_print_preparation():
             stream.write(b"previous result")
         try:
             prepare_print_pdf(src, out)
-        except PrintContentError:
-            pass
+        except PrintContentError as exc:
+            assert "Anmerkungen" in str(exc), exc
         else:
             raise AssertionError("malformed annotations were silently ignored")
+        # The real job checks form names before the annotation filter runs.
+        # Both readers must give a usable reason and protect the destination.
+        try:
+            build_print_pdf(src, PageModel(1), [0], out)
+        except PrintContentError as exc:
+            assert "Seite 1" in str(exc) and "Anmerkungen" in str(exc), exc
+        else:
+            raise AssertionError("a malformed print subset was published")
         with open(out, "rb") as stream:
             assert stream.read() == b"previous result"

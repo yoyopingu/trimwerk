@@ -91,6 +91,15 @@ def ask(parent, heading, text, answers, *, bad=False, details="", remember=None)
         question.deleteLater()
 
 
+def file_problem(parent, heading, error, advice=""):
+    """Keep the original diagnostic available even for a translated OS error."""
+    text = plain_reason(error)
+    if advice:
+        text += " " + advice
+    ask(parent, heading, text, [("", tr("Schließen"))], bad=True,
+        details=f"{type(error).__name__}: {error}")
+
+
 def plain_reason(error):
     """Why a file could not be written, for somebody who does not read errno."""
     number = getattr(error, "errno", None)
