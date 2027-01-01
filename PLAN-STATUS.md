@@ -114,8 +114,14 @@ plan_sha256: e2d44601879d4720d34dab76f8f898ca9d74d6c00a9fd70339db5286d48bfc81
   accidentally dropped by `b3ff513` (`P5-01`). A strict YAML check rejected the prior
   duplicate `name` under `jobs.linux`; the fixed workflow has no duplicate keys and
   preserves both test jobs, the Linux wheel smoke, setup dependencies, and the main-only
-  release gate. Native diagnostics still need a workflow run on `testing` with explicit
-  push authorization. Ghostscript discovery has not changed.
+  release gate.
+- Diagnostic preparation (commit `P0-03: Prepare Windows Ghostscript diagnostics`): a
+  temporary, non-blocking `testing`-only step reports PATH matches, Chocolatey packages,
+  candidate executable paths and the executable/version before and after `system.prepare()`.
+  Strict YAML validation confirmed no other workflow change; the embedded Python ran on
+  Linux (Ghostscript 10.08.1), and `plan_integrity` passed 5/5. Running the PowerShell step
+  on native Windows still needs explicit authorization to push `testing`. Ghostscript
+  discovery has not changed.
 
 <!-- Checkpoint template for each task in progress:
 

@@ -128,6 +128,41 @@ jobs:
         run: choco install -y --no-progress ghostscript poppler tesseract
       - name: Install Python packages
         run: python -m pip install -r requirements.txt
+      # Temporary P0-03 probe: compare the runner PATH with Trimwerk startup.
+      - name: Diagnose Windows Ghostscript discovery
+        if: github.ref == 'refs/heads/testing'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          foreach ($name in 'gs', 'gswin64c', 'gswin32c') {
+            Write-Host "where.exe $name"
+            where.exe $name 2>$null
+            if ($LASTEXITCODE -ne 0) { Write-Host 'Not found on PATH' }
+          }
+          # Chocolatey 2.x lists installed packages without --local-only.
+          choco list --limit-output | Select-String '^ghostscript(?:\.app)?\|'
+          $roots = @(
+            $env:ProgramFiles, $env:ProgramW6432, ${env:ProgramFiles(x86)} |
+              Where-Object { $_ } | Sort-Object -Unique | ForEach-Object { Join-Path $_ 'gs' }
+          )
+          if ($env:ChocolateyInstall) { $roots += (Join-Path $env:ChocolateyInstall 'lib') }
+          foreach ($root in $roots) {
+            Write-Host "Ghostscript candidates under $root"
+            if (Test-Path -LiteralPath $root) {
+              Get-ChildItem -LiteralPath $root -Filter 'gswin*c.exe' -File -Recurse -ErrorAction Continue |
+                Select-Object -ExpandProperty FullName
+            }
+          }
+          @'
+          from tools import system
+          from tools.ghostscript import ghostscript_binary, ghostscript_version
+
+          for phase in ('runner PATH', 'after system.prepare()'):
+              binary = ghostscript_binary()
+              print(f'{phase}: {binary!r}; version={ghostscript_version(binary)!r}', flush=True)
+              if phase == 'runner PATH':
+                  system.prepare()
+          '@ | python -
       - name: Run the tests
         run: python tests/run.py
 
