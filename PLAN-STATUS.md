@@ -87,7 +87,8 @@ plan_sha256: e2d44601879d4720d34dab76f8f898ca9d74d6c00a9fd70339db5286d48bfc81
 
 | Task ID | Commit SHA | Tests run and result | Date |
 |---|---|---|---|
-| `P1-11` | COMMIT_SHA_PLACEHOLDER | `python3 tests/run.py plan_integrity hygiene` → 14 passed, 0 failed (5 `test_plan_integrity` + 9 `test_hygiene`) | 2027-01-01 |
+| `P1-11` | `5a1de7b` | `python3 tests/run.py plan_integrity hygiene` → 14 passed, 0 failed (5 `test_plan_integrity` + 9 `test_hygiene`) | 2027-01-01 |
+| `P5-01` | COMMIT_SHA_PLACEHOLDER | `python3 tests/run.py packaging hygiene` → 12 passed, 0 failed (3 `test_packaging` + 9 `test_hygiene`); local clean venv wheel install smoke outside checkout passed offscreen (`MainWindow` constructed, `tools` verified from venv); YAML parsed OK. GitHub CI run still requires owner push to `testing` (§10-D.1). | 2027-01-01 |
 
 ---
 

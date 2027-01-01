@@ -41,12 +41,17 @@ trimwerk = "tools.app:main"
 # configuration ... would be ignored", and whether it ships them anyway varies
 # by version.
 include = ["tools*"]
+# Only real packages with __init__.py — namespace discovery can sweep stray
+# directories with .py files into the wheel.
+namespaces = false
 
 [tool.setuptools.dynamic]
 version = { attr = "tools.version.VERSION" }
 
 [tool.setuptools.package-data]
-tools = ["bundled_fonts/*"]
+# shell/images holds the checkbox ticks and spin/combo arrow PNGs the
+# stylesheet loads by path; without them a wheel install renders blank arrows.
+tools = ["bundled_fonts/*", "shell/images/*.png"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
