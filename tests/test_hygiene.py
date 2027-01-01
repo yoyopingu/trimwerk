@@ -209,14 +209,35 @@ with tempfile.TemporaryDirectory() as folder:
     assert result.returncode == 0, result.stderr
 
 
+def _duplicate_dict_keys(path):
+    """Literal keys listed more than once in `_EN` in file at `path` (AST, so
+    Python's dict overwrite at runtime cannot hide duplicates)."""
+    tree = ast.parse(pathlib.Path(path).read_text(encoding="utf-8"))
+    catalog = next(
+        node.value for node in tree.body
+        if (isinstance(node, ast.AnnAssign) and node.target.id == "_EN"
+            or isinstance(node, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == "_EN" for t in node.targets)))
+    seen, dupes = set(), set()
+    for key in catalog.keys:
+        if not isinstance(key, ast.Constant):
+            continue
+        kval = key.value
+        if kval in seen:
+            dupes.add(str(kval))
+        seen.add(kval)
+    return sorted(dupes)
+
+
 def test_english_catalog_covers_literal_messages_and_preserves_fields():
     from tools.i18n import _EN
 
     # Python silently overwrites duplicate keys before runtime lookup.
-    tree = ast.parse((TOOLS / "i18n.py").read_text(encoding="utf-8"))
+    tree = ast.parse((TOOLS / "i18n_en.py").read_text(encoding="utf-8"))
     catalog = next(node.value for node in tree.body
                    if isinstance(node, ast.AnnAssign) and node.target.id == "_EN")
     assert len(catalog.keys) == len(_EN), "duplicate English translation key"
+    assert _duplicate_dict_keys(TOOLS / "i18n_en.py") == []
 
     def fields(message):
         return sorted(field for _, field, _, _ in string.Formatter().parse(message)
@@ -233,6 +254,24 @@ def test_english_catalog_covers_literal_messages_and_preserves_fields():
                     and call.args[0].value not in _EN):
                 missing.append((path.name, call.lineno, call.args[0].value))
     assert not missing, missing
+
+
+def test_catalog_table_module_split_identity_and_duplicate_helper():
+    import tempfile
+    from tools import i18n, i18n_en
+
+    assert i18n._EN is i18n_en._EN and len(i18n._EN) >= 1370
+    # Pure data module: must not import Qt or application modules.
+    tree = ast.parse((TOOLS / "i18n_en.py").read_text(encoding="utf-8"))
+    assert not any(isinstance(n, (ast.Import, ast.ImportFrom)) for n in ast.walk(tree))
+    assert _duplicate_dict_keys(TOOLS / "i18n_en.py") == []
+
+    with tempfile.TemporaryDirectory(prefix="dup_en_test_") as folder:
+        p = pathlib.Path(folder) / "dup.py"
+        p.write_text('_EN = {"a": "1", "b": "2", "a": "3"}\n', encoding="utf-8")
+        assert _duplicate_dict_keys(p) == ["a"]
+        p.write_text('_EN: dict = {"x": "1", "x": "2"}\n', encoding="utf-8")
+        assert _duplicate_dict_keys(p) == ["x"]
 
 
 _LABEL_ATTRS = ("RUN_LABEL", "TITLE", "SUBTITLE", "SHEET_NAME")

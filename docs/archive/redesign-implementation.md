@@ -1,7 +1,10 @@
+> ARCHIVED RECORD — redesign stages completed (see PLAN.md P8-16, 2027-01-01). Kept for
+> historical reference only; see AGENTS.md for current rules.
+
 # Building the redesign into the app
 
 `docs/redesign-template.html` is the reference for how it looks and behaves,
-`docs/redesign-plan.md` lists what was agreed. This file says in which order it
+`docs/archive/redesign-plan.md` lists what was agreed. This file says in which order it
 is built, and by which rules. Tick a stage when it is finished and committed.
 
 ## How each stage is done

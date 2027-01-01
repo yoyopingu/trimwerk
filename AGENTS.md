@@ -82,7 +82,7 @@ Imports only point downwards.
 | `tools/system.py` | What Linux and Windows do differently outside printing: folders, finding programs, process checks. Standard library only. |
 | `tools/theme.py` | Every colour, once, in `TOKENS` (the names of `docs/redesign-template.html`). Live palette `_TV`: mutated in place; do not rebind it. |
 | `tools/icons.py` | Every icon, as SVG paths. `icon()` follows the theme and greys out by itself. |
-| `tools/i18n.py` | `tr()`. German source strings are the keys; English is `_EN`. |
+| `tools/i18n.py`, `tools/i18n_en.py` | `tr()` in `i18n.py`; `_EN` table in `i18n_en.py` (re-exported as `_EN`). German source strings are the keys. |
 | `tools/paper.py` | The one paper-size table. Hiding a size removes it from dropdowns but it still resolves. |
 | `tools/colorspace.py` | Colour spaces of a page, one open per document, not per page. |
 | `tools/ghostscript.py` | Finding and running Ghostscript, one conversion on several cores. |
@@ -196,8 +196,9 @@ above and check the links when moving a rule.
 ### Internationalization
 
 - Every user-facing string goes through `tr("Deutsch")`, and the English line
-  goes in `_EN`. A string missing from `_EN` is shown in German in both
-  languages.
+  goes in `_EN` (defined in `tools/i18n_en.py` and imported into `tools/i18n.py` — add
+  new entries in `i18n_en.py`). A string missing from `_EN` is shown in German in
+  both languages.
 - Text passed to `tr()` through a variable needs a manual catalog check. Use
   `N_("Deutsch")` on literal values in string tables and `tr(table[key])` where
   shown. Hygiene checks `RUN_LABEL`/`TITLE`/`SUBTITLE`/`SHEET_NAME`, `busy_label=`
@@ -276,7 +277,7 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
   neither. Greys stay neutral, so that they do not tint how a page is judged.
 - The tick and the arrows in the stylesheet are files in `tools/shell/images/`.
   After changing their colours run `python3 packaging/draw_images.py`.
-- How the redesign was built and why: `docs/redesign-implementation.md`.
+- How the redesign was built and why: `docs/archive/redesign-implementation.md`.
 
 ### Settings
 

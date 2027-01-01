@@ -45,6 +45,7 @@ No past work has been promoted to a complete review without evidence.
 - [x] `tools/ghostscript.py` — 2026-12-25; see document pipeline pass in progress record.
 - [x] `tools/gui_release.py` — 2026-12-25, new; see worker signal ownership in progress record.
 - [x] `tools/i18n.py` — 2026-12-25, startup and translation pass.
+- [ ] `tools/i18n_en.py` — pure `_EN` table module split out of `tools/i18n.py` by P8-16 (2027-01-01); contents byte-identical, unchecked.
 - [x] `tools/input_formats.py` — 2026-12-25; see colour and ownership pass in progress record.
 - [x] `tools/jobs.py` — 2026-12-25; see shared infrastructure pass in progress record.
 - [x] `tools/leased_render.py` — 2026-12-25; see colour and ownership pass in progress record.

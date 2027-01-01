@@ -1,3 +1,7 @@
+> ARCHIVED PLAN — superseded by PLAN.md task D-12 / P8-16 on 2027-01-01. Phase 0 was
+> implemented in test_hygiene.py. The os.execv restart premise and counts below are
+> historical and no longer apply. Kept for reference only; do not implement.
+
 # Migrating `tools/i18n.py` to gettext
 
 Plan and estimate. No code has been written for this.

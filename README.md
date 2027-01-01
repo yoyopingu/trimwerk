@@ -433,7 +433,7 @@ And the rest of `tools/`:
 | `input_formats.py` / `multi_open.py` | Input capabilities from Pillow and LibreOffice registries; shared file-dialog filters and PDF conversion through img2pdf, Ghostscript and LibreOffice. |
 | `theme.py` | The live palette every widget paints with, and the switch between light and dark. Shared by the viewer, the panels, the print dialog and the window, so it belongs to none of them. |
 | `colorspace.py` | Which colour spaces a page uses, read from the file's structure — declared spaces, image spaces, and the colour operators in the content streams, recursing into Form XObjects. Shared by the viewer's label, the Farbprofil tool and the greyscale scan, which each used to have their own copy and disagree. Read through one open of the file for the whole document, not one per page: opening a 500-page PDF costs 83 ms and reading every page out of it 181 ms, so asking page by page made a long document slow to browse precisely because it was long. |
-| `i18n.py` | `tr()` and the German→English string table. German source strings are the keys. |
+| `i18n.py` / `i18n_en.py` | `tr()` in `i18n.py`, and the German→English `_EN` string table in `i18n_en.py` (re-exported by `i18n.py`). German source strings are the keys. |
 | `system.py` | What Linux and Windows do differently outside printing: folders, finding programs, how to install a missing one. |
 | `export.py` | The formats of **Save As** and **Datei exportieren**, and their converters. |
 | `document_data.py` | Keeps bookmarks, title, attachments, page numbering and named targets when pages are written anew. |

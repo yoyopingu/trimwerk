@@ -1,3 +1,6 @@
+> ARCHIVED PLAN — all stages completed (see PLAN.md P8-16, 2027-01-01). Kept for
+> historical reference only; active design work goes through docs/redesign-template.html.
+
 # Redesign plan
 
 The design is worked out in `docs/redesign-template.html` first. The app itself
@@ -56,5 +59,5 @@ is changed only once the template is agreed on. Tick a step when it is agreed.
 
 ## Afterwards
 
-Build it into the app in stages, see `docs/redesign-implementation.md`. No
+Build it into the app in stages, see `docs/archive/redesign-implementation.md`. No
 function of the current app may get lost.
