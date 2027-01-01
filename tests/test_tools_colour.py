@@ -1739,3 +1739,219 @@ def test_cmyk_with_custom_directory_icc_works_under_safer():
 
     for a, b in zip(luma_pages(out_new), luma_pages(out_ref)):
         assert ImageChops.difference(a, b).getextrema()[1] <= 1
+
+
+def _icc_array(pdf, n, *, with_n=True):
+    import pikepdf
+    stream = pdf.make_indirect(pikepdf.Stream(pdf, b"fake icc bytes"))
+    if with_n:
+        stream["/N"] = n
+    return pikepdf.Array([pikepdf.Name("/ICCBased"), stream])
+
+
+def test_iccbased_classification_by_stream_n_component_count():
+    import pikepdf
+    from tools.colorspace import (
+        CMYK_NAMES, GRAY_NAMES, RGB_NAMES, _remember, describe, has_cmyk, has_rgb,
+        has_gray, is_grey_only, page_colorspaces)
+
+    path = os.path.join(_TMP, "icc_n_matrix.pdf")
+    with pikepdf.new() as pdf:
+        icc4 = _icc_array(pdf, 4)
+        icc3 = _icc_array(pdf, 3)
+        icc1 = _icc_array(pdf, 1)
+        icc_no_n = _icc_array(pdf, None, with_n=False)
+        icc5 = _icc_array(pdf, 5)
+
+        def make_page(cs_entries, image_cs=None, extra_res=None):
+            page = pdf.add_blank_page(page_size=(200, 200))
+            cs = pikepdf.Dictionary()
+            for name, arr in cs_entries.items():
+                cs["/" + name] = arr
+            res = pikepdf.Dictionary(ColorSpace=cs)
+            if image_cs is not None:
+                img = pikepdf.Stream(pdf, b"\x00\x00\x00")
+                img["/Type"] = pikepdf.Name("/XObject")
+                img["/Subtype"] = pikepdf.Name("/Image")
+                img["/Width"] = 1
+                img["/Height"] = 1
+                img["/BitsPerComponent"] = 8
+                img["/ColorSpace"] = image_cs
+                res["/XObject"] = pikepdf.Dictionary(Im1=img)
+            if extra_res:
+                for k, v in extra_res.items():
+                    res[k] = v
+            page.obj["/Resources"] = res
+            page.obj["/Contents"] = pikepdf.Stream(pdf, b"")
+
+        make_page({"CS1": icc4}, image_cs=icc4)          # 0: pure ICCBased CMYK (res + image)
+        make_page({"CS1": icc3}, image_cs=icc3)          # 1: ICCBased RGB
+        make_page({"CS1": icc1})                         # 2: ICCBased Gray
+        make_page({"CS1": icc_no_n})                     # 3: missing /N
+        make_page({"CS1": icc5})                         # 4: /N 5 unknown
+        make_page({"CS1": icc_no_n}, extra_res=None)     # 5: DeviceGray + unknown ICC
+        # Page 5 also uses a gray fill so /DeviceGray appears via operators:
+        pdf.pages[5].obj["/Contents"] = pikepdf.Stream(pdf, b"0.5 g 10 10 20 20 re f")
+        pdf.save(path)
+
+    # Ensure clean cache for fresh paths (revision key unique anyway).
+    n4 = page_colorspaces(path, 0)
+    assert "/ICCBased-CMYK" in n4 and n4 & CMYK_NAMES
+    assert has_cmyk(n4) and not has_rgb(n4) and not is_grey_only(n4)
+    assert describe(n4) == "CMYK"
+
+    n3 = page_colorspaces(path, 1)
+    assert "/ICCBased-RGB" in n3 and n3 & RGB_NAMES
+    assert has_rgb(n3) and not has_cmyk(n3) and not is_grey_only(n3)
+    assert describe(n3) == "RGB"
+
+    n1 = page_colorspaces(path, 2)
+    assert n1 & GRAY_NAMES and is_grey_only(n1) and has_gray(n1)
+    assert describe(n1) == "Graustufen"  # German source key, tr()'d by viewer
+
+    for idx in (3, 4):
+        unknown = page_colorspaces(path, idx)
+        assert "/ICCBased" in unknown, unknown
+        assert not has_rgb(unknown) and not has_cmyk(unknown) and not is_grey_only(unknown), unknown
+        assert describe(unknown) == "—"
+
+    mixed_unknown_gray = page_colorspaces(path, 5)
+    assert has_gray(mixed_unknown_gray) and not is_grey_only(mixed_unknown_gray)
+
+    # ICCBased /N 4 also discovered as an image-only space (no resource name used)
+    # is already covered on page 0; verify _VERIFIED_CMYK_SPACES post-check rules.
+    from tools.panels.colour_profile import CS_MAP, _VERIFIED_CMYK_SPACES
+    assert {"/DeviceCMYK", "/DeviceGray", "/CalGray", "/ICCBased-CMYK",
+            "/ICCBased-Gray"} <= set(_VERIFIED_CMYK_SPACES)
+    assert "/ICCBased-RGB" not in _VERIFIED_CMYK_SPACES
+    assert "/ICCBased" not in _VERIFIED_CMYK_SPACES
+    for key in ("/ICCBased", "/ICCBased-RGB", "/ICCBased-CMYK", "/ICCBased-Gray"):
+        assert key in CS_MAP
+
+
+def test_farbprofil_inspect_iccbased_cmyk_not_called_rgb_and_unknown_flagged():
+    path_cmyk = os.path.join(_TMP, "icc_only_cmyk.pdf")
+    path_unknown = os.path.join(_TMP, "icc_unknown_only.pdf")
+    import pikepdf
+    for path, n in ((path_cmyk, 4), (path_unknown, None)):
+        with pikepdf.new() as pdf:
+            page = pdf.add_blank_page(page_size=(200, 200))
+            arr = _icc_array(pdf, n, with_n=(n is not None))
+            page.obj["/Resources"] = pikepdf.Dictionary(
+                ColorSpace=pikepdf.Dictionary(CS1=arr))
+            page.obj["/Contents"] = pikepdf.Stream(pdf, b"0 0 0 1 k 0 0 20 20 re f" if n == 4 else b"")
+            pdf.save(path)
+
+    from tools.panels.colour_profile import ColourProfilePanel
+    for path, expect_cmyk_msg, expect_uncertain in (
+            (path_cmyk, True, False), (path_unknown, False, True)):
+        p = ColourProfilePanel()
+        try:
+            p.require_pdf = lambda path=path: path
+            p._inspect()
+            text = p.report.toPlainText()
+            assert "⚠  RGB" not in text and "⚠  Gemischt" not in text, text
+            assert ("CMYK (ICC)" in text) == expect_cmyk_msg, text
+            assert ("Nicht alle Farbräume lassen sich eindeutig beurteilen" in text) == expect_uncertain, text
+        finally:
+            p.deleteLater()
+
+
+def test_to_cmyk_produces_iccbased_cmyk_that_passes_our_own_verified_check():
+    """GS pdfwrite with -sOutputICCProfile writes /ICCBased CMYK; previously our
+    own post-check rejected it because has_cmyk only knew /DeviceCMYK."""
+    from tools.ghostscript import ghostscript_binary
+    from tools.panels._icc import fallback_cmyk_icc
+    from tools.panels.colour_profile import _to_cmyk
+
+    icc = fallback_cmyk_icc()
+    if not ghostscript_binary() or not icc or not os.path.exists(icc):
+        return "SKIP (no Ghostscript or CMYK ICC profile)"
+
+    src = os.path.join(_TMP, "cmyk_selfcheck_src.pdf")
+    out = os.path.join(_TMP, "cmyk_selfcheck_out.pdf")
+    c = canvas.Canvas(src, pagesize=(200, 200))
+    c.setFillColorRGB(0.2, 0.7, 0.4); c.rect(20, 20, 120, 100, stroke=0, fill=1)
+    c.save()
+    _out, damaged, found_rgb, verified = _to_cmyk(src, out, icc, null_progress())
+    assert verified is True and found_rgb is False and not damaged, (damaged, found_rgb, verified)
+    from tools.colorspace import has_cmyk, page_colorspaces
+    spaces = page_colorspaces(out, 0)
+    assert has_cmyk(spaces), spaces
+
+
+def test_spot_inks_counts_pages_and_traverses_nested_forms():
+    import pikepdf
+    from tools.colorspace import spot_inks
+
+    path = os.path.join(_TMP, "spot_inks.pdf")
+    with pikepdf.new() as pdf:
+        cut = pikepdf.Array([pikepdf.Name("/Separation"), pikepdf.Name("/CutContour"),
+                             pikepdf.Name("/DeviceCMYK"), pikepdf.Array()])
+        pantone = pikepdf.Array([pikepdf.Name("/Separation"), pikepdf.Name("/PANTONE 186 C"),
+                                 pikepdf.Name("/DeviceRGB"), pikepdf.Array()])
+        devn = pikepdf.Array([pikepdf.Name("/DeviceN"),
+                              pikepdf.Array([pikepdf.Name("/Varnish")]),
+                              pikepdf.Name("/DeviceGray"), pikepdf.Array()])
+
+        inner = pdf.make_indirect(pikepdf.Stream(pdf, b""))
+        inner["/Type"] = pikepdf.Name("/XObject")
+        inner["/Subtype"] = pikepdf.Name("/Form")
+        inner["/BBox"] = pikepdf.Array([0, 0, 10, 10])
+        inner["/Resources"] = pikepdf.Dictionary(
+            ColorSpace=pikepdf.Dictionary(S2=pantone, DN=devn))
+
+        for i in range(3):
+            page = pdf.add_blank_page(page_size=(100, 100))
+            res = pikepdf.Dictionary(ColorSpace=pikepdf.Dictionary(S1=cut))
+            if i != 2:
+                res["/XObject"] = pikepdf.Dictionary(Fm1=inner)
+            page.obj["/Resources"] = res
+            page.obj["/Contents"] = pikepdf.Stream(pdf, b"")
+        pdf.save(path)
+
+    found = spot_inks(path)
+    assert found.get("CutContour") == 3, found       # once per page even with extra use
+    assert found.get("PANTONE 186 C") == 2, found
+    assert found.get("Varnish") == 2, found
+
+    # Cancellation hook stops before reading page 0.
+    assert spot_inks(path, cancel_check=lambda: True) == {}
+
+
+def test_page_colour_label_translates_greyscale_key_in_both_languages():
+    from unittest.mock import patch
+    from PyQt6.QtWidgets import QLabel, QWidget
+    from tools import i18n
+    from tools.colorspace import _cache, _remember, document_revision
+    from tools.viewer.page_colour import PageColour
+
+    path = os.path.join(_TMP, "page_colour_grey_label.pdf")
+    c = canvas.Canvas(path, pagesize=(100, 100))
+    c.drawString(10, 50, "gray"); c.save()
+    rev = document_revision(path)
+    _remember((rev, 0), frozenset({"/DeviceGray"}))
+
+    page = QWidget()
+    page.model = None
+    page.pdf_path = path
+    label = QLabel()
+    pc = PageColour(page, label)
+    try:
+        # Stub model so update() takes cached path without job submit
+        class M:
+            order = [0]
+            def page_source(self, uid, p): return path, 0
+        page.model = M()
+        page._current = 0
+        pc._scan = lambda src: None
+        for lang, expected, forbidden in (("de", "Graustufen", "Grayscale"),
+                                          ("en", "Grayscale", "Graustufen")):
+            with patch.object(i18n, "_CURRENT_LANG", lang):
+                pc.update()
+                text = label.text()
+                assert expected in text and forbidden not in text, (lang, text)
+    finally:
+        pc.deleteLater()
+        label.deleteLater()
+        page.deleteLater()

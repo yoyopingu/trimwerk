@@ -23,9 +23,22 @@ CS_MAP = {
     "/DeviceRGB": N_("RGB"), "/DeviceCMYK": N_("CMYK"),
     "/DeviceGray": N_("Graustufen"),
     "/CalRGB": N_("Kal. RGB"), "/CalGray": N_("Kal. Grau"),
-    "/ICCBased": N_("ICC"), "/Lab": N_("CIE Lab"),
+    "/ICCBased": N_("ICC (unbekannt)"),
+    "/ICCBased-RGB": N_("RGB (ICC)"), "/ICCBased-CMYK": N_("CMYK (ICC)"),
+    "/ICCBased-Gray": N_("Grau (ICC)"), "/Lab": N_("CIE Lab"),
     "/Separation": N_("Sonderfarbe"), "/DeviceN": N_("DeviceN"),
 }
+
+# Benign, positively classified spaces (plus plain Device/Cal): unknown
+# "/ICCBased" (missing /N) and "/Unknown" are deliberately NOT here so the
+# report still says the file's colour spaces cannot all be judged uniquely.
+_CLASSIFIED_SPACES = frozenset({
+    "/DeviceCMYK", "/DeviceGray", "/CalGray", "/DeviceRGB", "/CalRGB",
+    "/ICCBased-CMYK", "/ICCBased-Gray", "/ICCBased-RGB",
+})
+_VERIFIED_CMYK_SPACES = frozenset({
+    "/DeviceCMYK", "/DeviceGray", "/CalGray", "/ICCBased-CMYK", "/ICCBased-Gray",
+})
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -83,8 +96,7 @@ class ColourProfilePanel(BasePanel):
                 tr("Farbraum: {p0}").format(p0=', '.join(sorted(readable)) if readable else tr('nicht erkennbar')),
                 "",
             ]
-            if not complete or found - {"/DeviceCMYK", "/DeviceGray", "/CalGray",
-                                         "/DeviceRGB", "/CalRGB"}:
+            if not complete or found - _CLASSIFIED_SPACES:
                 lines.append(tr("ℹ  Nicht alle Farbräume lassen sich eindeutig beurteilen."))
             if is_cmyk and not is_rgb:
                 lines.append(tr("ℹ  CMYK erkannt; weitere Druckprüfungen bleiben nötig."))
@@ -239,13 +251,15 @@ def _to_cmyk_staged(src, out, icc, report):
         unlink(cmyk_tmp)
 
     # The shared scan follows nested forms and vector operators as well as
-    # images. Its unknown and ICC-based cases cannot prove an output is CMYK.
+    # images. ICCBased spaces are proven by stream /N (/ICCBased-CMYK and
+    # /ICCBased-Gray count as CMYK-verified); unknown "/ICCBased" cannot prove
+    # CMYK and stays outside _VERIFIED_CMYK_SPACES.
     report.check()
     spaces, complete = scan_document(out, should_stop=lambda: report.cancelled)
     report.check()
     if not complete:
         raise RuntimeError(tr("Farbraumprüfung der Ausgabe fehlgeschlagen."))
-    found_rgb = bool(spaces & {"/DeviceRGB", "/CalRGB"})
-    verified = spaces <= {"/DeviceCMYK", "/DeviceGray", "/CalGray"}
+    found_rgb = has_rgb(spaces)
+    verified = spaces <= _VERIFIED_CMYK_SPACES
 
     return out, damaged, found_rgb, verified

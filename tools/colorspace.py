@@ -213,15 +213,55 @@ def _content_bytes(obj, pikepdf):
     return bytes(obj.read_bytes())
 
 
-def _scan(obj, found, pikepdf, rev, depth=0, seen=None):
+def _iccbased_name(cs, pikepdf, icc_cache):
+    """Classify an `[/ICCBased stream]` array by the ICC stream's `/N`.
+
+    `/N` (1, 3 or 4) is the component count of the ICC space — `/DeviceN`-style
+    colourant count cannot be inferred from the `/ICCBased` tag alone. Unknown
+    or unreadable `/N` returns plain `"/ICCBased"`, which is neither in
+    `RGB_NAMES`, `CMYK_NAMES` nor `GRAY_NAMES` (never falsely called RGB/grey).
+    """
+    try:
+        stream = cs[1]
+    except Exception:
+        return "/ICCBased"
+    try:
+        og = stream.objgen
+        key = og if og and og != (0, 0) else ("direct", id(stream))
+    except Exception:
+        key = ("direct", id(stream))
+    if key not in icc_cache:
+        n = None
+        try:
+            raw_n = stream.get("/N")
+            if raw_n is not None:
+                n = int(raw_n)
+        except Exception:
+            n = None
+        icc_cache[key] = n
+    n = icc_cache[key]
+    if n == 1:
+        return "/ICCBased-Gray"
+    if n == 3:
+        return "/ICCBased-RGB"
+    if n == 4:
+        return "/ICCBased-CMYK"
+    return "/ICCBased"
+
+
+def _scan(obj, found, pikepdf, rev, depth=0, seen=None, icc_cache=None):
     """Collect colour-space names from `obj` and anything it draws."""
     if depth > _MAX_FORM_DEPTH:
         found.add(_UNKNOWN)
         return
     seen = set() if seen is None else seen
+    icc_cache = {} if icc_cache is None else icc_cache
 
     def _name_of(cs):
-        return str(cs[0]) if isinstance(cs, pikepdf.Array) else str(cs)
+        name = str(cs[0]) if isinstance(cs, pikepdf.Array) else str(cs)
+        if name == "/ICCBased" and isinstance(cs, pikepdf.Array) and len(cs) >= 2:
+            return _iccbased_name(cs, pikepdf, icc_cache)
+        return name
 
     def _shading(shading):
         # A shading's colour space lives on the shading dictionary, not in
@@ -238,7 +278,7 @@ def _scan(obj, found, pikepdf, rev, depth=0, seen=None):
             key = id(child)
         if key not in seen:
             seen.add(key)
-            _scan(child, found, pikepdf, rev, depth + 1, seen)
+            _scan(child, found, pikepdf, rev, depth + 1, seen, icc_cache)
 
     res = obj.get("/Resources")
     if res is not None:
@@ -297,9 +337,9 @@ def _scan(obj, found, pikepdf, rev, depth=0, seen=None):
         found.add(_UNKNOWN)
 
 
-def _page_names(page, pikepdf, rev):
+def _page_names(page, pikepdf, rev, icc_cache=None):
     found = set()
-    _scan(page, found, pikepdf, rev)
+    _scan(page, found, pikepdf, rev, icc_cache=icc_cache)
     return frozenset(found)
 
 
@@ -448,6 +488,7 @@ def scan_document(pdf_path, should_stop=None):
     found = set()
     try:
         import pikepdf
+        icc_cache = {}
         with pikepdf.open(pdf_path) as pdf:
             for i, page in enumerate(pdf.pages):
                 if should_stop is not None and should_stop():
@@ -455,7 +496,8 @@ def scan_document(pdf_path, should_stop=None):
                 key = (revision, i)
                 names = _cached(_cache, key)
                 if names is None:
-                    names = _remember(key, _page_names(page, pikepdf, revision))
+                    names = _remember(
+                        key, _page_names(page, pikepdf, revision, icc_cache))
                 found |= names
     except Exception:
         logging.debug("colorspace: %s unreadable", pdf_path, exc_info=True)
@@ -473,8 +515,9 @@ def document_colorspaces(pdf_path):
     return scan_document(pdf_path)[0]
 
 
-RGB_NAMES  = frozenset({"/DeviceRGB", "/CalRGB", "/ICCBased"})
-GRAY_NAMES = frozenset({"/DeviceGray", "/CalGray"})
+RGB_NAMES  = frozenset({"/DeviceRGB", "/CalRGB", "/ICCBased-RGB"})
+CMYK_NAMES = frozenset({"/DeviceCMYK", "/ICCBased-CMYK"})
+GRAY_NAMES = frozenset({"/DeviceGray", "/CalGray", "/ICCBased-Gray"})
 
 
 def has_rgb(names):
@@ -482,7 +525,7 @@ def has_rgb(names):
 
 
 def has_cmyk(names):
-    return "/DeviceCMYK" in names
+    return bool(set(names) & CMYK_NAMES)
 
 
 def has_gray(names):
@@ -518,5 +561,81 @@ def describe(names):
     if has_rgb(names):
         return "RGB"
     if has_gray(names):
-        return "Grayscale"
+        # German source key: callers pass describe(...) through tr() so German
+        # UI shows "Graustufen" and English UI shows "Grayscale".
+        return "Graustufen"
     return "—"
+
+
+def spot_inks(pdf_path, cancel_check=None):
+    """Map spot/plate colourant names to how many pages use each.
+
+    Reads `/Separation` colourant names (`cs[1]`) and `/DeviceN` name arrays
+    (`cs[1]`) from page `/ColorSpace` resources, image colour spaces and nested
+    Form XObjects / tiling Patterns. Pure pikepdf walk — no pdfium, no pdfium
+    lock, deterministic close via `with pikepdf.open(...)`. `cancel_check()`
+    stops cleanly between pages and returns what has been counted so far.
+    """
+    import pikepdf
+    counts = {}
+
+    def _add_name(raw_obj, into):
+        raw = str(raw_obj)
+        into.add(raw[1:] if raw.startswith("/") else raw)
+
+    def _collect_cs(cs, into):
+        try:
+            if isinstance(cs, pikepdf.Array) and len(cs) >= 2:
+                kind = str(cs[0])
+                if kind == "/Separation":
+                    _add_name(cs[1], into)
+                elif kind == "/DeviceN" and isinstance(cs[1], pikepdf.Array):
+                    for n in cs[1]:
+                        _add_name(n, into)
+        except Exception:
+            logging.debug("colorspace: bad spot colourspace entry", exc_info=True)
+
+    def _walk_res(res, into, seen, depth):
+        if res is None or not isinstance(res, pikepdf.Dictionary) or depth > _MAX_FORM_DEPTH:
+            return
+        cs_dict = res.get("/ColorSpace")
+        if isinstance(cs_dict, pikepdf.Dictionary):
+            for v in cs_dict.values():
+                _collect_cs(v, into)
+        xobj = res.get("/XObject")
+        if isinstance(xobj, pikepdf.Dictionary):
+            for v in xobj.values():
+                try:
+                    subtype = v.get("/Subtype")
+                    if subtype == pikepdf.Name("/Image"):
+                        cs = v.get("/ColorSpace")
+                        if cs is not None:
+                            _collect_cs(cs, into)
+                    elif subtype == pikepdf.Name("/Form"):
+                        key = v.objgen or ("direct", id(v))
+                        if key not in seen:
+                            seen.add(key)
+                            _walk_res(v.get("/Resources"), into, seen, depth + 1)
+                except Exception:
+                    logging.debug("colorspace: spot XObject walk failed", exc_info=True)
+        pat = res.get("/Pattern")
+        if isinstance(pat, pikepdf.Dictionary):
+            for p in pat.values():
+                try:
+                    if p.get("/PatternType") == 1:
+                        key = p.objgen or ("direct", id(p))
+                        if key not in seen:
+                            seen.add(key)
+                            _walk_res(p.get("/Resources"), into, seen, depth + 1)
+                except Exception:
+                    logging.debug("colorspace: spot Pattern walk failed", exc_info=True)
+
+    with pikepdf.open(pdf_path) as pdf:
+        for page in pdf.pages:
+            if cancel_check is not None and cancel_check():
+                break
+            page_spots = set()
+            _walk_res(page.get("/Resources"), page_spots, set(), 0)
+            for name in page_spots:
+                counts[name] = counts.get(name, 0) + 1
+    return counts

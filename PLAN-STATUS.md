@@ -87,6 +87,8 @@ plan_sha256: e2d44601879d4720d34dab76f8f898ca9d74d6c00a9fd70339db5286d48bfc81
 
 | Task ID | Commit SHA | Tests run and result | Date |
 |---|---|---|---|
+| `P1-04` | `0917221` | GS caller suites (`gs_pool` 24, `pdfx` 44, `tools_misc` 39, `tools_nup` 38, `input_formats` 14, `tools_colour` 56 after custom-ICC test added — all PASS; `hygiene` 21 PASS; printing/orientation/spool/handling/grey suites 78/78 PASS). Real GS 10.08.1 before/after pixel diff 0 on spool and CMYK; fixed custom-directory ICC failure under SAFER via `gs_permit_file_read()` and locked with regression test. | 2027-01-01 |
+| `P2-01` | COMMIT_SHA_PLACEHOLDER | `python3 tests/run.py tools_colour pure_black grey prepress pdfx hygiene` → 181 passed, 0 failed (`tools_colour` 61 incl. 5 new P2-01 tests: `/N` 4/3/1/missing/5 matrix + image CS, report benign/uncertainty rules, real-GS `_to_cmyk` ICCBased-CMYK self-verification, `spot_inks` nested Forms & DeviceN & cancel hook, bilingual `page_colour` label via `tr(describe(...))`; `pure_black` 26; `grey_pages` 13 + `grey_panel` 12; `prepress_images` 4; `pdfx` 44; `hygiene` 21). Status bar prefix `"Farbprofil:"` unchanged (deferred to `TB-5` per spec). | 2027-01-01 |
 | `P1-11` | `5a1de7b` | `python3 tests/run.py plan_integrity hygiene` → 14 passed, 0 failed (5 `test_plan_integrity` + 9 `test_hygiene`) | 2027-01-01 |
 | `P5-01` | `b3ff513` | `python3 tests/run.py packaging hygiene` → 12 passed, 0 failed (3 `test_packaging` + 9 `test_hygiene`); local clean venv wheel install smoke outside checkout passed offscreen (`MainWindow` constructed, `tools` verified from venv); YAML parsed OK. GitHub CI run still requires owner push to `testing` (§10-D.1). | 2027-01-01 |
 | `P6-08` | `60b8017` | Local Pillow 13: `python3 tests/run.py hygiene tools_misc tools_colour tools_nup pdfx render` (after test typo fix: `tools_misc` 39/39 PASS, others 191 PASS, hygiene 10 PASS) + `python3 tests/run.py printing_forms print_handling printing_imposition_output printing_bitmap_output printing_bitmap_colour` (42/42) + `python3 tests/run.py printing_dialog` (8/8). Real floor venv (`python3 -m venv --system-site-packages /tmp/opencode/pillow113` + `Pillow==11.3.0`, `PIL.__version__ == 11.3.0`): `python tests/run.py tools_misc printing_forms pdfx printing_bitmap_colour tools_colour` → **151 passed, 0 failed**. | 2027-01-01 |
@@ -121,6 +123,11 @@ plan_sha256: e2d44601879d4720d34dab76f8f898ca9d74d6c00a9fd70339db5286d48bfc81
 ---
 
 ## Decision log
+
+- **2027-01-01 — `D-01` — recommended default applied: Ghostscript minimum version 9.55.0 (`MIN_GHOSTSCRIPT_VERSION = (9, 55, 0)`)** (pending owner review, 2027-01-01, by agent).
+  - Distro evidence: Debian 12 bookworm ships GS **10.0.0**, Ubuntu 24.04 ships **10.02.0** (CI builds 10.08.1 only for PDF/X-4's 10.07.1 floor). `-dSAFER` default and `--permit-file-read` both date to GS 9.50; 9.55.0 blocks pre-SAFER RHEL/Rocky/Alma 8 GS 9.27 while keeping Debian 12 and Ubuntu 24.04 GS-backed tools working. PDF/X-4 keeps its own 10.07.1 gate (`pdfx.py`).
+  - Spec text noted floor change inside `P1-04` itself from draft 10.03.1 to **9.55.0**; 9.55.0 used and documented in `README.md` Requirements row.
+- **2027-01-01 — Bonus real bug found & fixed during `P1-04` verification:** custom CMYK ICC profiles outside Ghostscript's own lib dirs (e.g. shop ICC in user folder, or `/usr/share/color/icc/colord`) failed on GS 10 with `exit code 1` even *before* explicit `-dSAFER`, because GS 10 defaults to SAFER and `-sOutputICCProfile` opens the ICC via PostScript `file`. Added `gs_permit_file_read(path)` (`tools/ghostscript.py`, with NUL guard) used by both `pdfx.py` and `colour_profile.py`. Proven pixel-identical (`diff=0`) to `-dNOSAFER` reference and locked in by regression test with spaces in ICC path.
 
 - **2027-01-01 — `P1-02` ratchet baseline (burn-down ledger for `P8-01`–`P8-07` and future tasks):**
   - `_KNOWN_UPWARD_IMPORTS`: **11** `(importer, target, at_module_scope)` entries

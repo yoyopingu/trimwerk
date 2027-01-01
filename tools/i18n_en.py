@@ -1789,4 +1789,10 @@ _EN: dict[str, str] = {
     "CIE Lab": "CIE Lab",
     "DeviceN": "DeviceN",
     "Ghostscript {p0} ist zu alt (mindestens {p1} nötig).\nInstallation: {p2}": "Ghostscript {p0} is too old (at least {p1} is required).\nInstallation: {p2}",
+    "CMYK (ICC)": "CMYK (ICC)",
+    "RGB (ICC)": "RGB (ICC)",
+    "Grau (ICC)": "Gray (ICC)",
+    "ICC (unbekannt)": "ICC (unknown)",
+    "RGB + CMYK": "RGB + CMYK",
+    "—": "—",
 }

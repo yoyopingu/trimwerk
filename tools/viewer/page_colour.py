@@ -54,7 +54,7 @@ class PageColour(QObject):
             # Nothing is outstanding, and the label now describes this page.
             self._pending = None
             self._label.setText(
-                tr('Farbprofil: {p0}').format(p0=describe(known)))
+                tr('Farbprofil: {p0}').format(p0=tr(describe(known))))
             return
 
         # The page this answer will belong to. By the time it comes back the
@@ -100,7 +100,7 @@ class PageColour(QObject):
             return                      # the user has moved on
         try:
             self._label.setText(
-                tr('Farbprofil: {p0}').format(p0=describe(names)))
+                tr('Farbprofil: {p0}').format(p0=tr(describe(names))))
         except RuntimeError:
             pass                        # the view is being torn down
 
