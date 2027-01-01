@@ -58,36 +58,634 @@ def test_every_global_name_has_a_module_level_binding():
                         "\n  ".join(missing)
 
 
+def _all_module_names():
+    """Dotted names of every module and package inside `tools/` (on disk)."""
+    names = set()
+    for f in _sources():
+        rel = f.relative_to(REPO).with_suffix("")
+        parts = list(rel.parts)
+        if parts[-1] == "__init__":
+            parts = parts[:-1]
+        names.add(".".join(parts))
+    return names
+
+
+def _module_name_of(path):
+    rel = pathlib.Path(path).resolve().relative_to(REPO.resolve()).with_suffix("")
+    parts = list(rel.parts)
+    if parts[-1] == "__init__":
+        parts = parts[:-1]
+    return ".".join(parts)
+
+
+def _import_sites(src):
+    """Return [(node, at_module_scope, is_module_global)] for all import statements.
+
+    `at_module_scope` is False only inside a def/lambda body (imports in module
+    `try:`/`if:`/`with:` and class bodies execute at import time, so they are not
+    deferred). `is_module_global` is False inside a class body too, since those
+    bind attributes on the class rather than module globals.
+    """
+    sites = []
+
+    class V(ast.NodeVisitor):
+        def __init__(self):
+            self.func_depth = 0
+            self.class_depth = 0
+
+        def visit_FunctionDef(self, node):
+            for d in node.decorator_list:
+                self.visit(d)
+            for d in list(node.args.defaults) + list(node.args.kw_defaults):
+                if d is not None:
+                    self.visit(d)
+            self.func_depth += 1
+            for stmt in node.body:
+                self.visit(stmt)
+            self.func_depth -= 1
+
+        visit_AsyncFunctionDef = visit_FunctionDef
+
+        def visit_Lambda(self, node):
+            for d in list(node.args.defaults) + list(node.args.kw_defaults):
+                if d is not None:
+                    self.visit(d)
+            self.func_depth += 1
+            self.visit(node.body)
+            self.func_depth -= 1
+
+        def visit_ClassDef(self, node):
+            for d in node.decorator_list:
+                self.visit(d)
+            for b in node.bases:
+                self.visit(b)
+            self.class_depth += 1
+            for stmt in node.body:
+                self.visit(stmt)
+            self.class_depth -= 1
+
+        def visit_Import(self, node):
+            sites.append((node, self.func_depth == 0, self.func_depth == 0 and self.class_depth == 0))
+
+        def visit_ImportFrom(self, node):
+            sites.append((node, self.func_depth == 0, self.func_depth == 0 and self.class_depth == 0))
+
+    V().visit(ast.parse(src))
+    return sites
+
+
+def _imports_of(path, valid_modules=None):
+    """Set of (target_module, at_module_scope_bool) edges from file `path`.
+
+    Resolves `from pkg import submod` to `pkg.submod` (when that submodule file
+    or package exists, never for mere attributes like `pagebox.MM_TO_PT`) and
+    relative imports (`from . import x`, `from ..m import y`) relative to the
+    importing module's package.
+    """
+    path = pathlib.Path(path)
+    rel = path.resolve().relative_to(REPO.resolve())
+    if valid_modules is None:
+        valid_modules = _all_module_names()
+    mod = _module_name_of(path)
+    src = path.read_text(encoding="utf-8")
+    return _resolve_source_imports(src, mod, path.name == "__init__.py", valid_modules)
+
+
+def _resolve_source_imports(src, current_module, is_init, valid_modules):
+    pkg_name = current_module if is_init else current_module.rpartition(".")[0]
+    pkg_parts = pkg_name.split(".") if pkg_name else []
+    found = set()
+    for node, at_mod, _ in _import_sites(src):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                if a.name in valid_modules:
+                    found.add((a.name, at_mod))
+                elif a.name.startswith("tools"):
+                    parts = a.name.split(".")
+                    for cut in range(len(parts) - 1, 1, -1):
+                        cand = ".".join(parts[:cut])
+                        if cand in valid_modules:
+                            found.add((cand, at_mod))
+                            break
+            continue
+
+        if node.level:
+            cut = node.level - 1
+            keep = pkg_parts[:len(pkg_parts) - cut] if cut else list(pkg_parts)
+            base = ".".join(keep + (node.module.split(".") if node.module else []))
+        else:
+            base = node.module or ""
+        if not base or not (base == "tools" or base.startswith("tools.")):
+            continue
+        if base in valid_modules:
+            found.add((base, at_mod))
+        for a in node.names:
+            if a.name == "*":
+                continue
+            cand = f"{base}.{a.name}" if base else a.name
+            if cand in valid_modules:
+                found.add((cand, at_mod))
+    return found
+
+
+class _Scope:
+    __slots__ = ("kind", "parent", "bound", "globals", "nonlocals", "imports", "used")
+
+    def __init__(self, kind, parent):
+        self.kind = kind
+        self.parent = parent
+        self.bound = set()
+        self.globals = set()
+        self.nonlocals = set()
+        self.imports = []
+        self.used = set()
+
+
+def _direct_info(body):
+    """Bindings, global/nonlocal declarations and imports directly in one scope body."""
+    bound, globals_, nonlocals_, imports = set(), set(), set(), []
+
+    class V(ast.NodeVisitor):
+        def visit_FunctionDef(self, n):
+            bound.add(n.name)
+            for d in n.decorator_list:
+                self.visit(d)
+            for d in list(n.args.defaults) + list(n.args.kw_defaults):
+                if d is not None:
+                    self.visit(d)
+
+        visit_AsyncFunctionDef = visit_FunctionDef
+
+        def visit_ClassDef(self, n):
+            bound.add(n.name)
+            for d in n.decorator_list:
+                self.visit(d)
+            for b in n.bases:
+                self.visit(b)
+
+        def visit_Lambda(self, n):
+            for d in list(n.args.defaults) + list(n.args.kw_defaults):
+                if d is not None:
+                    self.visit(d)
+
+        def visit_ListComp(self, n): self._comp(n)
+        def visit_SetComp(self, n): self._comp(n)
+        def visit_GeneratorExp(self, n): self._comp(n)
+        def visit_DictComp(self, n): self._comp(n)
+
+        def _comp(self, n):
+            if hasattr(n, "elt"):
+                self.visit(n.elt)
+            if hasattr(n, "key"):
+                self.visit(n.key)
+                self.visit(n.value)
+            for g in n.generators:
+                self.visit(g.iter)
+                for cond in g.ifs:
+                    self.visit(cond)
+
+        def visit_NamedExpr(self, n):
+            if isinstance(n.target, ast.Name):
+                bound.add(n.target.id)
+
+        def visit_Global(self, n):
+            globals_.update(n.names)
+
+        def visit_Nonlocal(self, n):
+            nonlocals_.update(n.names)
+
+        def visit_Import(self, n):
+            for a in n.names:
+                name = a.asname or a.name.split(".")[0]
+                bound.add(name)
+                imports.append((name, n.lineno))
+
+        def visit_ImportFrom(self, n):
+            for a in n.names:
+                if a.name != "*":
+                    name = a.asname or a.name
+                    bound.add(name)
+                    imports.append((name, n.lineno))
+
+        def visit_ExceptHandler(self, n):
+            if n.name:
+                bound.add(n.name)
+            self.generic_visit(n)
+
+        def visit_Name(self, n):
+            if isinstance(n.ctx, (ast.Store, ast.Del)):
+                bound.add(n.id)
+
+    v = V()
+    for s in body:
+        v.visit(s)
+    return bound, globals_, nonlocals_, imports
+
+
+class _ScopeImportAnalyzer:
+    """Scope-exact unused-import finder (LEGB binding resolution, pure AST).
+
+    A flat set of all `ast.Name` ids in a file let an unused module-level
+    `import foo` pass whenever any function had a local `foo` variable. Here a
+    reference marks an import used only when it resolves to the scope that
+    bound the import: method bodies skip class bodies (Python LEGB rule), local
+    parameters/assignments shadow outer imports, comprehensions own their loop
+    targets, `global`/`nonlocal` honored, and `__all__` strings count as used.
+    """
+
+    def __init__(self):
+        self.module = _Scope("module", None)
+        self.scopes = [self.module]
+
+    def _fill_scope(self, body, sc, params=()):
+        b, g, nl, imp = _direct_info(body)
+        sc.bound |= b
+        sc.globals |= g
+        sc.nonlocals |= nl
+        sc.imports.extend(imp)
+        sc.bound.update(params)
+        sc.bound -= sc.globals | sc.nonlocals
+
+    def _new_scope(self, kind, parent):
+        sc = _Scope(kind, parent)
+        self.scopes.append(sc)
+        return sc
+
+    def analyze(self, tree, src):
+        lines = src.splitlines()
+        self._fill_scope(tree.body, self.module)
+        self._visit_body(tree.body, self.module)
+        for stmt in tree.body:
+            targets = (stmt.targets if isinstance(stmt, ast.Assign)
+                       else [stmt.target] if isinstance(stmt, ast.AnnAssign) else [])
+            for t in targets:
+                if isinstance(t, ast.Name) and t.id == "__all__":
+                    val = stmt.value
+                    if isinstance(val, (ast.List, ast.Tuple, ast.Set)):
+                        for e in val.elts:
+                            if isinstance(e, ast.Constant) and isinstance(e.value, str):
+                                self.module.used.add(e.value)
+        unused = []
+        for sc in self.scopes:
+            for name, lineno in sc.imports:
+                if name not in sc.used and "noqa" not in lines[lineno - 1]:
+                    unused.append((lineno, name))
+        return sorted(unused)
+
+    def _params(self, args):
+        out = [a.arg for a in list(getattr(args, "posonlyargs", ()))
+               + list(args.args) + list(args.kwonlyargs)]
+        if args.vararg:
+            out.append(args.vararg.arg)
+        if args.kwarg:
+            out.append(args.kwarg.arg)
+        return out
+
+    def _resolve_and_mark(self, name, sc):
+        if name in sc.nonlocals:
+            cur = sc.parent
+            while cur is not None:
+                if cur.kind in ("function", "lambda") and name in cur.bound:
+                    cur.used.add(name)
+                    return
+                cur = cur.parent
+            return
+        if name in sc.globals:
+            self.module.used.add(name)
+            return
+        cur = sc
+        while cur is not None:
+            # Class bodies never close over outer class scopes for methods, and
+            # direct class-body loads (x = staticmethod(x)) fall through to
+            # module globals until the assignment completes — skip class scopes.
+            if cur.kind == "class":
+                cur = cur.parent
+                continue
+            if name in cur.bound:
+                cur.used.add(name)
+                return
+            cur = cur.parent
+
+    def _visit_body(self, body, sc):
+        analyzer = self
+
+        class V(ast.NodeVisitor):
+            def visit_Name(self, n):
+                if isinstance(n.ctx, ast.Load):
+                    analyzer._resolve_and_mark(n.id, sc)
+
+            def visit_FunctionDef(self, n):
+                for d in n.decorator_list:
+                    self.visit(d)
+                for d in self._defaults(n.args):
+                    self.visit(d)
+                for a in list(getattr(n.args, "posonlyargs", ())) + list(n.args.args) + list(n.args.kwonlyargs):
+                    if a.annotation:
+                        self.visit(a.annotation)
+                if n.args.vararg and n.args.vararg.annotation:
+                    self.visit(n.args.vararg.annotation)
+                if n.args.kwarg and n.args.kwarg.annotation:
+                    self.visit(n.args.kwarg.annotation)
+                if n.returns:
+                    self.visit(n.returns)
+                fsc = analyzer._new_scope("function", sc)
+                analyzer._fill_scope(n.body, fsc, analyzer._params(n.args))
+                analyzer._visit_body(n.body, fsc)
+
+            visit_AsyncFunctionDef = visit_FunctionDef
+
+            def _defaults(self, args):
+                return [d for d in list(args.defaults) + list(args.kw_defaults) if d is not None]
+
+            def visit_Lambda(self, n):
+                for d in self._defaults(n.args):
+                    self.visit(d)
+                lsc = analyzer._new_scope("lambda", sc)
+                analyzer._fill_scope([], lsc, analyzer._params(n.args))
+                analyzer._visit_body([n.body], lsc)
+
+            def visit_ClassDef(self, n):
+                for d in n.decorator_list:
+                    self.visit(d)
+                for b in n.bases:
+                    self.visit(b)
+                for kw in n.keywords:
+                    self.visit(kw.value)
+                csc = analyzer._new_scope("class", sc)
+                analyzer._fill_scope(n.body, csc)
+                analyzer._visit_body(n.body, csc)
+
+            def visit_ListComp(self, n): self._comp(n, [n.elt])
+            def visit_SetComp(self, n): self._comp(n, [n.elt])
+            def visit_GeneratorExp(self, n): self._comp(n, [n.elt])
+            def visit_DictComp(self, n): self._comp(n, [n.key, n.value])
+
+            def _comp(self, n, elts):
+                csc = analyzer._new_scope("comprehension", sc)
+                for g in n.generators:
+                    for sub in ast.walk(g.target):
+                        if isinstance(sub, ast.Name):
+                            csc.bound.add(sub.id)
+                for i, g in enumerate(n.generators):
+                    analyzer._visit_body([g.iter] + list(g.ifs), sc if i == 0 else csc)
+                analyzer._visit_body(elts, csc)
+
+            def visit_Global(self, n): pass
+            def visit_Nonlocal(self, n): pass
+
+        v = V()
+        for stmt in body:
+            v.visit(stmt)
+
+
+def _unused_imports(src, is_init=False):
+    if is_init:
+        return []           # __init__.py is a re-export surface on purpose
+    return _ScopeImportAnalyzer().analyze(ast.parse(src), src)
+
+
 def test_no_import_is_left_unused():
-    """An import nothing references is the other half of the same mistake: the
-    name landed in a module that does not need it, and usually the module that
-    does went without."""
+    """An import nothing references in its binding scope is left over from a
+    move or split. Scope-exact resolution catches imports shadowed by an
+    unrelated local variable of the same name elsewhere."""
     unused = []
     for f in _sources():
-        if f.name == "__init__.py":
-            continue          # re-export surface: bound on purpose, used elsewhere
-        src = f.read_text()
-        lines = src.splitlines()
-        tree = ast.parse(src)
-        bound = []
-        for node in ast.walk(tree):
-            if isinstance(node, (ast.Import, ast.ImportFrom)):
-                for a in node.names:
-                    if a.name != "*":
-                        bound.append((a.asname or a.name.split(".")[0], node.lineno))
-        used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
-        for n in ast.walk(tree):
-            if isinstance(n, ast.Attribute):
-                root = n
-                while isinstance(root, ast.Attribute):
-                    root = root.value
-                if isinstance(root, ast.Name):
-                    used.add(root.id)
-        for name, line in sorted(set(bound), key=lambda kv: kv[1]):
-            if name in used or "noqa" in lines[line - 1]:
-                continue
+        src = f.read_text(encoding="utf-8")
+        for line, name in _unused_imports(src, f.name == "__init__.py"):
             unused.append(f"{f.relative_to(REPO)}:{line} imports {name}")
     assert not unused, "imports nothing uses:\n  " + "\n  ".join(unused)
+
+
+def test_unused_import_analyzer_handles_shadowing_and_scopes():
+    cases = [
+        ("import foo\nx = 1\ndef f(foo):\n    return foo\n", 1),
+        ("import foo\ndef f():\n    foo = 2\n    return foo\n", 1),
+        ("import foo\ndef f():\n    return foo\n", 0),
+        ("import foo\nclass C:\n    def m(self):\n        foo = 2\n        return foo\n", 1),
+        ("import foo\nclass C:\n    foo = staticmethod(foo)\n", 0),
+        ("import foo\n[x for x in foo]\n", 0),
+        ("import foo\n[x for x in range(3)]\n", 1),
+        ("from a.b import c as d\nprint(d)\n", 0),
+        ("import a.b\n", 1),
+        ("import foo  # noqa: F401\n", 0),
+        ("import foo\n__all__ = ['foo']\n", 0),
+        ("try:\n    import foo\nexcept ImportError:\n    foo = None\n", 1),
+        ("try:\n    import foo\nexcept ImportError:\n    foo = None\nprint(foo)\n", 0),
+    ]
+    for src, expected in cases:
+        got = len(_unused_imports(src))
+        assert got == expected, (src, expected, got)
+
+
+def test_no_local_import_repeats_the_module_s_own():
+    """Re-importing inside a function what the module already imports at module
+    level (including in module-level `try:`/`if:` blocks) hides where the name
+    comes from and goes stale when one of the two is changed."""
+    dupes = []
+    for f in _sources():
+        src = f.read_text(encoding="utf-8")
+        sites = _import_sites(src)
+        top = {}
+        for node, _at_mod, is_global in sites:
+            if not is_global:
+                continue
+            for a in node.names:
+                if a.name != "*":
+                    mod = node.module if isinstance(node, ast.ImportFrom) else None
+                    top[a.asname or a.name.split(".")[0]] = (mod, a.name)
+        for node, _at_mod, is_global in sites:
+            if is_global:
+                continue
+            mod = node.module if isinstance(node, ast.ImportFrom) else None
+            for a in node.names:
+                if a.name == "*":
+                    continue
+                name = a.asname or a.name.split(".")[0]
+                if top.get(name) == (mod, a.name):
+                    dupes.append(f"{f.relative_to(REPO)}:{node.lineno} re-imports {name}")
+    assert not dupes, "local imports the module already has:\n  " + "\n  ".join(dupes)
+
+
+def test_local_reimport_checker_sees_try_and_if_module_imports():
+    src = (
+        "try:\n    import os\nexcept ImportError:\n    os = None\n"
+        "if True:\n    from tools import pagebox\n"
+        "def f():\n    import os\n    from tools import pagebox\n"
+    )
+    sites = _import_sites(src)
+    top = {}
+    for node, _at_mod, is_global in sites:
+        if is_global:
+            for a in node.names:
+                mod = node.module if isinstance(node, ast.ImportFrom) else None
+                top[a.asname or a.name.split(".")[0]] = (mod, a.name)
+    local = []
+    for node, _at_mod, is_global in sites:
+        if not is_global:
+            mod = node.module if isinstance(node, ast.ImportFrom) else None
+            for a in node.names:
+                name = a.asname or a.name.split(".")[0]
+                if top.get(name) == (mod, a.name):
+                    local.append(name)
+    assert sorted(local) == ["os", "pagebox"], local
+
+
+def _find_cycles(graph):
+    cycles, stack, state = [], [], {}
+
+    def visit(node):
+        state[node] = "open"
+        stack.append(node)
+        for nxt in sorted(graph.get(node, ())):
+            if nxt not in graph:
+                continue
+            if state.get(nxt) == "open":
+                cycles.append(" -> ".join(stack[stack.index(nxt):] + [nxt]))
+            elif nxt not in state:
+                visit(nxt)
+        stack.pop()
+        state[node] = "done"
+
+    for mod in sorted(graph):
+        if mod not in state:
+            visit(mod)
+    return sorted(set(cycles))
+
+
+def test_no_module_imports_itself_in_a_circle():
+    """Four cycles used to run through tools.viewer.tab and tools.render, and
+    each one was held together by function-level imports that existed only to
+    postpone the loop past module load. They are broken structurally now — a
+    marker base class in tools/viewer/tab_base.py, and a geometry helper filed
+    where its caller lives — so the graph should stay acyclic on its own.
+
+    Deferred imports count here, and `from pkg import submod` resolves to
+    `pkg.submod` (not just package `__init__`) as do relative imports."""
+    valid = _all_module_names()
+    graph = {}
+    for f in _sources():
+        mod = _module_name_of(f)
+        graph[mod] = {t for t, _ in _imports_of(f, valid) if t != mod}
+    cycles = _find_cycles(graph)
+    assert not cycles, "import cycles:\n  " + "\n  ".join(cycles)
+
+
+# Cross-package rank table (§6 item 11): render < viewer < printing < panels < shell.
+# Top-level tools/*.py helpers and tools.app are covered by the bridge test below.
+_LAYER_RANK = {"render": 1, "viewer": 3, "printing": 4, "panels": 5, "shell": 6}
+
+# Known historical upward cross-package imports, as
+# (importer_module, imported_module, at_module_scope_bool). ONLY REMOVE entries
+# (never add new ones) as layering tasks P8-01..P8-07 burn them down.
+# 11 entries at P1-02 baseline; missing one here fails the stale-entry check.
+_KNOWN_UPWARD_IMPORTS = frozenset({
+    ("tools.panels.pdfx", "tools.shell.settings", False),
+    ("tools.panels.pdfx", "tools.shell.settings_window", False),
+    ("tools.panels.preflight", "tools.shell.settings", False),
+    ("tools.printing.dialog", "tools.panels._prepress", False),
+    ("tools.printing.gdi_output", "tools.panels._prepress", False),
+    ("tools.printing.handling", "tools.panels._imposition", False),
+    ("tools.printing.handling", "tools.panels._imposition", True),
+    ("tools.printing.handling", "tools.panels.nup", False),
+    ("tools.viewer.panel", "tools.shell.settings", True),
+    ("tools.viewer.single_page", "tools.shell.settings", True),
+    ("tools.viewer.tab", "tools.printing.dialog", True),
+})
+
+# Top-level tools/*.py modules (excluding tools.app, the composition root allowed
+# to import anything) importing subpackage modules.
+_KNOWN_TOPLEVEL_BRIDGES = frozenset({
+    ("tools.brand", "tools.shell.style", True),
+    ("tools.colorspace", "tools.render.document_cache", True),
+    ("tools.leased_render", "tools.render.queue", True),
+    ("tools.message_line", "tools.shell.crash_report", True),
+    ("tools.pageverify", "tools.render.document_cache", True),
+    ("tools.publish", "tools.render.document_cache", True),
+})
+
+
+def _cross_package_layer_edges():
+    edges = set()
+    for f in _sources():
+        mod = _module_name_of(f)
+        for target, at_mod in _imports_of(f):
+            if target != mod:
+                edges.add((mod, target, at_mod))
+    return edges
+
+
+def _ratchet_errors(edges, known, kind_label, const_name="_KNOWN_UPWARD_IMPORTS"):
+    errors = []
+    for imp, target, at_mod in sorted(edges - known):
+        scope = "module-scope" if at_mod else "function-level"
+        errors.append(f"new upward {kind_label} import ({scope}): {imp} -> {target}")
+    for imp, target, at_mod in sorted(known - edges):
+        errors.append(
+            f"{kind_label} {imp} -> {target} (module-scope={at_mod}): "
+            f"Remove resolved upward import from {const_name} (known upward import allow-list)")
+    return errors
+
+
+def test_import_layers_point_downwards_ratchet():
+    def group(mod):
+        parts = mod.split(".")
+        return parts[1] if len(parts) >= 2 and parts[0] == "tools" and parts[1] in _LAYER_RANK else None
+
+    upward = {
+        (imp, target, at_mod)
+        for imp, target, at_mod in _cross_package_layer_edges()
+        if group(imp) and group(target) and _LAYER_RANK[group(target)] > _LAYER_RANK[group(imp)]
+    }
+    errors = _ratchet_errors(upward, _KNOWN_UPWARD_IMPORTS, "cross-package layer")
+    assert not errors, "layer ratchet:\n  " + "\n  ".join(errors)
+
+
+def test_toplevel_module_bridges_ratchet():
+    upward = {
+        (imp, target, at_mod)
+        for imp, target, at_mod in _cross_package_layer_edges()
+        if imp.startswith("tools.") and imp.count(".") == 1 and imp != "tools.app"
+        and target.count(".") >= 2 and target.split(".")[1] in _LAYER_RANK
+    }
+    errors = _ratchet_errors(upward, _KNOWN_TOPLEVEL_BRIDGES, "top-level bridge",
+                             const_name="_KNOWN_TOPLEVEL_BRIDGES")
+    assert not errors, "top-level bridge ratchet:\n  " + "\n  ".join(errors)
+
+
+def test_layer_ratchet_cycle_and_import_resolution_helpers_unit():
+    # Ratchet: exact baseline passes, new edge rejected, stale entry rejected.
+    base = {("tools.viewer.tab", "tools.printing.dialog", True)}
+    assert _ratchet_errors(set(base), frozenset(base), "test") == []
+    new_err = _ratchet_errors(base | {("tools.panels.crop_resize", "tools.shell.window", False)},
+                             frozenset(base), "test")
+    assert len(new_err) == 1 and "tools.panels.crop_resize" in new_err[0], new_err
+    stale_err = _ratchet_errors(set(), frozenset(base), "test")
+    assert len(stale_err) == 1 and "Remove resolved upward import" in stale_err[0], stale_err
+
+    # Cycle helper: acyclic graph -> [], 3-cycle found, self-loop ignored by caller.
+    assert _find_cycles({"a": {"b"}, "b": {"c"}, "c": set()}) == []
+    found = _find_cycles({"a": {"b"}, "b": {"c"}, "c": {"a"}})
+    assert len(found) == 1 and "a" in found[0] and "c" in found[0], found
+
+    # Resolver: `from pkg import submod` vs attribute import, relative imports,
+    # module-scope vs function-scope flag inside try/if/def.
+    valid = {
+        "tools", "tools.render", "tools.render.document_cache", "tools.viewer",
+        "tools.viewer.model", "tools.pagebox",
+    }
+    src = (
+        "import tools.pagebox\n"
+        "from tools.render import document_cache\n"
+        "from tools.pagebox import MM_TO_PT\n"
+        "try:\n    from . import model\nexcept Exception:\n    pass\n"
+        "def f():\n    from ..render.document_cache import open_document\n"
+    )
+    edges = _resolve_source_imports(src, "tools.viewer.model", False, valid)
+    assert ("tools.pagebox", True) in edges
+    assert ("tools.render", True) in edges and ("tools.render.document_cache", True) in edges
+    assert ("tools.pagebox.MM_TO_PT", True) not in edges  # constant, not module
+    assert ("tools.viewer.model", True) in edges          # `from . import model` self module
+    assert ("tools.render.document_cache", False) in edges
 
 
 def test_no_pillow_12_only_or_deprecated_pixel_api_in_production():

@@ -94,7 +94,9 @@ plan_sha256: e2d44601879d4720d34dab76f8f898ca9d74d6c00a9fd70339db5286d48bfc81
 | `P9-06` | `fa946b4` | `python3 tests/run.py shell_preferences tools_misc grey hygiene layout_preview tools_nup` → 129 passed, 1 failed only because parallel edit of `QLocale` import raced test run; after import fix `python3 tests/run.py shell_preferences tools_nup tools_crop` → 95 passed, 0 failed (`shell_preferences` 13/13 incl. new locale test). Earlier run: `grey` 13/13, `grey_panel` 12/12, `hygiene` 10/10, `layout_preview` 5/5, `tools_misc` 39/39 PASS. | 2027-01-01 |
 | `P9-04` | `e2ee06d` | `python3 tests/run.py layout_preview tools_nup` (inside `layout_preview tools_nup tools_crop` run) → `layout_preview` 5/5, `tools_nup` 38/38 (incl. new trunk pixel-footprint test on all 3 sides), `tools_crop` 44/44 PASS. Template trunk always `.on`/`acc` confirmed at `docs/redesign-template.html:242,858-860`. | 2027-01-01 |
 | `P1-03` | `e7ce209` | `python3 tests/run.py hygiene shell_preferences tools_misc pdfx` → 110 passed, 0 failed (14 `test_hygiene` incl. 4 new tests: dynamic i18n checker + negative unit + warning-once/cap + English NUpPanel/CS_MAP rendering; 13 `shell_preferences`; 39 `tools_misc`; 44 `pdfx`). Landed together with `P9-02` in same commit per spec. | 2027-01-01 |
-| `P9-02` | COMMIT_SHA_PLACEHOLDER | Folded into `P1-03` commit (see `P1-03` row above; `P1-03`/`P9-02` joint commit). Added 11 `_EN` entries (4 missing strings + 5 identity technical acronyms for CS_MAP so `tr()` stays warning-free), wired `tr(CS_MAP[c])` via `N_()` values, split `export_file.py` ternary `tr()`. Verified `NUpPanel.run_btn.text() == 'Create print sheet …'` under English. | 2027-01-01 |
+| `P9-02` | `e7ce209` | Folded into `P1-03` commit (see `P1-03` row above; `P1-03`/`P9-02` joint commit). Added 11 `_EN` entries (4 missing strings + 5 identity technical acronyms for CS_MAP so `tr()` stays warning-free), wired `tr(CS_MAP[c])` via `N_()` values, split `export_file.py` ternary `tr()`. Verified `NUpPanel.run_btn.text() == 'Create print sheet …'` under English. | 2027-01-01 |
+| `P8-16` | `3b7d728` | `python3 tests/run.py hygiene shell_preferences tools_misc pdfx plan_integrity` → 116 passed, 0 failed (15 `test_hygiene`, 13 `shell_preferences`, 39 `tools_misc`, 44 `pdfx`, 5 `plan_integrity`). `_EN` len 1370 unchanged, `json.dumps(sorted(_EN.items()))` sha256 before == after = `e861399dc095e6670e7d07d7a7e210f62a2a24d5d10606452ae94e9174ec1d97`. Markdown relative link check over AGENTS.md, README.md, docs/**/*.md → 0 broken links. | 2027-01-01 |
+| `P1-02` | COMMIT_SHA_PLACEHOLDER | `python3 tests/run.py hygiene` → 20 passed, 0 failed (5.5s wall; includes new scope-shadow analyzer unit tests, try/if reimport unit test, cycle/submodule/relative resolution unit test, layer ratchet + top-level bridge ratchet + shrink-only unit test). `python3 tests/run.py hygiene plan_integrity` → 25 passed, 0 failed. Ratchet baseline recorded in `Decision log` (11 cross-package upward + 6 top-level bridge tuples). | 2027-01-01 |
 
 ---
 
@@ -119,6 +121,44 @@ plan_sha256: e2d44601879d4720d34dab76f8f898ca9d74d6c00a9fd70339db5286d48bfc81
 ---
 
 ## Decision log
+
+- **2027-01-01 — `P1-02` ratchet baseline (burn-down ledger for `P8-01`–`P8-07` and future tasks):**
+  - `_KNOWN_UPWARD_IMPORTS`: **11** `(importer, target, at_module_scope)` entries
+    (only remove; `test_import_layers_point_downwards_ratchet` fails on any new or stale entry):
+    `('tools.panels.pdfx', 'tools.shell.settings', False)` (lines 132, 161),
+    `('tools.panels.pdfx', 'tools.shell.settings_window', False)` (line 145),
+    `('tools.panels.preflight', 'tools.shell.settings', False)` (line 153),
+    `('tools.printing.dialog', 'tools.panels._prepress', False)` (line 715),
+    `('tools.printing.gdi_output', 'tools.panels._prepress', False)` (line 276),
+    `('tools.printing.handling', 'tools.panels._imposition', False)` (lines 636, 666),
+    `('tools.printing.handling', 'tools.panels._imposition', True)` (line 19),
+    `('tools.printing.handling', 'tools.panels.nup', False)` (line 597),
+    `('tools.viewer.panel', 'tools.shell.settings', True)` (line 21),
+    `('tools.viewer.single_page', 'tools.shell.settings', True)` (line 34),
+    `('tools.viewer.tab', 'tools.printing.dialog', True)` (line 19).
+  - `_KNOWN_TOPLEVEL_BRIDGES`: **6** entries (`tools.app` excluded as composition root):
+    `('tools.brand', 'tools.shell.style', True)`,
+    `('tools.colorspace', 'tools.render.document_cache', True)`,
+    `('tools.leased_render', 'tools.render.queue', True)`,
+    `('tools.message_line', 'tools.shell.crash_report', True)`,
+    `('tools.pageverify', 'tools.render.document_cache', True)`,
+    `('tools.publish', 'tools.render.document_cache', True)`.
+  - Implementation note: spec suggested `symtable` for per-scope unused imports, but CPython's
+    `symtable` reports `is_referenced() == False` on import-binding symbols themselves. Used an
+    exact AST LEGB binding resolver (`_ScopeImportAnalyzer` in `tests/test_hygiene.py`) instead:
+    handles parameter/assignment shadowing, class-body method non-closure, comprehensions,
+    `global`/`nonlocal`, `__all__` and `# noqa`. Found **0** remaining real unused imports and
+    **0** remaining local reimports (and **0** cycles with full submodule+relative resolution) on
+    current tree, so no `tools/` cleanups were needed.
+
+- **2027-01-01 — `D-12` — recommended default applied: retire stale gettext migration plan**
+  (no gettext / `os.execv` language switch; stay on `tr()` + `_EN`, table now in
+  `tools/i18n_en.py`; archived `docs/i18n-gettext-migration.md` as
+  `docs/archive/i18n-gettext-migration-plan-2026-12.md` with superseded banner) (pending owner review, 2027-01-01, by agent).
+- **2027-01-01 — Relocated docs (read if following immutable `PLAN.md` old paths):**
+  `docs/i18n-gettext-migration.md` → `docs/archive/i18n-gettext-migration-plan-2026-12.md`;
+  `docs/redesign-plan.md` → `docs/archive/redesign-plan.md`;
+  `docs/redesign-implementation.md` → `docs/archive/redesign-implementation.md` (`P8-16`).
 
 - **2027-01-01 (`P5-01` CI overlap note):** `P5-01` added the wheel build + clean venv install +
   outside-checkout offscreen `MainWindow()` smoke step to the `linux` CI job (`P0-07` item 4).

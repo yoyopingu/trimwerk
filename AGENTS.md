@@ -44,7 +44,10 @@ unrelated changes out of that commit.
 
 ## Architecture
 
-Imports only point downwards.
+Imports only point downwards. Known historical upward exceptions are pinned
+shrink-only in `tests/test_hygiene.py` (`_KNOWN_UPWARD_IMPORTS` for cross-package
+edges and `_KNOWN_TOPLEVEL_BRIDGES` for top-level modules importing subpackages):
+remove entries as layering tasks clean them up; never add new ones.
 
 1. **`tools/render/`** — PDF → pixels. Depends on nothing above it.
    `document_cache` (pooled documents + the process-wide pdfium lock),
@@ -226,13 +229,17 @@ above and check the links when moving a rule.
 - Comments explain why, not what. When the behaviour changes, update the
   comment. Do not delete a rationale you have not replaced.
 - Do not weaken a test to make it pass.
-- `tests/test_hygiene.py` fails the tree for an unused import, a name read
-  from module scope but never bound, a function-level import that repeats the
-  module's own import, and an import cycle — including imports inside
-  functions. `__init__.py` re-exports are exempt. A name that exists only to
-  force an import order carries `# noqa` and a comment (see `tests/support.py`
-  importing `tools.app`: loading `QtNetwork` later, once render threads exist,
-  segfaults).
+- `tests/test_hygiene.py` fails the tree for an import unused in its binding
+  scope (shadowed local names don't count as use), a name read from module
+  scope but never bound, a function/class-body import that repeats a module-global
+  import (including inside module `try:`/`if:` blocks), a Pillow 12+ `get_flattened_data`
+  or deprecated `getdata` call in `tools/`, and an import cycle — including
+  function-level, `from pkg import submod` and relative imports. `__init__.py`
+  re-exports are exempt. A name that exists only to force an import order carries
+  `# noqa` and a comment (see `tests/support.py` importing `tools.app`: loading
+  `QtNetwork` later, once render threads exist, segfaults). It also enforces the
+  shrink-only upward-import layer ratchets (`_KNOWN_UPWARD_IMPORTS` and
+  `_KNOWN_TOPLEVEL_BRIDGES`): new upward imports and stale allow-list entries fail.
 - `PLAN.md` is immutable; changes to it fail `tests/test_plan_integrity.py` via SHA-256 check
   against `PLAN-STATUS.md` `plan_sha256`. Never update `plan_sha256` to make the test pass;
   track progress in `PLAN-STATUS.md`.
