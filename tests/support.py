@@ -50,7 +50,7 @@ if ON_WINDOWS:
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from PyQt6.QtCore import QCoreApplication, QEvent
-from PyQt6.QtWidgets import QApplication
+from PyQt6.QtWidgets import QApplication, QFileDialog, QInputDialog, QMessageBox
 _app = QApplication.instance() or QApplication(sys.argv)
 if ON_WINDOWS:
     # Without a screen Qt finds no fonts there. Every letter would be a box,
@@ -276,6 +276,28 @@ def _nobody_answers(question):
 
 
 Question.exec = _nobody_answers
+
+
+def _unanswered_modal(method):
+    def fail(*args, **kwargs):
+        raise AssertionError(
+            f"{method} called without explicit patch in test: args={args!r}, kwargs={kwargs!r}"
+        )
+    return fail
+
+
+# Static helpers can enter a modal loop in Qt itself, bypassing Python exec.
+# Guard both entry paths on these classes, leaving custom QDialogs alone.
+for _dialog, _methods in (
+    (QFileDialog, "getOpenFileName getOpenFileNames getSaveFileName getExistingDirectory "
+                  "getOpenFileUrl getOpenFileUrls getSaveFileUrl getExistingDirectoryUrl"),
+    (QInputDialog, "getInt getDouble getText getItem getMultiLineText"),
+    (QMessageBox, "question warning information critical about aboutQt"),
+):
+    _kind = _dialog.__name__
+    for _method in _methods.split():
+        setattr(_dialog, _method, staticmethod(_unanswered_modal(f"{_kind}.{_method}")))
+    _dialog.exec = _unanswered_modal(f"{_kind}.exec")
 
 
 def _close_unsaved(viewer, index=0):

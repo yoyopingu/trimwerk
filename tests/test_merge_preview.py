@@ -389,17 +389,17 @@ def test_save_as_honours_the_page_selection():
     whole document. A selection left over from an earlier visit must not
     truncate a normal Save As, and a full Save As must re-base the model onto
     the file it just wrote."""
+    from unittest.mock import patch
     from PyQt6.QtWidgets import QFileDialog
     out_dir = tempfile.mkdtemp(dir=_TMP)
-    def _pick(path):
-        QFileDialog.getSaveFileName = staticmethod(lambda *a, **k: (path, ""))
 
     vp, tab, panel = _open_in_manage(FX["normal"])           # 5 pages
     assert tab.in_manage_mode()
     picked = [tab.model.order[1], tab.model.order[3]]
     tab.model.selected = set(picked)
     sel = os.path.join(out_dir, "sel.pdf")
-    _pick(sel); vp._save_as_current()
+    with patch.object(QFileDialog, "getSaveFileName", return_value=(sel, "")):
+        vp._save_as_current()
     assert _wait_for(lambda: os.path.isfile(sel)), "selection was not saved"
     assert len(PdfReader(sel, strict=False).pages) == 2, \
         f"{len(PdfReader(sel).pages)} pages saved, expected the 2 picked"
@@ -412,7 +412,8 @@ def test_save_as_honours_the_page_selection():
     assert not tab.in_manage_mode()
     tab.model.order = list(reversed(tab.model.order))   # reorder, so a stale
     full = os.path.join(out_dir, "full.pdf")            # index mapping shows up
-    _pick(full); vp._save_as_current()
+    with patch.object(QFileDialog, "getSaveFileName", return_value=(full, "")):
+        vp._save_as_current()
     assert _wait_for(lambda: os.path.isfile(full)), "full document was not saved"
     assert len(PdfReader(full, strict=False).pages) == 5, \
         "a stale selection truncated an ordinary Save As"

@@ -87,6 +87,7 @@ plan_sha256: e2d44601879d4720d34dab76f8f898ca9d74d6c00a9fd70339db5286d48bfc81
 
 | Task ID | Commit SHA | Tests run and result | Date |
 |---|---|---|---|
+| `P0-02` | Commit adding this row (`P0-02: Fail fast on unmocked Qt modal dialogs`) | Linux full isolated `python3 tests/run.py`: 96 modules, 1120 passed, 0 failures, crashes, or timeouts. Includes three guard regressions; focused `dialog_guard export manage merge_preview` passed 120/120. Scoped a previously leaking Save As picker mock; no further mocks needed on Linux. Independent review APPROVED; native Windows CI pending. | 2027-01-01 |
 | `P0-01` | Commit adding this row (`P0-01: Bound isolated test runs and report crashes accurately`) | Linux: `python3 tests/run.py hygiene runner` passed 28/28 in each of three independent runs (22 hygiene + 6 runner regressions). `python3 tests/run.py --timings manage` 45/45; `plan_integrity hygiene` 27/27. Broader run: all 62 existing non-`test_printing*` modules 961/961; `python3 tests/run.py printing` separately 150/150. No assertion failures, crashes, or unexpected timeouts. Regressions exercised real worker/grandchild shutdown, inherited handles, CLI validation and malformed/crashed summary accounting. Independent review APPROVED. Native Windows verification pending authorized CI. | 2027-01-01 |
 | `P1-04` | `0917221` | GS caller suites (`gs_pool` 24, `pdfx` 44, `tools_misc` 39, `tools_nup` 38, `input_formats` 14, `tools_colour` 56 after custom-ICC test added — all PASS; `hygiene` 21 PASS; printing/orientation/spool/handling/grey suites 78/78 PASS). Real GS 10.08.1 before/after pixel diff 0 on spool and CMYK; fixed custom-directory ICC failure under SAFER via `gs_permit_file_read()` and locked with regression test. | 2027-01-01 |
 | `P2-01` | `5b18962` | `python3 tests/run.py tools_colour pure_black grey prepress pdfx hygiene` → 181 passed, 0 failed (`tools_colour` 61 incl. 5 new P2-01 tests: `/N` 4/3/1/missing/5 matrix + image CS, report benign/uncertainty rules, real-GS `_to_cmyk` ICCBased-CMYK self-verification, `spot_inks` nested Forms & DeviceN & cancel hook, bilingual `page_colour` label via `tr(describe(...))`; `pure_black` 26; `grey_pages` 13 + `grey_panel` 12; `prepress_images` 4; `pdfx` 44; `hygiene` 21). Status bar prefix `"Farbprofil:"` unchanged (deferred to `TB-5` per spec). | 2027-01-01 |
@@ -108,7 +109,13 @@ plan_sha256: e2d44601879d4720d34dab76f8f898ca9d74d6c00a9fd70339db5286d48bfc81
 
 ## In progress
 
-*(Nothing in progress. Next in Wave 1: `P0-02`; native Windows verification of `P0-01` awaits authorized CI.)*
+### P0-03 — Windows Ghostscript discovery (blocked)
+- CI prerequisite: `27e60f6` restored the `windows:` job key in `.github/workflows/tests.yml`,
+  accidentally dropped by `b3ff513` (`P5-01`). A strict YAML check rejected the prior
+  duplicate `name` under `jobs.linux`; the fixed workflow has no duplicate keys and
+  preserves both test jobs, the Linux wheel smoke, setup dependencies, and the main-only
+  release gate. Native diagnostics still need a workflow run on `testing` with explicit
+  push authorization. Ghostscript discovery has not changed.
 
 <!-- Checkpoint template for each task in progress:
 

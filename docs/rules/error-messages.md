@@ -60,3 +60,5 @@ Exercise the failing action through its normal entry point. Use the
 copies the complete text. Check the effect on existing files and settings.
 In automated tests, answer or patch the shared question explicitly. An
 unanswered question fails the test so it cannot hang.
+Unpatched `QFileDialog`, `QInputDialog` and `QMessageBox` static modal helpers
+and instance `exec()` calls raise `AssertionError`; mock the intended answer explicitly.
