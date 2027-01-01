@@ -25,7 +25,7 @@ from pypdf import PdfReader, PdfWriter
 
 from tools.i18n import tr
 from tools.jobs import RecoveryError
-from tools.pagebox import _visible_box, displayed_size, write_view_pages
+from tools.pagebox import _visible_box, visible_size_in_points, write_view_pages
 from tools.publish import replace_file
 from tools.system import WINDOWS
 
@@ -326,22 +326,34 @@ def _images(src, targets, fmt, dpi, stage, report, count, quality, compression):
         images.close()
 
 
-def _svg_points(path):
+def _svg_points(path, target_physical=None):
+    """Set root width/height to `<n>pt` and return (width, height) as floats.
+
+    `target_physical` overrides the root size with physical points while the
+    SVG's `viewBox` stays untouched, scaling the drawing to that physical box
+    (needed for `/UserUnit` pages because poppler's pdftocairo `-svg` ignores
+    `/UserUnit` and labels raw user units `pt`).
+    """
     tree = ElementTree.parse(path)
     root = tree.getroot()
-    changed = False
+    parsed = {}
     for attribute in ("width", "height"):
         value = root.get(attribute)
         try:
-            number = float(value)
+            text = str(value).strip()
+            if text.endswith("pt"):
+                text = text[:-2].strip()
+            parsed[attribute] = float(text)
         except (TypeError, ValueError):
-            continue
-        root.set(attribute, f"{number:g}pt")
-        changed = True
-    if changed:
-        ElementTree.register_namespace("", "http://www.w3.org/2000/svg")
-        ElementTree.register_namespace("xlink", "http://www.w3.org/1999/xlink")
-        tree.write(path, encoding="utf-8", xml_declaration=True)
+            return None
+    w, h = target_physical if target_physical is not None else (
+        parsed["width"], parsed["height"])
+    root.set("width", f"{w:g}pt")
+    root.set("height", f"{h:g}pt")
+    ElementTree.register_namespace("", "http://www.w3.org/2000/svg")
+    ElementTree.register_namespace("xlink", "http://www.w3.org/1999/xlink")
+    tree.write(path, encoding="utf-8", xml_declaration=True)
+    return w, h
 
 
 def _convert(src, targets, fmt, dpi, stage, report, count, quality, compression):
@@ -418,11 +430,14 @@ def _epub(src, target, stage, report):
             report(tr('Seite {i} / {total}…').format(i=i, total=len(reader.pages)))
             svg = os.path.join(stage, f'page-{i}.svg')
             _poppler(report, [program, '-svg', '-origpagesizes', '-f', str(i), '-l', str(i)], src, svg)
-            _svg_points(svg)
-            # The page as it is displayed: the CropBox clipped to the
-            # MediaBox, and the file's own /Rotate — which may sit on a
-            # /Pages node and is then not in page.rotation at all.
-            width, height = displayed_size(page)
+            # Physical page size: visible box (CropBox clipped to MediaBox) with
+            # the file's own /Rotate applied, times /UserUnit. Poppler SVG ignores
+            # /UserUnit, so setting the SVG root to physical pt scales viewBox by
+            # exactly /UserUnit; taking viewport from those exact SVG dimensions
+            # keeps viewport and SVG identical by construction.
+            physical = visible_size_in_points(page)
+            sized = _svg_points(svg, physical)
+            width, height = sized if sized is not None else physical
             label = escape(tr('Seite {p0}').format(p0=i))
             book.write(svg, f'OEBPS/page-{i}.svg', compress_type=zipfile.ZIP_DEFLATED)
             book.writestr(f'OEBPS/page-{i}.xhtml',

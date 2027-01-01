@@ -752,6 +752,45 @@ def test_the_epub_viewport_describes_the_svg_next_to_it():
             "the viewport does not describe the SVG beside it"
 
 
+def test_epub_user_unit_viewport_and_svg_match_physical_points():
+    if not shutil.which('pdftocairo'):
+        return 'skipped: pdftocairo not installed'
+    import pikepdf
+
+    fmt = next(f for f in export_formats() if f.key == 'epub')
+    ns = {'x': 'http://www.w3.org/1999/xhtml'}
+    with tempfile.TemporaryDirectory(dir=_TMP) as folder:
+        raw = os.path.join(folder, 'uu_raw.pdf')
+        source = os.path.join(folder, 'uu_source.pdf')
+        c = canvas.Canvas(raw, pagesize=(200, 300))
+        for i in range(2):
+            c.drawString(30, 150, f'UU page {i + 1}'); c.showPage()
+        c.save()
+        with pikepdf.open(raw) as pdf:
+            p0, p1 = pdf.pages[0], pdf.pages[1]
+            p0.obj['/UserUnit'] = 2.5
+            p0.obj['/CropBox'] = [20, 30, 180, 280]     # raw visible 160 x 250
+            p1.obj['/UserUnit'] = 0.5
+            p1.obj['/Rotate'] = 90                      # raw visible 300 x 200
+        pdf.save(source)
+
+        out = os.path.join(folder, 'book_uu.epub')
+        export_document(((source, 0, 0), (source, 1, 0)), out, fmt, null_progress())
+        with zipfile.ZipFile(out) as book:
+            for i, (exp_w, exp_h) in ((1, (400.0, 625.0)), (2, (150.0, 100.0))):
+                xhtml = ElementTree.fromstring(book.read(f'OEBPS/page-{i}.xhtml'))
+                content = xhtml.find('x:head/x:meta', ns).attrib['content']
+                shown = dict(part.split('=') for part in content.split(', '))
+                vw, vh = float(shown['width']), float(shown['height'])
+
+                svg = ElementTree.fromstring(book.read(f'OEBPS/page-{i}.svg'))
+                sw = float(svg.attrib['width'].replace('pt', ''))
+                sh = float(svg.attrib['height'].replace('pt', ''))
+
+                assert vw == sw and vh == sh, (vw, vh, sw, sh)
+                assert abs(vw - exp_w) < 1e-6 and abs(vh - exp_h) < 1e-6, (i, vw, vh)
+
+
 def test_vector_export_rejects_skipped_drawing_even_when_converter_succeeds():
     with tempfile.TemporaryDirectory(dir=_TMP) as folder:
         source = os.path.join(folder, 'drawing.pdf')
