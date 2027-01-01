@@ -2,7 +2,7 @@
 import os
 from unittest.mock import patch
 
-from PyQt6.QtCore import QSettings
+from PyQt6.QtCore import QLocale, QSettings
 from PyQt6.QtGui import QPalette
 from PyQt6.QtWidgets import (
     QComboBox, QDoubleSpinBox, QLineEdit, QPlainTextEdit, QSpinBox,
@@ -349,3 +349,50 @@ def test_general_close_choice_is_staged_until_saved():
         finally:
             dialog.close()
             dialog.deleteLater()
+
+
+def test_ui_language_sets_matching_qt_decimal_locale():
+    """German UI formats/parses 1,5 and English UI 1.5; set_language only saves
+    the next launch's choice and never changes QLocale mid-session."""
+    from tools.panels._shared import compact_number
+
+    saved_locale = QLocale(QLocale())
+    saved_lang = i18n.get_language()
+    settings = QSettings(os.path.join(_TMP, 'qlocale-locale.ini'), QSettings.Format.IniFormat)
+    settings.clear()
+    try:
+        with patch.object(i18n, 'QSettings', return_value=settings):
+            settings.setValue('locale/language', 'en')
+            i18n.load_language()
+            assert i18n.get_language() == 'en'
+            assert QLocale().decimalPoint() == '.'
+            assert compact_number(1.5, 1) == '1.5'
+            spin = QDoubleSpinBox()
+            spin.setDecimals(1)
+            assert spin.locale().toString(1.5, 'f', 1) == '1.5'
+            assert spin.textFromValue(1.5) == '1.5' and spin.valueFromText('1.5') == 1.5
+            spin.deleteLater()
+
+            settings.setValue('locale/language', 'de')
+            i18n.load_language()
+            assert i18n.get_language() == 'de'
+            assert QLocale().decimalPoint() == ','
+            assert compact_number(1.5, 1) == '1,5'
+            spin = QDoubleSpinBox()
+            spin.setDecimals(1)
+            assert spin.textFromValue(1.5) == '1,5' and spin.valueFromText('1,5') == 1.5
+            # A dot is not accepted as decimal point in a German locale spinbox.
+            assert spin.valueFromText('1.5') != 1.5
+            spin.deleteLater()
+
+            # Choosing next launch's language leaves session strings and
+            # number locale both German (never mixed).
+            i18n.set_language('en')
+            assert settings.value('locale/language') == 'en'
+            assert i18n.get_language() == 'de'
+            assert i18n.tr('Sprache') == 'Sprache'
+            assert QLocale().decimalPoint() == ','
+    finally:
+        QLocale.setDefault(saved_locale)
+        i18n._CURRENT_LANG = saved_lang
+        settings.deleteLater()

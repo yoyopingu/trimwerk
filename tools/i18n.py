@@ -7,8 +7,9 @@ Usage:
     label = tr("Speichern")   # → "Save" in English mode
 """
 try:
-    from PyQt6.QtCore import QSettings
+    from PyQt6.QtCore import QLocale, QSettings
 except ImportError:
+    QLocale = None
     QSettings = None
 
 _CURRENT_LANG: str = "de"
@@ -21,6 +22,10 @@ def load_language() -> None:
         return
     lang = QSettings("Trimwerk", "Trimwerk").value("locale/language", "de")
     _CURRENT_LANG = lang if lang in ("de", "en") else "de"
+    if QLocale is not None:
+        # Qt's default QLocale follows the OS unless told otherwise — without
+        # this an English session on a German OS still formats/parses 1,5.
+        QLocale.setDefault(QLocale("de_DE") if _CURRENT_LANG == "de" else QLocale("en_US"))
 
 
 def get_language() -> str:
@@ -34,7 +39,10 @@ def saved_language() -> str:
 
 
 def set_language(lang: str) -> None:
-    """Save the next launch's language without mixing languages in this session."""
+    """Save the next launch's language without mixing languages in this session.
+
+    Intentionally leaves `QLocale.setDefault` alone too: changing number locale
+    here while strings stay in the session's language would mix the two."""
     lang = lang if lang in ("de", "en") else "de"
     if QSettings is None:
         return
