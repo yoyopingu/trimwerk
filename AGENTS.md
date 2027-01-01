@@ -153,6 +153,7 @@ crosses areas needs every file that applies.
 
 | You are changing | Read first |
 | --- | --- |
+| Errors, warnings, message lines, Details or recovery dialogs in any area | `docs/rules/error-messages.md` |
 | The window, tabs, toolbar, views, page manager, grids, file merging, search, bookmarks, rulers and guides, zoom, keys, "Rand abschneiden" | `docs/rules/window-and-viewer.md` |
 | Crop/Scale, bleed and trim, cut marks, N-Up, the booklet tool | `docs/rules/layout.md` |
 | The pen: editing text, images and drawings on a page | `docs/rules/page-editing.md` |
@@ -345,10 +346,9 @@ traceback. Dependency lists live in `requirements.txt` and `README.md` only.
 - `PaperFormatSelector` always shows its size fields. They are grey and say how
   large the sheet is (`show_size()`), until "Benutzerdefiniert" is chosen. That
   brings back the size typed in last, so write other values after it.
-- Waiting and errors have three forms. What a tool or view has to say goes into its
-  message line. Only a decision gets a window: `tools.ask.ask()`, whose last answer
-  is the filled button and whose key `""` changes nothing. In tests an `ask()`
-  nobody answers fails instead of hanging. A document that cannot be shown (being
+- Follow `docs/rules/error-messages.md` for errors and recovery actions. Tools and
+  views normally use their message line. Decisions and failures that interrupt
+  a dialog use the shared question window. A document that cannot be shown (being
   converted, locked, damaged, missing) is a `WaitingTab` (`tools/viewer/waiting.py`),
   replaced in its place by the document. So `PageViewerPanel._open()` returns None
   for everything that is not there at once. A conversion that ends while another
