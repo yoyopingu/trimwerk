@@ -198,8 +198,10 @@ above and check the links when moving a rule.
 - Every user-facing string goes through `tr("Deutsch")`, and the English line
   goes in `_EN`. A string missing from `_EN` is shown in German in both
   languages.
-- Text passed to `tr()` through a variable needs a manual catalog check.
-  Tests cover literal strings, tool names and subtitles.
+- Text passed to `tr()` through a variable needs a manual catalog check. Use
+  `N_("Deutsch")` on literal values in string tables and `tr(table[key])` where
+  shown. Hygiene checks `RUN_LABEL`/`TITLE`/`SUBTITLE`/`SHEET_NAME`, `busy_label=`
+  and `N_()` literals against `_EN`; English `tr()` logs missing keys once.
 - `QGroupBox` treats `&` as a mnemonic. A title that should show an ampersand
   is written with `&&` (`SEITENGRÖSSE & HANDHABUNG`).
 

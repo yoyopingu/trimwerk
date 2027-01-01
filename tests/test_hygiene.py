@@ -235,6 +235,148 @@ def test_english_catalog_covers_literal_messages_and_preserves_fields():
     assert not missing, missing
 
 
+_LABEL_ATTRS = ("RUN_LABEL", "TITLE", "SUBTITLE", "SHEET_NAME")
+
+
+def _dynamic_i18n_problems(sources, en):
+    """Return (file, line, kind, text) tuples for dynamic strings missing in `en`.
+
+    Pure over `sources` ({name: python_source}) so negative tests can feed
+    synthetic snippets without touching repository files. Abstract panel base
+    defaults (BasePanel.TITLE = "Tool") are skipped; any concrete subclass using
+    them still fails because "Tool" is not an _EN key.
+    """
+    problems = []
+    for name, src in sources.items():
+        tree = ast.parse(src)
+        for cls in (n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)):
+            if cls.name == "BasePanel":
+                continue
+            for stmt in cls.body:
+                if isinstance(stmt, ast.Assign):
+                    targets, value = stmt.targets, stmt.value
+                elif isinstance(stmt, ast.AnnAssign):
+                    targets, value = [stmt.target], stmt.value
+                else:
+                    continue
+                for target in targets:
+                    if (isinstance(target, ast.Name) and target.id in _LABEL_ATTRS
+                            and isinstance(value, ast.Constant)
+                            and isinstance(value.value, str) and value.value
+                            and value.value not in en):
+                        problems.append((name, value.lineno, target.id, value.value))
+        for call in (n for n in ast.walk(tree) if isinstance(n, ast.Call)):
+            if isinstance(call.func, ast.Name):
+                if (call.func.id == "N_" and call.args
+                        and isinstance(call.args[0], ast.Constant)
+                        and isinstance(call.args[0].value, str)
+                        and call.args[0].value not in en):
+                    problems.append((name, call.args[0].lineno, "N_", call.args[0].value))
+                if (call.func.id == "tr" and call.args
+                        and isinstance(call.args[0], ast.IfExp)):
+                    for sub in ast.walk(call.args[0]):
+                        if (isinstance(sub, ast.Constant) and isinstance(sub.value, str)
+                                and sub.value and sub.value not in en):
+                            problems.append(
+                                (name, sub.lineno, "tr(IfExp)", sub.value))
+            for kw in call.keywords:
+                if (kw.arg == "busy_label" and isinstance(kw.value, ast.Constant)
+                        and isinstance(kw.value.value, str)
+                        and kw.value.value not in en):
+                    problems.append(
+                        (name, kw.value.lineno, "busy_label", kw.value.value))
+    return problems
+
+
+def test_dynamic_i18n_strings_have_english_catalog_entries():
+    from tools.i18n import _EN
+    sources = {
+        str(p.relative_to(REPO)): p.read_text(encoding="utf-8")
+        for p in _sources()
+    }
+    problems = _dynamic_i18n_problems(sources, _EN)
+    assert not problems, "dynamic strings missing from _EN:\n  " + "\n  ".join(
+        f"{f}:{line} {kind}={text!r}" for f, line, kind, text in problems)
+
+
+def test_dynamic_i18n_checker_catches_missing_labels_busy_n_and_ternary():
+    en = {"Bekannt": "Known", "ToolX": "Tool X"}
+    bad_src = (
+        "class P:\n"
+        "    RUN_LABEL = 'Unbekanntes Label 123'\n"
+        "class Q:\n"
+        "    TITLE = 'Tool'\n"
+        "f(busy_label='Busy fehlt 456')\n"
+        "x = N_('Marker fehlt 789')\n"
+        "t = tr('A fehlt abc' if flag else 'Bekannt')\n"
+    )
+    found = _dynamic_i18n_problems({"synthetic.py": bad_src}, en)
+    kinds = {(kind, text) for _f, _l, kind, text in found}
+    assert ("RUN_LABEL", "Unbekanntes Label 123") in kinds, found
+    assert ("TITLE", "Tool") in kinds, found
+    assert ("busy_label", "Busy fehlt 456") in kinds, found
+    assert ("N_", "Marker fehlt 789") in kinds, found
+    assert ("tr(IfExp)", "A fehlt abc") in kinds, found
+    assert len(found) == 5, found
+
+    clean_src = (
+        "class P:\n"
+        "    RUN_LABEL = 'Bekannt'\n"
+        "f(busy_label='Bekannt')\n"
+        "x = N_('Bekannt')\n"
+        "t = tr('Bekannt')\n"
+    )
+    assert _dynamic_i18n_problems({"ok.py": clean_src}, en) == []
+
+
+def test_n_marker_and_missing_key_warning_logs_once_per_distinct_key():
+    from unittest.mock import patch
+    from tools import i18n
+
+    assert i18n.N_("Hallo") == "Hallo"
+    with patch.object(i18n, "_CURRENT_LANG", "en"), \
+         patch.object(i18n, "_MISSING_WARNED", set()), \
+         patch.object(i18n._LOG, "warning") as warned:
+        key = "definitely-not-in-catalog-xyz"
+        assert i18n.tr(key) == key and i18n.tr(key) == key
+        assert warned.call_count == 1, warned.call_count
+        assert i18n.tr("another-missing-key-xyz") == "another-missing-key-xyz"
+        assert warned.call_count == 2
+
+        i18n._MISSING_WARNED.clear()
+        warned.reset_mock()
+        for i in range(520):
+            i18n.tr(f"dynamic-missing-key-{i}")
+        assert warned.call_count == 500, warned.call_count
+
+    # German mode never warns.
+    with patch.object(i18n, "_CURRENT_LANG", "de"), \
+         patch.object(i18n, "_MISSING_WARNED", set()), \
+         patch.object(i18n._LOG, "warning") as warned:
+        assert i18n.tr("Unbekannter deutscher Text") == "Unbekannter deutscher Text"
+        assert not warned.called
+
+
+def test_nup_run_label_and_colour_space_names_render_in_english():
+    from unittest.mock import patch
+    from tools import i18n
+    import tests.support  # noqa: F401  (import order, before any Qt module)
+    from tools.panels.nup_sheet import NUpPanel
+
+    with patch.object(i18n, "_CURRENT_LANG", "en"):
+        panel = NUpPanel()
+        try:
+            assert panel.run_btn.text() == "Create print sheet …"
+        finally:
+            panel.deleteLater()
+        # CS_MAP values are tr()'d on lookup now (see colour_profile _inspect).
+        from tools.panels.colour_profile import CS_MAP
+        assert i18n.tr(CS_MAP["/CalGray"]) == "Cal. Gray"
+        assert i18n.tr(CS_MAP["/CalRGB"]) == "Cal. RGB"
+        assert i18n.tr(CS_MAP["/DeviceGray"]) == "Grayscale"
+        assert i18n.tr(CS_MAP["/Separation"]) == "Spot color"
+
+
 def test_every_tool_has_an_english_name_and_line():
     """The tool list hands these to tr() in a variable, which the check of
     literal messages cannot see: a new tool stayed German in English."""

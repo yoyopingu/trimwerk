@@ -9,12 +9,22 @@ from tools._base import BasePanel, make_label
 from tools.colorspace import has_cmyk, has_rgb, scan_document
 from tools.ghostscript import (failed, ghostscript_binary, page_range_flags,
                                require_ghostscript, run_chunked, unlink)
-from tools.i18n import tr
+from tools.i18n import N_, tr
 from tools.panels._icc import CMYK_PROFILES, ICC_DIR, resolve_icc
 from tools.panels._shared import row
 from tools.panels._verify import _verify_pages_intact
 from tools.publish import replace_file
 from tools.system import how_to_install
+
+
+# N_() marks table values for the _EN catalog check; shown through tr(CS_MAP[c]).
+CS_MAP = {
+    "/DeviceRGB": N_("RGB"), "/DeviceCMYK": N_("CMYK"),
+    "/DeviceGray": N_("Graustufen"),
+    "/CalRGB": N_("Kal. RGB"), "/CalGray": N_("Kal. Grau"),
+    "/ICCBased": N_("ICC"), "/Lab": N_("CIE Lab"),
+    "/Separation": N_("Sonderfarbe"), "/DeviceN": N_("DeviceN"),
+}
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -58,16 +68,11 @@ class ColourProfilePanel(BasePanel):
             import pikepdf
             # Presentation only — the scanning is tools/colorspace.py, shared
             # with the viewer's label and the greyscale scan.
-            CS_MAP={
-                "/DeviceRGB":"RGB", "/DeviceCMYK":"CMYK", "/DeviceGray":"Graustufen",
-                "/CalRGB":"Kal. RGB", "/CalGray":"Kal. Grau", "/ICCBased":"ICC",
-                "/Lab":"CIE Lab", "/Separation":tr("Sonderfarbe"), "/DeviceN":"DeviceN",
-            }
             found, complete = scan_document(src)
             with pikepdf.open(src) as pdf:
                 n_pages = len(pdf.pages)
 
-            readable=[CS_MAP[c] for c in found if c in CS_MAP]
+            readable=[tr(CS_MAP[c]) for c in found if c in CS_MAP]
             is_cmyk=has_cmyk(found)
             is_rgb=has_rgb(found)
             lines=[

@@ -6,13 +6,19 @@ Usage:
     from tools.i18n import tr, get_language, load_language, set_language
     label = tr("Speichern")   # → "Save" in English mode
 """
+import logging
+
 try:
     from PyQt6.QtCore import QLocale, QSettings
 except ImportError:
     QLocale = None
     QSettings = None
 
+_LOG = logging.getLogger("tools.i18n")
 _CURRENT_LANG: str = "de"
+# Cap distinct missing strings remembered so accidental dynamic arguments
+# (file names etc.) can never grow this set without bound.
+_MISSING_WARNED: set[str] = set()
 
 
 def load_language() -> None:
@@ -65,11 +71,21 @@ def key_text(keys: str) -> str:
     return keys
 
 
+def N_(text: str) -> str:
+    """Marks a German source string inside a dynamic table for _EN coverage checks; still pass the value through tr() where shown."""
+    return text
+
+
 def tr(text: str) -> str:
     """Return translated string; falls back to the original (German) text."""
     if _CURRENT_LANG == "de" or not text:
         return text
-    return _EN.get(text, text)
+    if text in _EN:
+        return _EN[text]
+    if text not in _MISSING_WARNED and len(_MISSING_WARNED) < 500:
+        _MISSING_WARNED.add(text)
+        _LOG.warning("missing English translation for %r", text)
+    return text
 
 
 # ── English translations (key = German source string) ─────────────────────────
@@ -1851,4 +1867,14 @@ _EN: dict[str, str] = {
     "Fett / kursiv / unterstrichen": "Bold / italic / underline",
     "Änderung übernehmen": "Apply the change",
     "Verschieben, mit Umschalt in großen Schritten": "Move, with Shift in large steps",
+    "Druckbogen erstellen …": "Create print sheet …",
+    "Felder werden geladen …": "Loading fields …",
+    "Graustufen …": "Grayscale …",
+    "Kal. Grau": "Cal. Gray",
+    "Kal. RGB": "Cal. RGB",
+    "RGB": "RGB",
+    "CMYK": "CMYK",
+    "ICC": "ICC",
+    "CIE Lab": "CIE Lab",
+    "DeviceN": "DeviceN",
 }

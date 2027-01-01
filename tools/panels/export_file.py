@@ -86,7 +86,7 @@ class ExportFilePanel(BasePanel):
             self.pdfx.refresh_condition()
         # Built before the action row on the first call, when the default stands.
         if hasattr(self, "run_btn"):
-            self.run_btn.setText(tr("PDF/X exportieren" if pdfx else self.RUN_LABEL))
+            self.run_btn.setText(tr("PDF/X exportieren") if pdfx else tr(self.RUN_LABEL))
         if pdfx:
             for widget in (self.dpi_controls, self.quality_controls, self.png_controls,
                            self.tiff_controls, self.output_note):
