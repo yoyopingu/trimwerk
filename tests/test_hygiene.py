@@ -90,6 +90,20 @@ def test_no_import_is_left_unused():
     assert not unused, "imports nothing uses:\n  " + "\n  ".join(unused)
 
 
+def test_no_pillow_12_only_or_deprecated_pixel_api_in_production():
+    """`get_flattened_data()` was only added in Pillow 12 (declared floor is
+    11.3) and `getdata()` is deprecated in Pillow 12 and slated for removal in
+    Pillow 14. Production code uses `.histogram()` on an `"L"` image or
+    `.tobytes()` instead — both exist and warn-free on Pillow 11.3 through 14."""
+    bad = []
+    for f in _sources():
+        for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and node.func.attr in ("get_flattened_data", "getdata")):
+                bad.append(f"{f.relative_to(REPO)}:{node.lineno} calls {node.func.attr}()")
+    assert not bad, "unsupported Pillow pixel API in production code:\n  " + "\n  ".join(bad)
+
+
 def test_no_local_import_repeats_the_module_s_own():
     """Re-importing at the top of a function what the module already imported
     unconditionally does nothing but hide where the name comes from."""

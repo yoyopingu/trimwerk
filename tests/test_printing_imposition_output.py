@@ -3,7 +3,7 @@ import os
 import pypdfium2 as pdfium
 from pypdf import PdfReader
 from reportlab.pdfgen import canvas
-from tests.support import _TMP, _app, _wait_for
+from tests.support import _TMP, _app, _wait_for, image_pixels
 from tests.printing_support import _form_pdf
 from tools.render.document_cache import PDFIUM_LOCK
 from tools.printing.dialog import PrintDialog, PDF_PRINTER
@@ -61,7 +61,7 @@ def test_imposed_pdf_keeps_fields_and_sheet_orientation():
                         bm.close()
                     finally:
                         page.close()
-            assert sum(v < 200 for v in image.get_flattened_data()) > 200, (
+            assert sum(v < 200 for v in image_pixels(image)) > 200, (
                 'form-field content erased after imposition', mode)
             dlg._close_progress()
     finally:

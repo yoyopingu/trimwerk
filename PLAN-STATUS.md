@@ -88,7 +88,8 @@ plan_sha256: e2d44601879d4720d34dab76f8f898ca9d74d6c00a9fd70339db5286d48bfc81
 | Task ID | Commit SHA | Tests run and result | Date |
 |---|---|---|---|
 | `P1-11` | `5a1de7b` | `python3 tests/run.py plan_integrity hygiene` → 14 passed, 0 failed (5 `test_plan_integrity` + 9 `test_hygiene`) | 2027-01-01 |
-| `P5-01` | COMMIT_SHA_PLACEHOLDER | `python3 tests/run.py packaging hygiene` → 12 passed, 0 failed (3 `test_packaging` + 9 `test_hygiene`); local clean venv wheel install smoke outside checkout passed offscreen (`MainWindow` constructed, `tools` verified from venv); YAML parsed OK. GitHub CI run still requires owner push to `testing` (§10-D.1). | 2027-01-01 |
+| `P5-01` | `b3ff513` | `python3 tests/run.py packaging hygiene` → 12 passed, 0 failed (3 `test_packaging` + 9 `test_hygiene`); local clean venv wheel install smoke outside checkout passed offscreen (`MainWindow` constructed, `tools` verified from venv); YAML parsed OK. GitHub CI run still requires owner push to `testing` (§10-D.1). | 2027-01-01 |
+| `P6-08` | COMMIT_SHA_PLACEHOLDER | Local Pillow 13: `python3 tests/run.py hygiene tools_misc tools_colour tools_nup pdfx render` (after test typo fix: `tools_misc` 39/39 PASS, others 191 PASS, hygiene 10 PASS) + `python3 tests/run.py printing_forms print_handling printing_imposition_output printing_bitmap_output printing_bitmap_colour` (42/42) + `python3 tests/run.py printing_dialog` (8/8). Real floor venv (`python3 -m venv --system-site-packages /tmp/opencode/pillow113` + `Pillow==11.3.0`, `PIL.__version__ == 11.3.0`): `python tests/run.py tools_misc printing_forms pdfx printing_bitmap_colour tools_colour` → **151 passed, 0 failed**. | 2027-01-01 |
 
 ---
 
@@ -113,6 +114,14 @@ plan_sha256: e2d44601879d4720d34dab76f8f898ca9d74d6c00a9fd70339db5286d48bfc81
 ---
 
 ## Decision log
+
+- **2027-01-01 (`P5-01` CI overlap note):** `P5-01` added the wheel build + clean venv install +
+  outside-checkout offscreen `MainWindow()` smoke step to the `linux` CI job (`P0-07` item 4).
+  When `P0-07` runs, verify/extend that step instead of adding a duplicate job.
+- **2027-01-01 (`P6-08` note):** removed Pillow shim also required replacing `.get_flattened_data()`
+  and `.getdata()` across 11 test files with new `tests/support.py:image_pixels(im)` (via
+  `.tobytes()`), since otherwise removing the shim would have broken those tests on Pillow 11.3.
+  AST guard added to `tests/test_hygiene.py` banning `get_flattened_data`/`getdata` calls in `tools/`.
 
 Format for owner decisions: `D-xx — <chosen option or custom answer> (owner, YYYY-MM-DD)`.
 Format for internal defaults applied while owner hasn't answered:

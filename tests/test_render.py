@@ -6,7 +6,7 @@ from reportlab.pdfgen import canvas
 from reportlab.lib.pagesizes import A4
 from tools.publish import replace_file
 from tools.render.caches import _ThumbnailCache
-from tests.support import _app, FX, ON_WINDOWS, _open_single_view, _settle, _spin, _TMP
+from tests.support import _app, FX, ON_WINDOWS, _open_single_view, _settle, _spin, _TMP, image_pixels
 
 
 def test_dropping_queued_renders_cancels_tasks_and_preserves_priority():
@@ -1370,7 +1370,7 @@ def _field_dark(path, scale=2):
     x0, y0, fw, fh = 60 * scale, (842 - 700 - 24) * scale, 300 * scale, 24 * scale
     crop = pil.crop((int(x0), int(y0), int(x0 + fw), int(y0 + fh)))
     dc.close_all()
-    return sum(1 for v in crop.get_flattened_data() if v < 200)
+    return sum(1 for v in image_pixels(crop) if v < 200)
 
 
 def test_a_filled_in_form_is_not_rendered_empty():

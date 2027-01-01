@@ -19,7 +19,7 @@ from tools.panels.forms import FormsPanel
 from tools.panels.impose import ImposePanel
 from tools.panels.export_file import ExportFilePanel
 from tools.panels.page_numbers import PageNumbersPanel
-from tests.support import FX, _TMP, _app, _open, _pdfium_page_text, _sync_async
+from tests.support import FX, _TMP, _app, _open, _pdfium_page_text, _sync_async, image_pixels
 
 
 class PdfxPanel(ExportFilePanel):
@@ -425,7 +425,35 @@ def _plain_render_ink(path, page=0, scale=1):
     """Dark pixels with form rendering OFF — what actually goes on paper."""
     d = pdfium.PdfDocument(path)
     im = d[page].render(scale=scale).to_pil().convert("L"); d.close()
-    return sum(1 for v in im.get_flattened_data() if v < 128)
+    return sum(1 for v in image_pixels(im) if v < 128)
+
+
+def test_dark_ink_count_matches_pixel_loop_and_needs_no_pillow12_api():
+    """Declared Pillow floor is 11.3: `get_flattened_data` is Pillow 12+ and
+    `getdata` is deprecated on Pillow 13 — `_dark_ink_count` must use neither."""
+    import warnings
+    from PIL import Image
+    from tools.panels.forms import _dark_ink_count
+
+    cases = [
+        Image.new("L", (16, 16), v) for v in (0, 127, 128, 255)
+    ] + [
+        Image.frombytes("L", (16, 16), bytes(range(256))),
+        Image.new("RGB", (16, 16), (120, 20, 20)),          # multi-band input
+    ]
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        for im in cases:
+            luma = im.convert("L")
+            expected = sum(1 for v in image_pixels(luma) if v < 128)
+            assert _dark_ink_count(im) == expected
+    assert cases[4] and _dark_ink_count(cases[4]) == 128  # exact gradient check
+    deprecations = [w for w in caught if issubclass(w.category, DeprecationWarning)]
+    assert not deprecations, [str(w.message) for w in deprecations]
+
+    with open(os.path.join(os.path.dirname(__file__), "support.py"), encoding="utf-8") as fh:
+        support_src = fh.read()
+    assert "get_flattened_data =" not in support_src, "support.py still shims Image.Image"
 
 
 def test_form_flatten_keeps_the_filled_values():

@@ -14,13 +14,13 @@ from tools.panels.grayscale import GrayscalePanel, _grey_vector
 from tools.panels.preflight import PreflightPanel
 from tools.panels._colour import _hist_stats
 from PyQt6.QtWidgets import QApplication, QCheckBox
-from tests.support import FX, _TMP, _app, _brightest, _dispose, _open, _spin, _sync_async
+from tests.support import FX, _TMP, _app, _brightest, _dispose, _open, _spin, _sync_async, image_pixels
 
 
 def _page_has_colour(path, i):
     d = pdfium.PdfDocument(path)
     im = d[i].render(scale=1, fill_color=(255, 255, 255, 255)).to_pil().convert("RGB")
-    px = list(im.get_flattened_data()); d.close()
+    px = image_pixels(im); d.close()
     return any(abs(r-g) > 12 or abs(g-b) > 12 for r, g, b in px)
 
 
@@ -284,7 +284,7 @@ def _grey_job():
 def _mean_luma(path, i):
     d = pdfium.PdfDocument(path)
     im = d[i].render(scale=0.3).to_pil().convert("L"); d.close()
-    return sum(im.get_flattened_data()) / (im.size[0] * im.size[1])
+    return sum(image_pixels(im)) / (im.size[0] * im.size[1])
 
 
 def test_greyscale_never_ships_a_blacked_out_page():

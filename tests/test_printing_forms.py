@@ -3,7 +3,7 @@ import os, shutil
 from reportlab.pdfgen import canvas
 from reportlab.lib.pagesizes import A4
 import pypdfium2 as pdfium
-from tests.support import _TMP, _app
+from tests.support import _TMP, _app, image_pixels
 from tests.printing_support import _form_pdf, _print_dialog
 
 
@@ -26,7 +26,7 @@ def _dark_box(path, box, scale=2, forms=False):
     x, y, w, h = box
     x0, y0 = int(x * scale), int((842 - y - h) * scale)
     crop = pil.crop((x0, y0, x0 + int(w * scale), y0 + int(h * scale)))
-    return sum(1 for v in crop.get_flattened_data() if v < 200)
+    return sum(1 for v in image_pixels(crop) if v < 200)
 
 
 _FIELD_BOX = (60, 700, 300, 24)

@@ -11,7 +11,7 @@ from tools.panels._icc import CMYK_PROFILES, fallback_cmyk_icc, resolve_icc
 from tools.panels._prepress import highest_image_dpi, layer_summary
 from tools.panels.pdfx import (PDFX_STANDARDS, _boxes_survived,
                                _check_conformance, _export_pdfx, _pdfx_defs)
-from tests.support import FX, ON_WINDOWS, _TMP
+from tests.support import FX, ON_WINDOWS, _TMP, image_pixels
 
 
 def _out(name):
@@ -110,7 +110,7 @@ def test_a_layer_switched_off_never_reaches_the_plate():
     doc = pdfium.PdfDocument(out)
     try:
         image = doc[0].render(scale=0.4).to_pil().convert("RGB")
-        magenta = sum(1 for r, g, b in image.get_flattened_data()
+        magenta = sum(1 for r, g, b in image_pixels(image)
                       if r > 150 and g < 120 and b > 150)
     finally:
         doc.close()

@@ -4,7 +4,7 @@ from pypdf import PdfReader
 from reportlab.pdfgen import canvas
 from reportlab.lib.pagesizes import A4
 import pypdfium2 as pdfium
-from tests.support import FX, _TMP, _app, _settle, _spin, _wait_for
+from tests.support import FX, _TMP, _app, _settle, _spin, _wait_for, image_pixels
 from tests.printing_support import _print_dialog
 
 
@@ -45,7 +45,7 @@ def test_original_size_takes_a_percentage_that_reaches_the_file():
         doc = pdfium.PdfDocument(path)
         try:
             im = doc[0].render(scale=0.5).to_pil().convert("L")
-            px = list(im.get_flattened_data()); w, h = im.size
+            px = image_pixels(im); w, h = im.size
             cols = [x for x in range(w) if any(px[y * w + x] < 200 for y in range(h))]
             rows = [y for y in range(h) if any(px[y * w + x] < 200 for x in range(w))]
             return (max(cols) - min(cols), max(rows) - min(rows)) if cols and rows else (0, 0)

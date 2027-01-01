@@ -5,7 +5,7 @@ from reportlab.pdfgen import canvas
 from reportlab.lib.pagesizes import A4
 import pypdfium2 as pdfium
 from tools.jobs import null_progress
-from tests.support import _TMP, _app
+from tests.support import _TMP, _app, image_pixels
 from tests.printing_support import _print_dialog
 
 
@@ -121,7 +121,7 @@ def test_bitmap_mono_uses_bounded_file_handoff_and_writes_gray_pdf():
                 bitmap.close()
             finally:
                 page.close()
-        assert all(r == g == b for r, g, b in image.getdata())
+        assert all(r == g == b for r, g, b in image_pixels(image))
     finally:
         unlink(*work)
 

@@ -67,8 +67,18 @@ from reportlab.pdfgen import canvas
 from reportlab.lib.pagesizes import A4
 from PIL import Image
 
-if not hasattr(Image.Image, "get_flattened_data"):
-    Image.Image.get_flattened_data = Image.Image.getdata
+
+def image_pixels(im):
+    """Pixel values of an 8-bit L/RGB/RGBA image as a list (ints for 1 band, tuples otherwise).
+
+    Tests run on the declared Pillow 11.3 floor too: `get_flattened_data()` needs
+    Pillow 12 and `getdata()` is deprecated in Pillow 12+, so use `tobytes()`.
+    """
+    raw = im.tobytes()
+    bands = len(im.getbands())
+    if bands == 1:
+        return list(raw)
+    return [tuple(raw[i:i + bands]) for i in range(0, len(raw), bands)]
 
 from tools.jobs import null_progress, cancel_owner
 from tools.app_state import AppState
@@ -347,7 +357,7 @@ def _refused(panel, *words):
 def _brightest(path, i):
     d = pdfium.PdfDocument(path)
     im = d[i].render(scale=1, fill_color=(255, 255, 255, 255)).to_pil().convert("L")
-    px = list(im.get_flattened_data()); d.close()
+    px = image_pixels(im); d.close()
     return max(px)
 
 

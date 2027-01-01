@@ -2,7 +2,7 @@
 import os
 from unittest.mock import patch
 import pypdfium2 as pdfium
-from tests.support import _TMP, _app
+from tests.support import _TMP, _app, image_pixels
 from tests.printing_support import _print_dialog
 
 
@@ -45,7 +45,7 @@ def test_bitmap_print_does_not_inherit_a_false_grayscale_default():
         image = doc[0].render(scale=0.3).to_pil().convert("RGB")
         doc.close()
         return any(r > g + 50 and r > b + 50
-                   for r, g, b in image.get_flattened_data())
+                   for r, g, b in image_pixels(image))
 
     from unittest.mock import Mock
     mock_info = Mock()

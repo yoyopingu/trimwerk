@@ -10,7 +10,7 @@ from pypdf import PdfReader
 from reportlab.pdfgen import canvas
 from reportlab.lib.pagesizes import A4
 import pypdfium2 as pdfium
-from tests.support import _TMP, _app, _spin, _wait_for
+from tests.support import _TMP, _app, _spin, _wait_for, image_pixels
 
 
 def _poster_src(name, n=1, mark="center"):
@@ -47,7 +47,7 @@ def _poster_dark(path, page_i, box, scale=1.5):
     x1 = min(pil.size[0], x0 + max(1, int(w * scale)))
     y1 = min(pil.size[1], y0 + max(1, int(h * scale)))
     crop = pil.crop((x0, y0, x1, y1))
-    return sum(1 for v in crop.get_flattened_data() if v < 200)
+    return sum(1 for v in image_pixels(crop) if v < 200)
 
 
 def test_imposition_rejects_stale_page_selections():

@@ -20,6 +20,19 @@ from tools.publish import replace_file
 # ══════════════════════════════════════════════════════════════════════════════
 # FORMS
 # ══════════════════════════════════════════════════════════════════════════════
+def _dark_ink_count(im):
+    """Number of pixels darker than mid-grey in an image (converted to ``"L"``).
+
+    `get_flattened_data` only exists from Pillow 12 (declared floor is 11.3) and
+    `getdata()` is deprecated in Pillow 12 and slated for removal in 14. On an
+    ``"L"`` image `histogram()` has 256 bins and `[:128]` sums values 0..127 in C,
+    identical to counting pixels < 128 on every supported Pillow version.
+    """
+    if im.mode != "L":
+        im = im.convert("L")
+    return sum(im.histogram()[:128])
+
+
 def _plain_ink(path):
     """Dark pixels per page when the file is rendered *without* form support —
     i.e. what a printer, a RIP or any non-interactive viewer puts on paper."""
@@ -39,7 +52,7 @@ def _plain_ink(path):
                 out = []
                 for i in range(len(doc)):
                     im = doc[i].render(scale=0.5).to_pil().convert("L")
-                    out.append(sum(1 for v in im.get_flattened_data() if v < 128))
+                    out.append(_dark_ink_count(im))
                 return out
             finally:
                 doc.close()

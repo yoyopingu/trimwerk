@@ -16,7 +16,7 @@ from tools.panels.crop_resize import CropResizePanel
 from tools.panels.impose import ImposePanel
 from tools.panels.nup import _build_nup, _nup_sheet_count, _nup_sheet_of, _nup_sheet_pages
 from tools.render.images import _render_image
-from tests.support import FX, MM, _BK_GREY, _TMP, _app, _dispose, _ink_margins, _nup, _nup_panel, _open, _refused, _sync_async
+from tests.support import FX, MM, _BK_GREY, _TMP, _app, _dispose, _ink_margins, _nup, _nup_panel, _open, _refused, _sync_async, image_pixels
 
 
 def _booklet_halves(path):
@@ -32,7 +32,7 @@ def _booklet_halves(path):
             half = im.crop((w * k // 2, 0, w * (k + 1) // 2, h))
             hw, hh = half.size
             patch = half.crop((int(hw*.3), int(hh*.3), int(hw*.7), int(hh*.7)))
-            mean = sum(patch.get_flattened_data()) / (patch.size[0]*patch.size[1]) / 255.0
+            mean = sum(image_pixels(patch)) / (patch.size[0]*patch.size[1]) / 255.0
             if mean > 0.94:
                 row.append("blank"); continue
             best = min(range(32), key=lambda j: abs(_BK_GREY(j) - mean))
@@ -339,7 +339,7 @@ def test_nup_crop_marks():
     _build_nup(FX["normal"], withm, [0, 1, 2, 3], params, 4, null_progress(), crop_marks=True)
     def left_margin_dark(path):
         d = pdfium.PdfDocument(path); im = d[0].render(scale=2).to_pil().convert("L"); d.close()
-        return min(im.crop((0, 0, int(ml*2), im.size[1])).get_flattened_data())
+        return min(image_pixels(im.crop((0, 0, int(ml*2), im.size[1]))))
     assert left_margin_dark(nomark) > 200 and left_margin_dark(withm) < 80
 
 
@@ -438,7 +438,7 @@ def test_booklet_keeps_rotation_and_visible_box():
     half = im.crop((iw // 2, 0, iw, ih)); hw, hh = half.size
     def _mean(box):
         c = half.crop(box)
-        return sum(c.get_flattened_data()) / (c.size[0] * c.size[1]) / 255.0
+        return sum(image_pixels(c)) / (c.size[0] * c.size[1]) / 255.0
     assert _mean((0, 0, hw, int(hh*.07))) < _mean((0, int(hh*.93), hw, hh)), \
         "the /Rotate of the source page was dropped"
     assert _booklet_halves(out)[0] == (32, 1), "bleed/rotation changed the page order"
@@ -464,7 +464,7 @@ def test_booklet_annotation_content_survives():
     im = d[0].render(scale=0.25).to_pil().convert("L"); d.close()
     w, h = im.size
     left = im.crop((0, 0, w // 2, h))
-    px = list(left.get_flattened_data())
+    px = image_pixels(left)
     black = sum(1 for v in px if v < 60) / len(px)
     assert black > 0.15, \
         f"the stamp on page 32 is missing from the sheet (black {black:.3f})"
