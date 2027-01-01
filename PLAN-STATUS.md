@@ -87,6 +87,7 @@ plan_sha256: e2d44601879d4720d34dab76f8f898ca9d74d6c00a9fd70339db5286d48bfc81
 
 | Task ID | Commit SHA | Tests run and result | Date |
 |---|---|---|---|
+| `P1-11` | COMMIT_SHA_PLACEHOLDER | `python3 tests/run.py plan_integrity hygiene` → 14 passed, 0 failed (5 `test_plan_integrity` + 9 `test_hygiene`) | 2027-01-01 |
 
 ---
 
@@ -311,6 +312,9 @@ Record probe command/script summary, measured numbers and date right here so lat
 ---
 
 ## Environment & verification log (append-only, newest at top — keep concise)
+
+- **2027-01-01 — `PLAN.md` and `PLAN-STATUS.md` copied into repo root and committed on `testing`**
+  (`db43ca2`); `P1-11` landed immediately after to activate the SHA-256 immutability lock.
 
 <!-- APPEND NEW VERIFICATION ENTRIES ABOVE THIS COMMENT (newest at top), keeping old ones concise -->
 

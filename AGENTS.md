@@ -230,6 +230,9 @@ above and check the links when moving a rule.
   force an import order carries `# noqa` and a comment (see `tests/support.py`
   importing `tools.app`: loading `QtNetwork` later, once render threads exist,
   segfaults).
+- `PLAN.md` is immutable; changes to it fail `tests/test_plan_integrity.py` via SHA-256 check
+  against `PLAN-STATUS.md` `plan_sha256`. Never update `plan_sha256` to make the test pass;
+  track progress in `PLAN-STATUS.md`.
 
 ### External binaries
 
