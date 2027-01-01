@@ -1689,3 +1689,53 @@ def test_greyscale_cards_match_page_manager_and_fit_a_narrow_pane():
             "wide cards must fall back to one column in a narrow tool pane"
     finally:
         _dispose(grey, grid)
+
+
+def test_cmyk_with_custom_directory_icc_works_under_safer():
+    """A shop's own CMYK .icc outside Ghostscript's lib dirs failed on GS 10
+    (SAFER default blocks `-sOutputICCProfile` without `--permit-file-read`,
+    and `-dQUIET` hid the reason). New builder passes gs_permit_file_read()."""
+    import subprocess
+    from PIL import ImageChops
+    from tools.ghostscript import ghostscript_binary
+    from tools.panels._icc import fallback_cmyk_icc
+    from tools.panels.colour_profile import _to_cmyk
+
+    gs = ghostscript_binary()
+    icc_src = fallback_cmyk_icc()
+    if not gs or not icc_src or not os.path.exists(icc_src):
+        return "SKIP (no Ghostscript or CMYK ICC profile)"
+
+    custom_dir = os.path.join(_TMP, "custom shop profiles")
+    os.makedirs(custom_dir, exist_ok=True)
+    icc = os.path.join(custom_dir, "eigene druckfarbe.icc")
+    shutil.copyfile(icc_src, icc)
+
+    src = os.path.join(_TMP, "cmyk_custom_icc_src.pdf")
+    c = canvas.Canvas(src, pagesize=(300, 400))
+    c.setFillColorRGB(0.9, 0.2, 0.1); c.rect(40, 150, 180, 150, stroke=0, fill=1)
+    c.setFillColorRGB(0, 0, 0); c.drawString(40, 80, "Schwarz")
+    c.showPage(); c.drawString(40, 350, "Seite 2"); c.showPage(); c.save()
+
+    out_new = os.path.join(_TMP, "cmyk_custom_icc_new.pdf")
+    _to_cmyk(src, out_new, icc, null_progress())
+    assert os.path.getsize(out_new) > 100 and len(PdfReader(out_new).pages) == 2
+
+    # Reference with -dNOSAFER (old explicit unsafe mode) must render identical pixels.
+    out_ref = os.path.join(_TMP, "cmyk_custom_icc_ref.pdf")
+    r = subprocess.run(
+        [gs, "-dNOSAFER", "-dBATCH", "-dNOPAUSE", "-dQUIET", "-o", out_ref,
+         "-sDEVICE=pdfwrite", "-dPDFSETTINGS=/prepress",
+         "-sProcessColorModel=DeviceCMYK", "-sColorConversionStrategy=CMYK",
+         f"-sOutputICCProfile={icc}", src], capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stderr
+
+    def luma_pages(path):
+        doc = pdfium.PdfDocument(path)
+        try:
+            return [doc[i].render(scale=1).to_pil().convert("L") for i in range(len(doc))]
+        finally:
+            doc.close()
+
+    for a, b in zip(luma_pages(out_new), luma_pages(out_ref)):
+        assert ImageChops.difference(a, b).getextrema()[1] <= 1

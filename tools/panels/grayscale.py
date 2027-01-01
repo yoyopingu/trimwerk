@@ -17,7 +17,8 @@ from tools.app_state import AppState
 from tools._base import BasePanel, make_label
 from tools.colorspace import is_grey_only, page_colorspaces, scan_document
 from tools.controls import PagesSwitch
-from tools.ghostscript import (failed, ghostscript_binary, page_range_flags,
+from tools.ghostscript import (failed, ghostscript_binary, gs_base_flags, gs_input_args,
+                               page_range_flags, require_supported_ghostscript,
                                run_chunked, unlink)
 from tools.i18n import tr
 from tools.icons import paint_icon
@@ -220,7 +221,7 @@ def _grey_cmd(gs_bin, src, dest, first=None, last=None):
     corrected in one of them was a flag still wrong in the other two, and the
     three are meant to differ only in which pages they are given.
     """
-    return [gs_bin, "-dSAFER", "-dBATCH", "-dNOPAUSE", "-sDEVICE=pdfwrite",
+    return [gs_bin, *gs_base_flags(), "-sDEVICE=pdfwrite",
             "-sColorConversionStrategy=Gray", "-dProcessColorModel=/DeviceGray",
             "-dCompatibilityLevel=1.5", "-dAutoRotatePages=/None",
             # Tone curves have one curve per ink. Left in the file they tinted the grey.
@@ -228,7 +229,7 @@ def _grey_cmd(gs_bin, src, dest, first=None, last=None):
             "-dDownsampleColorImages=false", "-dDownsampleGrayImages=false",
             "-dDownsampleMonoImages=false",
             *page_range_flags(first, last),
-            "-o", dest, src]
+            "-o", dest, *gs_input_args(src)]
 
 
 def _grey_file(gs_bin, src, dest, report, timeout, photos=0):
@@ -313,6 +314,7 @@ def _grey_vector(gs_bin, src, out, selected, n_pages, report, *, text=None, over
     `photos` makes the images of the grey pages darker or lighter, -1 to 1.
     `notes`, a list, is filled with what tools/viewer/result_strip.py shows."""
     import contextlib, pikepdf
+    require_supported_ghostscript(gs_bin=gs_bin)
     report(tr("Ghostscript: Graustufen-Konvertierung …"))
     # Bound before the try: the finally cleans all of them up, and batch_grey
     # used to be left unbound on the paths that never reached the batch retry

@@ -688,6 +688,49 @@ def test_layer_ratchet_cycle_and_import_resolution_helpers_unit():
     assert ("tools.render.document_cache", False) in edges
 
 
+def _gs_argv_missing_base(src):
+    """Line numbers of `[gs_bin, ...]` argv literals lacking `gs_base_flags()`
+    (or all three SAFER/BATCH/NOPAUSE literals)."""
+    bad = []
+    for node in ast.walk(ast.parse(src)):
+        if not isinstance(node, ast.List) or not node.elts:
+            continue
+        first = node.elts[0]
+        if not (isinstance(first, ast.Name) and first.id in ("gs_bin", "gs", "gs_binary")):
+            continue
+        has_starred_base = any(
+            isinstance(e, ast.Starred) and isinstance(e.value, ast.Call)
+            and isinstance(e.value.func, ast.Name) and e.value.func.id == "gs_base_flags"
+            for e in node.elts)
+        if has_starred_base:
+            continue
+        literals = {
+            e.value for e in node.elts
+            if isinstance(e, ast.Constant) and isinstance(e.value, str)}
+        if not {"-dSAFER", "-dBATCH", "-dNOPAUSE"} <= literals:
+            bad.append(node.lineno)
+    return bad
+
+
+def test_every_ghostscript_command_uses_base_safety_flags():
+    """Explicit `-dSAFER` in every Ghostscript argv: GS 9.27 on older enterprise
+    distros defaults to NOSAFER, so omitting `-dSAFER` is an arbitrary code
+    execution surface on untrusted PDFs/PostScript."""
+    bad = []
+    for f in _sources():
+        for line in _gs_argv_missing_base(f.read_text(encoding="utf-8")):
+            bad.append(f"{f.relative_to(REPO)}:{line}")
+    assert not bad, "GS argv lists missing gs_base_flags() or SAFER/BATCH/NOPAUSE:\n  " + \
+        "\n  ".join(bad)
+
+    # Pure helper negative checks: raw gs_bin literal without flags fails, with
+    # gs_base_flags() star or all three explicit flags passes.
+    assert _gs_argv_missing_base('cmd = [gs_bin, "-sDEVICE=pdfwrite", src]\n') == [1]
+    assert _gs_argv_missing_base('cmd = [gs_bin, "-dSAFER", "-sDEVICE=pdfwrite"]\n') == [1]
+    assert _gs_argv_missing_base('cmd = [gs_bin, *gs_base_flags(), "-sDEVICE=pdfwrite"]\n') == []
+    assert _gs_argv_missing_base('cmd = [gs_bin, "-dSAFER", "-dBATCH", "-dNOPAUSE"]\n') == []
+
+
 def test_no_pillow_12_only_or_deprecated_pixel_api_in_production():
     """`get_flattened_data()` was only added in Pillow 12 (declared floor is
     11.3) and `getdata()` is deprecated in Pillow 12 and slated for removal in

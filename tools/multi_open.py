@@ -15,7 +15,8 @@ import tempfile
 import img2pdf
 from pathlib import Path
 from tools.input_formats import ALL_EXTS, IMAGE_EXTS, OFFICE_EXTS, PDF_EXT, POSTSCRIPT_EXTS
-from tools.ghostscript import require_ghostscript
+from tools.ghostscript import (gs_base_flags, gs_input_args,
+                               require_ghostscript, require_supported_ghostscript)
 from tools.jobs import Cancelled, Progress, null_progress
 from tools.i18n import tr
 
@@ -87,12 +88,14 @@ def convert_to_pdf(path, out_dir, report=None):
             with open(out, "wb") as f:
                 f.write(data)
         elif kind == "postscript":
-            command = [require_ghostscript(), '-dSAFER', '-dBATCH', '-dNOPAUSE',
+            gs_bin = require_ghostscript()
+            require_supported_ghostscript(gs_bin=gs_bin)
+            command = [gs_bin, *gs_base_flags(),
                        '-sDEVICE=pdfwrite', '-dAutoRotatePages=/None',
                        '-sOutputFile=' + out]
             if Path(path).suffix.lower() != '.ps':
                 command.append('-dEPSCrop')
-            command += ['-f', os.path.abspath(path)]
+            command += gs_input_args(path)
             result = report.run(command, timeout=300)
             _check_conversion(result, out)
         else:

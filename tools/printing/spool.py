@@ -16,7 +16,8 @@ from typing import NamedTuple
 from PIL import Image
 from PIL.PngImagePlugin import PngImageFile
 from PyQt6.QtGui import QPageLayout
-from tools.ghostscript import ghostscript_binary, unlink
+from tools.ghostscript import (ghostscript_binary, gs_base_flags, gs_input_args,
+                              require_supported_ghostscript, unlink)
 from tools.i18n import tr
 from tools.render.document_cache import PDFIUM_LOCK as _pdfium_lock
 from tools.render.document_cache import open_document as _open_pdf
@@ -197,15 +198,16 @@ def _pdfwrite_command(gs_bin, src, dest, *, gray=False):
     colour = (["-sColorConversionStrategy=Gray", "-sProcessColorModel=DeviceGray",
                "-dTransferFunctionInfo=/Apply"]     # see _grey_cmd in panels/grayscale.py
               if gray else ["-sColorConversionStrategy=LeaveColorUnchanged"])
-    return [gs_bin, "-dBATCH", "-dNOPAUSE", "-dQUIET", "-sDEVICE=pdfwrite",
+    return [gs_bin, *gs_base_flags(), "-sDEVICE=pdfwrite",
             "-dAutoRotatePages=/None", f"-dCompatibilityLevel={_GS_COMPAT}",
             "-dPDFSETTINGS=/printer", "-dEmbedAllFonts=true", "-dSubsetFonts=true",
             "-dCompressFonts=true", "-dDetectDuplicateImages=true",
-            *colour, f"-sOutputFile={dest}", src]
+            *colour, f"-sOutputFile={dest}", *gs_input_args(src)]
 
 
 def _rewrite(gs_bin, src, dest, pages, page_progress, report, *, gray=False):
     """Rewrite src into dest. False when Ghostscript could not, with a log line."""
+    require_supported_ghostscript(gs_bin=gs_bin)
     result = _normalize_pdf(_pdfwrite_command(gs_bin, src, dest, gray=gray),
                             pages, page_progress, progress=report)
     if result.returncode == 0 and os.path.getsize(dest) > 100:
@@ -314,6 +316,7 @@ def print_path_redraws_the_page(pdf_path, page_index=0, timeout=30, *, progress=
         fd, through = tempfile.mkstemp(suffix="_gs.pdf")
         os.close(fd)
         prepare_print_page(pdf_path, page_index, one, DOCUMENT, progress=progress)
+        require_supported_ghostscript(gs_bin=gs_bin)
         cmd = _pdfwrite_command(gs_bin, one, through)
         if progress is None:
             r = _run_capturing(cmd, timeout=timeout)

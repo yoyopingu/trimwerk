@@ -68,7 +68,9 @@ from tools._base import make_label
 from tools.i18n import tr
 from tools.panels import _images
 from tools.ghostscript import (failed, ghostscript_binary, ghostscript_version,
-                               page_range_flags, require_ghostscript, run_chunked, unlink)
+                               gs_base_flags, gs_input_args, gs_permit_file_read,
+                               page_range_flags, require_ghostscript,
+                               require_supported_ghostscript, run_chunked, unlink)
 from tools.panels._icc import (ICC_DIR, fallback_cmyk_icc, profile_by_key,
                                resolve_icc)
 from tools.panels._prepress import (DEFAULT_STANDARD, PDFX_STANDARDS,
@@ -259,7 +261,7 @@ def _pdfx_defs(icc_path, oci, condition, version=None):
 def _safer_permit_flag(icc):
     if not icc:
         return None
-    return f"--permit-file-read={os.path.abspath(icc)}"
+    return gs_permit_file_read(icc)
 
 
 def _check_conformance(path, standard=DEFAULT_STANDARD, exact_version=True):
@@ -551,6 +553,7 @@ def _export_pdfx_staged(src, out, icc, oci, condition, dpi, standard, report):
     standard, version, _label = standard_of(standard)
     flattens = standard != "x4"
     gs_bin = require_ghostscript()
+    require_supported_ghostscript(gs_bin=gs_bin)
 
     # A file that is already this exact thing is left alone. Running it through
     # again would re-encode every image for no gain — see _conversion_reason,
@@ -602,9 +605,9 @@ def _export_pdfx_staged(src, out, icc, oci, condition, dpi, standard, report):
             # X-4 path needs no rasterising resolution at all and finishes in a
             # fraction of the time.
             cmd = [
-                gs_bin,
+                gs_bin, *gs_base_flags(),
                 "-dPDFX" if flattens else "-dPDFX=4",
-                "-dBATCH", "-dNOPAUSE", "-dNOOUTERSAVE", "-dQUIET",
+                "-dNOOUTERSAVE",
                 "-sDEVICE=pdfwrite",
                 "-dPDFSETTINGS=/prepress",
                 "-sProcessColorModel=DeviceCMYK",
@@ -663,7 +666,8 @@ def _export_pdfx_staged(src, out, icc, oci, condition, dpi, standard, report):
             ]
             # The page range applies to the next document Ghostscript opens;
             # the pdfmark prologue in between does not consume it.
-            return cmd + page_range_flags(first, last) + [defs, gs_input]
+            return (cmd + page_range_flags(first, last)
+                    + gs_input_args(defs) + gs_input_args(gs_input))
 
         # Say which of the two jobs this is before it starts. Flattening
         # renders whole pages to pixels and is minutes on a large sheet, and a

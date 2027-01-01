@@ -7,8 +7,9 @@ from PyQt6.QtWidgets import QVBoxLayout, QPushButton, QComboBox, QGroupBox, QTex
 from tools.document_data import carry_over
 from tools._base import BasePanel, make_label
 from tools.colorspace import has_cmyk, has_rgb, scan_document
-from tools.ghostscript import (failed, ghostscript_binary, page_range_flags,
-                               require_ghostscript, run_chunked, unlink)
+from tools.ghostscript import (failed, ghostscript_binary, gs_base_flags, gs_input_args,
+                               gs_permit_file_read, page_range_flags, require_ghostscript,
+                               require_supported_ghostscript, run_chunked, unlink)
 from tools.i18n import N_, tr
 from tools.panels._icc import CMYK_PROFILES, ICC_DIR, resolve_icc
 from tools.panels._shared import row
@@ -179,13 +180,14 @@ def _to_cmyk_staged(src, out, icc, report):
     # pdfwrite can black out a transparency group while exiting 0, and for a
     # prepress file nobody notices until it is on press.
     gs_bin = require_ghostscript()
+    require_supported_ghostscript(gs_bin=gs_bin)
     with pikepdf.open(src) as _s:
         n_src = len(_s.pages)
     fd, cmyk_tmp = tempfile.mkstemp(suffix=".pdf"); os.close(fd)
     try:
         def build(dest, first, last):
             cmd = [
-                gs_bin,
+                gs_bin, *gs_base_flags(),
                 "-o", dest,
                 "-sDEVICE=pdfwrite",
                 "-dPDFSETTINGS=/prepress",
@@ -197,8 +199,11 @@ def _to_cmyk_staged(src, out, icc, report):
                 "-sColorConversionStrategyForImages=CMYK",
             ]
             if icc:
+                # Under explicit -dSAFER, -sOutputICCProfile is opened via PS
+                # `file` and needs an explicit read permit outside GS lib dirs.
+                cmd.append(gs_permit_file_read(icc))
                 cmd.append(f"-sOutputICCProfile={icc}")   # this named CMYK space
-            return cmd + page_range_flags(first, last) + [src]
+            return cmd + page_range_flags(first, last) + gs_input_args(src)
 
         report(tr("Ghostscript: CMYK-Konvertierung …"))
         r = failed(run_chunked(report, build, cmyk_tmp, n_src, timeout=300))

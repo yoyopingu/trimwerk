@@ -1788,4 +1788,5 @@ _EN: dict[str, str] = {
     "ICC": "ICC",
     "CIE Lab": "CIE Lab",
     "DeviceN": "DeviceN",
+    "Ghostscript {p0} ist zu alt (mindestens {p1} nötig).\nInstallation: {p2}": "Ghostscript {p0} is too old (at least {p1} is required).\nInstallation: {p2}",
 }

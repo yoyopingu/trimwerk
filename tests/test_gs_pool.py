@@ -19,8 +19,10 @@ from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 
 from tools.ghostscript import (MAX_WORKERS, MIN_CHUNK_PAGES, MIN_PAGES_TO_CHUNK,
-                               ghostscript_binary, merge_chunks,
-                               page_range_flags, plan_chunks, run_chunked)
+                               MIN_GHOSTSCRIPT_VERSION, ghostscript_binary,
+                               ghostscript_version, gs_base_flags, gs_input_args,
+                               merge_chunks, page_range_flags, plan_chunks,
+                               require_supported_ghostscript, run_chunked)
 from tools.jobs import Cancelled, Progress, null_progress
 from tests.support import python, sleeping, survivors, _TMP
 
@@ -578,3 +580,92 @@ def test_every_tool_looks_for_ghostscript_the_same_way():
     assert not offenders, ("callers finding Ghostscript their own way: "
                            + ", ".join(offenders))
     return "one lookup, in tools/ghostscript.py"
+
+
+def test_gs_base_flags_and_input_args_helpers():
+    flags = gs_base_flags()
+    assert flags == ["-dSAFER", "-dBATCH", "-dNOPAUSE", "-dQUIET"]
+    flags.append("-broken")
+    assert gs_base_flags() == ["-dSAFER", "-dBATCH", "-dNOPAUSE", "-dQUIET"]
+    p = os.path.join(_TMP, "a file.pdf")
+    assert gs_input_args(p) == ["-f", os.path.abspath(p)]
+    assert MIN_GHOSTSCRIPT_VERSION == (9, 55, 0)
+
+
+def test_pdfwrite_and_grey_cmd_argv_have_base_flags_and_f_input():
+    from tools.printing.spool import _pdfwrite_command
+    from tools.panels.grayscale import _grey_cmd
+
+    src = os.path.join(_TMP, "src input.pdf")
+    dst = os.path.join(_TMP, "dst out.pdf")
+    for cmd in (_pdfwrite_command("/usr/bin/gs", src, dst),
+                _pdfwrite_command("/usr/bin/gs", src, dst, gray=True),
+                _grey_cmd("/usr/bin/gs", src, dst, 2, 3)):
+        for flag in ("-dSAFER", "-dBATCH", "-dNOPAUSE"):
+            assert flag in cmd, (flag, cmd)
+        # Every -f precedes the exact absolute input path once.
+        f_positions = [i for i, a in enumerate(cmd) if a == "-f"]
+        assert f_positions and cmd[-2] == "-f" and cmd[-1] == os.path.abspath(src), cmd
+        if "-dFirstPage=2" in cmd:
+            assert cmd.index("-dFirstPage=2") < cmd.index("-f")
+
+
+def test_require_supported_ghostscript_floor_and_unparseable_versions():
+    from types import SimpleNamespace
+    import tools.ghostscript as gs
+
+    with patch.object(gs, "ghostscript_version", return_value=(9, 27, 0)), \
+         patch.object(gs, "require_ghostscript", return_value="/usr/bin/gs"):
+        try:
+            require_supported_ghostscript()
+        except RuntimeError as exc:
+            msg = str(exc)
+            assert "9.27.0" in msg and "9.55.0" in msg and "Ghostscript" in msg, msg
+            from tools.i18n import _EN
+            assert any(k.startswith("Ghostscript {p0} ist zu alt") for k in _EN)
+        else:
+            raise AssertionError("GS 9.27 must be rejected by floor 9.55.0")
+
+    # Distro facts: Debian 12 (10.0.0) and Ubuntu 24.04 (10.02.0) MUST pass;
+    # RHEL 8 (9.27.0) must fail. Boundary 9.55.0 passes.
+    for ver in ((10, 0, 0), (10, 2, 0), (10, 7, 1), (9, 55, 0), (9, 56, 1)):
+        with patch.object(gs, "ghostscript_version", return_value=ver):
+            assert require_supported_ghostscript(gs_bin="/fake/gs") == "/fake/gs"
+    for ver in ((9, 54, 0), (9, 27, 0), (8, 71, 0)):
+        with patch.object(gs, "ghostscript_version", return_value=ver):
+            try:
+                require_supported_ghostscript(gs_bin="/fake/gs")
+            except RuntimeError:
+                pass
+            else:
+                raise AssertionError(f"{ver} must be rejected")
+
+    # Unparseable version () warns and allows; None binary returns () cleanly.
+    with patch.object(gs, "ghostscript_version", return_value=()), \
+         patch.object(gs.logging, "warning") as warned:
+        assert require_supported_ghostscript(gs_bin="/opt/custom/gs") == "/opt/custom/gs"
+        assert warned.called
+
+    with patch.object(gs, "subprocess") as sub:
+        sub.run.return_value = SimpleNamespace(stdout="10.03.1-custom\n")
+        assert ghostscript_version("/usr/bin/gs") == (10, 3, 1)
+        sub.run.return_value = SimpleNamespace(stdout="9.55\n")
+        assert ghostscript_version("/usr/bin/gs") == (9, 55, 0)
+        sub.run.return_value = SimpleNamespace(stdout="")
+        assert ghostscript_version("/usr/bin/gs") == ()
+        with patch.object(gs, "ghostscript_binary", return_value=None):
+            assert ghostscript_version() == ()
+
+
+def test_require_supported_ghostscript_english_message_has_translation():
+    import tools.ghostscript as gs
+    from tools import i18n
+
+    with patch.object(i18n, "_CURRENT_LANG", "en"), \
+         patch.object(gs, "ghostscript_version", return_value=(9, 27, 0)):
+        try:
+            require_supported_ghostscript(gs_bin="/fake/gs")
+        except RuntimeError as exc:
+            assert "Ghostscript 9.27.0 is too old (at least 9.55.0 is required)." in str(exc), exc
+        else:
+            raise AssertionError("expected RuntimeError")

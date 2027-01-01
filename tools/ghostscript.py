@@ -23,12 +23,20 @@ process startup than it saves.
 import contextlib
 import logging
 import os
+import re
 import shutil
 import subprocess
 import tempfile
 
 from tools.i18n import tr
 from tools.system import WINDOWS, how_to_install
+
+# Minimum supported Ghostscript for Ghostscript-backed conversions (D-01):
+# SAFER is default since 9.50 and --permit-file-read has existed since 9.50.
+# 9.55.0 keeps Debian 12 (10.0.0) and Ubuntu 24.04 (10.02.0) supported while
+# blocking RHEL/Rocky/Alma 8's pre-SAFER 9.27 build. PDF/X-4's stricter 10.07.1
+# requirement is checked separately in tools/panels/pdfx.py.
+MIN_GHOSTSCRIPT_VERSION = (9, 55, 0)
 
 
 # A chunk has to do enough work to make its own Ghostscript startup a rounding
@@ -84,14 +92,81 @@ def require_ghostscript():
     return gs_bin
 
 
-def ghostscript_version():
-    """Like (10, 7, 1), or () when it cannot be asked."""
+def gs_base_flags():
+    """Flags every Ghostscript invocation must carry for safe batch conversion.
+
+    Explicit `-dSAFER` is mandatory: GS < 9.50 defaulted to NOSAFER, and several
+    pdfwrite builders relied on implicit `-o` flags. `-dQUIET` stays here; the
+    print normalizer that parses `Page N` progress lines strips it deliberately.
+    """
+    return ["-dSAFER", "-dBATCH", "-dNOPAUSE", "-dQUIET"]
+
+
+def gs_input_args(path: str) -> list[str]:
+    """Explicit file-operand argument for a PDF/PS input path."""
+    return ["-f", os.path.abspath(path)]
+
+
+def gs_permit_file_read(path: str) -> str:
+    """`--permit-file-read=<abs path>` token for ICC/profile reads under SAFER.
+
+    `-sOutputICCProfile=` and PDF/X pdfmark ICC reads go through PostScript
+    `file`, which `-dSAFER` blocks outside GS's default lib dirs unless the
+    profile is permitted explicitly (GS ≥ 9.50, guaranteed by our floor).
+    """
+    if not path or "\x00" in path:
+        raise ValueError("ICC profile path is empty or contains NUL")
+    return f"--permit-file-read={os.path.abspath(path)}"
+
+
+def ghostscript_version(gs_bin=None):
+    """Like (10, 8, 1), or () when it cannot be asked.
+
+    Accepts vendor suffixes like `10.03.1-custom` by taking the leading digits
+    of the first three dotted components. `gs_bin` overrides binary lookup for
+    callers that already resolved the executable.
+    """
+    binary = gs_bin or ghostscript_binary()
+    if not binary:
+        return ()
     try:
-        answer = subprocess.run([ghostscript_binary(), "--version"], timeout=10,
+        answer = subprocess.run([binary, "--version"], timeout=10,
                                 capture_output=True, text=True)
-        return tuple(int(part) for part in answer.stdout.strip().split("."))
+        nums = []
+        for part in answer.stdout.strip().split(".")[:3]:
+            digits = re.findall(r"\d+", part)
+            if not digits:
+                return ()
+            nums.append(int(digits[0]))
+        while len(nums) < 3:
+            nums.append(0)
+        return tuple(nums)
     except (OSError, TypeError, ValueError, subprocess.SubprocessError):
         return ()
+
+
+def require_supported_ghostscript(min_version=None, *, gs_bin=None):
+    """`require_ghostscript()` plus a minimum-version check (D-01).
+
+    Returns the executable path. When `--version` cannot be parsed (`()`), logs
+    a warning and allows rather than bricking custom/vendor builds. Callers
+    that already looked up `gs_bin` themselves may pass it so their own lookup
+    mocks and error messages stay in charge.
+    """
+    binary = gs_bin or require_ghostscript()
+    version = ghostscript_version(binary)
+    minimum = min_version or MIN_GHOSTSCRIPT_VERSION
+    if not version:
+        logging.warning("Could not determine Ghostscript version for %s; allowing", binary)
+        return binary
+    if version < minimum:
+        min_text = ".".join(str(v) for v in minimum)
+        raise RuntimeError(tr(
+            "Ghostscript {p0} ist zu alt (mindestens {p1} nötig).\n"
+            "Installation: {p2}").format(
+                p0=".".join(str(v) for v in version), p1=min_text,
+                p2=how_to_install("Ghostscript", "ghostscript")))
+    return binary
 
 
 def plan_chunks(n_pages, cpu_count=None):

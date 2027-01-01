@@ -127,7 +127,7 @@ fail with a message telling you what is missing.
 
 | Binary | Needed for | Required? |
 | --- | --- | --- |
-| `gs` (ghostscript) | Compress, Greyscale, Farbprofil/CMYK, print colour conversion, PostScript/EPS input; PDF/X-4 requires 10.07.1 or newer | yes, for those tools |
+| `gs` (ghostscript) | Compress, Greyscale, Farbprofil/CMYK, print colour conversion, PostScript/EPS input; GS-backed tools require GS ≥ 9.55 (9.55.0 or newer; Debian 12's 10.0 and Ubuntu 24.04's 10.02 qualify), PDF/X-4 requires 10.07.1 or newer | yes, for those tools |
 | poppler (`pdftoppm`, `pdftocairo`, `pdftotext`, `pdftohtml`) | OCR rendering; image, vector, text/web and EPUB export | yes, for those conversions |
 | `tesseract` + language data | OCR | yes, for OCR |
 | `soffice` (LibreOffice) | opening Office/text/vector files; saving Office documents, presentations and drawings | only for those formats |
@@ -440,7 +440,7 @@ And the rest of `tools/`:
 | `paper.py` | The paper sizes the application offers, in one place — built-ins plus whatever the shop adds in Einstellungen ▸ Papierformate. Every size dropdown in the app is built from it: the tools, the print dialog and its fallback list. There were three separate tables before, and they had drifted: the tools reached A0 and had never heard of SRA3. Hiding a size takes it off the dropdowns without stopping it resolving, so a job saved with one keeps working. |
 | `logging_setup.py` | The log files and everything that feeds them: rotation, the exception hooks for the main thread and every worker thread, Qt's own message handler, and `faulthandler` for native crashes. Installed from `app.py` before the panels are imported, so a failure while importing them is still recorded. Deliberately Qt-free — it hands failures to a registered reporter rather than drawing anything itself. |
 | `shell/crash_report.py` | The other half: the dialog that shows a failure to the user, the plain-language guesses at its cause, and the report of a native crash the previous run died of. Marshals onto the GUI thread, since the thread that failed is rarely the one that may build a widget. |
-| `ghostscript.py` | Finding and running Ghostscript, one conversion on several cores. |
+| `ghostscript.py` | Finding and running Ghostscript, one conversion on several cores. Shared `gs_base_flags()` (`-dSAFER -dBATCH -dNOPAUSE -dQUIET`) and `require_supported_ghostscript()` enforce explicit safety flags and the GS ≥ 9.55 minimum version. |
 | `pdf_access.py` | Opening PDFs that have a password. |
 | `pagebox.py` | Page boxes, and the one place that writes the page manager's pages. |
 | `pure_black.py`, `pdf_function.py` | Black that stays black when a page turns grey, and grey without leftover spot plates. Works before and after Ghostscript, for the greyscale tool and Print to PDF. Can also change only the text of pages that stay in colour. |

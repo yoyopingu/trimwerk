@@ -5,8 +5,9 @@ came back damaged.
 import os, shutil
 from PyQt6.QtWidgets import QVBoxLayout, QComboBox, QGroupBox, QCheckBox
 from tools._base import BasePanel, make_label
-from tools.ghostscript import (failed, ghostscript_binary, page_range_flags,
-                               require_ghostscript, run_chunked, unlink)
+from tools.ghostscript import (failed, ghostscript_binary, gs_base_flags, gs_input_args,
+                               page_range_flags, require_ghostscript,
+                               require_supported_ghostscript, run_chunked, unlink)
 from tools.i18n import tr
 from tools.panels._shared import compact_number, row
 from tools.panels._verify import _verify_pages_intact
@@ -100,6 +101,7 @@ def _compress_staged(src, out, gs_setting, use_gs, report):
         # content" indistinguishable from "worked well" by size alone.
         import tempfile
         gs_bin = require_ghostscript()
+        require_supported_ghostscript(gs_bin=gs_bin)
         with pikepdf.open(src) as _a:
             n_src = len(_a.pages)
         fd, gs_tmp = tempfile.mkstemp(suffix=".pdf"); os.close(fd)
@@ -108,12 +110,11 @@ def _compress_staged(src, out, gs_setting, use_gs, report):
 
             def build(dest, first, last):
                 return [
-                    gs_bin, "-o", dest,
+                    gs_bin, *gs_base_flags(), "-o", dest,
                     "-sDEVICE=pdfwrite",
                     f"-dPDFSETTINGS={gs_setting}",
-                    "-dNOPAUSE", "-dBATCH", "-dQUIET",
                     *page_range_flags(first, last),
-                    src,
+                    *gs_input_args(src),
                 ]
 
             r = failed(run_chunked(report, build, gs_tmp, n_src, timeout=300))

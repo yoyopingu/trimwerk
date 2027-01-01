@@ -18,7 +18,7 @@ import tempfile
 import pikepdf
 from pikepdf import Array, Dictionary, Name, Stream, String
 
-from tools.ghostscript import plan_chunks
+from tools.ghostscript import gs_base_flags, gs_input_args, plan_chunks
 from tools.pure_black import grey_drawing, grey_of, needs_colour
 
 _SIZE_TOLERANCE = 0.2       # points
@@ -79,10 +79,10 @@ def garbled(gs_bin, original, places, converted, made, report):
     with tempfile.TemporaryDirectory() as before, tempfile.TemporaryDirectory() as after:
         shares = plan_chunks(len(places))
         report.run_many(
-            [[gs_bin, "-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-sDEVICE=pnggray", "-r100",
+            [[gs_bin, *gs_base_flags(), "-sDEVICE=pnggray", "-r100",
               "-dTextAlphaBits=4",
               "-sPageList=" + ",".join(str(p + 1) for p in pages[first - 1:last]),
-              "-o", os.path.join(folder, f"{first}_%d.png"), path]
+              "-o", os.path.join(folder, f"{first}_%d.png"), *gs_input_args(path)]
              for first, last in shares
              for folder, path, pages in ((before, original, places), (after, converted, made))],
             timeout=900, text=True, errors="replace")
