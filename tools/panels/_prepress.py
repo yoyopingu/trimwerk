@@ -23,6 +23,7 @@ import logging
 import math
 
 from tools.i18n import tr
+from tools.pagebox import page_user_unit
 from tools.panels._shared import MM_TO_PT, _visible_box
 
 
@@ -61,14 +62,6 @@ def standard_of(key):
 MIN_PRESS_DPI = 300
 
 
-def _page_user_unit(page):
-    """Physical points per page-space unit, relative to the default unit."""
-    unit = float(page.obj.get("/UserUnit", 1))
-    if not math.isfinite(unit) or unit <= 0:
-        raise ValueError("invalid page /UserUnit")
-    return unit
-
-
 def page_bleed(path):
     """(pages measured, bleed in mm per page, pages with no TrimBox).
 
@@ -88,7 +81,7 @@ def page_bleed(path):
                 continue
             x0, y0, x1, y1 = _visible_box(page)
             try:
-                unit = _page_user_unit(page)
+                unit = page_user_unit(page)
                 t = [float(v) for v in page.obj["/TrimBox"]]
                 if len(t) != 4 or not all(math.isfinite(v) for v in t):
                     raise ValueError("invalid TrimBox")
@@ -339,7 +332,7 @@ def _page_image_dpi(page, xobjects):
             best = dpi if best is None else max(best, dpi)
     # /UserUnit scales every page-space coordinate before it becomes a
     # physical point. Ignoring it makes image resolution too high or low.
-    unit = _page_user_unit(page)
+    unit = page_user_unit(page)
     walk(page, xobjects, (unit, 0.0, 0.0, unit, 0.0, 0.0), set(),
          page.obj.get("/Resources"))
     return worst, best

@@ -2,14 +2,14 @@
 Druckvorstufenprüfung — check a PDF for what tends to go wrong at the
 press, and report it rather than changing anything.
 """
-import os, gc, math
+import os, gc
 from tools.render.document_cache import PDFIUM_LOCK as _pdfium_lock
 from PyQt6.QtWidgets import QButtonGroup, QCheckBox, QComboBox, QGroupBox, QVBoxLayout, QWidget
 from tools._base import BasePanel
 from tools.app_state import AppState
 from tools.controls import SegmentButton, Segments
 from tools.i18n import tr
-from tools.pagebox import MM_TO_PT, _visible_size
+from tools.pagebox import MM_TO_PT, _visible_size, page_user_unit
 from tools.panels._shared import _paper_sizes_pt, compact_number, row
 from tools.panels._colour import _colour_histogram, _hist_stats
 from tools.panels._prepress import MIN_PRESS_DPI
@@ -301,9 +301,7 @@ def _preflight(src, checks, target, min_dpi, report, name=None):
                 if checks["size"] and target:
                     # Box coordinates are in user units, which can represent
                     # more than one physical point on large-format PDFs.
-                    unit = float(page.get("/UserUnit", 1))
-                    if not math.isfinite(unit) or unit <= 0:
-                        raise ValueError("Invalid PDF /UserUnit")
+                    unit = page_user_unit(page)
                     pw, ph = pw * unit, ph * unit
                     tw, th = target
                     if not ((abs(pw-tw) < 5 and abs(ph-th) < 5)

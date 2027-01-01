@@ -375,13 +375,13 @@ def _flatten_dpi(src, requested):
     ever looked at from close enough to need.
     """
     import pikepdf
-    from tools.panels._prepress import _page_user_unit
+    from tools.pagebox import page_user_unit
     allowed = requested
     with pikepdf.open(src) as pdf:
         for page in pdf.pages:
             try:
                 box = [float(v) for v in page.obj["/MediaBox"]]
-                unit = _page_user_unit(page)
+                unit = page_user_unit(page)
                 if len(box) != 4 or not all(math.isfinite(v) for v in box):
                     raise ValueError("invalid MediaBox")
                 area_in2 = (abs(box[2] - box[0]) * unit / 72.0

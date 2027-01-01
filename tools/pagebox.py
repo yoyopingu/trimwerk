@@ -8,7 +8,22 @@ that resize the page without clipping, therefore act on the hidden original.
 Both pikepdf pages (``.obj``) and pypdf pages (the page is the dictionary)
 are accepted. The rectangle is the CropBox clipped to the MediaBox, which is
 what the PDF spec says a viewer displays, and what pdfium reports.
+
+Unit model for `/UserUnit` pages (default `/UserUnit` is 1, where the two units
+are the same):
+
+* PDF boxes (`MediaBox`, `CropBox`, `TrimBox`), content stream coordinates and
+  Form XObject `/BBox` + `/Matrix` are **raw page user units**.
+* Paper sizes from `tools/paper.py`, margins in mm→pt, font sizes, physical page
+  sizes, UI mm readouts and imposition slots are **physical points**
+  (72 points per inch), where 1 physical point = `page_user_unit(page)` raw
+  units. Note pdfium ignores `/UserUnit`, so `_visible_box` / `_visible_size`
+  and pdfium raster sizes are raw user units, not physical points.
+* Cross the boundary explicitly with `page_user_unit()`, `visible_size_in_points()`
+  (alias `physical_size_pt()`), `scale_for_user_unit()` on XObject matrices, or a
+  pdfium render scale multiplier `page_user_unit(page)` — never mix the two.
 """
+import math
 import os
 import threading
 from contextlib import closing
@@ -77,7 +92,8 @@ def _box_rect(obj):
 
 
 def _visible_box(page):
-    """The rectangle a viewer shows: CropBox clipped to the MediaBox.
+    """The rectangle a viewer shows, in **raw page user units** (not physical
+    points when `/UserUnit` != 1): CropBox clipped to the MediaBox.
 
     The spec requires that intersection. A missing CropBox, or one that does
     not overlap the MediaBox, means the MediaBox itself — a stale box left
@@ -121,12 +137,62 @@ def displayed_size(page, extra_rot=0):
 
 
 def _visible_size(page):
-    """(width, height) of the page as it is displayed.
+    """(width, height) in **raw page user units** as displayed (CropBox ∩ MediaBox,
+    `/Rotate` applied).
 
-    The visible box with /Rotate applied. This is what pdfium reports, and
-    therefore what a preview draws, so layout maths must use it too.
+    pdfium ignores `/UserUnit` and reports this raw size; when `/UserUnit` is
+    not 1, multiply by `page_user_unit(page)` (or call `visible_size_in_points`)
+    for physical points.
     """
     return displayed_size(page, 0)
+
+
+def page_user_unit(page) -> float:
+    """Physical points per raw page unit from `/UserUnit` (1.0 when absent/invalid).
+
+    Validates finite and `0 < u <= 1e6` (upper bound keeps a corrupt huge
+    `/UserUnit` from exploding raster allocations). Accepts pikepdf pages
+    (`.obj`), pypdf pages (dict-like `.get`) and raw page dictionaries. Never
+    raises on a malformed value: invalid values fall back to `1.0`.
+    """
+    node = _page_node(page)
+    try:
+        raw = node.get("/UserUnit", 1)
+        u = float(raw)
+        if not math.isfinite(u) or u <= 0 or u > 1e6:
+            return 1.0
+        return u
+    except (TypeError, ValueError, OverflowError):
+        return 1.0
+
+
+def visible_size_in_points(page, width=None, height=None) -> tuple[float, float]:
+    """(width, height) in **physical points** after `/Rotate` and `/UserUnit`.
+
+    With `width`/`height` omitted uses `_visible_size(page)` (visible box in
+    raw units, `/Rotate` applied) and multiplies both axes by `page_user_unit`.
+    Optional `width`/`height` convert an already-computed raw pair.
+    """
+    if width is None or height is None:
+        width, height = _visible_size(page)
+    unit = page_user_unit(page)
+    return (width * unit, height * unit)
+
+
+# Alias used by physical-page callers (PLAN.md P7-01 names both forms).
+physical_size_pt = visible_size_in_points
+
+
+def scale_for_user_unit(matrix, unit) -> tuple[float, float, float, float, float, float]:
+    """Scale the output of affine PDF `matrix` (a, b, c, d, e, f) by uniform `unit`.
+
+    Uses `_mat_mul`'s "apply `m` first, then `n`" convention with scale matrix
+    `S = (unit, 0, 0, unit, 0, 0)`, so translation `e, f` scales along with the
+    axes: mapping raw `(x, y)` gives `unit * m(x, y)` in physical points. Use
+    this to express a raw-user-unit Form XObject `/Matrix` in physical points.
+    """
+    u = float(unit)
+    return _mat_mul(matrix, (u, 0.0, 0.0, u, 0.0, 0.0))
 
 
 def _mat_mul(m, n):
@@ -717,8 +783,9 @@ def uncrop_page_file(src_path, index):
 
 
 def page_shapes(sources, check=None):
-    """[(width, height, cropped)] of pages, given as (path, index): the size in
-    points as their files show them, and whether a part of the sheet is hidden."""
+    """[(width, height, cropped)] of pages, given as (path, index): the raw page
+    user-unit size as their files show them (`/UserUnit` not multiplied), and
+    whether a part of the sheet is hidden."""
     import pikepdf
     files, shapes = {}, []
     try:

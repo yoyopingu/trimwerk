@@ -16,7 +16,9 @@ while a quarter turn swaps it. Written out in twelve places, it was one
 mistake away from turning a portrait sheet sideways in eleven of them.
 """
 import ast
+import os
 import pathlib
+import tempfile
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 TOOLS = REPO / "tools"
@@ -156,3 +158,68 @@ def test_a_quarter_turn_is_told_apart_from_a_half_turn_in_one_place():
     assert set(found) == set(_QUARTER_TURN_SITES), (
         "the list of quarter-turn sites no longer matches the code:\n  "
         + "\n  ".join(f"{k[0]}:{k[1]}" for k in sorted(set(found) ^ set(_QUARTER_TURN_SITES))))
+
+
+def test_user_unit_validator_single_source_rules():
+    import math as _math
+    from tools.pagebox import page_user_unit, physical_size_pt, visible_size_in_points
+
+    for u, expected in ((None, 1.0), (0, 1.0), (-2.5, 1.0), ("abc", 1.0),
+                        ("", 1.0), (_math.nan, 1.0), (_math.inf, 1.0),
+                        (2e6, 1.0), (2.5, 2.5), (0.5, 0.5), (100, 100.0),
+                        ("2.5", 2.5), (1e6, 1e6)):
+        d = {} if u is None else {"/UserUnit": u}
+        assert page_user_unit(d) == expected, (u, page_user_unit(d))
+    assert page_user_unit({}) == 1.0
+
+
+def test_visible_size_in_points_rotation_and_non_unit_crops():
+    import pikepdf
+    from pypdf import PdfReader
+    from tools.pagebox import (
+        _visible_box, _visible_size, page_user_unit, physical_size_pt,
+        visible_size_in_points)
+
+    with tempfile.TemporaryDirectory(prefix="pagebox_uu_") as folder:
+        path = os.path.join(folder, "user_unit_helpers.pdf")
+        with pikepdf.new() as pdf:
+            page = pdf.add_blank_page(page_size=(200, 400))
+            page.obj["/CropBox"] = pikepdf.Array([50, 50, 150, 250])
+            page.obj["/Rotate"] = 90
+            page.obj["/UserUnit"] = 2.5
+            p2 = pdf.add_blank_page(page_size=(100, 100))
+            p2.obj["/UserUnit"] = 0.5
+            pdf.save(path)
+
+        with pikepdf.open(path) as pdf:
+            p0 = pdf.pages[0]
+            assert _visible_box(p0) == (50.0, 50.0, 150.0, 250.0)   # raw units
+            assert _visible_size(p0) == (200.0, 100.0)              # raw rotated
+            assert page_user_unit(p0) == 2.5
+            assert visible_size_in_points(p0) == (500.0, 250.0)
+            assert physical_size_pt(p0) == (500.0, 250.0)
+            assert visible_size_in_points(p0, 200, 100) == (500.0, 250.0)
+            p1 = pdf.pages[1]
+            assert page_user_unit(p1) == 0.5
+            assert visible_size_in_points(p1) == (50.0, 50.0)
+
+        # pypdf page also works
+        rp = PdfReader(path).pages[0]
+        assert page_user_unit(rp) == 2.5 and visible_size_in_points(rp) == (500.0, 250.0)
+
+
+def test_scale_for_user_unit_point_mapping_both_units():
+    from tools.pagebox import _mat_mul, scale_for_user_unit
+
+    m = (2.0, 0.5, -1.0, 3.0, 10.0, 20.0)
+    for pt in ((0.0, 0.0), (3.0, 4.0), (-7.5, 12.0)):
+        x, y = pt
+        raw_x = m[0] * x + m[2] * y + m[4]
+        raw_y = m[1] * x + m[3] * y + m[5]
+        for unit in (2.5, 0.5):
+            sm = scale_for_user_unit(m, unit)
+            assert sm == _mat_mul(m, (unit, 0.0, 0.0, unit, 0.0, 0.0))
+            sx = sm[0] * x + sm[2] * y + sm[4]
+            sy = sm[1] * x + sm[3] * y + sm[5]
+            assert abs(sx - unit * raw_x) < 1e-9, (sx, unit * raw_x)
+            assert abs(sy - unit * raw_y) < 1e-9, (sy, unit * raw_y)
