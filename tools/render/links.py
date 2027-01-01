@@ -6,6 +6,7 @@ or ("web", address). `wanted` is asked before a document is cached, see
 document_cache.Unwanted.
 """
 import ctypes
+import logging
 from urllib.parse import urlsplit
 
 from tools.render.document_cache import open_page, page_document
@@ -25,7 +26,19 @@ def _target(raw, document, dest, action):
             text = ctypes.create_string_buffer(max(1, length))
             raw.FPDFAction_GetURIPath(document, action, text, length)
             address = text.value.decode("utf-8", "replace").strip()
-            return ("web", address) if urlsplit(address).scheme.lower() in _WEB else None
+            try:
+                parts = urlsplit(address)
+            except ValueError:
+                # Malformed IPv6 brackets or NFKC characters in the netloc:
+                # one broken URI must not hide the page's other links or the
+                # whole bookmark tree.
+                return None
+            scheme = parts.scheme.lower()
+            if scheme not in _WEB:
+                return None
+            if scheme in ("http", "https") and not parts.netloc:
+                return None
+            return ("web", address)
         if kind != raw.PDFACTION_GOTO:
             return None             # another file or a program: not followed
         dest = raw.FPDFAction_GetDest(document, action)
@@ -56,10 +69,14 @@ def page_links(path, index, *, wanted=None):
         start, link = ctypes.c_int(0), raw.FPDF_LINK()
         while raw.FPDFLink_Enumerate(page, start, link):
             rect = raw.FS_RECTF()
-            if not raw.FPDFLink_GetAnnotRect(link, rect):
+            try:
+                if not raw.FPDFLink_GetAnnotRect(link, rect):
+                    continue
+                target = _target(raw, document, raw.FPDFLink_GetDest(document, link),
+                                 raw.FPDFLink_GetAction(link))
+            except Exception:
+                logging.debug("Skipping unreadable link annotation", exc_info=True)
                 continue
-            target = _target(raw, document, raw.FPDFLink_GetDest(document, link),
-                             raw.FPDFLink_GetAction(link))
             if target is not None:
                 found.append(((rect.left, rect.bottom, rect.right, rect.top), target))
     return found
@@ -88,15 +105,21 @@ def bookmarks(path, *, wanted=None):
                 if address in seen:     # a damaged file can go in a circle
                     return
                 seen.add(address)
-                length = raw.FPDFBookmark_GetTitle(item, None, 0)
-                text = ctypes.create_string_buffer(max(2, length))
-                raw.FPDFBookmark_GetTitle(item, text, length)
-                title = text.raw[:max(0, length - 2)].decode("utf-16-le", "replace")
-                target = _target(raw, document, raw.FPDFBookmark_GetDest(document, item),
-                                 raw.FPDFBookmark_GetAction(item))
-                found.append((depth, " ".join(title.split()), target,
-                              raw.FPDFBookmark_GetCount(item) > 0))
-                walk(item, depth + 1)
-                item = raw.FPDFBookmark_GetNextSibling(document, item)
+                # Fetch the sibling before reading this entry so a failure
+                # here can never leave `item` unadvanced on the next pass.
+                next_item = raw.FPDFBookmark_GetNextSibling(document, item)
+                try:
+                    length = raw.FPDFBookmark_GetTitle(item, None, 0)
+                    text = ctypes.create_string_buffer(max(2, length))
+                    raw.FPDFBookmark_GetTitle(item, text, length)
+                    title = text.raw[:max(0, length - 2)].decode("utf-16-le", "replace")
+                    target = _target(raw, document, raw.FPDFBookmark_GetDest(document, item),
+                                     raw.FPDFBookmark_GetAction(item))
+                    found.append((depth, " ".join(title.split()), target,
+                                  raw.FPDFBookmark_GetCount(item) > 0))
+                    walk(item, depth + 1)
+                except Exception:
+                    logging.debug("Skipping unreadable bookmark entry", exc_info=True)
+                item = next_item
         walk(None, 0)
     return found

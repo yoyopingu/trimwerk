@@ -4,6 +4,7 @@ Following the links of a SinglePageView, and the way back.
 The canvas draws nothing for them: it asks `on_screen()` where they are, and
 shows a hand over them. Reading them needs pdfium's lock, so a job does it.
 """
+import logging
 import os
 
 from PyQt6 import sip
@@ -70,8 +71,16 @@ class PageLinks(QObject):
                 self.entries = entries
                 Bookmarks.get().poke()
 
+        def failed():
+            # Reset the cache key so turning the page or reopening the column
+            # retries instead of treating a failed read as "loaded, empty".
+            if key == self._outline_key:
+                self._outline_key = None
+                self.entries = []
+                Bookmarks.get().poke()
+
         self._run("bookmarks", lambda wanted: bookmarks(document, wanted=wanted),
-                  [document], done)
+                  [document], done, on_failed=failed)
 
     def refresh(self):
         """Read what belongs to the page in front, if that has changed."""
@@ -95,9 +104,14 @@ class PageLinks(QObject):
             if key == self._key:
                 self._found = found
 
-        self._run("links", read, [shown[0], source[0]], done)
+        def failed():
+            if key == self._key:
+                self._key = None
+                self._found = []
 
-    def _run(self, name, work, sources, done):
+        self._run("links", read, [shown[0], source[0]], done, on_failed=failed)
+
+    def _run(self, name, work, sources, done, on_failed=None):
         def read(job):
             # A closed tab cancels its jobs and then lets go of its documents.
             # One still waiting for pdfium must not cache them again.
@@ -106,9 +120,19 @@ class PageLinks(QObject):
             except Unwanted:
                 raise Cancelled() from None
 
+        def error(exc):
+            # Without on_error, JobSignals.error had no receiver: the exception
+            # was dropped silently and `key` stayed cached as if loaded.
+            if sip.isdeleted(self):
+                return
+            logging.warning("link reader job %s failed: %s", name, exc)
+            if on_failed is not None:
+                on_failed()
+
         submit_with_unlocked_sources(
             submit, read, sources, owner=self.page, name=name,
-            on_done=lambda result: None if sip.isdeleted(self) else done(result))
+            on_done=lambda result: None if sip.isdeleted(self) else done(result),
+            on_error=error)
 
     def at(self, x, y):
         """The target under a place given in fractions of the page, or None."""

@@ -324,3 +324,127 @@ def test_the_column_leads_the_greys_and_the_booklet():
             _spin(50)
     finally:
         _shut(window)
+
+
+def _uri_pdf(name, uris):
+    sheet_path = os.path.join(_TMP, "base-" + name)
+    sheet = canvas.Canvas(sheet_path, pagesize=(400, 600))
+    for number in (1, 2, 3):
+        sheet.drawString(60, 500, f"Seite {number}")
+        sheet.showPage()
+    sheet.save()
+    path = os.path.join(_TMP, name)
+    with pikepdf.open(sheet_path) as pdf:
+        pages = [p.obj for p in pdf.pages]
+        annots = Array([])
+        for i, uri in enumerate(uris):
+            y = 500 - 60 * i
+            annots.append(pdf.make_indirect(Dictionary(
+                Type=Name.Annot, Subtype=Name.Link, Rect=Array([50, y, 250, y + 40]),
+                A=Dictionary(S=Name.URI, URI=String(uri)))))
+        # A non-URI internal destination link on the same page must survive too.
+        annots.append(pdf.make_indirect(Dictionary(
+            Type=Name.Annot, Subtype=Name.Link, Rect=Array([50, 20, 250, 60]),
+            Dest=Array([pages[2], Name.Fit]))))
+        pages[0].Annots = annots
+        with pdf.open_outline() as outline:
+            root = outline.root
+            bad = pikepdf.OutlineItem(
+                "Bad URI", action=Dictionary(S=Name.URI, URI=String("http://[::1")))
+            child2 = pikepdf.OutlineItem("Second child", 1)
+            parent = pikepdf.OutlineItem("Parent", 0)
+            parent.children.extend([
+                pikepdf.OutlineItem("Good child", 1),
+                bad,
+                child2,
+            ])
+            root.extend([parent, pikepdf.OutlineItem("Sibling", 2)])
+        pdf.save(path)
+    return path
+
+
+def test_malformed_uri_links_drop_only_the_broken_entries():
+    urls = ["https://example.com/page", "mailto:a@b.c", "http://[::1",
+            "http://exam／ple.com", "http:foo"]
+    path = _uri_pdf("bad-uri-links.pdf", urls)
+    found = page_links(path, 0)
+    targets = [t for _, t in found]
+    assert ("web", "https://example.com/page") in targets
+    assert ("web", "mailto:a@b.c") in targets
+    assert sum(1 for t in targets if t[0] == "web") == 2, targets
+    assert ("page", 2, None) in targets or any(
+        t[0] == "page" and t[1] == 2 for t in targets), targets
+
+
+def test_malformed_uri_bookmark_keeps_siblings_and_parent_structure():
+    path = _uri_pdf("bad-uri-marks.pdf", [])
+    entries = bookmarks(path)
+    rows = [(depth, title, target) for depth, title, target, _open in entries]
+    assert [(d, t) for d, t, _ in rows] == [
+        (0, "Parent"), (1, "Good child"), (1, "Bad URI"),
+        (1, "Second child"), (0, "Sibling")]
+    by_title = {t: target for _d, t, target in rows}
+    assert by_title["Bad URI"] is None
+    assert by_title["Good child"][0] == "page" and by_title["Good child"][1] == 1
+    assert by_title["Sibling"][1] == 2
+
+    # Per-entry exception guard: even a non-ValueError failure on one bookmark
+    # must not drop its later siblings or parent's sibling.
+    import tools.render.links as rl
+    real_target = rl._target
+    def flaky_target(raw, document, dest, action):
+        if action and raw.FPDFAction_GetType(action) == raw.PDFACTION_URI:
+            raise RuntimeError("simulated corrupt action dictionary")
+        return real_target(raw, document, dest, action)
+    with patch.object(rl, "_target", flaky_target):
+        guarded = [(d, t) for d, t, _target, _open in rl.bookmarks(path)]
+    assert guarded == [(d, t) for d, t, _ in rows if t != "Bad URI"], guarded
+
+
+def test_link_worker_error_resets_loading_key_and_allows_retry():
+    from tools.viewer import links as viewer_links
+    path = _file("retry-links.pdf")
+    window, single = _open(path)
+    try:
+        page_links_controller = single.links
+        assert _wait_for(lambda: page_links_controller._outline_key is not None)
+        outline_calls = {"n": 0}
+        real_bookmarks = viewer_links.bookmarks
+
+        def failing_bookmarks(*a, **kw):
+            outline_calls["n"] += 1
+            raise RuntimeError("simulated bookmark reader failure")
+
+        with patch.object(viewer_links, "bookmarks", failing_bookmarks):
+            page_links_controller._outline_key = None
+            page_links_controller.refresh_outline()
+            # Job fails on worker; on_error must run on GUI thread and clear key.
+            assert _wait_for(
+                lambda: outline_calls["n"] == 1
+                and page_links_controller._outline_key is None)
+
+        with patch.object(viewer_links, "bookmarks", real_bookmarks):
+            page_links_controller.refresh_outline()
+            assert _wait_for(
+                lambda: page_links_controller._outline_key is not None
+                and len(page_links_controller.entries) >= 3)
+
+        link_calls = {"n": 0}
+        real_page_links = viewer_links.page_links
+        def failing_page_links(*a, **kw):
+            link_calls["n"] += 1
+            raise RuntimeError("simulated link reader failure")
+
+        with patch.object(viewer_links, "page_links", failing_page_links):
+            page_links_controller._key = None
+            page_links_controller.refresh()
+            assert _wait_for(
+                lambda: link_calls["n"] == 1 and page_links_controller._key is None)
+
+        with patch.object(viewer_links, "page_links", real_page_links):
+            page_links_controller.refresh()
+            assert _wait_for(
+                lambda: len(page_links_controller._found) == 3
+                and page_links_controller._key is not None)
+    finally:
+        _shut(window)
